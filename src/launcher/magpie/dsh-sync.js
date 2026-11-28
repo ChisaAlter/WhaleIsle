@@ -554,10 +554,10 @@ function readMagpieGatewayKey(dshHome) {
 /**
  * Build channel config object for `providers.<channelName>` inside `llm-pi-ai`.
  * @param {string} api
- * @param {string} baseUrl
+ * @param {string} baseURL
  * @param {any[]} models
  */
-function buildChannelSpec(api, baseUrl, models) {
+function buildChannelSpec(api, baseURL, models) {
   /** @type {any[]} */
   const entries = [];
   for (const model of models) {
@@ -574,7 +574,7 @@ function buildChannelSpec(api, baseUrl, models) {
     entries.push(item);
   }
   return {
-    baseUrl,
+    baseURL,
     api,
     apiKeyEnv: MAGPIE_REF,
     models: entries,

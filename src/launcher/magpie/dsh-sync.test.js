@@ -26,6 +26,10 @@ test('syncDshToMagpieGateway upserts magpie channels while preserving user provi
       '      custom-openai:',
       '        api: openai-completions',
       '        baseUrl: https://api.example.com/v1',
+      '      magpie:',
+      '        baseUrl: http://127.0.0.1:19999/v1',
+      '        apiKeyEnv: MAGPIE_GATEWAY_KEY',
+      '        models: [{ id: legacy-route }]',
     ].join('\n'));
 
     const res = await syncDshToMagpieGateway({
@@ -47,6 +51,12 @@ test('syncDshToMagpieGateway upserts magpie channels while preserving user provi
     assert.match(yaml, /magpie:/);
     assert.match(yaml, /magpie-responses:/);
     assert.match(yaml, /magpie-anthropic:/);
+    const providers = parseDocument(yaml).getIn([0, 'config', 'providers']);
+    assert.equal(providers.getIn(['magpie', 'baseURL']), 'http://127.0.0.1:3425/v1');
+    assert.equal(providers.getIn(['magpie', 'baseUrl']), undefined);
+    assert.equal(providers.getIn(['magpie', 'models', 0, 'id']), 'deepseek-chat');
+    assert.equal(providers.getIn(['magpie-responses', 'baseURL']), 'http://127.0.0.1:3425/v1');
+    assert.equal(providers.getIn(['magpie-anthropic', 'baseURL']), 'http://127.0.0.1:3425');
     assert.match(yaml, /apiKeyEnv: MAGPIE_GATEWAY_KEY/);
     const creds = fs.readFileSync(path.join(dshHome, '.credentials.yaml'), 'utf8');
     assert.match(creds, /^version:\s*1$/m);
@@ -242,7 +252,7 @@ test('syncDshToMagpieGateway handles config: {}, 4-space indent, custom gateway 
 
     const profileDoc = parseDocument(fs.readFileSync(profilePatch, 'utf8'), { uniqueKeys: true });
     assert.equal(profileDoc.errors.length, 0);
-    assert.equal(profileDoc.getIn([0, 'config', 'providers', 'magpie', 'baseUrl']), 'http://127.0.0.1:4555/v1');
+    assert.equal(profileDoc.getIn([0, 'config', 'providers', 'magpie', 'baseURL']), 'http://127.0.0.1:4555/v1');
 
     const homeDoc = parseDocument(fs.readFileSync(homePatch, 'utf8'), { uniqueKeys: true });
     assert.equal(homeDoc.errors.length, 0);
