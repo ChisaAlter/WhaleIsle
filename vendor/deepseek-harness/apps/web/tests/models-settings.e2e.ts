@@ -99,13 +99,33 @@ describe('web e2e: Models settings page configures a dormant provider', () => {
     }
   })
 
+  it('offers ChatGPT sign-in before opening the provider editor', async () => {
+    onTestFailed(() => saveFailureShot(page, 'web-e2e-models-chatgpt-sign-in'))
+    await openSettings(page, 'zh')
+    const dialog = page.getByRole('dialog', { name: '设置' })
+    await dialog.waitFor({ timeout: 10_000 })
+    await dialog.getByRole('button', { name: '模型', exact: true }).click()
+    await dialog.getByRole('heading', { name: 'ChatGPT 订阅', exact: true }).waitFor({ timeout: 10_000 })
+    const signIn = dialog.getByRole('button', { name: '使用 ChatGPT 登录', exact: true })
+    await signIn.waitFor({ timeout: 10_000 })
+    expect(await signIn.isEnabled()).toBe(true)
+
+    await dialog.getByRole('button', { name: '添加模型提供商' }).click()
+    await dialog.getByRole('tab', { name: '第三方模型提供商' }).waitFor({ timeout: 10_000 })
+    expect(await signIn.count()).toBe(1)
+    expect(await signIn.isVisible()).toBe(true)
+
+    await dialog.getByRole('button', { name: '取消', exact: true }).click()
+    await dialog.getByRole('button', { name: '关闭', exact: true }).click()
+  }, 60_000)
+
   it('opens the add card over the dormant directory vocabulary', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-models-empty'))
     await openSettings(page, 'zh')
     const dialog = page.getByRole('dialog', { name: '设置' })
     await dialog.waitFor({ timeout: 10_000 })
     await dialog.getByRole('button', { name: '模型', exact: true }).click()
-    await dialog.getByText('填入各提供商的 API 密钥即可使用其模型。').waitFor({ timeout: 10_000 })
+    await dialog.getByText('连接账号或配置模型提供商。').waitFor({ timeout: 10_000 })
     // The dormant pi-ai adapter contributes its whole installed catalog; no
     // provider is configured yet, so the page is one add button.
     const add = dialog.getByRole('button', { name: '添加模型提供商' })

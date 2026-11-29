@@ -431,7 +431,7 @@ describe('ProviderEditor and ModelsSection OAuth integration', () => {
     expect(screen.queryByLabelText(en.keyInput)).toBeNull()
   })
 
-  it('auto-activates an unconfigured openai provider on Add Provider OAuth success and shows Signed in dot on row', async () => {
+  it('signs in from the Models landing state and activates the built-in OpenAI provider', async () => {
     vi.spyOn(window, 'open').mockImplementation(() => null)
     let currentProviders: Record<string, JsonValue> = {}
     let signedIn = false
@@ -520,8 +520,13 @@ describe('ProviderEditor and ModelsSection OAuth integration', () => {
     }
     render(<ModelsSection {...injected} />)
 
+    expect(screen.getByRole('heading', { name: en.oauthChatGptSubscription })).toBeTruthy()
+    const signIn = screen.getByRole('button', { name: en.oauthSignInChatGpt })
     fireEvent.click(screen.getByRole('button', { name: en.add }))
-    fireEvent.click(screen.getByRole('button', { name: en.oauthSignInChatGpt }))
+    expect(screen.getByRole('button', { name: en.oauthSignInChatGpt })).toBe(signIn)
+    fireEvent.click(screen.getByRole('button', { name: en.cancel }))
+    fireEvent.click(signIn)
+    expect(startStream).toHaveBeenCalledWith('llm-pi-ai/openai', 'oauth', expect.any(AbortSignal))
 
     await waitFor(() => {
       expect(mutate).toHaveBeenCalledWith(
@@ -536,6 +541,8 @@ describe('ProviderEditor and ModelsSection OAuth integration', () => {
       const rowItem = screen.getByText('OpenAI').closest('li')
       expect(rowItem).toBeTruthy()
       expect(within(rowItem!).getByText(en.accountSignedIn)).toBeTruthy()
+      expect(screen.getByText(en.oauthConnectedChatGpt)).toBeTruthy()
+      expect(screen.getByRole('button', { name: en.oauthManageUsage })).toBeTruthy()
     })
   })
 })

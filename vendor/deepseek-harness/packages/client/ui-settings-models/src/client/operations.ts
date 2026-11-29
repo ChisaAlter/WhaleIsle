@@ -246,3 +246,13 @@ export function createModelsOperations(ctx: ClientContext): ModelsOperations {
     },
   }
 }
+
+/** Persist the built-in provider defaults after its first successful OAuth login. */
+export function activateOAuthProvider(
+  operations: ModelsOperations,
+  namespace: string,
+  path: readonly string[],
+  revision: number,
+): Promise<SettingsWriteOutcome> {
+  return operations.writeSettings(namespace, [{ op: 'set', path: [...path], value: {} }], revision)
+}

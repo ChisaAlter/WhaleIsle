@@ -24,6 +24,8 @@ const CHATGPT_USAGE_URL = 'https://chatgpt.com/settings/usage'
 export interface ProviderOAuthControlProps {
   /** Provider route id (e.g. `'openai'`, `'openai-codex'`). */
   provider: string
+  /** Title for a featured settings card; omit for the inline editor. */
+  title?: string
   /** Credential record key (`llm-pi-ai/<provider>`). */
   oauthKey: string
   /** Registered authorization flow metadata from `authorization.list()`. */
@@ -57,7 +59,7 @@ interface ActivePrompt {
  * @returns the OAuth sign-in or connected control, or null when no method is offered.
  */
 export function ProviderOAuthControl(props: ProviderOAuthControlProps): ReactNode {
-  const { provider, oauthKey, oauthFlow, oauthCredential, hasApiKeyConflict = false, disabled = false, operations, t } = props
+  const { provider, title, oauthKey, oauthFlow, oauthCredential, hasApiKeyConflict = false, disabled = false, operations, t } = props
   const oauthMethod = oauthFlow.methods.find(method => method.id === 'oauth') ?? oauthFlow.methods[0]
   const [running, setRunning] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
@@ -90,6 +92,10 @@ export function ProviderOAuthControl(props: ProviderOAuthControlProps): ReactNod
 
   const isOpenAi = provider === 'openai'
   const signInLabel = isOpenAi ? t('oauthSignInChatGpt') : oauthMethod.label
+  const featured = title !== undefined
+  const boxClass = featured ? styles['oauthBox'] + ' ' + styles['oauthFeatured'] : styles['oauthBox']
+  const heading = featured ? <h3 className={styles['oauthTitle']}>{title}</h3> : null
+  const hint = isOpenAi ? <p className={styles[featured ? 'oauthDescription' : 'advancedHint']}>{t('oauthChatGptHint')}</p> : null
 
   const handleEvent = (
     event: AuthorizationStreamEvent,
@@ -229,12 +235,15 @@ export function ProviderOAuthControl(props: ProviderOAuthControlProps): ReactNod
 
   if (oauthCredential?.configured === true && !running) {
     return (
-      <div className={styles['oauthBox']}>
+      <div className={boxClass}>
         <div className={styles['oauthRow']}>
-          <span className={styles['accountStatus']}>
-            <span className={`${styles['credentialDot']} ${styles['credentialDotConfigured']}`} aria-hidden="true" />
-            {isOpenAi ? t('oauthConnectedChatGpt') : t('accountSignedIn')}
-          </span>
+          <div className={styles['oauthIdentity']}>
+            {heading}
+            <span className={styles['accountStatus']}>
+              <span className={`${styles['credentialDot']} ${styles['credentialDotConfigured']}`} aria-hidden="true" />
+              {isOpenAi ? t('oauthConnectedChatGpt') : t('accountSignedIn')}
+            </span>
+          </div>
           <div className={styles['oauthActions']}>
             {isOpenAi
               ? (
@@ -270,10 +279,11 @@ export function ProviderOAuthControl(props: ProviderOAuthControlProps): ReactNod
   }
 
   return (
-    <div className={styles['oauthBox']}>
+    <div className={boxClass}>
       {running
         ? (
           <>
+            {heading}
             <div className={styles['oauthRow']}>
               <span className={styles['advancedHint']}>{notice?.message ?? t('oauthSigningIn')}</span>
               <div className={styles['oauthActions']}>
@@ -361,16 +371,17 @@ export function ProviderOAuthControl(props: ProviderOAuthControlProps): ReactNod
         : (
           <>
             <div className={styles['oauthRow']}>
+              {featured ? <div className={styles['oauthIdentity']}>{heading}{hint}</div> : null}
               <Button
-                size="sm"
-                variant="outline"
+                size={featured ? 'md' : 'sm'}
+                variant={featured ? 'primary' : 'outline'}
                 disabled={disabled}
                 onClick={() => { void startSignIn() }}
               >
                 {signInLabel}
               </Button>
             </div>
-            {isOpenAi ? <p className={styles['advancedHint']}>{t('oauthChatGptHint')}</p> : null}
+            {featured ? null : hint}
           </>
         )}
       {error !== undefined ? <p className={styles['error']}>{error}</p> : null}
