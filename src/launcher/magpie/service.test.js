@@ -251,7 +251,7 @@ test('update rolls back to previous healthy version when newly staged version ex
   });
 });
 
-test('external Magpie ownership blocks destructive lifecycle actions and returns official release URL on update', async () => {
+test('external Magpie updates through its own updater without allowing launcher stop or uninstall', async () => {
   await withOwnedTempDir('magpie-svc-external-', async (sandbox) => {
     const desktopStateDir = path.join(sandbox, 'state');
     const root = path.join(desktopStateDir, 'components', 'magpie');
@@ -259,7 +259,16 @@ test('external Magpie ownership blocks destructive lifecycle actions and returns
     fs.mkdirSync(configDir, { recursive: true });
     fs.writeFileSync(path.join(configDir, 'settings.json'), JSON.stringify({ port: 3425 }));
     fs.writeFileSync(path.join(configDir, 'web-page.json'), JSON.stringify({ port: 3430, key: 'extk' }));
+    const addr = '127.0.0.1:3425';
+    const listening = path.join(configDir, 'gateway.json');
+    fs.writeFileSync(listening, JSON.stringify({ addr, pid: 8888 }));
+    const exe = path.join(sandbox, 'magpie.exe');
+    fs.writeFileSync(exe, 'external Magpie');
     const asset = platformAssetName('win32', 'x64');
+    let runningVersion = '0.1.4708';
+    let busy = true;
+    let restartOnUpdate = false;
+    let updates = 0;
 
     const svc = createMagpieService({
       desktopStateDir,
@@ -269,6 +278,23 @@ test('external Magpie ownership blocks destructive lifecycle actions and returns
       devPackage: '',
       platform: 'win32',
       arch: 'x64',
+      resolveExternalExecutable: async (pid) => {
+        assert.equal(pid, 8888);
+        return exe;
+      },
+      runExternalUpdater: async (file, address, onProgress) => {
+        assert.equal(file, exe);
+        assert.equal(address, addr);
+        updates++;
+        onProgress(50);
+        if (restartOnUpdate) runningVersion = '0.1.4710';
+      },
+      execFile: async (file, args) => {
+        assert.equal(file, exe);
+        assert.deepEqual(args, ['--version']);
+        return 'magpie 0.1.4710\n';
+      },
+      externalRestartWaitMs: 0,
       fetchImpl: async (url) => {
         const s = String(url);
         if (s.endsWith('/releases/latest')) {
@@ -281,7 +307,8 @@ test('external Magpie ownership blocks destructive lifecycle actions and returns
         return new Response('', { status: 404 });
       },
       fetchJson: async (url) => {
-        if (String(url) === 'http://127.0.0.1:3425/') return { name: 'magpie', version: '0.1.4708', pid: 8888 };
+        if (String(url) === `http://${addr}/`) return { name: 'magpie', version: runningVersion, pid: 8888 };
+        if (String(url) === `http://${addr}/v1/magpie/concurrency`) return { requests: busy ? 1 : 0, waiting: 0, tools: 0 };
         throw new Error('unexpected');
       },
     });
@@ -291,12 +318,31 @@ test('external Magpie ownership blocks destructive lifecycle actions and returns
     assert.equal(row.updateAvailable, true);
     assert.equal(row.capabilities.canStop, false);
     assert.equal(row.capabilities.canUninstall, false);
-    assert.equal(row.capabilities.canUpdate, false);
-    assert.equal(row.capabilities.externalUpdateUrl, 'https://github.com/yetone/magpie/releases/tag/v0.1.4710');
+    assert.equal(row.capabilities.canUpdate, true);
 
-    const updateRes = await svc.update();
+    assert.match((await svc.update()).message, /正在处理请求/);
+    busy = false;
+    fs.writeFileSync(listening, JSON.stringify({ addr, pid: 9999 }));
+    assert.match((await svc.update()).message, /无法确认本机 Magpie/);
+    assert.equal(updates, 0);
+    fs.writeFileSync(listening, JSON.stringify({ addr, pid: 8888 }));
+    const phases = [];
+    const updateRes = await svc.update(({ phase }) => phases.push(phase));
     assert.equal(updateRes.ok, true);
-    assert.equal(updateRes.externalUrl, 'https://github.com/yetone/magpie/releases/tag/v0.1.4710');
+    assert.equal(updates, 1);
+    assert.equal(updateRes.component.installedVersion, '0.1.4708');
+    assert.match(updateRes.message, /已安装 Magpie v0\.1\.4710，尚未检测到网关切换/);
+    assert.deepEqual(phases, ['check', 'download', 'wait', 'done']);
+    assert.equal(svc.installed(), null);
+    assert.equal(fs.readFileSync(exe, 'utf8'), 'external Magpie');
+
+    restartOnUpdate = true;
+    const restarted = await svc.update();
+    assert.equal(restarted.ok, true);
+    assert.equal(restarted.message, undefined);
+    assert.equal(restarted.component.installedVersion, '0.1.4710');
+    assert.equal(restarted.component.updateAvailable, false);
+    assert.equal(updates, 2);
 
     const stopRes = await svc.stop();
     assert.equal(stopRes.ok, false);

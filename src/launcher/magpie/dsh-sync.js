@@ -13,6 +13,7 @@ const MAGPIE_LEGACY_REF = 'MAGPIE_API_KEY';
 const PROFILE_PATCH = ['profiles', 'web', 'cordis.patch.yml'];
 const PROFILE_LOCK_TARGET = ['profiles', 'web', 'package.json'];
 const MAGPIE_CHANNEL_NAMES = ['magpie', 'magpie-responses', 'magpie-anthropic'];
+const HARNESS_REASONING_LEVELS = new Set(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
 
 const LOCK_RETRY_INITIAL_MS = 20;
 const LOCK_RETRY_MAX_MS = 200;
@@ -551,6 +552,23 @@ function readMagpieGatewayKey(dshHome) {
   return 'magpie';
 }
 
+/** @param {any} model */
+function gatewayReasoningEfforts(model) {
+  if (model.reasoning === false) return false;
+  /** @type {unknown[]} */
+  const levels = Array.isArray(model.reasoning_levels) ? model.reasoning_levels
+    : Array.isArray(model.supported_reasoning_levels)
+      ? model.supported_reasoning_levels.map((/** @type {{ effort?: unknown } | null} */ level) => level?.effort)
+      : [];
+  const efforts = Object.fromEntries(levels.flatMap(wire => {
+    if (typeof wire !== 'string') return [];
+    const level = wire === 'none' ? 'off' : wire;
+    return HARNESS_REASONING_LEVELS.has(level) ? [[level, wire]] : [];
+  }));
+  // Harness requires a named thinking level, not just an off switch.
+  return Object.keys(efforts).some(level => level !== 'off') ? efforts : undefined;
+}
+
 /**
  * Build channel config object for `providers.<channelName>` inside `llm-pi-ai`.
  * @param {string} api
@@ -570,6 +588,11 @@ function buildChannelSpec(api, baseURL, models) {
     if (typeof model.max_tokens === 'number' && model.max_tokens > 0) item.maxTokens = model.max_tokens;
     if (typeof model.compaction_threshold === 'number' && model.compaction_threshold > 0) {
       item.compactionThreshold = model.compaction_threshold;
+    }
+    const efforts = gatewayReasoningEfforts(model);
+    if (efforts !== undefined) item.reasoningEfforts = efforts;
+    if (efforts && api === 'openai-completions') {
+      item.compat = { supportsReasoningEffort: true, thinkingFormat: 'openai' };
     }
     entries.push(item);
   }
@@ -663,7 +686,7 @@ function upsertMagpieChannelsAst(raw, channels) {
 
 /**
  * Upsert Magpie provider channels into `<dshHome>/profiles/web/cordis.patch.yml`
- * when reusing an external Magpie instance that lacks `DSH_HOME` in its env.
+ * from the running Magpie gateway's model catalog.
  * Preserves any non-Magpie providers and skips channels with foreign `apiKeyEnv`.
  * @param {{ dshHome: string, gatewayAddr: string, fetchJson?: (url: string, init?: RequestInit) => Promise<any>, fetchImpl?: (url: string, init?: RequestInit) => Promise<Response> }} options
  */

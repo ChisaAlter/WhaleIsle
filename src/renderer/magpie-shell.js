@@ -10,10 +10,10 @@
   }
 
   const OWNERSHIP_LABELS = {
-    external: '已复用本机 Magpie',
-    'external-ui-companion': '已复用本机 Magpie',
-    'managed-shared-config': '托管 · 共享本机配置',
-    managed: '托管 Magpie',
+    external: '本机实例',
+    'external-ui-companion': '本机实例',
+    'managed-shared-config': '托管 · 共享配置',
+    managed: '启动器托管',
   };
 
   /** @param {any} meta */
@@ -23,31 +23,21 @@
     document.documentElement.toggleAttribute('data-ds-dark-theme', dark);
     document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
 
-    const badge = document.getElementById('magpie-ownership');
+    const ownership = document.getElementById('magpie-ownership');
     const label = OWNERSHIP_LABELS[/** @type {keyof typeof OWNERSHIP_LABELS} */ (meta.ownership)] || '';
-    if (badge) {
-      badge.textContent = label;
-      badge.hidden = !label;
+    if (ownership) {
+      ownership.textContent = label;
+      ownership.hidden = !label;
     }
     const ver = document.getElementById('magpie-version');
     if (ver) {
       ver.textContent = meta.version ? `v${meta.version}` : '';
-    }
-    const updateBtn = document.getElementById('magpie-update-btn');
-    if (updateBtn) {
-      const hasExternalUpdate = Boolean(meta.externalUpdateUrl && meta.latestVersion);
-      updateBtn.hidden = !hasExternalUpdate;
-      if (hasExternalUpdate) {
-        updateBtn.textContent = `发现新版 v${meta.latestVersion}`;
-      }
+      ver.hidden = !meta.version;
     }
   }
 
   document.getElementById('magpie-reload-btn')?.addEventListener('click', () => {
     shell.reloadPage?.();
-  });
-  document.getElementById('magpie-update-btn')?.addEventListener('click', () => {
-    void shell.openExternalUpdate?.();
   });
 
   if (typeof shell.onMeta === 'function') {

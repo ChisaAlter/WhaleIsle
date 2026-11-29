@@ -168,11 +168,6 @@ function attachShellIpc(win, deps) {
     }
     view.webContents.reload?.();
   });
-  contents.ipc.handle('magpie:open-external-update', async (event) => {
-    if (!isOwnedSender(event)) throw new Error('Unauthorized Magpie shell sender');
-    const url = deps.getMeta().externalUpdateUrl;
-    return isHttpOrHttpsUrl(url) ? deps.openExternalHttp(url) : false;
-  });
 
   let lastStateKey = '';
   const syncState = () => {
@@ -190,8 +185,6 @@ function attachShellIpc(win, deps) {
  *   url: string,
  *   ownership?: string,
  *   version?: string,
- *   latestVersion?: string,
- *   externalUpdateUrl?: string,
  *   theme?: { scheme?: string },
  *   activate?: boolean,
  *   onClose?: (() => void) | null,
@@ -210,8 +203,6 @@ function openMagpieWindow(options) {
   const meta = {
     ownership: options.ownership || 'managed',
     version: options.version || '',
-    latestVersion: options.latestVersion || '',
-    externalUpdateUrl: options.externalUpdateUrl || '',
     theme,
   };
 
@@ -272,7 +263,6 @@ function openMagpieWindow(options) {
 
   const { syncState } = attachShellIpc(win, {
     nativeMotion,
-    openExternalHttp,
     getMeta: () => activeMeta,
     getView: () => activeView,
     getTargetUrl: () => activeTargetUrl,
