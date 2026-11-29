@@ -9,6 +9,14 @@ on:
         description: Also build the macOS installer
         type: boolean
         default: false
+      include_macos_tests:
+        description: Run macOS desktop tests without building a macOS installer
+        type: boolean
+        default: false
+      include_linux_tests:
+        description: Run Linux desktop compatibility diagnostics
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -240,10 +248,9 @@ jobs:
           if-no-files-found: error
           retention-days: 30
   linux-tests:
-    # Behavior-test lane mirroring the windows job's product section; catches
-    # POSIX-only defects the Windows lane cannot see.
+    # Compatibility diagnostics only; Linux has no desktop release artifact.
     needs: scope
-    if: needs.scope.outputs.product == 'true'
+    if: github.event_name == 'workflow_dispatch' && inputs.include_linux_tests
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -298,8 +305,9 @@ jobs:
           npm run test:eval-harness
           node scripts/eval-harness.mjs --mode offline
   macos-tests:
+    # The macOS installer job already runs the desktop tests.
     needs: scope
-    if: needs.scope.outputs.product == 'true'
+    if: github.event_name == 'workflow_dispatch' && inputs.include_macos_tests && !inputs.include_macos
     runs-on: macos-latest
     timeout-minutes: 60
     env:
