@@ -580,7 +580,8 @@ test('controller direct star failure falls back to browser error state and handl
     errorCode: 'auth-failed',
   });
 
-  // Clicking primary action again in browser mode opens repo in external browser & snoozes 7 days
+  // Clicking primary action again in browser mode opens repo in external browser & snoozes 5 days
+  assert.equal(SNOOZE_DURATION_MS, 5 * 24 * 60 * 60 * 1000);
   await h1.controller.handleAction({ type: 'star' });
   assert.deepEqual(h1.openedUrls, [REPO_URL]);
   assert.equal(h1.controller.getView().visible, false);

@@ -9380,7 +9380,6 @@
         "'content' is possibly 'null'.": 4,
         "'contextEl' is possibly 'null'.": 8,
         "'detail' is possibly 'null'.": 6,
-        "'detailsEl' is possibly 'null'.": 3,
         "'dialog' is possibly 'null'.": 4,
         "'hintEl' is possibly 'null'.": 3,
         "'iconHost' is possibly 'null'.": 4,

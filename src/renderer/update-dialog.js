@@ -3,6 +3,9 @@
 const api = window.dshUpdateDialog;
 let view;
 let responding = false;
+let detailsExpanded = false;
+let detailsCharCount = 0;
+let detailsLocale = 'zh-CN';
 
 // The dialog is a transparent child BrowserWindow: the shell token table
 // (`dsh-webui-tokens.css`) ships its dark half behind `data-ds-dark-theme`.
@@ -22,10 +25,14 @@ function respond(index) {
   void api.respond(view.revision, index, downloadMode).catch(() => { responding = false; });
 }
 document.getElementById('close').addEventListener('click', () => { respond(view.cancelId); });
+document.getElementById('request-details-toggle')?.addEventListener('click', () => {
+  detailsExpanded = !detailsExpanded;
+  syncDetailsToggle();
+});
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && view !== undefined) { event.preventDefault(); respond(view.cancelId); }
   if (event.key !== 'Tab') return;
-  const controls = [...document.querySelectorAll('button:not(:disabled):not([tabindex="-1"]), input:not(:disabled), #content:not([hidden]), #request-secret:not([hidden]), details:not([hidden]) > summary, details[open]:not([hidden]) > pre')]
+  const controls = [...document.querySelectorAll('button:not(:disabled):not([tabindex="-1"]), input:not(:disabled), #content:not([hidden]), #request-secret:not([hidden]), #request-details[tabindex="0"]:not([hidden]), details:not([hidden]) > summary, details[open]:not([hidden]) > pre')]
     .filter((el) => !(/** @type {HTMLElement} */ (el)).hidden && !el.closest('[hidden]'));
   if (!controls.length) return;
   const current = controls.indexOf(document.activeElement);
@@ -107,21 +114,144 @@ function renderContext(state) {
   contextEl.textContent = state.context || '';
   contextEl.hidden = !state.context;
 }
+/**
+ * Split confirmation details into optional compact metadata and main body text.
+ * @param {unknown} rawDetails
+ * @returns {{ meta: string, body: string, collapsible: boolean }}
+ */
+function splitRequestDetails(rawDetails) {
+  const normalized = String(rawDetails ?? '').replace(/\r\n/g, '\n').trim();
+  if (!normalized) {
+    return { meta: '', body: '', collapsible: false };
+  }
+  const splitIdx = normalized.indexOf('\n\n');
+  if (splitIdx > 0) {
+    const firstBlock = normalized.slice(0, splitIdx).trim();
+    const rest = normalized.slice(splitIdx + 2).trim();
+    if (firstBlock && rest && firstBlock.length <= 260 && firstBlock.split('\n').length <= 3) {
+      const collapsible =
+        rest.length > 120
+        || rest.split('\n').length > 3
+        || normalized.length > 180
+        || normalized.split('\n').length > 4;
+      return { meta: firstBlock, body: rest, collapsible };
+    }
+  }
+  const collapsible = normalized.length > 180 || normalized.split('\n').length > 4;
+  return { meta: '', body: normalized, collapsible };
+}
+
+/**
+ * @param {string} locale
+ * @param {boolean} expanded
+ * @param {number} charCount
+ * @returns {string}
+ */
+function formatDetailsToggleLabel(locale, expanded, charCount) {
+  if (locale === 'en') {
+    return expanded ? 'Hide details' : `Show details (${charCount} chars)`;
+  }
+  return expanded ? '收起详细内容' : `展开详细内容（共 ${charCount} 字）`;
+}
+
+function syncDetailsToggle() {
+  const toggleEl = /** @type {HTMLButtonElement | null} */ (document.getElementById('request-details-toggle'));
+  const toggleLabelEl = document.getElementById('request-details-toggle-label');
+  const detailsEl = /** @type {HTMLElement | null} */ (document.getElementById('request-details'));
+  if (!toggleEl || !toggleLabelEl || !detailsEl) return;
+  toggleEl.setAttribute('aria-expanded', String(detailsExpanded));
+  toggleLabelEl.textContent = formatDetailsToggleLabel(detailsLocale, detailsExpanded, detailsCharCount);
+  detailsEl.hidden = !detailsExpanded;
+  detailsEl.tabIndex = detailsExpanded ? 0 : -1;
+  if (detailsExpanded) detailsEl.scrollTop = 0;
+}
+
+/** @param {boolean} clearMeta */
+function resetRequestDetailsBox(clearMeta) {
+  const metaEl = document.getElementById('request-meta');
+  const detailsBox = /** @type {HTMLElement | null} */ (document.getElementById('request-details-box'));
+  const toggleEl = /** @type {HTMLButtonElement | null} */ (document.getElementById('request-details-toggle'));
+  const toggleLabelEl = document.getElementById('request-details-toggle-label');
+  const detailsEl = /** @type {HTMLElement | null} */ (document.getElementById('request-details'));
+  if (clearMeta && metaEl) {
+    metaEl.textContent = '';
+    metaEl.hidden = true;
+  }
+  if (detailsBox) {
+    detailsBox.hidden = true;
+    detailsBox.dataset.collapsible = 'false';
+  }
+  if (toggleEl) {
+    toggleEl.hidden = true;
+    toggleEl.setAttribute('aria-expanded', 'false');
+  }
+  if (toggleLabelEl) toggleLabelEl.textContent = '';
+  if (detailsEl) {
+    detailsEl.textContent = '';
+    detailsEl.hidden = true;
+    detailsEl.tabIndex = -1;
+  }
+}
+
+/** @param {{ details?: unknown, isSecret?: boolean }} req */
+function applyRequestDetails(req) {
+  if (req.isSecret) {
+    resetRequestDetailsBox(true);
+    return;
+  }
+  const parsed = splitRequestDetails(req.details);
+  const metaEl = document.getElementById('request-meta');
+  if (metaEl) {
+    metaEl.textContent = parsed.meta;
+    metaEl.hidden = !parsed.meta;
+  }
+  if (!parsed.body) {
+    resetRequestDetailsBox(false);
+    return;
+  }
+  const detailsBox = /** @type {HTMLElement | null} */ (document.getElementById('request-details-box'));
+  const toggleEl = /** @type {HTMLButtonElement | null} */ (document.getElementById('request-details-toggle'));
+  const toggleLabelEl = document.getElementById('request-details-toggle-label');
+  const detailsEl = /** @type {HTMLElement | null} */ (document.getElementById('request-details'));
+  if (detailsBox) {
+    detailsBox.hidden = false;
+    detailsBox.dataset.collapsible = parsed.collapsible ? 'true' : 'false';
+  }
+  if (detailsEl) detailsEl.textContent = parsed.body;
+  detailsCharCount = parsed.body.length;
+  if (parsed.collapsible) {
+    if (toggleEl) toggleEl.hidden = false;
+    syncDetailsToggle();
+    return;
+  }
+  if (toggleEl) {
+    toggleEl.hidden = true;
+    toggleEl.setAttribute('aria-expanded', 'false');
+  }
+  if (toggleLabelEl) toggleLabelEl.textContent = '';
+  if (detailsEl) {
+    detailsEl.hidden = false;
+    detailsEl.tabIndex = -1;
+  }
+}
+
 function renderRequestCard(state) {
   const card = document.getElementById('request-card');
   const captionEl = document.getElementById('request-caption');
   const summaryEl = document.getElementById('request-summary');
   const secretEl = document.getElementById('request-secret');
-  const detailsEl = document.getElementById('request-details');
   const hintEl = document.getElementById('request-hint');
   const dialog = document.getElementById('dialog');
   const req = state.kind !== 'update' ? state.requestSection : null;
+  detailsExpanded = false;
+  detailsCharCount = 0;
+  detailsLocale = state.locale === 'en' ? 'en' : 'zh-CN';
   if (!req) {
     card.hidden = true;
     captionEl.textContent = '';
     summaryEl.textContent = '';
     secretEl.textContent = '';
-    detailsEl.textContent = '';
+    resetRequestDetailsBox(true);
     hintEl.textContent = '';
     dialog.setAttribute('aria-describedby', 'detail');
     return false;
@@ -134,8 +264,7 @@ function renderRequestCard(state) {
   summaryEl.hidden = !req.summary;
   secretEl.textContent = req.isSecret ? (req.details || '') : '';
   secretEl.hidden = !(req.isSecret && req.details);
-  detailsEl.textContent = !req.isSecret ? (req.details || '') : '';
-  detailsEl.hidden = !(!req.isSecret && req.details);
+  applyRequestDetails(req);
   hintEl.textContent = req.hint || '';
   hintEl.hidden = !req.hint;
   card.hidden = false;

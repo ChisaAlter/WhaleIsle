@@ -519,10 +519,10 @@ function makeBench(options = {}) {
         )
   const Pill = ({ active, onClick, children, ...rest }) =>
     onClick ? h('button', { type: 'button', 'aria-pressed': active ? 'true' : 'false', onClick, ...rest }, children) : h('span', rest, children)
-  const SegmentedTabs = ({ items, value, onChange, label }) =>
+  const SegmentedTabs = ({ items, value, onChange, label, className }) =>
     h(
       'div',
-      { role: 'tablist', 'aria-label': label },
+      { role: 'tablist', 'aria-label': label, className },
       items.map((item) =>
         h('button', {
           key: item.value,
@@ -1027,12 +1027,31 @@ test('threads 5 groups, approve/stop/retry/resolve, right-click 2-step delete, d
     await act(async () => { runCard.click() })
     await act(async () => { await new Promise((r) => setTimeout(r, 20)) })
 
-    // Verify worker retained as continuable subagent session
+    // Verify coordinator and worker retained with conversation facet enabled so durable user bubbles stay visible
     assert.ok(
       b.retainedSessions.some(
-        (r) => typeof r.target === 'object' && r.target.childSessionId === 'sess-worker-1' && r.target.parentSessionId === 'sess-coord-main' && r.target.mode === 'continuable',
+        (r) =>
+          r.target === 'sess-coord-main' &&
+          r.opts?.source === 'projects' &&
+          r.opts?.facets?.conversation === true,
       ),
+      'Coordinator retain must request conversation facet',
     )
+    assert.ok(
+      b.retainedSessions.some(
+        (r) =>
+          typeof r.target === 'object' &&
+          r.target.childSessionId === 'sess-worker-1' &&
+          r.target.parentSessionId === 'sess-coord-main' &&
+          r.target.mode === 'continuable' &&
+          r.opts?.source === 'projects' &&
+          r.opts?.facets?.conversation === true,
+      ),
+      'Worker retain must request conversation facet',
+    )
+    assert.ok(b.container.querySelector('.pj-drawer-tabs'), 'Drawer SegmentedTabs must carry .pj-drawer-tabs class')
+    assert.ok(b.container.querySelector('.pj-detail-tabs'), 'Detail SegmentedTabs must carry .pj-detail-tabs class')
+    assert.ok(b.container.querySelectorAll('.pj-topbar-pill').length >= 3, 'Topbar pills must share 28px .pj-topbar-pill class')
 
     // Copy branch name
     const copyBranchBtn = b.container.querySelector('button[aria-label="复制分支名"]')

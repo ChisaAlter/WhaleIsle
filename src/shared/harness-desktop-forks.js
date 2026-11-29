@@ -203,6 +203,8 @@ const FORK_FILE_MARKERS = [
   { file: 'packages/client/ui-conversation/src/client/skeleton/ConversationHeader.tsx', includes: ['data-dsh-header'] },
   { file: 'packages/client/ui-conversation/src/client/skeleton/InputBar.tsx', includes: ['data-dsh-composer'] },
   { file: 'packages/client/ui-chat/src/client/chat/MessageItem.tsx', includes: ['data-dsh-message-role'] },
+  { file: 'packages/client/ui-primitives/src/Pill.module.css', includes: ['--dsw-specific-input-major', '--dsw-menu-backdrop-filter'] },
+  { file: 'packages/client/ui-primitives/src/SegmentedTabs.module.css', includes: ['--dsw-specific-input-major', '--dsw-menu-backdrop-filter'] },
   { file: 'packages/client/ui-primitives/src/UserMessageBubble.module.css', includes: ['--dsh-bubble-radius'] },
   { file: 'packages/client/ui-chat/src/client/chat/UserContent.tsx', includes: ['data-dsh-message-bubble'] },
   { file: 'packages/client/ui-chat/src/client/chat/AssistantMarkdown.tsx', includes: ['data-dsh-message-role'] },

@@ -631,6 +631,14 @@ test('full workspace lifecycle: create -> auto-ensure isolated coordinator -> 0-
   assert.equal(b.promptCalls.length, 0, 'Must NEVER send automatic English prompt message');
   assert.equal(b.hostCreatedSessions.length, 1);
   assert.equal(b.hostCreatedSessions[0].presentation?.owner, 'dsh-project');
+  assert.ok(
+    b.retainedSessions.some(
+      (r) =>
+        r.opts?.source === 'projects' &&
+        r.opts?.facets?.conversation === true,
+    ),
+    'Coordinator session retain must request facets.conversation = true',
+  );
 
   const persistedList = await b.service.listProjects();
   assert.equal(persistedList.length, 1);

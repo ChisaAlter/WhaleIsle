@@ -374,6 +374,10 @@ test('source obeys zero-innerHTML, zero-credential-leak, and DSHD token rules', 
     '--dsw-alias-label-primary',
     '--dsw-alias-label-secondary',
     '--dsw-alias-interactive-bg-hover',
+    '--dsw-alias-button-primary-fill',
+    '--dsw-alias-label-primary-foreground',
+    '--dsw-radius-xl',
+    '--dsw-radius-button',
     'html[data-dsh-minimal]',
     'prefers-reduced-motion: reduce',
     'position: fixed',
@@ -452,8 +456,13 @@ test('renders zh and en copy across visible, starring, error, browser fallback, 
   assert.ok(card);
   assert.equal(card.getAttribute('role'), 'region');
   assert.equal(card.getAttribute('aria-modal'), null);
-  assert.ok(card.textContent.includes('支持 WhaleIsle 项目'));
-  assert.ok(card.textContent.includes('喜欢 WhaleIsle 的话，欢迎点个 Star 支持一下。'));
+  assert.ok(card.textContent.includes('给 WhaleIsle 点颗 Star'));
+  assert.ok(card.textContent.includes('你的支持会帮助更多开发者发现这个项目。'));
+  const avatar = card.querySelector('.dshd-sp-avatar');
+  assert.ok(avatar);
+  assert.equal(avatar.getAttribute('src'), '/whale-isle-head.png');
+  assert.equal(card.querySelector('[data-star-action="dismiss-forever"]'), null);
+  assert.equal(card.textContent.includes('不再提醒'), false);
 
   let primary = card.querySelector('.dshd-sp-primary');
   assert.equal(primary.textContent, '一键点 Star');
@@ -461,18 +470,13 @@ test('renders zh and en copy across visible, starring, error, browser fallback, 
   await env.flushMicrotasks();
   assert.deepEqual(env.actionCalls.at(-1), { type: 'star' });
 
-  // Secondary actions & close
+  // Secondary actions & close (only snooze, no dismiss-forever)
   const ghosts = card.querySelectorAll('.dshd-sp-ghost');
-  assert.equal(ghosts.length, 2);
+  assert.equal(ghosts.length, 1);
   assert.equal(ghosts[0].textContent, '稍后再说');
-  assert.equal(ghosts[1].textContent, '不再提醒');
   ghosts[0].click();
   await env.flushMicrotasks();
   assert.deepEqual(env.actionCalls.at(-1), { type: 'snooze' });
-
-  ghosts[1].click();
-  await env.flushMicrotasks();
-  assert.deepEqual(env.actionCalls.at(-1), { type: 'dismiss-forever' });
 
   const closeBtn = card.querySelector('.dshd-sp-close');
   assert.equal(closeBtn.getAttribute('aria-label'), '关闭');
@@ -480,12 +484,13 @@ test('renders zh and en copy across visible, starring, error, browser fallback, 
   await env.flushMicrotasks();
   assert.deepEqual(env.actionCalls.at(-1), { type: 'snooze' });
 
-  // Starring state disables primary and suppresses duplicate click
+  // Starring state disables primary, renders spinner, and suppresses duplicate click
   env.pushView({ visible: true, phase: 'starring', mode: 'direct', locale: 'zh', errorCode: '' });
   primary = card.querySelector('.dshd-sp-primary');
-  assert.equal(primary.textContent, '正在点 Star…');
+  assert.equal(primary.textContent, '点亮中…');
   assert.equal(primary.hasAttribute('disabled'), true);
   assert.equal(primary.getAttribute('aria-busy'), 'true');
+  assert.ok(primary.querySelector('.dshd-sp-spinner'));
   assert.equal(card.querySelectorAll('.dshd-sp-ghost').length, 0);
   assert.equal(card.querySelector('.dshd-sp-close'), null);
   const countBeforeDisabledClick = env.actionCalls.length;
@@ -495,21 +500,22 @@ test('renders zh and en copy across visible, starring, error, browser fallback, 
 
   // Error states switch primary to browser fallback
   env.pushView({ visible: true, phase: 'error', mode: 'direct', locale: 'zh', errorCode: 'auth-failed' });
-  assert.equal(card.querySelector('.dshd-sp-error').textContent, '凭证授权不足，请前往 GitHub 页面点赞');
+  assert.equal(card.querySelector('.dshd-sp-error').textContent, '授权不足，请前往 GitHub 页面点 Star');
   primary = card.querySelector('.dshd-sp-primary');
-  assert.equal(primary.textContent, '打开 GitHub 页面点 Star');
+  assert.equal(primary.textContent, '前往 GitHub 点 Star');
   primary.click();
   await env.flushMicrotasks();
   assert.deepEqual(env.actionCalls.at(-1), { type: 'open-browser' });
 
   env.pushView({ visible: true, phase: 'error', mode: 'browser', locale: 'en', errorCode: 'request-failed' });
   assert.ok(card.textContent.includes('Star WhaleIsle'));
-  assert.ok(card.textContent.includes('Enjoying WhaleIsle? Give it a Star on GitHub.'));
+  assert.ok(card.textContent.includes('Your star helps more developers discover the project.'));
   assert.equal(card.querySelector('.dshd-sp-error').textContent, 'Request failed. Open GitHub to star.');
   assert.equal(card.querySelector('.dshd-sp-primary').textContent, 'Open GitHub to Star');
   const enGhosts = card.querySelectorAll('.dshd-sp-ghost');
+  assert.equal(enGhosts.length, 1);
   assert.equal(enGhosts[0].textContent, 'Later');
-  assert.equal(enGhosts[1].textContent, "Don't remind");
+  assert.equal(card.textContent.includes("Don't remind"), false);
   assert.equal(card.querySelector('.dshd-sp-close').getAttribute('aria-label'), 'Close');
 
   // English direct + starring

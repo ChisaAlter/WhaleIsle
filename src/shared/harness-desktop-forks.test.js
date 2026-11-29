@@ -424,6 +424,8 @@ function makeFixture(t, npmVersion = '0.1.0-rc.5') {
       'packages/client/ui-conversation/src/client/skeleton/ConversationHeader.tsx': 'data-dsh-header\n',
       'packages/client/ui-conversation/src/client/skeleton/InputBar.tsx': 'data-dsh-composer\n',
       'packages/client/ui-chat/src/client/chat/MessageItem.tsx': 'data-dsh-message-role\n',
+      'packages/client/ui-primitives/src/Pill.module.css': '--dsw-specific-input-major\n--dsw-menu-backdrop-filter\n',
+      'packages/client/ui-primitives/src/SegmentedTabs.module.css': '--dsw-specific-input-major\n--dsw-menu-backdrop-filter\n',
       'packages/client/ui-primitives/src/UserMessageBubble.module.css': '--dsh-bubble-radius\n',
       'packages/client/ui-chat/src/client/chat/UserContent.tsx': 'data-dsh-message-bubble\n',
       'packages/client/ui-chat/src/client/chat/AssistantMarkdown.tsx': 'data-dsh-message-role\n',

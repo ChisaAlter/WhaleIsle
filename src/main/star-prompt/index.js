@@ -7,7 +7,7 @@ const {
 } = require('./github-star');
 
 const IDLE_THRESHOLD_MS = 5000;
-const SNOOZE_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
+const SNOOZE_DURATION_MS = 5 * 24 * 60 * 60 * 1000;
 const SUCCESS_HIDE_DELAY_MS = 2000;
 const STAR_PROMPT_CHANNEL = 'shell:star-prompt-changed';
 const VALID_ACTIONS = new Set(['star', 'open-browser', 'snooze', 'dismiss-forever']);

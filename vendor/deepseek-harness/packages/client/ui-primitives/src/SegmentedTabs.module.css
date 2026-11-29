@@ -1,25 +1,34 @@
 .tabs {
   --segmented-tabs-inset: 4px;
+  --dsw-elevation-stroke-color: var(--dsw-alias-border-l2);
+  --dsw-elevation-stroke: 0 0 0 0.5px var(--dsw-elevation-stroke-color);
 
   position: relative;
   display: grid;
   padding: var(--segmented-tabs-inset);
+  border: 0;
   border-radius: var(--dsw-radius-lg);
-  background: var(--dsw-alias-bg-module-platform);
+  background: var(--dsw-specific-input-major);
+  backdrop-filter: var(--dsw-menu-backdrop-filter);
+  box-shadow: inset 0 0 12px 1px rgba(255, 255, 255, 0.25), var(--dsw-elevation-stroke);
 }
 
 .indicator {
+  --dsw-elevation-stroke-color: var(--dsw-alias-border-l3);
+  --dsw-elevation-stroke: 0 0 0 0.5px var(--dsw-elevation-stroke-color);
+
   position: absolute;
   inset: var(--segmented-tabs-inset) auto var(--segmented-tabs-inset) var(--segmented-tabs-inset);
   box-sizing: border-box;
-  border: 0.5px solid var(--dsw-alias-border-l3);
+  border: 0;
   border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-bg-layer-3);
+  background: var(--dsw-alias-interactive-bg-active);
+  box-shadow: var(--dsw-elevation-stroke);
   transition: transform 180ms ease;
   pointer-events: none;
 }
 
-.tab {
+.tabs .tab {
   position: relative;
   justify-content: center;
   height: 34px;
@@ -28,23 +37,44 @@
   font-size: 14px;
   line-height: 20px;
   background: transparent;
+  backdrop-filter: none;
+  box-shadow: none;
   color: var(--dsw-alias-label-secondary);
   transition: color 180ms ease;
 }
 
-.tab[aria-selected='true'] {
+.tabs .tab[aria-selected='true'] {
   background: transparent;
+  box-shadow: none;
   color: var(--dsw-alias-label-primary);
 }
 
 @media (hover: hover) {
-  .tab:hover:not(:disabled) {
+  .tabs .tab:hover:not(:disabled) {
     background: transparent;
+    backdrop-filter: none;
+    box-shadow: none;
     color: var(--dsw-alias-label-primary);
   }
 }
 
-.tab[aria-selected='true'] {
+:global(html[data-dsh-skin='codex']) .tabs,
+:global(html[data-dsh-skin='claude']) .tabs {
+  backdrop-filter: none;
+  box-shadow: var(--dsw-elevation-stroke);
+}
+
+:global(html[data-dsh-skin='codex']) .tabs .tab,
+:global(html[data-dsh-skin='claude']) .tabs .tab {
+  box-shadow: none;
+}
+
+:global(html[data-dsh-skin='codex']) .indicator,
+:global(html[data-dsh-skin='claude']) .indicator {
+  background: var(--dsw-alias-bg-layer-3);
+}
+
+.tabs .tab[aria-selected='true'] {
   font-weight: 500;
 }
 

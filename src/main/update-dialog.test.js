@@ -148,6 +148,8 @@ test('ShellConfirmDialog forwards sanitized tone, attribution, and requestSectio
 test('update-dialog.css follows DSHD design-language token and geometry rules', () => {
   assert.match(css, /border-radius:\s*var\(--dsw-radius-dialog\)/);
   assert.match(css, /border-radius:\s*var\(--dsw-radius-button\)/);
+  assert.match(css, /max-height:\s*min\(560px,\s*calc\(100vh - 64px\)\)/);
+  assert.match(css, /\.request-details-box\[data-collapsible="true"\] \.request-details\s*\{[^}]*max-height:\s*min\(220px,\s*32vh\)/);
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}|rgba?\(/);
   assert.doesNotMatch(css, /data-ds-dark-theme|data-theme|prefers-color-scheme/);
   assert.doesNotMatch(css, /::-webkit-scrollbar/);
@@ -175,4 +177,243 @@ test('ShellConfirmDialog.showQueued serializes concurrent dialogs without cancel
   f.respond(2, 1);
   assert.equal(JSON.stringify(await third), JSON.stringify({ response: 1 }));
   f.dialog.dispose();
+});
+
+function rendererDomFixture() {
+  const elements = new Map();
+  const makeClassList = () => {
+    const set = new Set();
+    return {
+      add: (name) => set.add(name),
+      remove: (name) => set.delete(name),
+      toggle: (name, force) => {
+        if (force === undefined) {
+          if (set.has(name)) set.delete(name); else set.add(name);
+        } else if (force) set.add(name);
+        else set.delete(name);
+      },
+      contains: (name) => set.has(name),
+    };
+  };
+  const makeElement = (tag, id = '') => {
+    const attrs = new Map();
+    const listeners = new Map();
+    const el = {
+      tagName: tag.toUpperCase(),
+      id,
+      hidden: false,
+      disabled: false,
+      tabIndex: 0,
+      scrollTop: 0,
+      textContent: '',
+      className: '',
+      lang: '',
+      type: '',
+      open: false,
+      dataset: {},
+      style: {},
+      children: [],
+      classList: makeClassList(),
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => attrs.get(k) ?? null,
+      removeAttribute: (k) => attrs.delete(k),
+      toggleAttribute: (k, force) => {
+        const next = force === undefined ? !attrs.has(k) : Boolean(force);
+        if (next) attrs.set(k, ''); else attrs.delete(k);
+        return next;
+      },
+      hasAttribute: (k) => attrs.has(k),
+      addEventListener: (type, fn) => {
+        if (!listeners.has(type)) listeners.set(type, []);
+        listeners.get(type).push(fn);
+      },
+      click: () => {
+        for (const fn of listeners.get('click') || []) fn({ preventDefault() {} });
+      },
+      focus() {},
+      closest: () => null,
+      replaceChildren(...nodes) { this.children = nodes; },
+      append(...nodes) { this.children.push(...nodes); },
+    };
+    if (id) elements.set(id, el);
+    return el;
+  };
+
+  for (const [tag, id] of [
+    ['main', 'dialog'],
+    ['span', 'tone-icon'],
+    ['h1', 'title'],
+    ['button', 'close'],
+    ['div', 'context'],
+    ['fieldset', 'download-methods'],
+    ['div', 'download-method-options'],
+    ['div', 'notes-tabs'],
+    ['div', 'content'],
+    ['p', 'detail'],
+    ['section', 'request-card'],
+    ['div', 'request-caption'],
+    ['p', 'request-summary'],
+    ['pre', 'request-secret'],
+    ['div', 'request-meta'],
+    ['div', 'request-details-box'],
+    ['button', 'request-details-toggle'],
+    ['span', 'request-details-toggle-label'],
+    ['div', 'request-details'],
+    ['p', 'request-hint'],
+    ['details', 'technical-details'],
+    ['summary', 'technical-details-label'],
+    ['pre', 'technical-details-content'],
+    ['div', 'actions'],
+  ]) {
+    makeElement(tag, id);
+  }
+  const mainEl = elements.get('dialog');
+  const docListeners = new Map();
+  const doc = {
+    documentElement: makeElement('html'),
+    body: makeElement('body'),
+    activeElement: null,
+    getElementById: (id) => elements.get(id) || null,
+    querySelector: (sel) => (sel === 'main' ? mainEl : null),
+    querySelectorAll: () => [],
+    createElement: (tag) => makeElement(tag),
+    createElementNS: (_ns, tag) => makeElement(tag),
+    addEventListener: (type, fn) => {
+      if (!docListeners.has(type)) docListeners.set(type, []);
+      docListeners.get(type).push(fn);
+    },
+  };
+
+  let onChange;
+  const win = {
+    dshUpdateDialog: {
+      subscribe: (fn) => { onChange = fn; return () => {}; },
+      status: async () => null,
+      respond: async () => {},
+      onTheme: () => {},
+    },
+    addEventListener() {},
+  };
+
+  vm.runInNewContext(renderer, { window: win, document: doc, console });
+  return {
+    elements,
+    pushState(state) { onChange(state); },
+  };
+}
+
+test('confirmation dialog splits metadata, collapses long details by default, toggles, resets on next revision, and preserves short/secret behavior', () => {
+  const f = rendererDomFixture();
+  const baseState = {
+    locale: 'zh-CN',
+    title: '助理请求运行代码',
+    message: '助理请求运行代码',
+    kind: 'confirmation',
+    tone: 'warning',
+    context: '来自acp_delegate / delegate的请求 · 判定等级：代码执行',
+    attribution: { source: '来自acp_delegate / delegate的请求', level: '判定等级：代码执行', tone: 'warning' },
+    detail: '',
+    technicalDetails: '',
+    technicalDetailsLabel: '技术细节',
+    buttons: ['拒绝', '允许一次'],
+    cancelId: 0,
+    closeLabel: '关闭',
+    dangerIds: [1],
+    scheme: 'light',
+    maximized: false,
+  };
+
+  // 1. acp_delegate-style request: metadata visible, long prompt collapsed by default
+  const longPrompt = 'P'.repeat(500);
+  f.pushState({
+    ...baseState,
+    revision: 1,
+    requestSection: {
+      caption: '请求内容',
+      summary: '在已配置代理 codex 上启动一个可以执行命令的子任务',
+      details: `目标目录：/repo\n模型：gpt-6.1-sol | 隔离：shared\n\n${longPrompt}`,
+      hint: '',
+      isSecret: false,
+    },
+  });
+  const metaEl = f.elements.get('request-meta');
+  const detailsBox = f.elements.get('request-details-box');
+  const toggleEl = f.elements.get('request-details-toggle');
+  const toggleLabelEl = f.elements.get('request-details-toggle-label');
+  const detailsEl = f.elements.get('request-details');
+  assert.equal(metaEl.hidden, false);
+  assert.equal(metaEl.textContent, '目标目录：/repo\n模型：gpt-6.1-sol | 隔离：shared');
+  assert.equal(detailsBox.hidden, false);
+  assert.equal(detailsBox.dataset.collapsible, 'true');
+  assert.equal(toggleEl.hidden, false);
+  assert.equal(toggleEl.getAttribute('aria-expanded'), 'false');
+  assert.match(toggleLabelEl.textContent, /展开详细内容（共 500 字）/);
+  assert.equal(detailsEl.hidden, true);
+  assert.equal(detailsEl.textContent, longPrompt);
+
+  toggleEl.click();
+  assert.equal(toggleEl.getAttribute('aria-expanded'), 'true');
+  assert.equal(toggleLabelEl.textContent, '收起详细内容');
+  assert.equal(detailsEl.hidden, false);
+  assert.equal(detailsEl.tabIndex, 0);
+
+  // 2. Single long unsplit block (e.g. 300-char JSON): no meta box, collapsed by default
+  const longJson = 'J'.repeat(300);
+  f.pushState({
+    ...baseState,
+    revision: 2,
+    requestSection: {
+      caption: '请求内容',
+      summary: '修改配置',
+      details: longJson,
+      hint: '',
+      isSecret: false,
+    },
+  });
+  assert.equal(metaEl.hidden, true);
+  assert.equal(detailsBox.hidden, false);
+  assert.equal(detailsBox.dataset.collapsible, 'true');
+  assert.equal(toggleEl.hidden, false);
+  assert.equal(toggleEl.getAttribute('aria-expanded'), 'false');
+  assert.equal(detailsEl.hidden, true);
+  toggleEl.click();
+  assert.equal(detailsEl.hidden, false);
+  assert.equal(detailsEl.textContent, longJson);
+
+  // 3. Short details: shown directly without toggle button
+  f.pushState({
+    ...baseState,
+    revision: 3,
+    requestSection: {
+      caption: '请求内容',
+      summary: '删除记录',
+      details: 'id=1',
+      hint: '',
+      isSecret: false,
+    },
+  });
+  assert.equal(metaEl.hidden, true);
+  assert.equal(detailsBox.hidden, false);
+  assert.equal(detailsBox.dataset.collapsible, 'false');
+  assert.equal(toggleEl.hidden, true);
+  assert.equal(detailsEl.hidden, false);
+  assert.equal(detailsEl.textContent, 'id=1');
+
+  // 4. Secret dialog: uses #request-secret only, hides meta and details box
+  const secretEl = f.elements.get('request-secret');
+  f.pushState({
+    ...baseState,
+    revision: 4,
+    requestSection: {
+      caption: '请求内容',
+      summary: '授权码',
+      details: 'tok-999',
+      hint: '仅显示一次',
+      isSecret: true,
+    },
+  });
+  assert.equal(secretEl.hidden, false);
+  assert.equal(secretEl.textContent, 'tok-999');
+  assert.equal(metaEl.hidden, true);
+  assert.equal(detailsBox.hidden, true);
 });
