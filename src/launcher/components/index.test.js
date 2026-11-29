@@ -565,7 +565,7 @@ test('launcher Magpie open reuses the settings-window path without returning its
   let outcome = { ok: true, url, ownership: 'managed', version: '0.1.4708' };
   const bridge = {
     id: 'magpie',
-    row: () => ({ id: 'magpie', latest: '0.1.4708', capabilities: { externalUpdateUrl: '' } }),
+    row: () => ({ id: 'magpie' }),
     start: t.mock.fn(async (progress) => {
       progress({ phase: 'done', percent: 100 });
       return outcome;

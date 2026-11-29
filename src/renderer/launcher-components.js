@@ -48,7 +48,9 @@
     tool: ['工具', ''],
   };
 
+  /** @type {Record<string, string>} */
   const PHASE_LABELS = {
+    check: '正在检查更新',
     download: '正在下载组件',
     copy: '正在拷贝组件文件',
     verify: '正在校验组件',
@@ -101,7 +103,7 @@
   function rowDetail(row) {
     const bits = [];
     if (row.updateAvailable) {
-      bits.push(`有更新 v${row.version}`);
+      bits.push(`有更新 v${row.latest || row.version}`);
     }
     return bits.length ? bits.join(' · ') : '';
   }
@@ -128,7 +130,6 @@
       canRollback: Boolean(row.previousVersion),
       canUninstall: isInstalled,
       canDeleteData: false,
-      externalUpdateUrl: '',
     };
   }
 
@@ -152,9 +153,8 @@
       buttons.push(btn('start', row.state === 'error' ? '重试启动' : '启动', 'primary'));
     }
     if (caps.canUpdate) {
-      buttons.push(btn('update', `更新至 v${row.latest || row.version}`, 'ghost'));
-    } else if (caps.externalUpdateUrl) {
-      buttons.push(btn('update', `前往更新 v${row.latest || row.version}`, 'ghost'));
+      const reused = row.ownership === 'external' || row.ownership === 'external-ui-companion';
+      buttons.push(btn('update', reused ? '在线更新' : `更新至 v${row.latest || row.version}`, 'ghost'));
     }
     const management = [];
     if (caps.canRollback && row.previousVersion) {

@@ -8102,7 +8102,6 @@
       "TS7053": {
         "Element implicitly has an 'any' type because expression of type 'any' can't be used to index type '{ 'invalid-id': string; 'unknown-component': string; 'unknown-version': string; 'already-installed': string; 'not-installed': string; 'spawn-failed': string; 'early-exit': string; 'payload-missing': string; 'no-newer-version': string; 'nothing-to-rollback': string; 'rollback-payload-missing': string; busy: string; }'.": 1,
         "Element implicitly has an 'any' type because expression of type 'any' can't be used to index type '{ available: string; installed: string; stopped: string; running: string; error: string; unsupported: string; }'.": 2,
-        "Element implicitly has an 'any' type because expression of type 'any' can't be used to index type '{ download: string; copy: string; verify: string; switch: string; spawn: string; wait: string; stop: string; remove: string; retry: string; done: string; error: string; }'.": 1,
         "Element implicitly has an 'any' type because expression of type 'any' can't be used to index type '{ open: string; install: string; start: string; stop: string; update: string; rollback: string; uninstall: string; }'.": 3,
         "Element implicitly has an 'any' type because expression of type 'any' can't be used to index type '{ running: string; error: string; }'.": 3,
         "Element implicitly has an 'any' type because expression of type 'any' can't be used to index type '{ service: string[]; tool: string[]; }'.": 1
