@@ -156,7 +156,7 @@ export function createCatalogManager({
   }
 
   function listDelegationAgents() {
-    return getAgentList().filter((agent) => agent.enabled).map((agent) => ({
+    return getAgentList().filter((agent) => agent.enabled && agent.allowAsSubagent === true).map((agent) => ({
       id: agent.id,
       name: agent.name,
       provider: agent.providerId,

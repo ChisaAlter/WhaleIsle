@@ -173,7 +173,8 @@ const FORK_FILE_MARKERS = [
   { file: 'packages/client/ui-settings-models/scripts/live-fetch-enrich-probe.ts', includes: [] },
   // Presentation skins (Claude / Codex): a family-level skin id and the
   // pre-paint root attribute and skin-selected mascot seats.
-  { file: 'packages/client/ui-theme/src/theme-family.ts', includes: ['ThemeSkinId', 'skin?: ThemeSkinId', 'wallpaper?: string'] },
+  { file: 'packages/client/ui-theme/src/theme-family.ts', includes: ['ThemeSkinId', 'skin?: ThemeSkinId', 'wallpaper?: string', 'export const DEFAULT_GLASS_OPACITY = MIN_GLASS_OPACITY'] },
+  { file: 'packages/client/ui-theme/src/styles/design-platform.css', includes: ['--dsw-alias-glass-opacity: 40%;'] },
   { file: 'packages/client/ui-theme/src/builtin-families.ts', includes: ['CODEX_FAMILY', 'CLAUDE_FAMILY', '--dsh-codex-panel'] },
   { file: 'packages/client/ui-theme/src/theme-settings.ts', includes: ['THEME_SKIN_WALLPAPER_FIELD', 'skinWallpaperEnabled', 'THEME_WINDOW_ACRYLIC_FIELD', 'windowAcrylic', 'windowMaterialSupported'] },
   { file: 'packages/client/ui-theme/src/index.ts', includes: ['skinWallpaperEnabled', 'windowAcrylic'] },
@@ -202,6 +203,8 @@ const FORK_FILE_MARKERS = [
   { file: 'packages/client/ui-conversation/src/client/skeleton/ConversationHeader.tsx', includes: ['data-dsh-header'] },
   { file: 'packages/client/ui-conversation/src/client/skeleton/InputBar.tsx', includes: ['data-dsh-composer'] },
   { file: 'packages/client/ui-chat/src/client/chat/MessageItem.tsx', includes: ['data-dsh-message-role'] },
+  { file: 'packages/client/ui-primitives/src/Pill.module.css', includes: ['--dsw-specific-input-major', '--dsw-menu-backdrop-filter'] },
+  { file: 'packages/client/ui-primitives/src/SegmentedTabs.module.css', includes: ['--dsw-specific-input-major', '--dsw-menu-backdrop-filter'] },
   { file: 'packages/client/ui-primitives/src/UserMessageBubble.module.css', includes: ['--dsh-bubble-radius'] },
   { file: 'packages/client/ui-chat/src/client/chat/UserContent.tsx', includes: ['data-dsh-message-bubble'] },
   { file: 'packages/client/ui-chat/src/client/chat/AssistantMarkdown.tsx', includes: ['data-dsh-message-role'] },

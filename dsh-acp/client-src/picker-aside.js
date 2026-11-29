@@ -1,6 +1,5 @@
 import {
   h,
-  Fragment,
   Input,
   MenuSurface,
   StateDot,
@@ -8,13 +7,94 @@ import {
   IconCheckOutlineRegular,
   IconSettingsOutline16,
 } from './primitives.js';
-import { MEASURE_STYLE, isMacPlatform, railTabLabel } from './utils.js';
+import { MEASURE_STYLE, isMacPlatform, parseModelDisplay, shortEffortLabel } from './utils.js';
 
 function buildModelSelection(catId, model, selected, current) {
   const defaultEffort = model.reasoning?.defaultEffort;
   if (defaultEffort === undefined) return { provider: catId, model: model.id };
   const reasoningEffort = selected ? current?.reasoningEffort ?? defaultEffort : defaultEffort;
   return { provider: catId, model: model.id, reasoningEffort };
+}
+
+function renderInlineEffortPills({
+  cat,
+  model,
+  selected,
+  current,
+  rowEfforts,
+  busy,
+  parsedTitle,
+  chooseModelWithEffort,
+  t,
+}) {
+  if (rowEfforts.length === 0) return null;
+  const activeEffort = selected
+    ? current?.reasoningEffort ?? model.reasoning?.defaultEffort
+    : model.reasoning?.defaultEffort;
+
+  return h(
+    'div',
+    {
+      className: 'dsh-acp-ms-inline-efforts',
+      role: 'group',
+      'aria-label': t('menu.effort'),
+    },
+    rowEfforts.map((choice) => {
+      const isActive = activeEffort === choice.effort;
+      const shortLabel = shortEffortLabel(choice, t('effort.shortDefault'), rowEfforts.length);
+      return h(
+        'button',
+        {
+          key: choice.key,
+          type: 'button',
+          tabIndex: -1,
+          disabled: busy,
+          'data-active': isActive ? 'true' : undefined,
+          className: 'dsh-acp-ms-ef-pill',
+          title: `${parsedTitle} · ${choice.label}`,
+          'aria-label': `${parsedTitle} ${choice.label}`,
+          onClick: (event) => {
+            event.stopPropagation();
+            void chooseModelWithEffort(cat, model, choice.effort);
+          },
+        },
+        shortLabel,
+      );
+    }),
+  );
+}
+
+function resolveRowCheckNode(selectingThis, selected) {
+  if (selectingThis) return h(StateDot, { state: 'ongoing', size: 14 });
+  if (selected) return h(IconCheckOutlineRegular);
+  return null;
+}
+
+function resolveCurrentEffortLabel(selected, rowEfforts, current, model) {
+  if (!selected || rowEfforts.length === 0) return null;
+  const activeEffort = current?.reasoningEffort ?? model.reasoning?.defaultEffort;
+  return rowEfforts.find((choice) => choice.effort === activeEffort)?.label ?? activeEffort;
+}
+
+function renderRowRouteBadge(parsed, model) {
+  if (parsed.route) return h('span', { className: 'dsh-acp-ms-route-pill' }, parsed.route);
+  if (model.id !== model.name) return h('span', { className: 'dsh-acp-ms-option-sub' }, model.id);
+  return null;
+}
+
+function renderRowIdleMeta(currentEffortLabel, idx, shortcutPrefix, checkNode) {
+  let metaNode = null;
+  if (currentEffortLabel) {
+    metaNode = h('span', { className: 'dsh-acp-ms-row-effort dsh-acp-ms-row-idle-meta' }, currentEffortLabel);
+  } else if (idx < 9) {
+    metaNode = h('kbd', { className: 'dsh-acp-ms-kbd dsh-acp-ms-row-idle-meta', 'aria-hidden': true }, `${shortcutPrefix}${idx + 1}`);
+  }
+  return h(
+    'span',
+    { className: 'dsh-acp-ms-row-idle' },
+    metaNode,
+    h('span', { className: 'dsh-acp-ms-check', 'aria-hidden': true }, checkNode),
+  );
 }
 
 function renderPickerModelRow({
@@ -29,49 +109,73 @@ function renderPickerModelRow({
   itemRefs,
   setHighlightedIndex,
   chooseModel,
+  chooseModelWithEffort,
+  computeEffortChoices,
   shortcutPrefix,
+  t,
 }) {
   const selected = current?.provider === cat.id && current?.model === model.id;
   const selectingThis = pending?.provider === cat.id && pending?.model === model.id;
   const selection = buildModelSelection(cat.id, model, selected, current);
-  let checkNode = null;
-  if (selectingThis) checkNode = h(StateDot, { state: 'ongoing', size: 14 });
-  else if (selected) checkNode = h(IconCheckOutlineRegular);
+  const parsed = parseModelDisplay(model.name, model.id);
+  const rowEfforts = computeEffortChoices(model.reasoning, t);
+  const checkNode = resolveRowCheckNode(selectingThis, selected);
+  const currentEffortLabel = resolveCurrentEffortLabel(selected, rowEfforts, current, model);
+  const routeBadge = renderRowRouteBadge(parsed, model);
 
   return h(
-    'button',
+    'div',
     {
-      ref: (node) => {
-        itemRefs.current[idx] = node;
-      },
       key: `${cat.id}/${model.id}`,
-      id: `${id}-model-${idx}`,
-      type: 'button',
-      role: 'menuitemradio',
-      'aria-checked': selected,
-      tabIndex: -1,
-      'data-active': idx === activeModelIndex ? 'true' : undefined,
-      disabled: busy,
       className: 'dsh-acp-ms-option',
-      title: model.name,
-      onFocus: () => setHighlightedIndex(idx),
+      'data-active': idx === activeModelIndex ? 'true' : undefined,
+      'data-selected': selected ? 'true' : undefined,
       onMouseMove: busy || idx === activeModelIndex ? undefined : () => setHighlightedIndex(idx),
-      onClick: () => void chooseModel(selection, cat),
     },
     h(
-      'span',
-      { className: 'dsh-acp-ms-option-copy' },
-      h('span', { className: 'dsh-acp-ms-option-name' }, model.favorite ? `★ ${model.name}` : model.name),
-      model.id !== model.name ? h('span', { className: 'dsh-acp-ms-option-sub' }, model.id) : null,
+      'button',
+      {
+        ref: (node) => {
+          itemRefs.current[idx] = node;
+        },
+        id: `${id}-model-${idx}`,
+        type: 'button',
+        role: 'menuitemradio',
+        'aria-checked': selected,
+        tabIndex: -1,
+        disabled: busy,
+        className: 'dsh-acp-ms-option-main',
+        title: model.name,
+        onFocus: () => setHighlightedIndex(idx),
+        onClick: () => void chooseModel(selection, cat),
+      },
+      h(
+        'span',
+        { className: 'dsh-acp-ms-option-copy' },
+        model.favorite ? h('span', { className: 'dsh-acp-ms-fav-star', 'aria-hidden': true }, '★') : null,
+        h('span', { className: 'dsh-acp-ms-option-name' }, parsed.title),
+        routeBadge,
+      ),
+      renderRowIdleMeta(currentEffortLabel, idx, shortcutPrefix, checkNode),
     ),
-    h('span', { className: 'dsh-acp-ms-check', 'aria-hidden': true }, checkNode),
-    idx < 9 ? h('kbd', { className: 'dsh-acp-ms-kbd', 'aria-hidden': true }, `${shortcutPrefix}${idx + 1}`) : null,
+    renderInlineEffortPills({
+      cat,
+      model,
+      selected,
+      current,
+      rowEfforts,
+      busy,
+      parsedTitle: parsed.title,
+      chooseModelWithEffort,
+      t,
+    }),
   );
 }
 
 function renderPickerCategoryGroup({
   cat,
   startIdx,
+  groupIndex,
   id,
   state,
   activeModelIndex,
@@ -79,7 +183,10 @@ function renderPickerCategoryGroup({
   itemRefs,
   setHighlightedIndex,
   chooseModel,
+  chooseModelWithEffort,
+  computeEffortChoices,
   shortcutPrefix,
+  t,
 }) {
   return h(
     'div',
@@ -105,6 +212,7 @@ function renderPickerCategoryGroup({
       h(
         'div',
         { className: 'dsh-acp-ms-cat-right' },
+        groupIndex === 0 ? h('span', { className: 'dsh-acp-ms-inline-hint' }, t('menu.inlineHint')) : null,
         h('span', { className: 'dsh-acp-ms-cat-count' }, String((cat.models || []).length)),
       ),
     ),
@@ -121,47 +229,16 @@ function renderPickerCategoryGroup({
         itemRefs,
         setHighlightedIndex,
         chooseModel,
+        chooseModelWithEffort,
+        computeEffortChoices,
         shortcutPrefix,
+        t,
       }),
     ),
   );
 }
 
-function renderPickerEffortSection({ effortChoices, previewEffort, busy, chooseEffort, t }) {
-  if (effortChoices.length === 0) return null;
-  return h(
-    Fragment,
-    null,
-    h('div', { className: 'dsh-acp-ms-aside-divider' }),
-    h('div', { className: 'dsh-acp-ms-aside-title' }, t('menu.effort')),
-    h(
-      'div',
-      { className: 'dsh-acp-ms-aside-list', role: 'group', 'aria-label': t('menu.effort') },
-      effortChoices.map((choice) => {
-        const active = previewEffort === choice.effort;
-        return h(
-          'button',
-          {
-            key: choice.key,
-            type: 'button',
-            disabled: busy,
-            'data-active': active ? 'true' : undefined,
-            className: 'dsh-acp-ms-aside-option',
-            onClick: () => chooseEffort(choice.effort),
-          },
-          h('span', null, choice.label),
-          h(
-            'span',
-            { className: 'dsh-acp-ms-aside-option-check', 'aria-hidden': true },
-            active ? h(IconCheckOutlineRegular) : null,
-          ),
-        );
-      }),
-    ),
-  );
-}
-
-function renderPickerEditableOptions({
+function renderModelOptionsStrip({
   editableOptions,
   optionSelections,
   optionsReady,
@@ -175,19 +252,19 @@ function renderPickerEditableOptions({
   if (editableOptions.length === 0) return null;
   const controlDisabled = !sessionId || busy || savingOption !== null || !previewIsCurrent || !optionsReady;
   return h(
-    Fragment,
-    null,
-    !sessionId ? h('div', { className: 'dsh-acp-ms-aside-meta' }, t('options.needsSession')) : null,
+    'div',
+    { className: 'dsh-acp-ms-model-options dsh-acp-ms-session-options' },
+    !sessionId ? h('div', { className: 'dsh-acp-ms-option-note' }, t('options.needsSession')) : null,
     sessionId && !previewIsCurrent
-      ? h('div', { className: 'dsh-acp-ms-aside-meta' }, t('options.selectModelFirst'))
+      ? h('div', { className: 'dsh-acp-ms-option-note' }, t('options.selectModelFirst'))
       : null,
     editableOptions.map((option) => {
       const value = optionSelections.find((entry) => entry.id === option.id)?.value ?? option.currentValue;
-      const cls = `dsh-acp-ms-aside-list${option.type === 'boolean' ? ' dsh-acp-ms-boolean-option' : ''}`;
+      const cls = `dsh-acp-ms-option-field${option.type === 'boolean' ? ' dsh-acp-ms-boolean-option' : ''}`;
       return h(
         'label',
         { key: option.id, className: cls, title: option.description || '' },
-        h('span', { className: 'dsh-acp-ms-aside-title' }, option.name || option.label || option.id),
+        h('span', { className: 'dsh-acp-ms-option-label' }, option.name || option.label || option.id),
         option.type === 'boolean'
           ? h('input', {
               type: 'checkbox',
@@ -213,40 +290,28 @@ function renderPickerEditableOptions({
   );
 }
 
-function renderPickerAside(props) {
-  const {
-    previewIsCurrent,
-    previewModel,
-    previewCategory,
-    locked,
-    busy,
-    close,
-    triggerRef,
-    renderHostOptions,
-    onManageAgents,
-    reportHostOptionFailure,
-    t,
-  } = props;
+function renderPickerDetailPane({ detailPane, locked, busy, close, triggerRef, reportHostOptionFailure, renderHostPane, exitDetail, t }) {
   return h(
     'div',
-    { className: 'dsh-acp-ms-aside' },
-    h('div', { className: 'dsh-acp-ms-aside-title' }, t(previewIsCurrent ? 'aside.current' : 'aside.preview')),
+    { className: 'dsh-acp-ms-detail' },
     h(
       'div',
-      { className: 'dsh-acp-ms-aside-model', title: previewModel?.name },
-      previewModel?.name || t('aside.noSelection'),
+      { className: 'dsh-acp-ms-detail-head' },
+      h(
+        'button',
+        {
+          type: 'button',
+          className: 'dsh-acp-ms-back-btn',
+          onClick: exitDetail,
+        },
+        `← ${t('action.back')}`,
+      ),
+      h('span', { className: 'dsh-acp-ms-detail-title' }, detailPane.title || detailPane.key),
     ),
     h(
       'div',
-      { className: 'dsh-acp-ms-aside-meta' },
-      previewCategory ? h('span', null, `${previewCategory.isExternal ? 'ACP' : 'API'} · ${previewCategory.name}`) : null,
-      previewCategory?.vendor ? h('span', null, previewCategory.vendor) : null,
-      previewCategory?.isExternal ? h('span', null, t('agent.enabledBadge')) : null,
-    ),
-    h(
-      'div',
-      { className: 'dsh-acp-ms-session-options' },
-      renderHostOptions({
+      { className: 'dsh-acp-ms-detail-body scrollable' },
+      renderHostPane?.(detailPane.key, {
         locked: locked || busy,
         dismiss: () => {
           close();
@@ -254,18 +319,6 @@ function renderPickerAside(props) {
         },
         reportFailure: reportHostOptionFailure,
       }),
-    ),
-    renderPickerEffortSection(props),
-    renderPickerEditableOptions(props),
-    h(
-      'div',
-      { className: 'dsh-acp-ms-aside-foot' },
-      h(
-        'button',
-        { type: 'button', className: 'dsh-acp-ms-manage-btn', disabled: locked, onClick: onManageAgents },
-        h(IconSettingsOutline16, { size: 13 }),
-        h('span', null, t('menu.manageAgents')),
-      ),
     ),
   );
 }
@@ -290,6 +343,14 @@ export function renderPickerPopoverMenu(props) {
     groupsRef,
     filteredCategories,
     allChoices,
+    locked,
+    close,
+    triggerRef,
+    renderHostOptions,
+    onManageAgents,
+    reportHostOptionFailure,
+    detailPane,
+    setDetailPane,
     t,
   } = props;
 
@@ -315,93 +376,123 @@ export function renderPickerPopoverMenu(props) {
       'data-state': motionState,
       'aria-hidden': open ? undefined : true,
     },
-    h(
-      'div',
-      { className: 'dsh-acp-ms-rail', role: 'tablist', 'aria-label': t('menu.agent') },
-      filterTabs.map((tab) =>
-        h(
-          'button',
-          {
-            key: tab.id,
-            type: 'button',
-            role: 'tab',
-            'aria-selected': effectiveActiveTab === tab.id,
-            'aria-label': tab.label,
-            title: tab.label,
-            'data-active': effectiveActiveTab === tab.id ? 'true' : undefined,
-            className: 'dsh-acp-ms-rail-btn',
-            onClick: () => {
-              setActiveTab(tab.id);
-              setHighlightedIndex(0);
-            },
-          },
-          tab.isExternal ? h('span', { className: 'dsh-acp-ms-rail-dot', 'data-enabled': 'true' }) : null,
-          h('span', { className: 'dsh-acp-ms-rail-label' }, railTabLabel(tab)),
-        ),
-      ),
-    ),
-    h(
-      'div',
-      { className: 'dsh-acp-ms-main' },
-      h(
-        'div',
-        { className: 'dsh-acp-ms-search-row' },
-        h(Input, {
-          ref: searchRef,
-          className: `dsh-acp-ms-search${query !== '' ? ' dsh-acp-ms-search-with-query' : ''}`,
-          type: 'text',
-          role: 'searchbox',
-          'aria-label': t('search.placeholder'),
-          'aria-controls': `${id}-models`,
-          'aria-activedescendant': activeModelIndex < 0 ? undefined : `${id}-model-${activeModelIndex}`,
-          placeholder: t('search.placeholder'),
-          value: query,
-          readOnly: busy,
-          onChange: (e) => {
-            setQuery(e.target.value);
-            setHighlightedIndex(0);
-          },
-        }),
-        query !== ''
-          ? h(
-              'button',
-              {
-                type: 'button',
-                className: 'dsh-acp-ms-search-clear',
-                'aria-label': t('search.clear'),
-                disabled: busy,
-                onClick: () => {
-                  setQuery('');
-                  setHighlightedIndex(0);
-                  searchRef.current?.focus();
-                },
-              },
-              h(IconCloseFillRegular),
-            )
-          : null,
-      ),
-      h(
-        'div',
-        {
-          ref: groupsRef,
-          id: `${id}-models`,
-          className: 'dsh-acp-ms-groups scrollable',
-          role: 'menu',
-          'aria-label': t('menu.model'),
-          hidden: filteredCategories.length === 0,
-        },
-        groupsWithOffsets.map(({ cat, startIdx }) =>
-          renderPickerCategoryGroup({ ...props, cat, startIdx, shortcutPrefix }),
-        ),
-      ),
-      filteredCategories.length === 0
-        ? h(
+    detailPane
+      ? renderPickerDetailPane(props)
+      : [
+          filterTabs.length > 1
+            ? h(
+                'div',
+                { key: 'tabs', className: 'dsh-acp-ms-tabs', role: 'tablist', 'aria-label': t('menu.agent') },
+                filterTabs.map((tab) =>
+                  h(
+                    'button',
+                    {
+                      key: tab.id,
+                      type: 'button',
+                      role: 'tab',
+                      'aria-selected': effectiveActiveTab === tab.id,
+                      'aria-label': tab.label,
+                      title: tab.label,
+                      'data-active': effectiveActiveTab === tab.id ? 'true' : undefined,
+                      className: 'dsh-acp-ms-tab',
+                      onClick: () => {
+                        setActiveTab(tab.id);
+                        setHighlightedIndex(0);
+                      },
+                    },
+                    tab.isExternal ? h('span', { className: 'dsh-acp-ms-tab-dot', 'data-enabled': 'true' }) : null,
+                    h(
+                      'span',
+                      { className: 'dsh-acp-ms-tab-label' },
+                      tab.id === 'builtin' ? t('agent.builtinShort') : tab.label,
+                    ),
+                  ),
+                ),
+              )
+            : null,
+          h(
             'div',
-            { className: 'dsh-acp-ms-empty', role: 'status' },
-            t(allChoices.length === 0 ? 'empty.models' : 'search.empty'),
-          )
-        : null,
-    ),
-    renderPickerAside(props),
+            { key: 'search', className: 'dsh-acp-ms-search-row' },
+            h(Input, {
+              ref: searchRef,
+              className: `dsh-acp-ms-search${query !== '' ? ' dsh-acp-ms-search-with-query' : ''}`,
+              type: 'text',
+              role: 'searchbox',
+              'aria-label': t('search.placeholder'),
+              'aria-controls': `${id}-models`,
+              'aria-activedescendant': activeModelIndex < 0 ? undefined : `${id}-model-${activeModelIndex}`,
+              placeholder: t('search.placeholder'),
+              value: query,
+              readOnly: busy,
+              onChange: (e) => {
+                setQuery(e.target.value);
+                setHighlightedIndex(0);
+              },
+            }),
+            query !== ''
+              ? h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'dsh-acp-ms-search-clear',
+                    'aria-label': t('search.clear'),
+                    disabled: busy,
+                    onClick: () => {
+                      setQuery('');
+                      setHighlightedIndex(0);
+                      searchRef.current?.focus();
+                    },
+                  },
+                  h(IconCloseFillRegular),
+                )
+              : null,
+          ),
+          h(
+            'div',
+            {
+              key: 'groups',
+              ref: groupsRef,
+              id: `${id}-models`,
+              className: 'dsh-acp-ms-groups scrollable',
+              role: 'menu',
+              'aria-label': t('menu.model'),
+              hidden: filteredCategories.length === 0,
+            },
+            groupsWithOffsets.map(({ cat, startIdx }, groupIndex) =>
+              renderPickerCategoryGroup({ ...props, cat, startIdx, groupIndex, shortcutPrefix }),
+            ),
+          ),
+          filteredCategories.length === 0
+            ? h(
+                'div',
+                { key: 'empty', className: 'dsh-acp-ms-empty', role: 'status' },
+                t(allChoices.length === 0 ? 'empty.models' : 'search.empty'),
+              )
+            : null,
+          renderModelOptionsStrip(props),
+          h(
+            'div',
+            { key: 'footer', className: 'dsh-acp-ms-footer' },
+            h(
+              'div',
+              { className: 'dsh-acp-ms-session-options' },
+              renderHostOptions({
+                locked: locked || busy,
+                dismiss: () => {
+                  close();
+                  triggerRef.current?.focus();
+                },
+                openPane: (pane) => setDetailPane(pane),
+                reportFailure: reportHostOptionFailure,
+              }),
+            ),
+            h(
+              'button',
+              { type: 'button', className: 'dsh-acp-ms-manage-btn', disabled: locked, onClick: onManageAgents },
+              h(IconSettingsOutline16, { size: 13 }),
+              h('span', null, t('menu.manageAgents')),
+            ),
+          ),
+        ],
   );
 }

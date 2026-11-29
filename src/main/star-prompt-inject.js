@@ -4,7 +4,7 @@
    * @typedef {'direct' | 'browser'} StarPromptMode
    * @typedef {'zh' | 'en'} StarPromptLocale
    * @typedef {'' | 'auth-failed' | 'request-failed'} StarPromptErrorCode
-   * @typedef {'star' | 'open-browser' | 'snooze' | 'dismiss-forever'} StarPromptActionType
+   * @typedef {'star' | 'open-browser' | 'snooze'} StarPromptActionType
    * @typedef {{
    *   visible: boolean,
    *   phase: StarPromptPhase,
@@ -43,34 +43,33 @@
 
   const STYLE_ID = 'dshd-star-prompt-style';
   const CARD_ID = 'dshd-star-prompt-card';
+  const AVATAR_SRC = '/whale-isle-head.png';
   const ACTIVITY_THROTTLE_MS = 500;
   const EXIT_DURATION_MS = 160;
   const ACTIVITY_EVENTS = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'];
 
   const COPY = {
     zh: {
-      title: '支持 WhaleIsle 项目',
-      invite: '喜欢 WhaleIsle 的话，欢迎点个 Star 支持一下。',
+      title: '给 WhaleIsle 点颗 Star',
+      invite: '你的支持会帮助更多开发者发现这个项目。',
       starBtn: '一键点 Star',
-      starringBtn: '正在点 Star…',
-      browserBtn: '打开 GitHub 页面点 Star',
+      starringBtn: '点亮中…',
+      browserBtn: '前往 GitHub 点 Star',
       laterBtn: '稍后再说',
-      dismissBtn: '不再提醒',
       closeLabel: '关闭',
       successText: '已感谢支持，Star 成功！',
       errors: {
-        'auth-failed': '凭证授权不足，请前往 GitHub 页面点赞',
-        'request-failed': '请求失败，请前往 GitHub 页面点赞',
+        'auth-failed': '授权不足，请前往 GitHub 页面点 Star',
+        'request-failed': '请求失败，请前往 GitHub 页面点 Star',
       },
     },
     en: {
       title: 'Star WhaleIsle',
-      invite: 'Enjoying WhaleIsle? Give it a Star on GitHub.',
+      invite: 'Your star helps more developers discover the project.',
       starBtn: 'Star on GitHub',
       starringBtn: 'Starring…',
       browserBtn: 'Open GitHub to Star',
       laterBtn: 'Later',
-      dismissBtn: "Don't remind",
       closeLabel: 'Close',
       successText: 'Thank you for starring!',
       errors: {
@@ -102,21 +101,31 @@
     d: 'M3 3l6 6M9 3L3 9',
     fill: 'none',
     stroke: 'currentColor',
-    'stroke-width': '1.25',
+    'stroke-width': '1.35',
     'stroke-linecap': 'round',
   }));
 
   const iconStar = () => h('svg', {
     viewBox: '0 0 16 16',
-    width: '16',
-    height: '16',
+    width: '14',
+    height: '14',
     'aria-hidden': 'true',
   }, h('path', {
     d: 'M8 1.6l1.95 3.95 4.36.63-3.15 3.07.74 4.34L8 11.54l-3.9 2.05.74-4.34L1.69 6.18l4.36-.63L8 1.6z',
     fill: 'none',
     stroke: 'currentColor',
-    'stroke-width': '1.3',
+    'stroke-width': '1.35',
     'stroke-linejoin': 'round',
+  }));
+
+  const iconStarFilled = () => h('svg', {
+    viewBox: '0 0 16 16',
+    width: '11',
+    height: '11',
+    'aria-hidden': 'true',
+  }, h('path', {
+    d: 'M8 1.6l1.95 3.95 4.36.63-3.15 3.07.74 4.34L8 11.54l-3.9 2.05.74-4.34L1.69 6.18l4.36-.63L8 1.6z',
+    fill: 'currentColor',
   }));
 
   const iconCheck = () => h('svg', {
@@ -128,7 +137,7 @@
     d: 'M3.5 8.3l3 3 6-6.3',
     fill: 'none',
     stroke: 'currentColor',
-    'stroke-width': '1.5',
+    'stroke-width': '1.7',
     'stroke-linecap': 'round',
     'stroke-linejoin': 'round',
   }));
@@ -194,20 +203,27 @@
           transform: translateY(var(--ds-motion-distance-popover, 4px));
         }
       }
+      @keyframes dshd-star-prompt-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
       #${CARD_ID} {
         position: fixed;
         right: 20px;
         bottom: 20px;
         z-index: 2147483645;
         box-sizing: border-box;
-        width: 300px;
+        width: 308px;
         max-width: calc(100vw - 40px);
-        padding: 16px;
-        border-radius: var(--dsw-radius-md, 12px);
+        padding: 20px 18px 14px;
+        border-radius: var(--dsw-radius-xl, 20px);
         background: var(--dsw-alias-bg-layer-2, rgb(255, 255, 255));
         backdrop-filter: var(--dsw-menu-backdrop-filter, none);
         border: 1px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1));
-        box-shadow: var(--dsw-shadow-lv3, 0 12px 32px rgba(0, 0, 0, 0.12));
+        box-shadow: var(--dsw-shadow-lv3, 0 0 1px 0 rgba(0, 0, 0, 0.2), 0 0 4px 0 rgba(0, 0, 0, 0.02), 0 12px 32px 0 rgba(0, 0, 0, 0.08));
+        overflow: hidden;
+        text-align: center;
         color: var(--dsw-alias-label-primary, rgb(15, 17, 21));
         font-family: var(--dsw-font-family, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif);
         pointer-events: auto;
@@ -229,67 +245,105 @@
         animation: none;
         transition: none;
       }
+      html[data-dsh-minimal] #${CARD_ID} .dshd-sp-glow {
+        display: none;
+      }
+      html[data-dsh-minimal] #${CARD_ID} .dshd-sp-spinner {
+        animation: none;
+      }
       @media (prefers-reduced-motion: reduce) {
-        #${CARD_ID} {
+        #${CARD_ID},
+        #${CARD_ID} .dshd-sp-spinner {
           animation: none;
           transition: none;
         }
       }
-      #${CARD_ID} .dshd-sp-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
+      #${CARD_ID} .dshd-sp-glow {
+        position: absolute;
+        left: 50%;
+        top: -36px;
+        width: 220px;
+        height: 92px;
+        transform: translateX(-50%);
+        background: radial-gradient(closest-side, color-mix(in srgb, var(--dsw-alias-state-business-primary, rgb(65, 118, 230)) 16%, transparent), transparent);
+        pointer-events: none;
       }
-      #${CARD_ID} .dshd-sp-title-wrap {
+      #${CARD_ID} .dshd-sp-avatar-wrap {
+        position: relative;
+        display: inline-flex;
+        margin-top: 2px;
+        z-index: 1;
+      }
+      #${CARD_ID} .dshd-sp-avatar {
+        display: block;
+        width: 44px;
+        height: 44px;
+        object-fit: contain;
+      }
+      #${CARD_ID} .dshd-sp-star-chip {
+        position: absolute;
+        right: -4px;
+        bottom: -2px;
+        width: 18px;
+        height: 18px;
+        border-radius: 999px;
         display: inline-flex;
         align-items: center;
-        gap: 8px;
-        min-width: 0;
-        color: var(--dsw-alias-label-primary, rgb(15, 17, 21));
+        justify-content: center;
+        background: var(--dsw-alias-bg-layer-2, rgb(255, 255, 255));
+        border: 1px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1));
+        color: var(--dsw-static-amber-400, rgb(247, 173, 49));
+        box-shadow: var(--dsw-shadow-lv2, 0 2px 8px 0 rgba(0, 0, 0, 0.04));
       }
       #${CARD_ID} .dshd-sp-title {
-        margin: 0;
-        font-size: 14px;
-        line-height: 22px;
-        font-weight: 500;
+        position: relative;
+        z-index: 1;
+        margin: 8px 0 0;
+        font-size: 16px;
+        line-height: 24px;
+        font-weight: 600;
         color: var(--dsw-alias-label-primary, rgb(15, 17, 21));
       }
       #${CARD_ID} .dshd-sp-body {
-        margin: 6px 0 0;
+        position: relative;
+        z-index: 1;
+        margin: 4px 0 0;
         font-size: 12px;
         line-height: 18px;
         color: var(--dsw-alias-label-secondary, rgb(97, 102, 107));
       }
       #${CARD_ID} .dshd-sp-error {
-        margin: 6px 0 0;
+        position: relative;
+        z-index: 1;
+        margin: 8px 0 0;
         font-size: 12px;
         line-height: 18px;
         color: var(--dsw-alias-state-error-primary, rgb(236, 19, 19));
       }
       #${CARD_ID} .dshd-sp-success {
+        position: relative;
+        z-index: 1;
+        min-height: 164px;
         display: flex;
+        flex-direction: column;
         align-items: center;
-        gap: 8px;
-        font-size: 14px;
+        justify-content: center;
+        gap: 10px;
+        font-size: 15px;
         line-height: 22px;
-        font-weight: 500;
+        font-weight: 600;
         color: var(--dsw-alias-label-primary, rgb(15, 17, 21));
       }
       #${CARD_ID} .dshd-sp-success-icon {
+        width: 32px;
+        height: 32px;
+        border-radius: 999px;
         display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: color-mix(in srgb, var(--dsw-alias-state-success-primary, rgb(34, 197, 94)) 14%, transparent);
         color: var(--dsw-alias-state-success-primary, rgb(34, 197, 94));
         flex-shrink: 0;
-      }
-      #${CARD_ID} .dshd-sp-actions {
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 8px;
-        margin-top: 12px;
-      }
-      #${CARD_ID} .dshd-sp-spacer {
-        flex: 1;
       }
       #${CARD_ID} button {
         box-sizing: border-box;
@@ -298,10 +352,14 @@
         -webkit-app-region: no-drag;
       }
       #${CARD_ID} button:focus-visible {
-        outline: 2px solid var(--dsw-alias-border-focus, var(--dsw-static-deepseek-500, #4176e6));
+        outline: 2px solid var(--dsw-alias-border-focus, var(--dsw-static-deepseek-500, rgb(65, 118, 230)));
         outline-offset: 2px;
       }
       #${CARD_ID} .dshd-sp-close {
+        position: absolute;
+        top: 10px;
+        right: 10px;
+        z-index: 2;
         width: 24px;
         height: 24px;
         padding: 0;
@@ -311,41 +369,86 @@
         align-items: center;
         justify-content: center;
         background: transparent;
-        color: var(--dsw-alias-label-secondary, rgb(97, 102, 107));
+        color: var(--dsw-alias-label-tertiary, rgb(129, 133, 140));
         flex-shrink: 0;
+        transition:
+          background var(--ds-transition-duration-fast, 100ms) var(--ds-ease-in-out, cubic-bezier(0.4, 0, 0.2, 1)),
+          color var(--ds-transition-duration-fast, 100ms) var(--ds-ease-in-out, cubic-bezier(0.4, 0, 0.2, 1));
       }
       #${CARD_ID} .dshd-sp-close:hover {
         background: var(--dsw-alias-interactive-bg-hover, rgba(38, 49, 72, 0.06));
         color: var(--dsw-alias-label-primary, rgb(15, 17, 21));
       }
       #${CARD_ID} .dshd-sp-primary {
-        height: 30px;
-        padding: 0 12px;
+        position: relative;
+        z-index: 1;
+        margin-top: 14px;
+        width: 100%;
+        height: 36px;
+        padding: 0 16px;
         border: 0;
-        border-radius: var(--dsw-radius-button-sm, 14px);
-        background: var(--dsw-static-deepseek-500, #4176e6);
-        color: #ffffff;
-        font-size: 12px;
-        line-height: 18px;
+        border-radius: var(--dsw-radius-button, 18px);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        background: var(--dsw-alias-button-primary-fill, rgb(15, 17, 21));
+        color: var(--dsw-alias-label-primary-foreground, rgb(255, 255, 255));
+        font-size: 14px;
+        line-height: 22px;
         font-weight: 500;
+        white-space: nowrap;
+        transition:
+          background var(--ds-transition-duration-fast, 100ms) var(--ds-ease-in-out, cubic-bezier(0.4, 0, 0.2, 1)),
+          opacity var(--ds-transition-duration-fast, 100ms) var(--ds-ease-in-out, cubic-bezier(0.4, 0, 0.2, 1));
       }
       #${CARD_ID} .dshd-sp-primary:hover:not(:disabled) {
-        filter: brightness(1.06);
+        background: var(--dsw-alias-button-primary-hover, rgb(67, 69, 74));
+      }
+      #${CARD_ID} .dshd-sp-primary:hover:not(:disabled) .dshd-sp-primary-icon {
+        color: var(--dsw-static-amber-400, rgb(247, 173, 49));
       }
       #${CARD_ID} .dshd-sp-primary:disabled {
-        opacity: 0.72;
+        opacity: 0.75;
         cursor: default;
       }
+      #${CARD_ID} .dshd-sp-primary-icon {
+        display: inline-flex;
+        flex-shrink: 0;
+        transition: color var(--ds-transition-duration-fast, 100ms) var(--ds-ease-in-out, cubic-bezier(0.4, 0, 0.2, 1));
+      }
+      #${CARD_ID} .dshd-sp-spinner {
+        width: 14px;
+        height: 14px;
+        border-radius: 999px;
+        border: 1.6px solid currentColor;
+        border-right-color: transparent;
+        display: inline-block;
+        flex-shrink: 0;
+        animation: dshd-star-prompt-spin 0.7s linear infinite;
+      }
+      #${CARD_ID} .dshd-sp-sublinks {
+        position: relative;
+        z-index: 1;
+        margin-top: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
       #${CARD_ID} .dshd-sp-ghost {
-        height: 28px;
-        padding: 0 8px;
+        height: 26px;
+        padding: 0 10px;
         border: 0;
         border-radius: var(--dsw-radius-sm, 8px);
         background: transparent;
-        color: var(--dsw-alias-label-secondary, rgb(97, 102, 107));
+        color: var(--dsw-alias-label-tertiary, rgb(129, 133, 140));
         font-size: 12px;
         line-height: 18px;
         font-weight: 400;
+        white-space: nowrap;
+        transition:
+          background var(--ds-transition-duration-fast, 100ms) var(--ds-ease-in-out, cubic-bezier(0.4, 0, 0.2, 1)),
+          color var(--ds-transition-duration-fast, 100ms) var(--ds-ease-in-out, cubic-bezier(0.4, 0, 0.2, 1));
       }
       #${CARD_ID} .dshd-sp-ghost:hover {
         background: var(--dsw-alias-interactive-bg-hover, rgba(38, 49, 72, 0.06));
@@ -391,7 +494,7 @@
       return;
     }
     const action = /** @type {StarPromptActionType | null} */ (button.getAttribute('data-star-action'));
-    if (action === 'star' || action === 'open-browser' || action === 'snooze' || action === 'dismiss-forever') {
+    if (action === 'star' || action === 'open-browser' || action === 'snooze') {
       dispatchAction(action);
     }
   }
@@ -421,6 +524,7 @@
     const copy = COPY[view.locale];
     if (view.phase === 'success') {
       return [
+        h('div', { class: 'dshd-sp-glow', 'aria-hidden': 'true' }),
         h('div', { class: 'dshd-sp-success' },
           h('span', { class: 'dshd-sp-success-icon' }, iconCheck()),
           h('span', null, copy.successText)),
@@ -439,44 +543,48 @@
       : '';
 
     return [
-      h('div', { class: 'dshd-sp-header' },
-        h('div', { class: 'dshd-sp-title-wrap' },
-          iconStar(),
-          h('h2', { class: 'dshd-sp-title' }, copy.title)),
-        showSecondary
-          ? h('button', {
-            type: 'button',
-            class: 'dshd-sp-close',
-            'data-star-action': 'snooze',
-            'aria-label': copy.closeLabel,
-            title: copy.closeLabel,
-          }, iconClose())
-          : null),
+      h('div', { class: 'dshd-sp-glow', 'aria-hidden': 'true' }),
+      showSecondary
+        ? h('button', {
+          type: 'button',
+          class: 'dshd-sp-close',
+          'data-star-action': 'snooze',
+          'aria-label': copy.closeLabel,
+          title: copy.closeLabel,
+        }, iconClose())
+        : null,
+      h('div', { class: 'dshd-sp-avatar-wrap' },
+        h('img', {
+          class: 'dshd-sp-avatar',
+          src: AVATAR_SRC,
+          width: '44',
+          height: '44',
+          alt: '',
+          'aria-hidden': 'true',
+        }),
+        h('span', { class: 'dshd-sp-star-chip', 'aria-hidden': 'true' }, iconStarFilled())),
+      h('h2', { class: 'dshd-sp-title' }, copy.title),
       h('p', { class: 'dshd-sp-body' }, copy.invite),
       errorMessage ? h('p', { class: 'dshd-sp-error', role: 'alert' }, errorMessage) : null,
-      h('div', { class: 'dshd-sp-actions' },
-        h('button', {
-          type: 'button',
-          class: 'dshd-sp-primary',
-          'data-star-action': primaryAction,
-          disabled: isStarring,
-          'aria-busy': isStarring ? 'true' : null,
-        }, primaryLabel),
-        showSecondary ? h('span', { class: 'dshd-sp-spacer', 'aria-hidden': 'true' }) : null,
-        showSecondary
-          ? h('button', {
+      h('button', {
+        type: 'button',
+        class: 'dshd-sp-primary',
+        'data-star-action': primaryAction,
+        disabled: isStarring,
+        'aria-busy': isStarring ? 'true' : null,
+      },
+      isStarring
+        ? h('span', { class: 'dshd-sp-spinner', 'aria-hidden': 'true' })
+        : h('span', { class: 'dshd-sp-primary-icon', 'aria-hidden': 'true' }, iconStar()),
+      h('span', null, primaryLabel)),
+      showSecondary
+        ? h('div', { class: 'dshd-sp-sublinks' },
+          h('button', {
             type: 'button',
             class: 'dshd-sp-ghost',
             'data-star-action': 'snooze',
-          }, copy.laterBtn)
-          : null,
-        showSecondary
-          ? h('button', {
-            type: 'button',
-            class: 'dshd-sp-ghost',
-            'data-star-action': 'dismiss-forever',
-          }, copy.dismissBtn)
-          : null),
+          }, copy.laterBtn))
+        : null,
     ];
   }
 

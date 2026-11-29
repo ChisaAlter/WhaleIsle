@@ -360,6 +360,32 @@ export function createWhaleIsleMcp({
     return null;
   }
 
+  async function confirmEndedTaskFollowup(previousTask, targetId, args, session) {
+    if (
+      previousTask.agentId
+      && typeof listAgents === 'function'
+      && !listAgents().some((item) => item.id === previousTask.agentId)
+    ) {
+      return `Agent "${previousTask.agentId}" is no longer allowed as a subagent.`;
+    }
+    const agentLabel = String(previousTask.agentName || previousTask.agentId || args.agent_id);
+    const taskCwd = String(previousTask.cwd || '').trim();
+    const metaLines = [
+      ...(taskCwd ? [`目标目录：${taskCwd}`] : []),
+      `目标代理：${agentLabel}（子会话：${targetId}）`,
+      ...(previousTask.model ? [`模型：${previousTask.model} | 权限模式：${previousTask.runtimeMode || 'inherit'} | 交互模式：${previousTask.interactionMode || 'default'}`] : []),
+    ];
+    const confirmation = await confirmModelAction({
+      tool: 'send_message',
+      action: 'followup',
+      effect: 'code',
+      summary: `在已结束的已配置代理 ${agentLabel} 上继续启动新一轮可执行命令的子任务${taskCwd ? `（目录：${taskCwd}）` : ''}`,
+      details: `${metaLines.join('\n')}\n\n${formatConfirmPromptSection(args.message)}`,
+    }, { signal: session.signal });
+    if (confirmation.ok !== true) return DECLINED_TEXT;
+    return checkOwnershipAndTurn('send_message', session);
+  }
+
   async function handleAgentControl(name, args, session) {
     const parent = safeGetService('agents')?.get?.(session.dshSession?.id);
     const subagents = safeGetService('subagents');
@@ -384,23 +410,8 @@ export function createWhaleIsleMcp({
     const previousTask = tasks?.latest?.(parent.id, targetId);
     if (previousTask) {
       if (previousTask.endedAt) {
-        const agentLabel = String(previousTask.agentName || previousTask.agentId || args.agent_id);
-        const taskCwd = String(previousTask.cwd || '').trim();
-        const metaLines = [
-          ...(taskCwd ? [`目标目录：${taskCwd}`] : []),
-          `目标代理：${agentLabel}（子会话：${targetId}）`,
-          ...(previousTask.model ? [`模型：${previousTask.model} | 权限模式：${previousTask.runtimeMode || 'inherit'} | 交互模式：${previousTask.interactionMode || 'default'}`] : []),
-        ];
-        const confirmation = await confirmModelAction({
-          tool: 'send_message',
-          action: 'followup',
-          effect: 'code',
-          summary: `在已结束的已配置代理 ${agentLabel} 上继续启动新一轮可执行命令的子任务${taskCwd ? `（目录：${taskCwd}）` : ''}`,
-          details: `${metaLines.join('\n')}\n\n${formatConfirmPromptSection(args.message)}`,
-        }, { signal: session.signal });
-        if (confirmation.ok !== true) return errorResult(DECLINED_TEXT);
-        const postRejection = checkOwnershipAndTurn('send_message', session);
-        if (postRejection) return errorResult(postRejection);
+        const rejection = await confirmEndedTaskFollowup(previousTask, targetId, args, session);
+        if (rejection) return errorResult(rejection);
       }
       const messageId = await tasks.followup(parent, targetId, args.message, session.signal);
       return textResult(JSON.stringify({ messageId }));

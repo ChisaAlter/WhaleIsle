@@ -33,7 +33,7 @@ function snap(overrides: Partial<AppearanceSyncSnapshot> = {}): AppearanceSyncSn
 describe('createAppearanceRowStore', () => {
   it('init shape: system preference with revision at -1', () => {
     const store = createAppearanceRowStore().create()
-    expect(store.getSnapshot()).toMatchObject({ preference: 'system', revision: -1, glassOpacity: 80 })
+    expect(store.getSnapshot()).toMatchObject({ preference: 'system', revision: -1, glassOpacity: 40 })
   })
 
   it('sync mirrors the snapshot and advances the revision', () => {

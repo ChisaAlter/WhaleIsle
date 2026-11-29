@@ -12,7 +12,7 @@ import {
   IconPlusOutline16,
   IconRefreshOutline16,
 } from './primitives.js';
-import { BUILTIN_REGISTRY_IDS, copyTextToClipboard, maskEmail, safeHttpsIconUrl } from './utils.js';
+import { BUILTIN_REGISTRY_IDS, copyTextToClipboard, maskEmail, safeHttpsIconUrl, unwrapSwitchChecked } from './utils.js';
 import {
   buildDraftForAgent,
   patchCatalogAgent,
@@ -39,6 +39,7 @@ function describeRailAgent(agent, t) {
   else if (acc?.authenticated) subParts.push(acc.email ? maskEmail(acc.email) : acc.plan || t('status.authenticated'));
   else subParts.push(t('status.unauthenticated'));
   if (agent.version) subParts.push(`v${agent.version}`);
+  if (agent.enabled && agent.allowAsSubagent) subParts.push(t('subagent.badge'));
   if (agent.activeSessionCount > 0) subParts.push(t('status.activeSessions', { count: String(agent.activeSessionCount) }));
   return { dotState, subText: subParts.join(' · ') };
 }
@@ -411,6 +412,10 @@ export function AgentsSettingsSection({ rpc, t }) {
       patchCatalogAgent(setCatalog, selectedAgent.id, { [key]: prevVal });
     }
   };
+  const toggleSubagent = async (allow) => {
+    if (!selectedAgent || !selectedAgent.enabled) return;
+    await toggleWithRollback('allowAsSubagent', Boolean(selectedAgent.allowAsSubagent), Boolean(allow));
+  };
   const toggleModelFavorite = async (modelId) => {
     if (!selectedAgent) return;
     const prev = selectedAgent.favoriteModels || [];
@@ -541,9 +546,13 @@ export function AgentsSettingsSection({ rpc, t }) {
         agents.map((agent, idx) =>
           renderAgentRailItem({
             agent, idx, agents, railItemRefs, isSelected: agent.id === selectedAgent?.id, busyAction, onSelect: setSelectedId, t,
-            onToggle: (target, val) => toggleAgentEnabled({
-              agent: target, nextVal: val, rpc, setBusyAction, setBanner, applyCatalog, catalogSeqRef, scheduleTimeout, mountedRef, t,
-            }),
+            onToggle: (target, val) => {
+              const nextEnabled = unwrapSwitchChecked(val, !target.enabled);
+              if (nextEnabled) setSelectedId(target.id);
+              void toggleAgentEnabled({
+                agent: target, nextVal: val, rpc, setBusyAction, setBanner, applyCatalog, catalogSeqRef, scheduleTimeout, mountedRef, t,
+              });
+            },
           }),
         ),
       ),
@@ -553,6 +562,7 @@ export function AgentsSettingsSection({ rpc, t }) {
             { className: 'dsh-acp-detail', role: 'tabpanel' },
             renderOverviewHeaderCard({
               selectedAgent, account, busyAction, t,
+              onToggleSubagent: toggleSubagent,
               onTestAndSync: (agent) => testAndSyncAgent({
                 agent, rpc, setBusyAction, setBanner, setProbeAuthAction, applyCatalog, registerCleanup, mountedRef, t,
               }),

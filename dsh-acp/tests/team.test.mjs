@@ -107,7 +107,7 @@ test('acp_delegate rejects invalid teammate names before any preparation', async
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'acp-team-name-'));
   const storeFile = path.join(dir, 'acp-agents.json');
   const { saveAgentsConfig } = await import('../lib/presets.js');
-  saveAgentsConfig([{ id: 'reviewer', name: 'Reviewer', command: 'node', enabled: true, models: [{ id: 'default' }] }], storeFile);
+  saveAgentsConfig([{ id: 'reviewer', name: 'Reviewer', command: 'node', enabled: true, allowAsSubagent: true, models: [{ id: 'default' }] }], storeFile);
   const subagents = { getProvider: () => ({}), startActivation: async () => assert.fail('must not start') };
   const manager = createAcpAgentsManager({ subagents }, { storeFile });
   const parent = { id: 'parent', session: { header: { cwd: dir }, snapshotEvents: () => [], append() {} } };

@@ -44,7 +44,7 @@ const origin = `http://127.0.0.1:${server.address().port}`;
 const fixture = fileURLToPath(new URL('./agent-fixture.cjs', import.meta.url));
 const storeFile = path.join(root, 'acp-agents.json');
 saveAgentsConfig([...['alpha', 'beta'].map((id) => ({
-  id, name: id, enabled: true, command: process.execPath, args: [fixture],
+  id, name: id, enabled: true, allowAsSubagent: true, command: process.execPath, args: [fixture],
   models: [{ id: 'default', name: 'Fixture default' }, ...(id === 'beta' ? [{ id: 'stale-model' }, { id: 'live-model' }] : [])],
   env: { ACP_TEST_LOG: path.join(root, `${id}.jsonl`), ...(id === 'beta' ? { ACP_TEST_NO_IMAGES: '1', ACP_TEST_MODEL_CATALOG: '1', ACP_TEST_STARTUP_CONTROL: path.join(root, 'fail-startup') } : {}) },
 })), { id: 'unknown-v2', name: 'Unknown v2', enabled: true, command: process.execPath, args: [fixture], models: [{ id: 'default' }], env: { ACP_TEST_V2: '1', ACP_TEST_LOG: path.join(root, 'unknown-v2.jsonl') } },

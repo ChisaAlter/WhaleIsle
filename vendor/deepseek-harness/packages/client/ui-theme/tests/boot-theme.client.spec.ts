@@ -227,7 +227,7 @@ describe('theme bootstrap row', () => {
     document.documentElement.setAttribute('data-window-material-supported', '')
     runInNewContext(body.text, { document, matchMedia: globalThis.matchMedia })
     expect(document.documentElement.getAttribute('data-dsh-window-material')).toBe('acrylic')
-    expect(document.body.style.getPropertyValue('--dsw-alias-glass-opacity')).toBe('80%')
+    expect(document.body.style.getPropertyValue('--dsw-alias-glass-opacity')).toBe('40%')
     // Minimal mode suspends the request even on a marked window.
     const minimal = buildThemeBootPayload({
       ...DEFAULT_THEME_SETTINGS,

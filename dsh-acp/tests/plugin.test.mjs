@@ -140,7 +140,7 @@ test('activation rejection writes a durable failed delegation rather than a perm
   mockPreparedConnection(t);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'acp-reject-'));
   const storeFile = path.join(dir, 'acp-agents.json');
-  saveAgentsConfig([{ id: 'reviewer', name: 'Reviewer', command: 'node', enabled: true, models: [{ id: 'default' }] }], storeFile);
+  saveAgentsConfig([{ id: 'reviewer', name: 'Reviewer', command: 'node', enabled: true, allowAsSubagent: true, models: [{ id: 'default' }] }], storeFile);
   const events = [];
   const subagents = { getProvider: () => ({}), resolveMaxDepth: () => 2, startActivation: async () => ({ childId: 'rejected-child', result: Promise.reject(new Error('Connection lost')) }) };
   const manager = createAcpAgentsManager({ subagents }, { storeFile });
@@ -156,7 +156,7 @@ test('abort during host activation settles the accepted receipt without deliveri
   mockPreparedConnection(t);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'acp-admission-abort-'));
   const storeFile = path.join(dir, 'acp-agents.json');
-  saveAgentsConfig([{ id: 'reviewer', name: 'Reviewer', command: 'node', enabled: true, models: [{ id: 'default' }] }], storeFile);
+  saveAgentsConfig([{ id: 'reviewer', name: 'Reviewer', command: 'node', enabled: true, allowAsSubagent: true, models: [{ id: 'default' }] }], storeFile);
   const abort = new AbortController();
   const events = [];
   const parent = { id: 'parent', status: 'idle', followup: () => assert.fail('cancelled admission must not wake parent'), session: { header: { cwd: dir }, snapshotEvents: () => events, append: (type, data) => events.push({ type, data }) } };
@@ -196,7 +196,7 @@ test('native directory routes and catalogs exclude disabled agents and hidden mo
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'acp-directory-'));
   const storeFile = path.join(dir, 'agents.json');
   saveAgentsConfig([
-    { id: 'enabled', name: 'Enabled', command: 'node', enabled: true, models: [{ id: 'ready' }, { id: 'hidden' }], hiddenModels: ['hidden'] },
+    { id: 'enabled', name: 'Enabled', command: 'node', enabled: true, allowAsSubagent: true, models: [{ id: 'ready' }, { id: 'hidden' }], hiddenModels: ['hidden'] },
     { id: 'disabled', name: 'Disabled', command: 'node', enabled: false, models: [{ id: 'stale' }] },
   ], storeFile);
   let providers;
@@ -302,7 +302,7 @@ test('configured agents share one discovery/delegation catalog and preserve pare
   await allowDesktopConfirm(t);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'acp-config-'));
   const storeFile = path.join(dir, 'acp-agents.json');
-  saveAgentsConfig([{ id: 'reviewer', name: 'Reviewer', command: 'node', enabled: true, models: [{ id: 'review-model' }], env: { API_KEY: 'test-secret' } }], storeFile);
+  saveAgentsConfig([{ id: 'reviewer', name: 'Reviewer', command: 'node', enabled: true, allowAsSubagent: true, models: [{ id: 'review-model' }], env: { API_KEY: 'test-secret' } }], storeFile);
   const calls = [];
   const tools = new Map();
   const subagents = { getProvider: () => ({}), resolveMaxDepth: () => 2, startActivation: async (spec) => { calls.push(spec); return { childId: spec.childId, result: Promise.resolve({ output: [], stopReason: 'completed' }) }; }, registerProvider: (provider) => { assert.equal(provider.name, DELEGATION_PROVIDER); return () => {}; } };
@@ -350,4 +350,49 @@ test('resolveActiveDshAgent matches lastMsgId via Session.snapshotEvents() witho
     get: (name) => (name === 'agents' ? { list: () => [first, second] } : undefined),
   };
   assert.equal(resolveActiveDshAgent(ctx, { messages: [{ id: 'msg-b', role: 'user', content: 'hi' }] }), second);
+});
+
+test('enabled agents default to allowAsSubagent=false, stay usable for direct chat, and require explicit opt-in for delegation', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'acp-subagent-optin-'));
+  const storeFile = path.join(dir, 'agents.json');
+  saveAgentsConfig([
+    { id: 'chat-only', name: 'Chat Only', command: 'node', enabled: true, models: [{ id: 'm1' }] },
+  ], storeFile);
+  let providers = [];
+  const handle = () => {};
+  handle.replace = (value) => { providers = value; };
+  const subagents = { getProvider: () => ({}), resolveMaxDepth: () => 2 };
+  const manager = createAcpAgentsManager({
+    llm: { registerAdapter(value) { providers = value; return handle; } },
+    subagents,
+  }, { storeFile });
+  const parent = {
+    id: 'parent',
+    session: { header: { cwd: dir }, snapshotEvents: () => [], append() {} },
+  };
+  try {
+    manager.syncAdapterRoutes();
+    assert.deepEqual(providers, ['acp:chat-only']);
+    assert.deepEqual((await manager.adapter.listModels('acp:chat-only')).map((m) => m.id), ['m1']);
+    assert.deepEqual(manager.listDelegationAgents(), []);
+    assert.throws(
+      () => manager.preflightDelegate({ agent: 'chat-only', prompt: 'hi' }, parent, subagents),
+      /not allowed as a subagent/,
+    );
+
+    const saved = await manager.handleRpc('agent/save', { agent: { id: 'chat-only', allowAsSubagent: true } });
+    assert.equal(saved.agents.find((a) => a.id === 'chat-only')?.allowAsSubagent, true);
+    assert.deepEqual(manager.listDelegationAgents().map((a) => a.id), ['chat-only']);
+    assert.equal(manager.preflightDelegate({ agent: 'chat-only', prompt: 'hi' }, parent, subagents).effectiveModel, 'm1');
+
+    // Disabling the agent hides it from delegation while preserving allowAsSubagent across re-enable.
+    await manager.handleRpc('agent/toggle', { id: 'chat-only', enabled: false });
+    assert.deepEqual(manager.listDelegationAgents(), []);
+    const reenabled = await manager.handleRpc('agent/toggle', { id: 'chat-only', enabled: true });
+    assert.equal(reenabled.agents.find((a) => a.id === 'chat-only')?.allowAsSubagent, true);
+    assert.deepEqual(manager.listDelegationAgents().map((a) => a.id), ['chat-only']);
+  } finally {
+    await manager.dispose();
+    fs.rmSync(dir, { recursive: true });
+  }
 });

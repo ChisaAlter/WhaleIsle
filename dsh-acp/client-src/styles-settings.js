@@ -264,6 +264,37 @@ export const SETTINGS_CSS = `
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.dsh-acp-subagent-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-3, rgba(128, 128, 128, 0.06));
+}
+.dsh-acp-subagent-row[data-disabled="true"] {
+  opacity: 0.65;
+}
+.dsh-acp-subagent-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.dsh-acp-subagent-label {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+}
+.dsh-acp-subagent-desc {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
 
 .dsh-acp-badge {
   display: inline-flex;

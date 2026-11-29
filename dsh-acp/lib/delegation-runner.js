@@ -48,6 +48,9 @@ export function createDelegationRunner({
     if (!parent) throw new Error('Agent delegation requires an active parent session.');
     const agent = getAgentList().find((item) => item.id === args.agent && item.enabled);
     if (!agent) throw new Error(`Agent "${args.agent}" is not enabled. Call acp_agents for available agents.`);
+    if (agent.allowAsSubagent !== true) {
+      throw new Error(`Agent "${args.agent}" is not allowed as a subagent. Enable "Allow as subagent" in Settings -> Agent, or call acp_agents for available subagents.`);
+    }
     if (typeof args.prompt !== 'string' || !args.prompt.trim()) throw new Error('A non-empty task prompt is required.');
     if (!subagents?.getProvider?.(DELEGATION_PROVIDER)) throw new Error('The host subagent service is not available.');
     signal?.throwIfAborted?.();
@@ -97,7 +100,9 @@ export function createDelegationRunner({
       for (const setting of identity.options) await conn.syncOption(setting.id, setting.value);
       await conn.syncRuntimeMode(identity.interactionMode, signal);
       signal.throwIfAborted();
-      if (!getAgentById(agent.id)?.enabled) throw new Error('Agent was disabled while preparing the task.');
+      const latestAgent = getAgentById(agent.id);
+      if (!latestAgent?.enabled) throw new Error('Agent was disabled while preparing the task.');
+      if (latestAgent.allowAsSubagent !== true) throw new Error('Agent was disallowed as a subagent while preparing the task.');
       return conn;
     } catch (error) {
       if (conn) error._failedConn = conn;

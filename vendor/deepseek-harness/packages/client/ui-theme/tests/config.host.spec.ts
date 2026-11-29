@@ -32,7 +32,7 @@ describe('ui-theme host', () => {
     const configuration = await liveConfig(ctx, { Config, apply })
     const { fiber } = configuration
     const initial = plainConfig(configuration.fiber.effectiveConfig)
-    expect(initial).toMatchObject({ preference: DEFAULT_PREFERENCE, fontSize: 14 })
+    expect(initial).toMatchObject({ preference: DEFAULT_PREFERENCE, fontSize: 14, glassOpacity: 40 })
     expect(Object.keys(initial as Record<string, unknown>).sort()).toEqual(Object.keys(ThemeSettingsFields).sort())
     await configuration.update({
       preference: 'dark', fontSize: 16, activeDarkThemeId: 'custom-night',
@@ -71,6 +71,7 @@ describe('ui-theme host', () => {
     expect(rowText(rows[1])).toContain('const preference = "system"')
     expect(rowText(rows[1])).toContain('const lightTokens = {"--dsh-sidebar-rail-fill":"transparent"}')
     expect(rowText(rows[1])).toContain('"14px"')
+    expect(rowText(rows[1])).toContain('const glassOpacity = 40')
     expect(rowText(rows[1])).not.toContain('--dsh-font-family')
     await configuration.update({ preference: 'dark', fontSize: 22, terminalFontSize: 18, fontFamilyTerminal: 'MesloLGS NF' })
     expect(rowText(collect(ctx)[1])).toContain('"--dsh-terminal-font-size", "18px"')

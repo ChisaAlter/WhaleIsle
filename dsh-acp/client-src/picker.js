@@ -156,7 +156,7 @@ function buildLoadToastText(state, t) {
   ].join('\n');
 }
 
-function computeEffortChoices(previewReasoning, t) {
+export function computeEffortChoices(previewReasoning, t) {
   if (previewReasoning === undefined) return [];
   return [
     ...(previewReasoning.defaultEffort === undefined
@@ -311,6 +311,8 @@ function createPickerActions({
   searchRef,
   rootRef,
   menuRef,
+  detailPane,
+  setDetailPane,
   setOpen,
   setQuery,
   setHighlightedIndex,
@@ -331,13 +333,23 @@ function createPickerActions({
   };
   const close = (restoreFocus = false) => {
     setOpen(false);
-    if (restoreFocus) queueMicrotask(() => triggerRef.current?.focus());
+    setDetailPane(null);
+    if (restoreFocus) {
+      const focusTrigger = () => triggerRef.current?.focus();
+      if (typeof queueMicrotask === 'function') queueMicrotask(focusTrigger);
+      else setTimeout(focusTrigger, 0);
+    }
+  };
+  const closeAfterSelection = () => {
+    setSelectionFocus(true);
+    close(true);
   };
   const show = () => {
     setSelectionFocus(false);
     triggerRef.current?.focus();
     setQuery('');
     setHighlightedIndex(null);
+    setDetailPane(null);
     setActiveTab(filterTabs.some((tab) => tab.id === currentProviderId) ? currentProviderId : filterTabs[0]?.id ?? 'builtin');
     setOpen(true);
     reload();
@@ -356,6 +368,7 @@ function createPickerActions({
     if (busy) return;
     lastActionRef.current = 'select';
     setFailedAction(null);
+    closeAfterSelection();
     void select(selection).then(
       (result) => {
         if (!mountedRef.current || !result || result.ok) return;
@@ -374,11 +387,35 @@ function createPickerActions({
     const sameModel = state?.current?.provider === nextSel.provider && state?.current?.model === nextSel.model;
     const sameEffort =
       nextSel.reasoningEffort === undefined || state?.current?.reasoningEffort === nextSel.reasoningEffort;
-    if (sameModel && sameEffort) return;
+    if (sameModel && sameEffort) {
+      closeAfterSelection();
+      return;
+    }
+    submitSelection(nextSel, category);
+  };
+  const chooseModelWithEffort = (category, model, effort) => {
+    if (!category || !model) return;
+    const nextSel = {
+      provider: category.id,
+      model: model.id,
+      ...(effort === undefined ? {} : { reasoningEffort: effort }),
+    };
+    const modelDefault = model.reasoning?.defaultEffort;
+    const currentEffective = state?.current?.reasoningEffort ?? modelDefault;
+    const sameModel = state?.current?.provider === category.id && state?.current?.model === model.id;
+    const sameEffort = currentEffective === effort;
+    if (sameModel && sameEffort) {
+      closeAfterSelection();
+      return;
+    }
     submitSelection(nextSel, category);
   };
   const chooseEffort = (effort) => {
-    if (!previewChoice || (previewIsCurrent && previewEffort === effort)) return;
+    if (!previewChoice) return;
+    if (previewIsCurrent && previewEffort === effort) {
+      closeAfterSelection();
+      return;
+    }
     submitSelection(
       { provider: previewCategory.id, model: previewModel.id, ...(effort === undefined ? {} : { reasoningEffort: effort }) },
       previewCategory,
@@ -410,12 +447,12 @@ function createPickerActions({
     }
   };
   const onRootBlur = (event) => {
-    if (!event.relatedTarget && (savingOption !== null || busy) && menuRef.current?.contains(event.target)) return;
+    if (!event.relatedTarget && (savingOption !== null || busy || detailPane !== null) && menuRef.current?.contains(event.target)) return;
     if (event.relatedTarget instanceof Element && event.relatedTarget.closest('[data-dsh-toast]') !== null) return;
     const inside = rootRef.current?.contains(event.relatedTarget) === true || menuRef.current?.contains(event.relatedTarget) === true;
     if (!event.relatedTarget || !inside) close();
   };
-  return { reload, close, show, chooseModel, chooseEffort, retrySelection, chooseOption, onRootBlur };
+  return { reload, close, closeAfterSelection, show, chooseModel, chooseModelWithEffort, chooseEffort, retrySelection, chooseOption, onRootBlur };
 }
 
 function deriveReasoningState({ state, currentChoice, preview, t }) {
@@ -462,7 +499,7 @@ function buildToastElement({ toast, failedAction, setFailedAction, setToast, act
  * Shadows `conversation.input.model` at priority -10.
  */
 export function AgentModelSelect(props) {
-  const { locked, available, directory, load, select, rpc, openAgentSettings, t, sessionId, renderHostOptions } = props;
+  const { locked, available, directory, load, select, rpc, openAgentSettings, t, sessionId, renderHostOptions, renderHostPane } = props;
   const state = useSyncExternalStore((fn) => directory.subscribe(fn), () => directory.getSnapshot());
   const [open, setOpen] = useState(false);
   const { mounted, state: motionState } = usePresence(open);
@@ -488,6 +525,7 @@ export function AgentModelSelect(props) {
   const groupsRef = useRef(null);
   const itemRefs = useRef([]);
   const [menuPos, setMenuPos] = useState(null);
+  const [detailPane, setDetailPane] = useState(null);
   const id = useId();
   const loadRef = useRef(load);
   loadRef.current = load;
@@ -559,12 +597,18 @@ export function AgentModelSelect(props) {
   const busy = Boolean(locked || state?.pending);
   const actions = createPickerActions({
     state, busy, rpc, load, select, sessionId, savingOption, ...preview, previewEffort, currentProviderId, filterTabs,
-    lastActionRef, mountedRef, toastSeq, triggerRef, searchRef, rootRef, menuRef, setOpen, setQuery, setHighlightedIndex,
+    lastActionRef, mountedRef, toastSeq, triggerRef, searchRef, rootRef, menuRef, detailPane, setDetailPane, setOpen, setQuery, setHighlightedIndex,
     setSelectionFocus, setActiveTab, setToast, setFailedAction, setOptionState, setSavingOption, refreshAcpCatalog, t,
   });
   const waiting = state?.current === null && state?.status === 'loading';
   const labels = buildTriggerLabels({ state, currentChoice, currentCategory, effortLabel, waiting, t });
   const pushToast = (text) => { setFailedAction(null); toastSeq.current += 1; setToast({ seq: toastSeq.current, text }); };
+  const exitDetail = () => {
+    setDetailPane(null);
+    const focusSearch = () => searchRef.current?.focus();
+    if (typeof queueMicrotask === 'function') queueMicrotask(focusSearch);
+    else setTimeout(focusSearch, 0);
+  };
 
   return h(
     'div',
@@ -575,7 +619,7 @@ export function AgentModelSelect(props) {
       onKeyDown: (event) => handlePickerKeyDown(event, {
         open, close: actions.close, busy, visibleModels: preview.visibleModels, activeModelIndex: preview.activeModelIndex,
         setHighlightedIndex, filterTabs, effectiveActiveTab, setActiveTab, chooseModel: actions.chooseModel,
-        searchEl: searchRef.current, menuEl: menuRef.current,
+        searchEl: searchRef.current, menuEl: menuRef.current, detailPane, exitDetail,
       }),
       onMouseDown: (event) => {
         if (event.target instanceof Element && event.target.closest('button') !== null) event.preventDefault();
@@ -590,8 +634,10 @@ export function AgentModelSelect(props) {
           renderPickerPopoverMenu({
             menuRef, id, menuPos, state, busy, motionState, open, filterTabs, effectiveActiveTab, setActiveTab,
             setHighlightedIndex, searchRef, query, setQuery, groupsRef, filteredCategories, allChoices,
-            itemRefs, locked, close: actions.close, triggerRef, renderHostOptions, effortChoices, previewEffort,
-            ...preview, chooseModel: actions.chooseModel, chooseEffort: actions.chooseEffort, chooseOption: actions.chooseOption,
+            itemRefs, locked, close: actions.close, triggerRef, renderHostOptions, renderHostPane, detailPane,
+            setDetailPane, exitDetail, effortChoices, previewEffort, computeEffortChoices,
+            ...preview, chooseModel: actions.chooseModel, chooseModelWithEffort: actions.chooseModelWithEffort,
+            chooseEffort: actions.chooseEffort, chooseOption: actions.chooseOption,
             savingOption, t, reportHostOptionFailure: pushToast,
             onManageAgents: () => { actions.close(false); if (openAgentSettings?.() === false) pushToast(t('error.settingsNav')); },
           }),

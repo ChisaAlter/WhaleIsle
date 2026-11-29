@@ -24,8 +24,8 @@ export const DEFAULT_CONTRAST = 46
 export const MIN_GLASS_OPACITY = 40
 /** Highest glass opacity the settings slider accepts (percent). */
 export const MAX_GLASS_OPACITY = 100
-/** Default glass opacity (percent). */
-export const DEFAULT_GLASS_OPACITY = 80
+/** Default glass opacity (percent), aligned with the slider's leftmost stop. */
+export const DEFAULT_GLASS_OPACITY = MIN_GLASS_OPACITY
 /** Glass opacity slider step (percent). */
 export const GLASS_OPACITY_STEP = 5
 

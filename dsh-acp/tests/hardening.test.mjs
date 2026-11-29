@@ -386,7 +386,7 @@ test('requestAcpApproval honors allowed-always, session/options guards non-objec
   const { AcpSessionConnection, AcpTurnExecution } = await import('../lib/acp-session.js');
   const root = tempDir('acp-p2-fixes-');
   const storeFile = path.join(root, 'agents.json');
-  saveAgentsConfig([{ id: 'p2-agent', name: 'P2 Agent', enabled: true, command: process.execPath, models: [{ id: 'default', options: [{ id: 'opt', type: 'boolean' }] }] }], storeFile);
+  saveAgentsConfig([{ id: 'p2-agent', name: 'P2 Agent', enabled: true, allowAsSubagent: true, command: process.execPath, models: [{ id: 'default', options: [{ id: 'opt', type: 'boolean' }] }] }], storeFile);
 
   // 1) session/options non-object option guard
   const manager = createAcpAgentsManager({

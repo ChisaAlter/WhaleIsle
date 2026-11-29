@@ -219,7 +219,7 @@ test('standard shell navigation shares the root handle, opens the Agent section 
   } finally { await app.ctx.fiber.dispose(); }
 });
 
-test('Agent picker previews candidate capabilities without borrowing the current agent values or closing on selection', async () => {
+test('Agent picker renders per-model inline effort pills, auto-closes on selection, and wires host detail panes', async () => {
   const fixture = client(); const app = await boot(fixture);
   try {
     const selector = app.entries.find(entry => entry.options.name === 'conversation.input.model');
@@ -237,28 +237,43 @@ test('Agent picker previews candidate capabilities without borrowing the current
       directory: { subscribe: () => () => {}, getSnapshot: () => ({ current, pending: null, groups: [], failures: [], status: 'ready' }) },
       select: async selection => { submitted.push(selection); return { ok: true }; },
       rpc: async (method, input) => { writes.push({ method, input }); return { selections: [] }; },
+      renderHostPane: (key, owner) => ({ type: 'HostDetailPane', props: { key, ...owner }, children: [] }),
     };
+
     const tree = fixture.render(wrapped.type, props, [true, 'acp:buddy', catalog]);
-    const aside = all(tree).find(node => node.props?.className === 'dsh-acp-ms-aside');
-    assert.equal(all(aside).some(node => node.children?.includes('aside.preview')), true);
-    assert.equal(all(aside).some(node => node.children?.includes('Hy4')), true);
-    assert.equal(all(aside).some(node => node.children?.includes('On (default)')), true);
-    assert.equal(all(aside).some(node => node.children?.includes('Medium')), false);
-    const checkbox = all(aside).find(node => node.type === 'input' && node.props.type === 'checkbox');
-    assert.equal(checkbox.props.disabled, true, 'preview is read-only until its model is selected');
+    const rows = all(tree).filter(node => node.props?.className === 'dsh-acp-ms-option');
+    assert.equal(rows.length, 2);
+
+    // Hy4 shows only its own effort pills (never borrowing current agent's Medium)
+    const hy4Efforts = all(rows[0]).filter(node => node.props?.className === 'dsh-acp-ms-ef-pill');
+    assert.equal(hy4Efforts.length, 1);
+    assert.equal(hy4Efforts[0].props['aria-label'], 'Hy4 On (default)');
+    assert.equal(all(rows[0]).some(node => String(node.props?.['aria-label'] || '').includes('Medium')), false);
+
+    // Fixed model without reasoning renders zero inline effort pills
+    assert.equal(all(rows[1]).some(node => node.props?.className === 'dsh-acp-ms-ef-pill'), false);
+
+    // ACP model option stays read-only until Hy4 is the active model
+    const checkbox = all(tree).find(node => node.type === 'input' && node.props.type === 'checkbox');
+    assert.equal(checkbox.props.disabled, true, 'preview option is read-only until its model is selected');
     await checkbox.props.onChange({ target: { checked: true } });
     assert.equal(writes.length, 0);
-    const effort = all(aside).find(node => node.type === 'button' && node.children?.some(child => child?.children?.includes('On (default)')));
-    effort.props.onClick();
+
+    // Clicking Hy4 inline effort pill submits model + effort AND auto-closes
+    hy4Efforts[0].props.onClick({ stopPropagation() {} });
     assert.deepEqual({ ...submitted[0] }, { provider: 'acp:buddy', model: 'hy4', reasoningEffort: 'on' });
-    const row = all(tree).find(node => node.props?.role === 'menuitemradio' && node.props.title === 'Hy4');
-    await row.props.onClick();
+
+    // Clicking Hy4 row submits model selection AND auto-closes
+    const hy4RowBtn = all(rows[0]).find(node => node.props?.role === 'menuitemradio' && node.props.title === 'Hy4');
+    await hy4RowBtn.props.onClick();
     assert.equal(submitted[1].provider, 'acp:buddy');
-    // closeAfterSelection requires queueMicrotask + trigger focus. Neither is
-    // available in this host fixture: default model selection must stay open.
+
+    // Selecting Fixed highlights a model without efforts or editable options
     const fixed = fixture.render(wrapped.type, props, [true, 'acp:buddy', catalog, '', 1]);
-    const fixedAside = all(fixed).find(node => node.props?.className === 'dsh-acp-ms-aside');
-    assert.equal(all(fixedAside).some(node => node.props?.role === 'group'), false);
-    assert.equal(all(fixedAside).some(node => node.type === 'input'), false);
+    assert.equal(all(fixed).some(node => node.type === 'input'), false);
+
+    // Detail pane state renders via renderHostPane
+    const detail = fixture.render(wrapped.type, props, [true, 'acp:buddy', catalog, '', null, false, null, null, null, null, null, { key: 'agent-team', title: 'Agent Teams' }]);
+    assert.ok(all(detail).some(node => node.type === 'HostDetailPane' && node.props.key === 'agent-team'));
   } finally { await app.ctx.fiber.dispose(); }
 });

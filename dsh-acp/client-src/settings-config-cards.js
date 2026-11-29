@@ -12,7 +12,41 @@ import {
 import { createEnvRow } from './settings-actions.js';
 import { joinArgsText, unwrapSwitchChecked } from './utils.js';
 
-export function renderOverviewHeaderCard({ selectedAgent, account, busyAction, onTestAndSync, onAddAccount, onOpenConfirmDelete, t }) {
+function resolveAgentStatusBadge(selectedAgent, account, t) {
+  if (!selectedAgent.binaryFound) return t('status.missing');
+  if (account?.authenticated) return t('status.authenticated');
+  return t('status.unauthenticated');
+}
+
+function renderSubagentToggleRow({ selectedAgent, busyAction, onToggleSubagent, t }) {
+  const subagentEnabled = selectedAgent.enabled === true;
+  const subagentAllowed = subagentEnabled && selectedAgent.allowAsSubagent === true;
+  return h(
+    'div',
+    {
+      className: 'dsh-acp-subagent-row',
+      'data-disabled': subagentEnabled ? 'false' : 'true',
+    },
+    h(
+      'div',
+      { className: 'dsh-acp-subagent-copy' },
+      h('span', { className: 'dsh-acp-subagent-label' }, t('subagent.label')),
+      h(
+        'span',
+        { className: 'dsh-acp-subagent-desc' },
+        subagentEnabled ? t('subagent.desc') : t('subagent.descDisabled'),
+      ),
+    ),
+    h(Switch, {
+      'aria-label': t('subagent.label'),
+      checked: subagentAllowed,
+      disabled: !subagentEnabled || busyAction === 'save',
+      onChange: (val) => void onToggleSubagent?.(unwrapSwitchChecked(val, !selectedAgent.allowAsSubagent)),
+    }),
+  );
+}
+
+export function renderOverviewHeaderCard({ selectedAgent, account, busyAction, onTestAndSync, onAddAccount, onOpenConfirmDelete, onToggleSubagent, t }) {
   const joinedArgs = joinArgsText(selectedAgent.args);
   const cmdTitle = selectedAgent.binaryPath
     ? `${selectedAgent.binaryPath} ${joinedArgs}`
@@ -20,9 +54,7 @@ export function renderOverviewHeaderCard({ selectedAgent, account, busyAction, o
   const cmdDisplay = selectedAgent.binaryPath
     ? `$ ${selectedAgent.command} ${joinedArgs} \u00b7 ${selectedAgent.binaryPath}`
     : `$ ${selectedAgent.command} ${joinedArgs}`;
-  let statusBadge = t('status.unauthenticated');
-  if (!selectedAgent.binaryFound) statusBadge = t('status.missing');
-  else if (account?.authenticated) statusBadge = t('status.authenticated');
+  const statusBadge = resolveAgentStatusBadge(selectedAgent, account, t);
 
   return h(
     'div',
@@ -56,6 +88,7 @@ export function renderOverviewHeaderCard({ selectedAgent, account, busyAction, o
       ),
     ),
     h('div', { className: 'dsh-acp-cmd-bar', title: cmdTitle }, cmdDisplay),
+    renderSubagentToggleRow({ selectedAgent, busyAction, onToggleSubagent, t }),
     h(
       'div',
       { className: 'dsh-acp-card-actions-bar' },
