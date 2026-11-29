@@ -3128,9 +3128,7 @@
         "Property 'message' does not exist on type '{}'.": 1,
         "Property 'once' does not exist on type 'never'.": 2,
         "Property 'port' does not exist on type 'string | AddressInfo'.": 1,
-        "Property 'stalled' does not exist on type '{ name: any; mode: any; requests: never[]; wire: any[]; updater: StrictNsisUpdater; helper: any; cache: string; run: (signal: any, timeoutMs?: number, watchdog?: boolean) => Promise<{ ...; } | { ...; }>; }'.": 9,
         "Property 'startsWith' does not exist on type 'string | URL'.": 1,
-        "Property 'status' does not exist on type '{ range: any; response: boolean; bytes: number; earlyClose: boolean; }'.": 1,
         "Property 'violations' does not exist on type '{ versions: undefined; cases: any[]; noInstallation: boolean; }'.": 1
       },
       "TS2345": {
@@ -3157,8 +3155,7 @@
         "Variable 'fullProgress' implicitly has an 'any[]' type.": 1,
         "Variable 'fullRequests' implicitly has an 'any[]' type.": 1,
         "Variable 'server' implicitly has an 'any' type.": 3,
-        "Variable 'violations' implicitly has an 'any[]' type.": 2,
-        "Variable 'wire' implicitly has an 'any[]' type.": 1
+        "Variable 'violations' implicitly has an 'any[]' type.": 2
       },
       "TS7006": {
         "Parameter 'bytes' implicitly has an 'any' type.": 2,
@@ -3183,8 +3180,7 @@
         "Variable 'cases' implicitly has type 'any[]' in some locations where its type cannot be determined.": 1,
         "Variable 'fullProgress' implicitly has type 'any[]' in some locations where its type cannot be determined.": 1,
         "Variable 'server' implicitly has type 'any' in some locations where its type cannot be determined.": 1,
-        "Variable 'violations' implicitly has type 'any[]' in some locations where its type cannot be determined.": 1,
-        "Variable 'wire' implicitly has type 'any[]' in some locations where its type cannot be determined.": 1
+        "Variable 'violations' implicitly has type 'any[]' in some locations where its type cannot be determined.": 1
       },
       "TS7053": {
         "Element implicitly has an 'any' type because expression of type 'string' can't be used to index type '{}'.": 1
