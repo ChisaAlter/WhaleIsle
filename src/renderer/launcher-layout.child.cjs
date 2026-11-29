@@ -34,50 +34,22 @@ app.whenReady().then(async () => {
   attachRendererConsoleTail(win.webContents, tail);
   await win.loadFile(path.join(__dirname, 'launcher.html'));
   const js = (source) => win.webContents.executeJavaScript(source);
-  const viewport = () => js('({ width: innerWidth, height: innerHeight, dpr: devicePixelRatio })');
-  /** @param {number} width @param {number} height */
-  const resizeViewport = async (width, height) => {
-    const previous = await viewport();
-    const [beforeWidth, beforeHeight] = win.getContentSize();
-    win.setContentSize(width, height);
-    const [actualWidth, actualHeight] = win.getContentSize();
-    // Wait for the native resize before calibrating zoom. Xvfb can clamp the
-    // requested window size, so check only the axes the native size changed.
-    await waitForDom(js, `(${actualWidth === beforeWidth} || innerWidth !== ${previous.width})
-      && (${actualHeight === beforeHeight} || innerHeight !== ${previous.height})`);
-  };
+  const baseDpr = (await js('devicePixelRatio')) / (win.webContents.getZoomFactor() || 1);
   /** @param {number} zoom */
-  const zoomViewport = async (zoom) => {
-    const previous = await viewport();
-    const scale = win.webContents.getZoomFactor() / zoom;
-    const width = previous.width * scale;
-    const height = previous.height * scale;
-    win.webContents.setZoomFactor(zoom);
+  const waitForStableViewport = async (zoom) => {
+    const expectedDpr = baseDpr * zoom;
     await waitForMain(
       () => Math.abs(win.webContents.getZoomFactor() - zoom) < 0.01,
       `zoom factor ${zoom}`,
     );
     await js('window.__layoutViewport = null');
-    // Verify the CSS layout actually scales; display DPR is not the viewport.
     await waitForDom(js, `(() => {
-      if (Math.abs(innerWidth - ${width}) > 2 || Math.abs(innerHeight - ${height}) > 2) {
-        window.__layoutViewport = null;
-        return false;
-      }
-      const now = innerWidth + 'x' + innerHeight;
+      if (Math.abs(devicePixelRatio - ${expectedDpr}) >= ${0.05 * baseDpr}) return false;
+      const now = innerWidth + 'x' + innerHeight + '@' + devicePixelRatio;
       const prev = window.__layoutViewport;
       window.__layoutViewport = { now, same: prev && prev.now === now ? prev.same + 1 : 0 };
       return window.__layoutViewport.same >= 5;
-    })()`).catch(async (/** @type {unknown} */ error) => {
-      const state = {
-        requestedZoom: zoom,
-        contentZoom: win.webContents.getZoomFactor(),
-        expectedViewport: { width, height },
-        nativeContentSize: win.getContentSize(),
-        viewport: await viewport(),
-      };
-      throw new Error(`launcher viewport did not settle: ${JSON.stringify(state)}`, { cause: error });
-    });
+    })()`);
   };
   const feedbackSurfaces = await js("['install-progress-card','update-progress-card','import-progress-card','home-update'].map(id=>({id,floating:!!document.getElementById(id).closest('.shell-feedback-stack'),position:getComputedStyle(document.getElementById(id).closest('.shell-feedback-stack')).position}))");
   await js("console.info('LAYOUT_INFO_CONTROL'); console.error('LAYOUT_ERROR_SENTINEL')");
@@ -94,10 +66,17 @@ app.whenReady().then(async () => {
   for (scheme of ['light', 'dark']) {
     await js(`document.documentElement.toggleAttribute('data-ds-dark-theme', ${scheme === 'dark'})`);
     for (const [width, height, zoom] of [[1060, 660, 1], [860, 560, 1], [860, 560, 1.25], [1060, 660, 1.5], [860, 560, 2]]) {
-      await resizeViewport(width, height);
-      await zoomViewport(zoom);
+      win.setContentSize(width, height);
+      win.webContents.setZoomFactor(zoom);
       await js("document.querySelector('[data-tab=import]').click()");
+      // The import scan IPC, its render, the resize event and the zoom factor
+      // all land asynchronously. Wait for the six session rows, then for the
+      // CSS viewport to stop changing. Do not require it to equal the
+      // requested size: a CI display smaller than the window (xvfb-run's
+      // default screen) clamps the content size, and the measurements below
+      // are relative to whatever viewport the window actually has.
       await waitForDom(js, `document.querySelectorAll('.import-board-body input[name="session-rel"]').length === 6`);
+      await waitForStableViewport(zoom);
       for (const expanded of [false, true]) {
         await js(`document.querySelector('.import-scope-detail').open = ${expanded}`);
         const measured = await js(`(() => {
@@ -125,12 +104,17 @@ app.whenReady().then(async () => {
   const dialogs = [];
   let dialogSeq = 0;
   for (const zoom of [1, 1.5, 2]) {
-    await zoomViewport(zoom);
+    win.webContents.setZoomFactor(zoom);
+    // Do not require innerWidth * zoom to equal win.getContentSize(): on Linux
+    // Xvfb, viewport clamping or rounding at fractional zoom (1.5x) makes the
+    // CSS viewport differ from the content size, just like the import tab.
+    await waitForStableViewport(zoom);
     for (const text of ['更新说明\n'.repeat(120).slice(0, 600), '诊断内容 connection interrupted\n'.repeat(100)]) {
       const dialogId = `layout-test-${++dialogSeq}`;
       win.webContents.send('shell:app-confirm', { id: dialogId, title: '确认更新', body: text, confirmText: '继续', cancelText: '取消' });
       await waitForDom(js, `!document.getElementById('app-confirm').hidden
-        && document.getElementById('app-confirm-body').textContent === ${JSON.stringify(text)}`);
+        && document.getElementById('app-confirm-body').textContent === ${JSON.stringify(text)}
+        && Math.abs(devicePixelRatio - ${baseDpr * zoom}) < ${0.05 * baseDpr}`);
       dialogs.push(await js(`(() => {
         const body = document.querySelector('.modal-body');
         return { zoom: ${zoom}, length: ${text.length}, bodyHeight: body.clientHeight, buttons: ['app-confirm-ok', 'app-confirm-cancel'].map(id => {
