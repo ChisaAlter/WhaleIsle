@@ -1,6 +1,7 @@
 ---
 description: Desktop Harness home is userData/dsh-home, never official ~/.dsh
-alwaysApply: true
+globs: src/main/dsh-home*,src/main/dsh.js,src/main/harness-controller*
+alwaysApply: false
 ---
 
 [docs/features/dsh-home.md](../../docs/features/dsh-home.md)

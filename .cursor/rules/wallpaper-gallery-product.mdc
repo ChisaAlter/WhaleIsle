@@ -1,6 +1,7 @@
 ---
 description: Wallpaper gallery product — browse window owns all gallery settings
-alwaysApply: true
+globs: src/main/wallpaper*,vendor/deepseek-harness/packages/client/ui-theme/**
+alwaysApply: false
 ---
 
 [docs/features/wallpaper-gallery.md](../../docs/features/wallpaper-gallery.md)

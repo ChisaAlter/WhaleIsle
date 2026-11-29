@@ -7,6 +7,7 @@ import {
   extractTestGlobs,
   formatText,
   parseCoverageSummary,
+  parseStructureBaseline,
   parseSuppressions,
   parseTapSummary,
   summarizeLongFiles,
@@ -79,6 +80,22 @@ test('empty suppression ledger reports zero without file/rule sections', () => {
   assert.deepEqual(result, { total: 0, fileCount: 0, byRule: [], topFiles: [] })
 })
 
+test('structure baseline counts over-budget files and complex functions', () => {
+  assert.deepEqual(parseStructureBaseline({
+    maxLines: { 'a.js': 1200, 'b.js': 900 },
+    complexity: { 'a.js': { fn1: 25, fn2: 30 }, 'c.js': { fn3: 22 } },
+  }), {
+    overBudgetFiles: 2,
+    complexFunctionFiles: 2,
+    complexFunctions: 3,
+  })
+  assert.deepEqual(parseStructureBaseline(null), {
+    overBudgetFiles: 0,
+    complexFunctionFiles: 0,
+    complexFunctions: 0,
+  })
+})
+
 test('line counting matches newline-terminated and unterminated files', () => {
   assert.equal(countLines(''), 0)
   assert.equal(countLines('a'), 1)
@@ -138,31 +155,45 @@ test('test globs come from the npm test script, quoted or not', () => {
   assert.ok(extractTestGlobs(pkg.scripts.test).length > 0)
 })
 
-test('text report renders totals, not-integrated typecheck and skipped optional sections', () => {
+test('text report renders structure baseline, integrated typecheck and skipped optional sections', () => {
   const text = formatText({
     suppressions: parseSuppressions({ 'a.js': { 'rule-a': { count: 2 } } }),
+    structureBaseline: { overBudgetFiles: 25, complexFunctionFiles: 40, complexFunctions: 273 },
     longFiles: summarizeLongFiles([{ file: 'a.js', lines: 900 }], 800),
-    typecheck: { status: 'not-integrated' },
+    typecheck: {
+      status: 'integrated',
+      total: 100,
+      files: 12,
+      hardFailNonExempt: 4,
+      buckets: { A: 1, B: 3, C: 20, D: 6, E: 70 },
+    },
     tests: null,
     coverage: null,
   })
   assert.match(text, /总数: 2 条（1 个文件）/)
   assert.match(text, /rule-a/)
-  assert.match(text, /a\.js/)
+  assert.match(text, /超长生产文件预算: 25 个/)
+  assert.match(text, /超复杂度函数预算: 273 个/)
   assert.match(text, /检查范围: 1 个文件 \/ 900 行/)
-  assert.match(text, /超长文件: 1 个/)
-  assert.match(text, /未接入/)
+  assert.match(text, /诊断总数: 100 条（12 个文件），高危未豁免: 4 条/)
+  assert.match(text, /分级: A=1  B=3  C=20  D=6  E=70/)
   assert.match(text, /--tests/)
   assert.match(text, /--coverage/)
 })
 
-test('collectReport produces the stable JSON shape without optional sections', async () => {
+test('collectReport produces the stable JSON shape with integrated structure and typecheck metrics', async () => {
   const report = await collectReport()
   assert.equal(report.version, 1)
   assert.equal(typeof report.suppressions.total, 'number')
+  assert.ok(report.structureBaseline.overBudgetFiles > 0)
+  assert.ok(report.structureBaseline.complexFunctions > 0)
   assert.equal(report.longFiles.threshold, 800)
   assert.ok(report.longFiles.checkedFiles > 0)
-  assert.deepEqual(report.typecheck, { status: 'not-integrated' })
+  assert.equal(report.typecheck.status, 'integrated')
+  if (report.typecheck.status === 'integrated') {
+    assert.ok(report.typecheck.total > 0)
+    assert.equal(typeof report.typecheck.buckets.A, 'number')
+  }
   assert.equal(report.tests, null)
   assert.equal(report.coverage, null)
 })

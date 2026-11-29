@@ -44,6 +44,10 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: node scripts/ci-scope.mjs
+      - name: Documentation links
+        run: node scripts/verify-md-links.mjs
+      - name: Regression guard invariants
+        run: node scripts/check-regression-guards.mjs
   tools:
     needs: scope
     if: needs.scope.outputs.tools == 'true'
@@ -57,6 +61,12 @@ jobs:
           cache-harness: 'false'
       - run: npm ci --ignore-scripts
       - run: node node_modules/electron/install.js
+      - name: Lint
+        run: npm run lint
+      - name: Documentation links and regression guards
+        run: |
+          npm run docs:check
+          npm run check:guards
       - name: Vendor provenance and artifact consistency
         run: npm run check:vendor
       - name: Checked-in generated artifacts

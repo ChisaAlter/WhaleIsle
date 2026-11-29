@@ -3,23 +3,27 @@ import assert from 'node:assert/strict'
 import { collect } from './verify-md-links.mjs'
 import { makeFixture } from './lib/fixture.mjs'
 
-test('resolving links and anchors pass', (t) => {
+test('resolving links and anchors pass across docs, skills and cursor rules', (t) => {
   const root = makeFixture(t, {
     'docs/a.md': '# A\n\n[b](b.md#sec-2) and [self](#a)\n\n## sec 1\n',
     'docs/b.md': '# B\n\n## sec 2\n',
+    '.cursor/rules/nav.mdc': '---\nalwaysApply: false\n---\n[a](../../docs/a.md#sec-1)\n',
+    '.devin/skills/dshd-maintenance/SKILL.md': '[b](../../../docs/b.md#sec-2)\n',
   })
   assert.deepEqual(collect(root), [])
 })
 
-test('dead links and dead anchors fail', (t) => {
+test('dead links and dead anchors fail across all doc directories', (t) => {
   const root = makeFixture(t, {
     'docs/a.md': '# A\n\n[dead](gone.md) [anchor](b.md#nope) [self](#missing)\n',
     'docs/b.md': '# B\n',
+    'docs/decisions/archived.md': '# Archived\n\n[broken](missing.md)\n',
   })
   const v = collect(root).join('\n')
   assert.match(v, /dead link gone\.md/)
   assert.match(v, /dead anchor b\.md#nope/)
   assert.match(v, /dead same-file anchor #missing/)
+  assert.match(v, /docs\/decisions\/archived\.md: dead link missing\.md/)
 })
 
 test('links inside fenced code and comments are not checked', (t) => {
@@ -29,13 +33,12 @@ test('links inside fenced code and comments are not checked', (t) => {
   assert.deepEqual(collect(root), [])
 })
 
-test('maintenance skill links are checked while frozen historical references remain untouched', (t) => {
-  const root = makeFixture(t, {
-    '.devin/skills/dshd-maintenance/SKILL.md': '[overview](../../../docs/maintenance/README.md)',
-    'docs/maintenance/README.md': '# Maintenance\n',
-    'docs/decisions/archived/process/old.md': '[historical](removed.md)',
+test('maintenance skill and cursor rule dead links fail', (t) => {
+  const bad = makeFixture(t, {
+    '.devin/skills/dshd-checks/SKILL.md': '[bad](../../docs/maintenance/README.md)',
+    '.cursor/rules/broken.mdc': '[missing](../../docs/features/nope.md)',
   })
-  assert.deepEqual(collect(root), [])
-  const bad = makeFixture(t, { '.devin/skills/dshd-checks/SKILL.md': '[bad](../../docs/maintenance/README.md)' })
-  assert.match(collect(bad).join('\n'), /dead link/)
+  const v = collect(bad).join('\n')
+  assert.match(v, /\.devin\/skills\/dshd-checks\/SKILL\.md: dead link/)
+  assert.match(v, /\.cursor\/rules\/broken\.mdc: dead link/)
 })

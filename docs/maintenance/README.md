@@ -1,24 +1,31 @@
 # WhaleIsle 开发与维护
 
-维护资料帮助找到代码、理解用户行为和保护桌面差异。开发反馈由 CI 提供，发布由成功构建自动完成。本文取代旧候选验收、签署、文档格式门槛和“CI 只能最终手动执行”的流程；历史记录保留事实，不再规定执行步骤。
+维护资料帮助找到代码、理解用户行为和保护桌面差异。开发反馈由 CI 提供，发布由成功构建自动完成。本文是仓库开发、验证与文档治理的唯一流程真相源；历史记录保留事实，不再规定执行步骤。
 
 ## 开发
 
-在工作分支实现需求，使用现有的相关验证，然后提 PR。PR 说明原需求、实际变化和验证结果；由用户决定合入 main。代理不能擅自缩减需求、吞掉错误、削弱有效断言，或为假想场景增加重试、兼容层和配置。遇到不能完成的部分直接说明。
+在工作分支实现需求，使用现有的相关验证，然后提 PR。PR 按模板说明原需求、根因、防回归锁与实际验证结果；由用户决定合入 main。代理不能擅自缩减需求、吞掉错误、削弱有效断言，或输出任何临时绕过与止血补丁方案。遇到不能完成的部分直接说明。
 
 本地用能回答当前问题的检查；开发 CI 提供共享环境、回归与装配反馈，不要求先在本机复制完整 CI。失败先查具体原因，修正后只重跑相关检查。已经通过的验证不因提交、推送或“不放心”重复执行。
 
-新环境执行一次 `npm run setup` 即可搭好本地开发环境：它校验 engines 的 Node 版本、按锁文件装根依赖、跑 `setup:harness` 并准备 Whale UI 与远程 DSHD；已就绪的步骤会快速跳过，可重复执行。
+新环境执行一次 `npm run setup` 即可搭好本地开发环境。它校验 engines 的 Node 版本、按锁文件装根依赖、跑 `setup:harness` 并准备 Whale UI 与远程 DSHD；已就绪的步骤会快速跳过，可重复执行。
 
-`npm test` 运行桌面和移动端行为测试；`npm run test:tools` 运行构建、发布及维护工具测试。定向验证直接调用现有测试文件。新增测试应能发现实际故障，不用测试数量或覆盖率目标替代用户结果。
+`npm test` 运行桌面和移动端行为测试；`npm run test:tools` 运行构建、发布及维护工具测试；`npm run check:guards` 校验防回归守卫与文档规则不退化；`npm run docs:check` 校验文档与规则相对链接及标题锚点。定向验证直接调用现有测试文件。新增测试应能发现实际故障，不用测试数量或覆盖率目标替代用户结果。
 
-自有生产 JavaScript 的行数/复杂度规则为 `whaleisle/max-lines`（800 行，含注释与空行）和 `whaleisle/complexity`（函数圈复杂度 20，沿用 ESLint 计法）。`scripts/structure-baseline.json` 逐文件、逐函数记录存量上限：本轮有 33 个超长文件、331 个复杂函数；这不代表已清零。新文件和同文件中的新函数使用默认值，既有预算也不允许继续增长。匿名回调用源内容哈希标识，修改后需按当前函数复核。拆分后应删除消失条目、下调对应上限，不能用通配文件豁免或抬高全局限制。
+自有生产 JavaScript 的行数和复杂度规则为 `whaleisle/max-lines`（800 行，含注释与空行）和 `whaleisle/complexity`（函数圈复杂度 20，沿用 ESLint 计法）。`scripts/structure-baseline.json` 逐文件、逐函数记录存量上限（当前存量为 25 个超长生产文件、273 个复杂函数）。新文件和同文件中的新函数使用默认值，既有预算也不允许继续增长。匿名回调用源内容哈希标识，修改后需按当前函数复核。拆分后应删除消失条目、下调对应上限，不能用通配文件豁免或抬高全局限制。
 
 依赖 Harness 构建产物、vendor 插件运行时、真实 Electron 或打包产物的用例经 `scripts/lib/test-prerequisites.cjs` 检测前提；缺失时按写明补齐命令的原因跳过，`WHALE_REQUIRE_TEST_PREREQS=1`（跑 `npm test` 的 CI 作业均设置）时改为失败，避免环境缺失被误读为真实回归或被跳过掩盖。
 
 在 Linux 上启动真实 Electron 的测试进程会自动处理沙箱：chrome-sandbox 不是 root 所有或缺少 4755（以及测试本身以 root 运行）时，共享辅助 `scripts/lib/electron-sandbox.cjs` 给测试子进程加 `ELECTRON_DISABLE_SANDBOX=1`；`npm start` 与打包产物不受影响。
 
-用户纠正代理的同一个 PR 里，尽量把这次纠正变成一条 lint 规则（eslint.config.mjs / scripts/eslint-rules）或一个测试；规则报错信息写清原因和替代做法，做不到时在 PR 中说明。修掉存量问题后用 `npx eslint . --prune-suppressions` 收缩豁免文件；新增豁免需要在 PR 中说明理由。
+## Bug 修复防回归闭环
+
+每次修复缺陷或纠正代理重复犯错，必须在同一个 PR 内按以下四层防线从高到低落下持久锁，防止后续重构或上游同步再次回归：
+
+1. **第一层（静态规则与契约阻断）**。凡能消除整类缺陷的约束，优先写成自定义 ESLint 规则（`eslint.config.mjs` / `scripts/eslint-rules/`，报错信息写明历史根因与替代写法，并同步在 `scripts/eslint-rules/*.test.mjs` 补齐正反用例）、集中 IPC 契约（`src/shared/ipc-contract.js`）或 `checkJs` 类型收紧（修复后执行 `npm run typecheck -- --update-baseline` 单向收紧基线）。修掉存量问题后用 `npx eslint . --prune-suppressions` 收缩豁免文件。
+2. **第二层（先红后绿的行为回归测试）**。针对用户可感知的故障路径编写最小行为测试（`src/**/*.test.js`、`mobile/web/**/*.test.js` 或 `vendor/**/tests/`），先在未修复代码上复现预期失败，再应用根因修复验证转绿；测试描述标明对应议题或缺陷场景，断言用户可观测结果而非内部私有分支。
+3. **第三层（上游合并差异锁）**。凡修改 `vendor/deepseek-harness/` 内的桌面行为或缺陷修复，必须在 `src/shared/harness-desktop-forks*.js` 登记非空 `includes`/`excludes` 标记或装配条目，并在 `src/shared/harness-desktop-forks.test.js` 验证，杜绝下次 `npm run sync:harness` 三方合并时被上游静默覆盖。
+4. **第四层（功能契约与自动门禁）**。修复改变了长期用户行为不变量时，同步更新 `docs/features/` 对应功能卡（新卡须登记进 `docs/features/README.md`）。PR 提交后由 `.github/workflows/test.yml` 的 `scope` 与 `tools` 门禁自动执行 `npm run docs:check` 与 `npm run check:guards`，校验自定义 ESLint 规则单测覆盖、功能卡索引同步、Cursor 规则作用域及上游差异锁非空。确实无法添加自动回归锁的场景，必须在 PR 的 `## Regression guard` 段写明技术原因。
 
 ### 运行应用
 
@@ -30,9 +37,9 @@ vendor web 构建对 `apps/web` 之外的包报 TS6059/TS6307 时，先在 vendo
 
 ## 定期全面审查
 
-每个大版本或每季度安排一次全面审查：按安全、生命周期、模块边界、构建发布与用户路径分路检查，先用 `npm run health` 保存可比较的指标，再由未参与实现的审查者独立复核。发现的问题进入 GitHub Issues，写明用户影响、复现方法和实际验证；先约定本轮收尾范围，新的低优先级问题留待后续，不因审查持续扩张任务。指标变化用于定位问题，不替代真实应用走查，也不宣称达到指标就没有缺陷。
+每个大版本或每季度安排一次全面审查：按安全、生命周期、模块边界、构建发布与用户路径分路检查，先用 `npm run health` 保存可比较的指标（含 ESLint 豁免、`structure-baseline.json` 生产复杂度预算、超长文件与 `typecheck-baseline.json` 分级诊断数），再由未参与实现的审查者独立复核。发现的问题进入 GitHub Issues，写明用户影响、复现方法和实际验证；先约定本轮收尾范围，新的低优先级问题留待后续，不因审查持续扩张任务。指标变化用于定位问题，不替代真实应用走查，也不宣称达到指标就没有缺陷。
 
-`npm run typecheck` 保留 strict checkJs，并按 Node、独立 DOM 模块及两个经典脚本页面分别检查。启动器和桌宠的分文件脚本在各自页面内共享词法变量，检查项目使用同样的页面作用域；剩余类型诊断按实际位置记录在基线中，基线通过不等于类型错误为零。
+`npm run typecheck` 保留 strict checkJs，并按 Node、独立 DOM 模块及两个经典脚本页面分别检查。启动器和桌宠的分文件脚本在各自页面内共享词法变量，检查项目使用同样的页面作用域；剩余类型诊断按实际位置记录在 `scripts/typecheck-baseline.json` 中，基线只减不增。
 
 ## 错误与诊断
 
@@ -50,7 +57,7 @@ ESLint 的 `no-empty` 禁止未说明的空 catch，`whaleisle/no-empty-promise-
 
 原有 `scripts/measure-desktop-lifecycle.mjs --profile c1` 继续只测隔离 Node 进程中的导入与目录列举热路径；其结果不能替代真实 Electron 启动、重启或主线程测量。
 
-`test.yml` 在 PR、main 推送及手动运行时提供开发反馈。文档修改不触发产品构建。常规开发只自动验收 Windows 桌面；工具和 Web 检查仍按改动选择。Linux 桌面兼容性检查和不打包的 macOS 测试仅按需手动点选。版本号变化的 main 推送仍会同时构建 macOS 安装包。
+`test.yml` 在 PR、main 推送及手动运行时提供开发反馈。`scope` 作业对所有变更快速执行 `verify-md-links.mjs` 与 `check-regression-guards.mjs`，纯文档修改不触发重型产品构建。产品改动在 Windows 上构建实际分发 profile、运行行为测试、生成安装包并启动打包后的应用；上游行为与原生窗口检查按影响选择。版本号变化的 main 推送会同时构建 macOS 安装包，其他时候按需手动启用。
 
 main 的开发 CI 成功后，`release.yml` 使用该次构建的原始资产。package.json 的版本高于已发布版本时自动发布；版本未增加则不发版。上传失败重试分发，不重编译。具体操作见[发布说明](../handbook/modules/release-process.md)。
 
@@ -60,12 +67,19 @@ main 的开发 CI 成功后，`release.yml` 使用该次构建的原始资产。
 
 - [产品手册](../handbook/README.md)：模块、架构和操作入口。
 - [功能资料](../features/README.md)：需要长期保持的用户行为与桌面差异。
+- [领域词汇表](../../GLOSSARY.md)：桌面与端云协同统一术语。
 - [设计语言](../design-language.md)：视觉规范。
-- [历史决定](../decisions/README.md)：值得保留的原因和取舍。
+- [历史决定](../decisions/README.md)：重要取舍原因与归档索引。
 
-同一个事实只在负责位置维护。AGENTS、rules 和技能只负责导航，不能再各自增加一套流程。普通修复写在 PR 中；产品契约改变时更新对应资料，不要求先建卡才能开发。内部资料可用一种语言；已有译文与历史保留，取消结构配对、摘要确认与格式校验。公开文档按读者需要翻译。
+同一个事实只在负责位置维护。AGENTS、rules 和技能只负责按作用域导航，不能再各自增加一套流程，禁止在功能型 `.cursor/rules/*.mdc` 上开启全局 `alwaysApply: true`。普通修复写在 PR 中；产品契约改变时更新对应资料，不要求先建卡才能开发。内部资料统一使用中文维护，不再保留 `.i18n.yaml` 或内部 `.en.md` 副本（由 `npm run check:guards` 守卫）；面向外部读者的英文说明（如 `README.en.md`、`CONTRIBUTING.en.md`、`.github/release-notes.en.md`）按需更新。
 
-文档链接检查可用 `npm run docs:check`，按需执行，不作为产品发布条件。功能卡中的 Gates 和历史用例库用于寻找现成检查，不是必须全部执行的列表（语义见[功能资料](../features/README.md)）。
+### 双仓协同与文档防膨胀边界
+
+WhaleIsle 桌面端（本仓库）与独立轻量云端（`WhaleIsle-Cloud`）采用双仓分治，共同遵守三条文档治理红线：
+
+1. **协议单一真相源**。端云共用的 `/api/v1/*` REST 契约、WSS 设备隧道消息与错误码在 `WhaleIsle-Cloud/docs/protocol/` 维护唯一定义；桌面端只在 [产品手册](../handbook/README.md) 与对应功能卡记录本机状态机、DPAPI 凭据隔离（`cloud-session.json` / `cloud-devices.json`）及 `.seal` 信任边界，不跨仓复制整份接口表。
+2. **当前态与过程记录隔离**。仓库只长期保留当前态契约（`GLOSSARY.md`、`docs/handbook/`、`docs/features/`）和高信噪比 ADR（`docs/decisions/`）。阶段性施工计划、单次 QA 跑批输出与截图贴在对应 Issue 或 PR 中，不再向仓库堆积碎片化过程文件。
+3. **跨仓变更联动检查**。涉及端云鉴权、凭据云同步或隧道权限分级的修改，需在各自仓库补齐协议边界单测并在 Issue 中互链追踪（遵循 [议题追踪规范](../agents/issue-tracker.md)）。
 
 ## 上游合并与差异保护
 
@@ -78,4 +92,4 @@ main 的开发 CI 成功后，`release.yml` 使用该次构建的原始资产。
 
 ## 验证结果
 
-区分产品故障、测试工具错误和环境缺失；不能把未执行说成通过。UI、安装、数据保存等行为需要对应的实际观察，单测不能证明所有操作。报告实际改动、已观察结果和剩余问题即可，不建立第二套审批或证据平台。截图和录屏贴在 PR 或 Issue 里，不提交进仓库；`docs/qa/results` 只保留文字记录，旧截图的位置见[该目录的说明](../qa/results/README.md)。
+区分产品故障、测试工具错误和环境缺失；不能把未执行说成通过。UI、安装、数据保存等行为需要对应的实际观察，单测不能证明所有操作。报告实际改动、已观察结果和剩余问题即可，不建立第二套审批或证据平台。截图和录屏贴在 PR 或 Issue 里，不提交进仓库；历史 QA 汇总索引见 [docs/qa/results/README.md](../qa/results/README.md)。

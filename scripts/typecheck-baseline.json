@@ -2217,32 +2217,6 @@
         "Variable 'events' implicitly has type 'any[]' in some locations where its type cannot be determined.": 1
       }
     },
-    "scripts/health.mjs": {
-      "TS2322": {
-        "Type 'number' is not assignable to type 'null'.": 1,
-        "Type '{ line: number; branch: number; funcs: number; } | null' is not assignable to type 'null'.": 1,
-        "Type '{ tests: number; suites: number; pass: number; fail: number; skip: number; cancelled: number; todo: number; durationMs: null; }' is not assignable to type 'null'.": 1
-      },
-      "TS7006": {
-        "Parameter 'a' implicitly has an 'any' type.": 1,
-        "Parameter 'b' implicitly has an 'any' type.": 1,
-        "Parameter 'content' implicitly has an 'any' type.": 1,
-        "Parameter 'data' implicitly has an 'any' type.": 1,
-        "Parameter 'entries' implicitly has an 'any' type.": 1,
-        "Parameter 'entry' implicitly has an 'any' type.": 2,
-        "Parameter 'report' implicitly has an 'any' type.": 1,
-        "Parameter 'root' implicitly has an 'any' type.": 2,
-        "Parameter 'sum' implicitly has an 'any' type.": 1,
-        "Parameter 'testScript' implicitly has an 'any' type.": 1,
-        "Parameter 'text' implicitly has an 'any' type.": 2
-      },
-      "TS7031": {
-        "Binding element 'coverage' implicitly has an 'any' type.": 1
-      },
-      "TS7053": {
-        "Element implicitly has an 'any' type because expression of type 'string' can't be used to index type '{ tests: number; suites: number; pass: number; fail: number; skip: number; cancelled: number; todo: number; durationMs: null; }'.": 1
-      }
-    },
     "scripts/install-harness.cjs": {
       "TS2307": {
         "Cannot find module './harness-runtime-identity' or its corresponding type declarations.": 1,
@@ -3665,19 +3639,6 @@
         "Binding element 'request' implicitly has an 'any' type.": 2,
         "Binding element 'sha' implicitly has an 'any' type.": 2,
         "Binding element 'token' implicitly has an 'any' type.": 1
-      }
-    },
-    "scripts/verify-md-links.mjs": {
-      "TS7005": {
-        "Variable 'violations' implicitly has an 'any[]' type.": 4
-      },
-      "TS7006": {
-        "Parameter 'heading' implicitly has an 'any' type.": 1,
-        "Parameter 'root' implicitly has an 'any' type.": 1,
-        "Parameter 'text' implicitly has an 'any' type.": 2
-      },
-      "TS7034": {
-        "Variable 'violations' implicitly has type 'any[]' in some locations where its type cannot be determined.": 1
       }
     },
     "scripts/verify-preview-permissions.mjs": {
