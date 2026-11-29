@@ -342,6 +342,10 @@ var zh = {
   "delegate.failed": "\u5931\u8D25",
   "delegate.cancelled": "\u5DF2\u505C\u6B62",
   "delegate.open": "\u67E5\u770B\u5B50\u4F1A\u8BDD",
+  "subagent.label": "\u5141\u8BB8\u4F5C\u4E3A\u5B50\u4EE3\u7406",
+  "subagent.desc": "\u5F00\u542F\u540E\uFF0C\u5176\u4ED6\u6A21\u578B\u53EF\u901A\u8FC7\u5B50\u4EE3\u7406\u59D4\u6D3E\u81EA\u52A8\u8C03\u7528\u6B64 Agent \u6267\u884C\u540E\u53F0\u4EFB\u52A1\u3002",
+  "subagent.descDisabled": "\u8BF7\u5148\u542F\u7528\u6B64 Agent\uFF0C\u518D\u8BBE\u7F6E\u662F\u5426\u5141\u8BB8\u5176\u4F5C\u4E3A\u5B50\u4EE3\u7406\u88AB\u5176\u4ED6\u6A21\u578B\u8C03\u7528\u3002",
+  "subagent.badge": "\u5B50\u4EE3\u7406",
   "page.title": "Agent \u4E0E\u8D26\u53F7\u7BA1\u7406",
   "page.subtitle": "\u7BA1\u7406\u672C\u5730 CLI \u667A\u80FD\u4F53\uFF08Claude Code\u3001Codex\u3001Antigravity\u3001Devin\uFF09\u7684\u8D26\u53F7\u767B\u5F55\u3001OAuth \u6388\u6743\u3001\u591A\u8D26\u53F7\u5B9E\u4F8B\u3001API \u5BC6\u94A5\u4E0E\u53EF\u7528\u6A21\u578B\u3002",
   "page.addInstance": "\u6DFB\u52A0\u8D26\u53F7 / Agent",
@@ -491,6 +495,10 @@ var en = {
   "delegate.failed": "Failed",
   "delegate.cancelled": "Stopped",
   "delegate.open": "Open child conversation",
+  "subagent.label": "Allow as subagent",
+  "subagent.desc": "When enabled, other models can delegate background tasks to this Agent as a subagent.",
+  "subagent.descDisabled": "Enable this Agent first before allowing other models to invoke it as a subagent.",
+  "subagent.badge": "Subagent",
   "page.title": "Agents & Accounts",
   "page.subtitle": "Manage local CLI coding agents (Claude Code, Codex, Antigravity, Devin), OAuth sign-in, multi-account instances, API keys, and models.",
   "page.addInstance": "Add Account / Agent",
@@ -894,6 +902,37 @@ var SETTINGS_CSS = `
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.dsh-acp-subagent-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-3, rgba(128, 128, 128, 0.06));
+}
+.dsh-acp-subagent-row[data-disabled="true"] {
+  opacity: 0.65;
+}
+.dsh-acp-subagent-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.dsh-acp-subagent-label {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+}
+.dsh-acp-subagent-desc {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .dsh-acp-badge {
@@ -2828,13 +2867,43 @@ function renderAccountAuthCard(props) {
 }
 
 // client-src/settings-config-cards.js
-function renderOverviewHeaderCard({ selectedAgent, account, busyAction, onTestAndSync, onAddAccount, onOpenConfirmDelete, t }) {
+function resolveAgentStatusBadge(selectedAgent, account, t) {
+  if (!selectedAgent.binaryFound) return t("status.missing");
+  if (account?.authenticated) return t("status.authenticated");
+  return t("status.unauthenticated");
+}
+function renderSubagentToggleRow({ selectedAgent, busyAction, onToggleSubagent, t }) {
+  const subagentEnabled = selectedAgent.enabled === true;
+  const subagentAllowed = subagentEnabled && selectedAgent.allowAsSubagent === true;
+  return h(
+    "div",
+    {
+      className: "dsh-acp-subagent-row",
+      "data-disabled": subagentEnabled ? "false" : "true"
+    },
+    h(
+      "div",
+      { className: "dsh-acp-subagent-copy" },
+      h("span", { className: "dsh-acp-subagent-label" }, t("subagent.label")),
+      h(
+        "span",
+        { className: "dsh-acp-subagent-desc" },
+        subagentEnabled ? t("subagent.desc") : t("subagent.descDisabled")
+      )
+    ),
+    h(Switch, {
+      "aria-label": t("subagent.label"),
+      checked: subagentAllowed,
+      disabled: !subagentEnabled || busyAction === "save",
+      onChange: (val) => void onToggleSubagent?.(unwrapSwitchChecked(val, !selectedAgent.allowAsSubagent))
+    })
+  );
+}
+function renderOverviewHeaderCard({ selectedAgent, account, busyAction, onTestAndSync, onAddAccount, onOpenConfirmDelete, onToggleSubagent, t }) {
   const joinedArgs = joinArgsText(selectedAgent.args);
   const cmdTitle = selectedAgent.binaryPath ? `${selectedAgent.binaryPath} ${joinedArgs}` : `$ ${selectedAgent.command} ${joinedArgs}`;
   const cmdDisplay = selectedAgent.binaryPath ? `$ ${selectedAgent.command} ${joinedArgs} \xB7 ${selectedAgent.binaryPath}` : `$ ${selectedAgent.command} ${joinedArgs}`;
-  let statusBadge = t("status.unauthenticated");
-  if (!selectedAgent.binaryFound) statusBadge = t("status.missing");
-  else if (account?.authenticated) statusBadge = t("status.authenticated");
+  const statusBadge = resolveAgentStatusBadge(selectedAgent, account, t);
   return h(
     "div",
     { className: "dsh-acp-card" },
@@ -2865,6 +2934,7 @@ function renderOverviewHeaderCard({ selectedAgent, account, busyAction, onTestAn
       )
     ),
     h("div", { className: "dsh-acp-cmd-bar", title: cmdTitle }, cmdDisplay),
+    renderSubagentToggleRow({ selectedAgent, busyAction, onToggleSubagent, t }),
     h(
       "div",
       { className: "dsh-acp-card-actions-bar" },
@@ -3400,6 +3470,7 @@ function describeRailAgent(agent, t) {
   else if (acc?.authenticated) subParts.push(acc.email ? maskEmail(acc.email) : acc.plan || t("status.authenticated"));
   else subParts.push(t("status.unauthenticated"));
   if (agent.version) subParts.push(`v${agent.version}`);
+  if (agent.enabled && agent.allowAsSubagent) subParts.push(t("subagent.badge"));
   if (agent.activeSessionCount > 0) subParts.push(t("status.activeSessions", { count: String(agent.activeSessionCount) }));
   return { dotState, subText: subParts.join(" \xB7 ") };
 }
@@ -3778,6 +3849,10 @@ function AgentsSettingsSection({ rpc, t }) {
       patchCatalogAgent(setCatalog, selectedAgent.id, { [key]: prevVal });
     }
   };
+  const toggleSubagent = async (allow) => {
+    if (!selectedAgent || !selectedAgent.enabled) return;
+    await toggleWithRollback("allowAsSubagent", Boolean(selectedAgent.allowAsSubagent), Boolean(allow));
+  };
   const toggleModelFavorite = async (modelId) => {
     if (!selectedAgent) return;
     const prev = selectedAgent.favoriteModels || [];
@@ -3913,18 +3988,22 @@ function AgentsSettingsSection({ rpc, t }) {
             busyAction,
             onSelect: setSelectedId,
             t,
-            onToggle: (target, val) => toggleAgentEnabled({
-              agent: target,
-              nextVal: val,
-              rpc,
-              setBusyAction,
-              setBanner,
-              applyCatalog,
-              catalogSeqRef,
-              scheduleTimeout,
-              mountedRef,
-              t
-            })
+            onToggle: (target, val) => {
+              const nextEnabled = unwrapSwitchChecked(val, !target.enabled);
+              if (nextEnabled) setSelectedId(target.id);
+              void toggleAgentEnabled({
+                agent: target,
+                nextVal: val,
+                rpc,
+                setBusyAction,
+                setBanner,
+                applyCatalog,
+                catalogSeqRef,
+                scheduleTimeout,
+                mountedRef,
+                t
+              });
+            }
           })
         )
       ),
@@ -3936,6 +4015,7 @@ function AgentsSettingsSection({ rpc, t }) {
           account,
           busyAction,
           t,
+          onToggleSubagent: toggleSubagent,
           onTestAndSync: (agent) => testAndSyncAgent({
             agent,
             rpc,
@@ -4202,6 +4282,14 @@ function computeMenuPos(triggerEl, menuEl, current) {
   }
   return current?.left === x && current?.top === y ? current : { left: x, top: y };
 }
+function buildTriggerAria({ waiting, current, isExternalAgent, agentDisplayName, rawModelLabel, effortLabel, t }) {
+  if (waiting) return t("trigger.loading");
+  if (!current) return t("trigger.selectAria");
+  if (isExternalAgent) {
+    return effortLabel === void 0 ? t("trigger.ariaAgent", { agent: agentDisplayName, model: rawModelLabel }) : t("trigger.ariaAgentEffort", { agent: agentDisplayName, model: rawModelLabel, effort: effortLabel });
+  }
+  return effortLabel === void 0 ? t("trigger.aria", { model: rawModelLabel }) : t("trigger.ariaEffort", { model: rawModelLabel, effort: effortLabel });
+}
 function buildTriggerLabels({ state, currentChoice, currentCategory, effortLabel, waiting, t }) {
   const rawModelLabel = waiting ? t("trigger.loading") : currentChoice?.model?.name ?? (state?.current === null || state?.current === void 0 ? t("trigger.fallback") : state.current.model);
   const modelLabel = !waiting && state?.current ? parseModelDisplay(rawModelLabel).title : rawModelLabel;
@@ -4209,14 +4297,15 @@ function buildTriggerLabels({ state, currentChoice, currentCategory, effortLabel
   const agentDisplayName = currentCategory?.name || t("agent.defaultName");
   const effortSuffix = effortLabel ? ` \xB7 ${effortLabel}` : "";
   const triggerTitle = isExternalAgent ? `${agentDisplayName} \xB7 ${rawModelLabel}${effortSuffix}` : `${rawModelLabel}${effortSuffix}`;
-  let triggerAria;
-  if (waiting) triggerAria = t("trigger.loading");
-  else if (!state?.current) triggerAria = t("trigger.selectAria");
-  else if (isExternalAgent) {
-    triggerAria = effortLabel === void 0 ? t("trigger.ariaAgent", { agent: agentDisplayName, model: rawModelLabel }) : t("trigger.ariaAgentEffort", { agent: agentDisplayName, model: rawModelLabel, effort: effortLabel });
-  } else {
-    triggerAria = effortLabel === void 0 ? t("trigger.aria", { model: rawModelLabel }) : t("trigger.ariaEffort", { model: rawModelLabel, effort: effortLabel });
-  }
+  const triggerAria = buildTriggerAria({
+    waiting,
+    current: state?.current,
+    isExternalAgent,
+    agentDisplayName,
+    rawModelLabel,
+    effortLabel,
+    t
+  });
   return { modelLabel, isExternalAgent, agentDisplayName, triggerTitle, triggerAria };
 }
 function focusActiveTabButton(menuEl) {
@@ -4231,22 +4320,25 @@ function isSearchCursorAtStart(searchEl) {
   if (!searchEl.value) return true;
   return searchEl.selectionStart === 0 && searchEl.selectionEnd === 0;
 }
+function handleFocusedTabKey(event, tabBtn, menuEl, searchEl) {
+  if (event.key === "ArrowDown") {
+    event.preventDefault();
+    searchEl?.focus();
+    return;
+  }
+  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+  event.preventDefault();
+  const btns = Array.from(menuEl?.querySelectorAll(".dsh-acp-ms-tab") || []);
+  const idx = btns.indexOf(tabBtn);
+  if (idx < 0 || btns.length === 0) return;
+  const dir = event.key === "ArrowRight" ? 1 : -1;
+  const next = btns[(idx + dir + btns.length) % btns.length];
+  next?.focus();
+  next?.click();
+}
 function handleTabHorizontalKey(event, tabBtn, menuEl, searchEl) {
   if (tabBtn) {
-    if (event.key === "ArrowDown") {
-      event.preventDefault();
-      searchEl?.focus();
-      return;
-    }
-    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-    event.preventDefault();
-    const btns2 = Array.from(menuEl?.querySelectorAll(".dsh-acp-ms-tab") || []);
-    const idx = btns2.indexOf(tabBtn);
-    if (idx < 0 || btns2.length === 0) return;
-    const dir = event.key === "ArrowRight" ? 1 : -1;
-    const next = btns2[(idx + dir + btns2.length) % btns2.length];
-    next?.focus();
-    next?.click();
+    handleFocusedTabKey(event, tabBtn, menuEl, searchEl);
     return;
   }
   if (event.key !== "ArrowLeft") return;
@@ -4332,6 +4424,12 @@ function handleListMoveKey(event, { busy, visibleModels, activeModelIndex, setHi
   }
   return false;
 }
+function isShiftTabFromSearch(event, searchEl) {
+  return event.target === searchEl && event.key === "Tab" && event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey;
+}
+function isProviderTabCycleKey(event) {
+  return (event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey && (event.key === "ArrowDown" || event.key === "ArrowUp");
+}
 function handlePickerKeyDown(event, deps) {
   const { open, close, searchEl, menuEl, detailPane, exitDetail } = deps;
   if (event.nativeEvent?.isComposing) return;
@@ -4342,7 +4440,7 @@ function handlePickerKeyDown(event, deps) {
     return;
   }
   if (!open || detailPane || isOptionControlTarget(event, searchEl)) return;
-  if (event.target === searchEl && event.key === "Tab" && event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey && focusActiveTabButton(menuEl)) {
+  if (isShiftTabFromSearch(event, searchEl) && focusActiveTabButton(menuEl)) {
     event.preventDefault();
     return;
   }
@@ -4351,7 +4449,7 @@ function handlePickerKeyDown(event, deps) {
     handleTabHorizontalKey(event, tabBtn, menuEl, searchEl);
     return;
   }
-  if ((event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+  if (isProviderTabCycleKey(event)) {
     cycleProviderTab(event, deps);
     return;
   }
@@ -4410,6 +4508,35 @@ function renderInlineEffortPills({
     })
   );
 }
+function resolveRowCheckNode(selectingThis, selected) {
+  if (selectingThis) return h(StateDot, { state: "ongoing", size: 14 });
+  if (selected) return h(IconCheckOutlineRegular);
+  return null;
+}
+function resolveCurrentEffortLabel(selected, rowEfforts, current, model) {
+  if (!selected || rowEfforts.length === 0) return null;
+  const activeEffort = current?.reasoningEffort ?? model.reasoning?.defaultEffort;
+  return rowEfforts.find((choice) => choice.effort === activeEffort)?.label ?? activeEffort;
+}
+function renderRowRouteBadge(parsed, model) {
+  if (parsed.route) return h("span", { className: "dsh-acp-ms-route-pill" }, parsed.route);
+  if (model.id !== model.name) return h("span", { className: "dsh-acp-ms-option-sub" }, model.id);
+  return null;
+}
+function renderRowIdleMeta(currentEffortLabel, idx, shortcutPrefix, checkNode) {
+  let metaNode = null;
+  if (currentEffortLabel) {
+    metaNode = h("span", { className: "dsh-acp-ms-row-effort dsh-acp-ms-row-idle-meta" }, currentEffortLabel);
+  } else if (idx < 9) {
+    metaNode = h("kbd", { className: "dsh-acp-ms-kbd dsh-acp-ms-row-idle-meta", "aria-hidden": true }, `${shortcutPrefix}${idx + 1}`);
+  }
+  return h(
+    "span",
+    { className: "dsh-acp-ms-row-idle" },
+    metaNode,
+    h("span", { className: "dsh-acp-ms-check", "aria-hidden": true }, checkNode)
+  );
+}
 function renderPickerModelRow({
   cat,
   model,
@@ -4432,15 +4559,9 @@ function renderPickerModelRow({
   const selection = buildModelSelection(cat.id, model, selected, current);
   const parsed = parseModelDisplay(model.name, model.id);
   const rowEfforts = computeEffortChoices2(model.reasoning, t);
-  let checkNode = null;
-  if (selectingThis) checkNode = h(StateDot, { state: "ongoing", size: 14 });
-  else if (selected) checkNode = h(IconCheckOutlineRegular);
-  let currentEffortLabel = null;
-  if (selected && rowEfforts.length > 0) {
-    const activeEffort = current?.reasoningEffort ?? model.reasoning?.defaultEffort;
-    currentEffortLabel = rowEfforts.find((choice) => choice.effort === activeEffort)?.label ?? activeEffort;
-  }
-  const routeBadge = parsed.route ? h("span", { className: "dsh-acp-ms-route-pill" }, parsed.route) : model.id !== model.name ? h("span", { className: "dsh-acp-ms-option-sub" }, model.id) : null;
+  const checkNode = resolveRowCheckNode(selectingThis, selected);
+  const currentEffortLabel = resolveCurrentEffortLabel(selected, rowEfforts, current, model);
+  const routeBadge = renderRowRouteBadge(parsed, model);
   return h(
     "div",
     {
@@ -4474,12 +4595,7 @@ function renderPickerModelRow({
         h("span", { className: "dsh-acp-ms-option-name" }, parsed.title),
         routeBadge
       ),
-      h(
-        "span",
-        { className: "dsh-acp-ms-row-idle" },
-        currentEffortLabel ? h("span", { className: "dsh-acp-ms-row-effort dsh-acp-ms-row-idle-meta" }, currentEffortLabel) : idx < 9 ? h("kbd", { className: "dsh-acp-ms-kbd dsh-acp-ms-row-idle-meta", "aria-hidden": true }, `${shortcutPrefix}${idx + 1}`) : null,
-        h("span", { className: "dsh-acp-ms-check", "aria-hidden": true }, checkNode)
-      )
+      renderRowIdleMeta(currentEffortLabel, idx, shortcutPrefix, checkNode)
     ),
     renderInlineEffortPills({
       cat,

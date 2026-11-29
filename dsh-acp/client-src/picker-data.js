@@ -181,6 +181,19 @@ export function computeMenuPos(triggerEl, menuEl, current) {
   return current?.left === x && current?.top === y ? current : { left: x, top: y };
 }
 
+function buildTriggerAria({ waiting, current, isExternalAgent, agentDisplayName, rawModelLabel, effortLabel, t }) {
+  if (waiting) return t('trigger.loading');
+  if (!current) return t('trigger.selectAria');
+  if (isExternalAgent) {
+    return effortLabel === undefined
+      ? t('trigger.ariaAgent', { agent: agentDisplayName, model: rawModelLabel })
+      : t('trigger.ariaAgentEffort', { agent: agentDisplayName, model: rawModelLabel, effort: effortLabel });
+  }
+  return effortLabel === undefined
+    ? t('trigger.aria', { model: rawModelLabel })
+    : t('trigger.ariaEffort', { model: rawModelLabel, effort: effortLabel });
+}
+
 export function buildTriggerLabels({ state, currentChoice, currentCategory, effortLabel, waiting, t }) {
   const rawModelLabel = waiting
     ? t('trigger.loading')
@@ -193,21 +206,15 @@ export function buildTriggerLabels({ state, currentChoice, currentCategory, effo
   const triggerTitle = isExternalAgent
     ? `${agentDisplayName} · ${rawModelLabel}${effortSuffix}`
     : `${rawModelLabel}${effortSuffix}`;
-
-  let triggerAria;
-  if (waiting) triggerAria = t('trigger.loading');
-  else if (!state?.current) triggerAria = t('trigger.selectAria');
-  else if (isExternalAgent) {
-    triggerAria =
-      effortLabel === undefined
-        ? t('trigger.ariaAgent', { agent: agentDisplayName, model: rawModelLabel })
-        : t('trigger.ariaAgentEffort', { agent: agentDisplayName, model: rawModelLabel, effort: effortLabel });
-  } else {
-    triggerAria =
-      effortLabel === undefined
-        ? t('trigger.aria', { model: rawModelLabel })
-        : t('trigger.ariaEffort', { model: rawModelLabel, effort: effortLabel });
-  }
+  const triggerAria = buildTriggerAria({
+    waiting,
+    current: state?.current,
+    isExternalAgent,
+    agentDisplayName,
+    rawModelLabel,
+    effortLabel,
+    t,
+  });
   return { modelLabel, isExternalAgent, agentDisplayName, triggerTitle, triggerAria };
 }
 
@@ -225,22 +232,26 @@ function isSearchCursorAtStart(searchEl) {
   return searchEl.selectionStart === 0 && searchEl.selectionEnd === 0;
 }
 
+function handleFocusedTabKey(event, tabBtn, menuEl, searchEl) {
+  if (event.key === 'ArrowDown') {
+    event.preventDefault();
+    searchEl?.focus();
+    return;
+  }
+  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+  event.preventDefault();
+  const btns = Array.from(menuEl?.querySelectorAll('.dsh-acp-ms-tab') || []);
+  const idx = btns.indexOf(tabBtn);
+  if (idx < 0 || btns.length === 0) return;
+  const dir = event.key === 'ArrowRight' ? 1 : -1;
+  const next = btns[(idx + dir + btns.length) % btns.length];
+  next?.focus();
+  next?.click();
+}
+
 function handleTabHorizontalKey(event, tabBtn, menuEl, searchEl) {
   if (tabBtn) {
-    if (event.key === 'ArrowDown') {
-      event.preventDefault();
-      searchEl?.focus();
-      return;
-    }
-    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-    event.preventDefault();
-    const btns = Array.from(menuEl?.querySelectorAll('.dsh-acp-ms-tab') || []);
-    const idx = btns.indexOf(tabBtn);
-    if (idx < 0 || btns.length === 0) return;
-    const dir = event.key === 'ArrowRight' ? 1 : -1;
-    const next = btns[(idx + dir + btns.length) % btns.length];
-    next?.focus();
-    next?.click();
+    handleFocusedTabKey(event, tabBtn, menuEl, searchEl);
     return;
   }
   if (event.key !== 'ArrowLeft') return;
@@ -348,6 +359,26 @@ function handleListMoveKey(event, { busy, visibleModels, activeModelIndex, setHi
   return false;
 }
 
+function isShiftTabFromSearch(event, searchEl) {
+  return (
+    event.target === searchEl
+    && event.key === 'Tab'
+    && event.shiftKey
+    && !event.altKey
+    && !event.ctrlKey
+    && !event.metaKey
+  );
+}
+
+function isProviderTabCycleKey(event) {
+  return (
+    (event.ctrlKey || event.metaKey)
+    && event.shiftKey
+    && !event.altKey
+    && (event.key === 'ArrowDown' || event.key === 'ArrowUp')
+  );
+}
+
 export function handlePickerKeyDown(event, deps) {
   const { open, close, searchEl, menuEl, detailPane, exitDetail } = deps;
   if (event.nativeEvent?.isComposing) return;
@@ -358,15 +389,7 @@ export function handlePickerKeyDown(event, deps) {
     return;
   }
   if (!open || detailPane || isOptionControlTarget(event, searchEl)) return;
-  if (
-    event.target === searchEl
-    && event.key === 'Tab'
-    && event.shiftKey
-    && !event.altKey
-    && !event.ctrlKey
-    && !event.metaKey
-    && focusActiveTabButton(menuEl)
-  ) {
+  if (isShiftTabFromSearch(event, searchEl) && focusActiveTabButton(menuEl)) {
     event.preventDefault();
     return;
   }
@@ -375,8 +398,7 @@ export function handlePickerKeyDown(event, deps) {
     handleTabHorizontalKey(event, tabBtn, menuEl, searchEl);
     return;
   }
-  if ((event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey
-    && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+  if (isProviderTabCycleKey(event)) {
     cycleProviderTab(event, deps);
     return;
   }

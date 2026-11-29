@@ -422,7 +422,7 @@ test('P1-10 & P1-11: tasks cancel/offer race, idle grandchild workState, diagnos
     git('add', 'f.txt');
     git('commit', '-q', '-m', 'init');
 
-    saveAgentsConfig([{ id: 'wt-agent', name: 'WT', enabled: true, command: process.execPath, models: [{ id: 'default' }] }], storeFile);
+    saveAgentsConfig([{ id: 'wt-agent', name: 'WT', enabled: true, allowAsSubagent: true, command: process.execPath, models: [{ id: 'default' }] }], storeFile);
     t.mock.method(AcpSessionConnection.prototype, 'ensureReady', async function () {
       this.api = { getConfigOptions: async () => [], setSessionModel: async () => {} };
     });

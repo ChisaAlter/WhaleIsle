@@ -54,7 +54,7 @@ function loadDefineTool() {
 export const AGENT_TOOLS = [
   {
     name: 'acp_agents',
-    description: 'List configured, enabled coding agents and their model ids. Use an agent id with acp_delegate; this does not change the current agent.',
+    description: 'List configured coding agents that are enabled and allowed as subagents, along with their model ids. Use an agent id with acp_delegate; this does not change the current agent.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {

@@ -3,9 +3,6 @@
     "dsh-acp/client-src/delegation.js": {
       "buildDelegationViewModel": 44
     },
-    "dsh-acp/client-src/picker-data.js": {
-      "handlePickerKeyDown": 27
-    },
     "dsh-acp/client-src/settings-actions.js": {
       "createAccountInstance": 22
     },
@@ -52,13 +49,13 @@
     "dsh-acp/lib/mcp-server.js": {
       "createWhaleIsleMcp/callTool": 92,
       "createWhaleIsleMcp/dispatch": 25,
-      "createWhaleIsleMcp/handleAgentControl": 32
+      "createWhaleIsleMcp/handleAgentControl": 23
     },
     "dsh-acp/lib/presets.js": {
       "buildAgentRuntimeEnv": 41,
       "inferBaseAgentId": 21,
       "mergeAgentsWithPresets": 25,
-      "normalizeAgentRecord": 100,
+      "normalizeAgentRecord": 72,
       "normalizeModelList": 22,
       "resolveCommandBinary": 35
     },
@@ -67,7 +64,7 @@
     },
     "dsh-acp/lib/rpc-handlers.js": {
       "createHttpHandler/handler": 27,
-      "createRpcHandler/handleRpc": 198
+      "createRpcHandler/handleRpc": 174
     },
     "dsh-acp/lib/tasks.js": {
       "createTaskStore/checkActivity": 22,

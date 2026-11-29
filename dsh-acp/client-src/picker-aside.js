@@ -64,6 +64,39 @@ function renderInlineEffortPills({
   );
 }
 
+function resolveRowCheckNode(selectingThis, selected) {
+  if (selectingThis) return h(StateDot, { state: 'ongoing', size: 14 });
+  if (selected) return h(IconCheckOutlineRegular);
+  return null;
+}
+
+function resolveCurrentEffortLabel(selected, rowEfforts, current, model) {
+  if (!selected || rowEfforts.length === 0) return null;
+  const activeEffort = current?.reasoningEffort ?? model.reasoning?.defaultEffort;
+  return rowEfforts.find((choice) => choice.effort === activeEffort)?.label ?? activeEffort;
+}
+
+function renderRowRouteBadge(parsed, model) {
+  if (parsed.route) return h('span', { className: 'dsh-acp-ms-route-pill' }, parsed.route);
+  if (model.id !== model.name) return h('span', { className: 'dsh-acp-ms-option-sub' }, model.id);
+  return null;
+}
+
+function renderRowIdleMeta(currentEffortLabel, idx, shortcutPrefix, checkNode) {
+  let metaNode = null;
+  if (currentEffortLabel) {
+    metaNode = h('span', { className: 'dsh-acp-ms-row-effort dsh-acp-ms-row-idle-meta' }, currentEffortLabel);
+  } else if (idx < 9) {
+    metaNode = h('kbd', { className: 'dsh-acp-ms-kbd dsh-acp-ms-row-idle-meta', 'aria-hidden': true }, `${shortcutPrefix}${idx + 1}`);
+  }
+  return h(
+    'span',
+    { className: 'dsh-acp-ms-row-idle' },
+    metaNode,
+    h('span', { className: 'dsh-acp-ms-check', 'aria-hidden': true }, checkNode),
+  );
+}
+
 function renderPickerModelRow({
   cat,
   model,
@@ -86,22 +119,9 @@ function renderPickerModelRow({
   const selection = buildModelSelection(cat.id, model, selected, current);
   const parsed = parseModelDisplay(model.name, model.id);
   const rowEfforts = computeEffortChoices(model.reasoning, t);
-
-  let checkNode = null;
-  if (selectingThis) checkNode = h(StateDot, { state: 'ongoing', size: 14 });
-  else if (selected) checkNode = h(IconCheckOutlineRegular);
-
-  let currentEffortLabel = null;
-  if (selected && rowEfforts.length > 0) {
-    const activeEffort = current?.reasoningEffort ?? model.reasoning?.defaultEffort;
-    currentEffortLabel = rowEfforts.find((choice) => choice.effort === activeEffort)?.label ?? activeEffort;
-  }
-
-  const routeBadge = parsed.route
-    ? h('span', { className: 'dsh-acp-ms-route-pill' }, parsed.route)
-    : model.id !== model.name
-      ? h('span', { className: 'dsh-acp-ms-option-sub' }, model.id)
-      : null;
+  const checkNode = resolveRowCheckNode(selectingThis, selected);
+  const currentEffortLabel = resolveCurrentEffortLabel(selected, rowEfforts, current, model);
+  const routeBadge = renderRowRouteBadge(parsed, model);
 
   return h(
     'div',
@@ -136,16 +156,7 @@ function renderPickerModelRow({
         h('span', { className: 'dsh-acp-ms-option-name' }, parsed.title),
         routeBadge,
       ),
-      h(
-        'span',
-        { className: 'dsh-acp-ms-row-idle' },
-        currentEffortLabel
-          ? h('span', { className: 'dsh-acp-ms-row-effort dsh-acp-ms-row-idle-meta' }, currentEffortLabel)
-          : idx < 9
-            ? h('kbd', { className: 'dsh-acp-ms-kbd dsh-acp-ms-row-idle-meta', 'aria-hidden': true }, `${shortcutPrefix}${idx + 1}`)
-            : null,
-        h('span', { className: 'dsh-acp-ms-check', 'aria-hidden': true }, checkNode),
-      ),
+      renderRowIdleMeta(currentEffortLabel, idx, shortcutPrefix, checkNode),
     ),
     renderInlineEffortPills({
       cat,

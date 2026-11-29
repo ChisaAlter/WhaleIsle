@@ -85,7 +85,7 @@ try {
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
   origin = `http://127.0.0.1:${server.address().port}`;
   saveAgentsConfig(['alpha', 'beta'].map((id) => ({
-    id, name: id, enabled: true, command: process.execPath, args: [fixture],
+    id, name: id, enabled: true, allowAsSubagent: true, command: process.execPath, args: [fixture],
     models: [{ id: 'default', name: 'Fixture default' }], env: { ACP_TEST_LOG: path.join(root, `${id}.jsonl`) },
   })), storeFile);
   for (const dependency of dependencies) await ctx.plugin(dependency.default || dependency);

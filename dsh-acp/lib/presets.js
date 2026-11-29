@@ -35,6 +35,7 @@ export const BUILTIN_AGENT_PRESETS = Object.freeze([
     profileDir: '',
     authMethod: 'claude-oauth',
     enabled: false,
+    allowAsSubagent: false,
     permissionPolicy: 'ask',
     favoriteModels: ['claude-sonnet-4-6', 'claude-opus-4-6'],
     hiddenModels: [],
@@ -61,6 +62,7 @@ export const BUILTIN_AGENT_PRESETS = Object.freeze([
     profileDir: '',
     authMethod: 'chatgpt',
     enabled: false,
+    allowAsSubagent: false,
     permissionPolicy: 'ask',
     favoriteModels: ['gpt-6.1-sol', 'gpt-6-astra', 'gpt-5.5'],
     hiddenModels: [],
@@ -94,6 +96,7 @@ export const BUILTIN_AGENT_PRESETS = Object.freeze([
     profileDir: '',
     authMethod: 'oauth-personal',
     enabled: false,
+    allowAsSubagent: false,
     permissionPolicy: 'ask',
     favoriteModels: ['gemini-4-argon-high', 'gemini-3.8-flash-high'],
     hiddenModels: [],
@@ -122,6 +125,7 @@ export const BUILTIN_AGENT_PRESETS = Object.freeze([
     profileDir: '',
     authMethod: 'devin-browser',
     enabled: false,
+    allowAsSubagent: false,
     permissionPolicy: 'ask',
     favoriteModels: ['swe-1-6', 'claude-sonnet-4-6', 'claude-opus-4-6', 'gpt-5-4-none'],
     hiddenModels: [],
@@ -262,6 +266,40 @@ export function normalizePermissionPolicy(policy) {
   return 'ask';
 }
 
+function isLegacyBuiltinCommand(baseAgentId, command) {
+  return (
+    (baseAgentId === 'codex' && command === 'codex')
+    || (baseAgentId === 'claude-code' && command === 'claude')
+    || (baseAgentId === 'antigravity' && command === 'agy')
+  );
+}
+
+// Migrate pre-registry builtin command lines: codex `app-server` and
+// claude `stream-json` drivers no longer exist; registry source resolves
+// its own managed binary.
+function resolveNormalizedCommand(raw, baseAgentId, basePreset, registrySource, id) {
+  const rawCommand = raw?.command;
+  if (registrySource === 'registry' && (isLegacyBuiltinCommand(baseAgentId, rawCommand) || rawCommand === undefined)) {
+    return basePreset?.command ?? '';
+  }
+  return String(rawCommand ?? basePreset?.command ?? '').trim()
+    || (registrySource === 'registry' ? '' : (basePreset?.command ?? id));
+}
+
+function resolveNormalizedArgs(raw, baseAgentId, basePreset, registrySource) {
+  let rawArgs = raw?.args !== undefined ? raw.args : basePreset?.args;
+  if (
+    registrySource === 'registry'
+    && Array.isArray(rawArgs)
+    && (rawArgs.includes('app-server')
+      || rawArgs.includes('stream-json')
+      || (baseAgentId === 'antigravity' && rawArgs.includes('acp')))
+  ) {
+    rawArgs = [];
+  }
+  return normalizeArgsList(rawArgs, basePreset?.args ?? []);
+}
+
 export function normalizeAgentRecord(raw, preset = null) {
   const id = preset ? preset.id : sanitizeId(raw?.id || raw?.name);
   if (!id) return null;
@@ -273,32 +311,8 @@ export function normalizeAgentRecord(raw, preset = null) {
   const registryAgentId = String(
     raw?.registryAgentId ?? basePreset?.registryAgentId ?? '',
   ).trim();
-
-  // Migrate pre-registry builtin command lines: codex `app-server` and
-  // claude `stream-json` drivers no longer exist; registry source resolves
-  // its own managed binary.
-  const legacyCommand =
-    (baseAgentId === 'codex' && raw?.command === 'codex')
-    || (baseAgentId === 'claude-code' && raw?.command === 'claude')
-    || (baseAgentId === 'antigravity' && raw?.command === 'agy');
-  const rawCommand = raw?.command;
-  const command = registrySource === 'registry' && (legacyCommand || rawCommand === undefined)
-    ? (basePreset?.command ?? '')
-    : String(rawCommand ?? basePreset?.command ?? '').trim()
-      || (registrySource === 'registry' ? '' : (basePreset?.command ?? id));
-
-  let rawArgs = raw?.args !== undefined ? raw.args : basePreset?.args;
-  if (
-    registrySource === 'registry'
-    && Array.isArray(rawArgs)
-    && (rawArgs.includes('app-server')
-      || rawArgs.includes('stream-json')
-      || (baseAgentId === 'antigravity' && rawArgs.includes('acp')))
-  ) {
-    rawArgs = [];
-  }
-
-  const args = normalizeArgsList(rawArgs, basePreset?.args ?? []);
+  const command = resolveNormalizedCommand(raw, baseAgentId, basePreset, registrySource, id);
+  const args = resolveNormalizedArgs(raw, baseAgentId, basePreset, registrySource);
   const driverKind = inferDriverKind({ driverKind: raw?.driverKind, id, baseAgentId, command, args }, basePreset);
   const name = String(raw?.name ?? basePreset?.name ?? id).trim() || id;
   const badge = String(raw?.badge ?? basePreset?.badge ?? 'ACP').trim() || 'ACP';
@@ -312,6 +326,7 @@ export function normalizeAgentRecord(raw, preset = null) {
   const acpAuthMethodId =
     String(raw?.acpAuthMethodId ?? basePreset?.acpAuthMethodId ?? '').trim() || null;
   const enabled = Boolean(raw?.enabled ?? basePreset?.enabled ?? false);
+  const allowAsSubagent = Boolean(raw?.allowAsSubagent ?? basePreset?.allowAsSubagent ?? false);
   const permissionPolicy = normalizePermissionPolicy(raw?.permissionPolicy ?? basePreset?.permissionPolicy);
   const models = normalizeModelList(raw?.models, basePreset?.models ?? []);
   const favoriteModels = normalizeStringIdArray(raw?.favoriteModels, basePreset?.favoriteModels ?? []);
@@ -335,6 +350,7 @@ export function normalizeAgentRecord(raw, preset = null) {
     authMethod,
     acpAuthMethodId,
     enabled,
+    allowAsSubagent,
     permissionPolicy,
     models,
     favoriteModels,

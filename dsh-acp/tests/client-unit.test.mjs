@@ -459,6 +459,60 @@ test('AgentModelSelect retry preserves reasoningEffort on same-model effort fail
   void wrapped;
 });
 
+test('AgentsSettingsSection gates allowAsSubagent toggle on enabled and persists via agent/save', async () => {
+  const expandTree = (node) => {
+    if (!node || typeof node !== 'object') return node;
+    if (Array.isArray(node)) return node.map(expandTree);
+    if (typeof node.type === 'function') return expandTree(node.type(node.props));
+    return { ...node, children: expandTree(node.children) };
+  };
+  const rpcCalls = [];
+  const catalog = {
+    agents: [
+      { id: 'codex', name: 'Codex', enabled: false, allowAsSubagent: false, binaryFound: true, models: [], account: {} },
+      { id: 'claude-code', name: 'Claude Code', enabled: true, allowAsSubagent: true, binaryFound: true, models: [], account: {} },
+    ],
+  };
+  const statesDisabled = [catalog, 'codex', false];
+  const mountedDisabled = mountClientBundle({ states: statesDisabled });
+  const settingsSlot = mountedDisabled.registered.get('settings.section');
+  const treeDisabled = expandTree(settingsSlot.component({
+    rpc: async (m, p) => { rpcCalls.push([m, p]); return catalog; },
+    t: (k) => k,
+  }));
+  const nodesDisabled = collectNodes(treeDisabled);
+  const subagentSwitchDisabled = nodesDisabled.find((n) => n.type === 'HostSwitch' && n.props['aria-label'] === 'subagent.label');
+  assert.ok(subagentSwitchDisabled, 'overview card must render subagent switch');
+  assert.equal(subagentSwitchDisabled.props.disabled, true);
+  assert.equal(subagentSwitchDisabled.props.checked, false);
+
+  const statesEnabled = [
+    {
+      agents: [
+        { id: 'codex', name: 'Codex', enabled: true, allowAsSubagent: false, binaryFound: true, models: [], account: {} },
+        { id: 'claude-code', name: 'Claude Code', enabled: true, allowAsSubagent: true, binaryFound: true, models: [], account: {} },
+      ],
+    },
+    'codex',
+    false,
+  ];
+  const mountedEnabled = mountClientBundle({ states: statesEnabled });
+  const treeEnabled = expandTree(mountedEnabled.registered.get('settings.section').component({
+    rpc: async (m, p) => { rpcCalls.push([m, p]); return statesEnabled[0]; },
+    t: (k) => k,
+  }));
+  const nodesEnabled = collectNodes(treeEnabled);
+  assert.ok(
+    nodesEnabled.some((n) => n.props?.className === 'dsh-acp-rail-sub' && JSON.stringify(n.children).includes('subagent.badge')),
+    'enabled subagent must display subagent badge in rail summary',
+  );
+  const subagentSwitchEnabled = nodesEnabled.find((n) => n.type === 'HostSwitch' && n.props['aria-label'] === 'subagent.label');
+  assert.equal(subagentSwitchEnabled.props.disabled, false);
+  assert.equal(subagentSwitchEnabled.props.checked, false);
+  await subagentSwitchEnabled.props.onChange(true);
+  assert.deepEqual(JSON.parse(JSON.stringify(rpcCalls)), [['agent/save', { agent: { id: 'codex', allowAsSubagent: true } }]]);
+});
+
 test('AgentModelSelect closes immediately when choosing a model, re-selecting current model, picking inline effort, or pressing Enter/Ctrl+1', async () => {
   const dir = {
     subscribe: () => () => {},

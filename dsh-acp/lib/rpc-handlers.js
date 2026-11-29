@@ -116,6 +116,58 @@ export function createRpcHandler({
     return updated;
   }
 
+  function allocateAccountAgentId(input, baseAgentId) {
+    let index = 2;
+    while (getAgentById(`${baseAgentId}-${index}`)) {
+      index += 1;
+    }
+    const id = sanitizeId(input?.id || `${baseAgentId}-${index}`);
+    if (!id) throw new Error('Agent ID or name is required');
+    if (getAgentById(id)) {
+      throw new Error(`Agent ID "${id}" already exists`);
+    }
+    return { id, index };
+  }
+
+  function buildCreateAccountRecord(input, { id, index, baseAgentId, basePreset }) {
+    const profilesBase = resolveProfilesBaseDir(storeFile);
+    const explicitProfileDir = String(input?.profileDir || '').trim();
+    const profileDir = explicitProfileDir || path.join(profilesBase, id);
+    const label = String(input?.name || '').trim();
+    const name = label || `${basePreset?.name || baseAgentId} #${index}`;
+    const record = normalizeAgentRecord(
+      {
+        ...(basePreset || {}),
+        id,
+        baseAgentId,
+        builtin: false,
+        name,
+        profileDir,
+        enabled: true,
+        allowAsSubagent: Boolean(input?.allowAsSubagent),
+        ...(input?.command ? { command: input.command } : {}),
+        ...(input?.args ? { args: input.args } : {}),
+        ...(input?.env ? { env: restoreMaskedEnv(input.env, null) } : {}),
+      },
+      null,
+    );
+    if (!record) throw new Error('Invalid agent configuration');
+    return record;
+  }
+
+  async function handleCreateAccount(input) {
+    const baseAgentId = String(input?.baseAgentId || 'claude-code').trim();
+    const basePreset = BUILTIN_AGENT_PRESETS.find((p) => p.id === baseAgentId) || null;
+    const { id, index } = allocateAccountAgentId(input, baseAgentId);
+    const record = buildCreateAccountRecord(input, { id, index, baseAgentId, basePreset });
+    setAgentList(saveAgentsConfig([...getAgentList(), record], storeFile));
+    syncAdapterRoutes();
+    return {
+      createdId: record.id,
+      catalog: await buildCatalog({ refreshAccounts: true }),
+    };
+  }
+
   async function handleRpc(endpoint, input = {}) {
     switch (endpoint) {
       case 'delegation-status': {
@@ -260,44 +312,7 @@ export function createRpcHandler({
         return buildCatalog({ refreshAccounts: Boolean(input?.refreshAccounts) });
       }
       case 'agent/create-account': {
-        const baseAgentId = String(input?.baseAgentId || 'claude-code').trim();
-        const basePreset = BUILTIN_AGENT_PRESETS.find((p) => p.id === baseAgentId) || null;
-        const label = String(input?.name || '').trim();
-        let index = 2;
-        while (getAgentById(`${baseAgentId}-${index}`)) {
-          index += 1;
-        }
-        const id = sanitizeId(input?.id || `${baseAgentId}-${index}`);
-        if (!id) throw new Error('Agent ID or name is required');
-        if (getAgentById(id)) {
-          throw new Error(`Agent ID "${id}" already exists`);
-        }
-        const profilesBase = resolveProfilesBaseDir(storeFile);
-        const explicitProfileDir = String(input?.profileDir || '').trim();
-        const profileDir = explicitProfileDir || path.join(profilesBase, id);
-        const name = label || `${basePreset?.name || baseAgentId} #${index}`;
-        const record = normalizeAgentRecord(
-          {
-            ...(basePreset || {}),
-            id,
-            baseAgentId,
-            builtin: false,
-            name,
-            profileDir,
-            enabled: true,
-            ...(input?.command ? { command: input.command } : {}),
-            ...(input?.args ? { args: input.args } : {}),
-            ...(input?.env ? { env: restoreMaskedEnv(input.env, null) } : {}),
-          },
-          null,
-        );
-        if (!record) throw new Error('Invalid agent configuration');
-        setAgentList(saveAgentsConfig([...getAgentList(), record], storeFile));
-        syncAdapterRoutes();
-        return {
-          createdId: record.id,
-          catalog: await buildCatalog({ refreshAccounts: true }),
-        };
+        return handleCreateAccount(input);
       }
       case 'agent/delete': {
         const id = sanitizeId(input?.id);

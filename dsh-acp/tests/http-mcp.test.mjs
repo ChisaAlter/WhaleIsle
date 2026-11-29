@@ -404,6 +404,20 @@ test('MCP server enforces token liveness, modelInvocable skill guards, whaleisle
     assert.equal(allowedFollowup.body.result.isError, undefined);
     assert.equal(followups, 2);
 
+    // Disallowing the ended child's agent as a subagent blocks followup before desktop confirmation
+    completedTask.agentId = 'disallowed-agent';
+    try {
+      const blockedFollowup = await mcp.dispatch({
+        jsonrpc: '2.0', id: 101, method: 'tools/call',
+        params: { name: 'send_message', arguments: { agent_id: 'child-1', message: 'blocked' } },
+      }, mcp.sessionFor(token));
+      assert.equal(blockedFollowup.body.result.isError, true);
+      assert.match(blockedFollowup.body.result.content[0].text, /no longer allowed as a subagent/);
+      assert.equal(followups, 2);
+    } finally {
+      delete completedTask.agentId;
+    }
+
     // Closed turn blocks all control/write tools
     openTurn = false;
     for (const [toolName, toolArgs] of [

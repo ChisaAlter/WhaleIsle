@@ -40,7 +40,7 @@ test('installed host admits the exact parent, dispatches once and returns a dura
   process.env.DSH_HOME = nativeAgentId ? nativeHome : root;
   const storeFile = path.join(root, 'acp-agents.json');
   const rpcLog = path.join(root, 'rpc.jsonl');
-  const agents = ['unknown-installed-host', 'switched-installed-host'].map(id => ({ id, name: id, enabled: true,
+  const agents = ['unknown-installed-host', 'switched-installed-host'].map(id => ({ id, name: id, enabled: true, allowAsSubagent: true,
     command: process.execPath, args: [fileURLToPath(new URL('./agent-fixture.cjs', import.meta.url))],
     env: { ACP_TEST_LOG: rpcLog, ACP_TEST_BACKGROUND_RELEASE: path.join(root, 'background-release') }, models: [{ id: 'default' }] }));
   if (nativeAgentId) {
