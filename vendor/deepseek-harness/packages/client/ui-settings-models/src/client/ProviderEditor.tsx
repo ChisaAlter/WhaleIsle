@@ -41,7 +41,7 @@ import type { ReasoningEffortsFailure } from './ModelReasoningEfforts.tsx'
 import { deriveKeyRef, protocolChoices, reasoningLevelChoices } from './store.ts'
 import { protocolLabel } from './protocol-label.ts'
 import { protocolNeedsKey, protocolReasoningLevels } from './protocol-rules.ts'
-import type { ModelsOperations } from './operations.ts'
+import { activateOAuthProvider, type ModelsOperations } from './operations.ts'
 import type { SettingsSchemaOperations } from './schema-operations.ts'
 import type { en } from './locales.ts'
 import { ApiKeyInput } from './ApiKeyInput.tsx'
@@ -441,11 +441,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
 
   const handleOAuthAuthorized = async (): Promise<void> => {
     if (props.configured === false && keyValue.length === 0 && !props.readOnly) {
-      const written = await operations.writeSettings(
-        namespace.ns,
-        [{ op: 'set', path: [...settingsPath], value: {} }],
-        expectedRevision,
-      )
+      const written = await activateOAuthProvider(operations, namespace.ns, settingsPath, expectedRevision)
       if (written.kind !== 'written') {
         setFailure(written.kind === 'conflict' ? t('conflict') : written.message)
         await props.onAuthorizationChange?.()

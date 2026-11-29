@@ -58,7 +58,7 @@ const WAVE4_FORK_FILE_MARKERS = [
   { file: 'packages/client/ui-settings-models/src/client/store.ts', includes: ['oauthKey?: string', 'oauthFlow?: AuthorizationEntry', 'oauthCredential?: CredentialRecordInfo', 'readAuthorizations'] },
   { file: 'packages/client/ui-settings-models/src/client/ProviderOAuthControl.tsx', includes: ['export function ProviderOAuthControl', 'https://chatgpt.com/settings/usage'] },
   { file: 'packages/client/ui-settings-models/src/client/ProviderEditor.tsx', includes: ['ProviderOAuthControl', 'handleOAuthAuthorized'] },
-  { file: 'packages/client/ui-settings-models/src/client/ModelsSection.tsx', includes: ['onAuthorizationChange', 'row.oauthCredential?.configured === true'] },
+  { file: 'packages/client/ui-settings-models/src/client/ModelsSection.tsx', includes: ['onAuthorizationChange', 'row.oauthCredential?.configured === true', 'completeChatGptSignIn'] },
   { file: 'packages/client/ui-settings-models/src/client/ModelsSection.module.css', includes: ['.oauthBox', '.oauthPrompt'] },
   { file: 'packages/client/ui-settings-models/src/client/locales.ts', includes: ['oauthSignInChatGpt', 'oauthManageUsage', 'oauthSignOut'] },
   { file: 'packages/client/ui-settings-models/tests/provider-oauth.client.spec.tsx', includes: ["describe('ProviderOAuthControl'"] },

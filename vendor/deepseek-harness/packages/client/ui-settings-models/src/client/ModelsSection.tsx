@@ -31,9 +31,10 @@ import type {} from './slot-contract.ts'
 import { CustomProviderCard } from './CustomProviderCard.tsx'
 import { deriveKeyRef, protocolChoices, providerUsable, reasoningLevelChoices } from './store.ts'
 import type { ModelsSettingsStore, ProviderRow } from './store.ts'
-import type { ModelsOperations } from './operations.ts'
+import { activateOAuthProvider, type ModelsOperations } from './operations.ts'
 import type { SettingsSchemaOperations } from './schema-operations.ts'
 import { ProviderEditor, type ProviderEditorProps } from './ProviderEditor.tsx'
+import { ProviderOAuthControl } from './ProviderOAuthControl.tsx'
 import { localizeProviderError } from './provider-error.ts'
 import { protocolLabel } from './protocol-label.ts'
 import { VISION_FALLBACK_NS, VisionModelPicker, type VisionPickerApi } from './VisionModelPicker.tsx'
@@ -63,6 +64,17 @@ export interface ModelsSectionInjected {
  * adapter already knows, or declare a route it does not.
  */
 type AddMode = 'catalog' | 'custom'
+
+const CHATGPT_PROVIDER = 'openai'
+
+function editorOAuthProps(row: ProviderRow | undefined): Pick<ProviderEditorProps, 'oauthKey' | 'oauthFlow' | 'oauthCredential'> {
+  if (row === undefined || row.entry.provider === CHATGPT_PROVIDER) return {}
+  return {
+    ...row.oauthKey === undefined ? {} : { oauthKey: row.oauthKey },
+    ...row.oauthFlow === undefined ? {} : { oauthFlow: row.oauthFlow },
+    ...row.oauthCredential === undefined ? {} : { oauthCredential: row.oauthCredential },
+  }
+}
 
 /** The child slots this section declares and dispatches (see ./slot-contract.ts). */
 type ModelsChildSlots = 'settings.models.provider-card' | 'settings.models.footer'
@@ -202,9 +214,7 @@ function renderProviderEditor({ target, row, ...props }: ProviderEditorRenderPro
       {...target.nativeAuth === undefined ? {} : { nativeAuth: target.nativeAuth }}
       {...row.credential === undefined ? {} : { credential: row.credential }}
       {...row.credentialChecks === undefined ? {} : { credentialChecks: row.credentialChecks }}
-      {...row.oauthKey === undefined ? {} : { oauthKey: row.oauthKey }}
-      {...row.oauthFlow === undefined ? {} : { oauthFlow: row.oauthFlow }}
-      {...row.oauthCredential === undefined ? {} : { oauthCredential: row.oauthCredential }}
+      {...editorOAuthProps(row)}
       {...row.accountModels === undefined ? {} : { catalogModels: row.accountModels }}
       {...props}
     />
@@ -475,6 +485,26 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
   // one whose schema names the protocols one may speak; without it mounted
   // there is nothing to declare and the mode is not offered.
   const piAi = state.namespaces.get('llm-pi-ai')
+  const chatGpt = piAi === undefined ? undefined : configurable.find(
+    row => row.entry.provider === CHATGPT_PROVIDER && row.entry.settingsNs === piAi.ns,
+  )
+  const completeChatGptSignIn = async (): Promise<void> => {
+    // Authorization can outlive an unrelated edit. Use the current revision,
+    // and never replace a provider that was configured while the browser was open.
+    const latest = controller.store.getSnapshot()
+    const row = latest.rows.find(candidate => candidate.entry.provider === CHATGPT_PROVIDER)
+    const namespace = row === undefined ? undefined : latest.namespaces.get(row.entry.settingsNs)
+    if (row === undefined || namespace === undefined || row.configured) {
+      await controller.load()
+      return
+    }
+    const written = await activateOAuthProvider(operations, namespace.ns, row.entry.settingsPath, namespace.revision)
+    if (written.kind !== 'written') {
+      await controller.load()
+      throw new Error(written.kind === 'conflict' ? t('conflict') : written.message)
+    }
+    await controller.load()
+  }
   const protocols = protocolChoices(piAi, schema)
   const reasoningLevels = reasoningLevelChoices(piAi, schema)
   // Each mode is offered while its namespace is mounted and enabled while it
@@ -571,6 +601,23 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
           : null}
       </div>
       {!state.writable && state.status === 'ready' ? <p className={styles['notice']}>{t('readOnly')}</p> : null}
+      {chatGpt?.oauthKey !== undefined && chatGpt.oauthFlow !== undefined
+        ? (
+          <ProviderOAuthControl
+            provider={CHATGPT_PROVIDER}
+            title={t('oauthChatGptSubscription')}
+            oauthKey={chatGpt.oauthKey}
+            oauthFlow={chatGpt.oauthFlow}
+            {...chatGpt.oauthCredential === undefined ? {} : { oauthCredential: chatGpt.oauthCredential }}
+            hasApiKeyConflict={chatGpt.credential?.configured === true}
+            disabled={!state.writable}
+            operations={operations}
+            t={t}
+            onAuthorized={completeChatGptSignIn}
+            onSignedOut={() => controller.load()}
+          />
+        )
+        : null}
       {savedIdentity === undefined
         ? null
         : (
@@ -633,6 +680,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                       <span className={styles['fieldLabel']}>{t('provider')}</span>
                       <SettingsSelect
                         variant="block"
+                        className={styles['providerSelect']}
                         value={draft.target.provider}
                         aria-label={t('provider')}
                         disabled={catalogBusy}
@@ -659,9 +707,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                       {...draft.target.baseURLEnv === undefined ? {} : { baseURLEnv: draft.target.baseURLEnv }}
                       {...draft.target.nativeAuth === undefined ? {} : { nativeAuth: draft.target.nativeAuth }}
                       {...addRow?.credentialChecks === undefined ? {} : { credentialChecks: addRow.credentialChecks }}
-                      {...addRow?.oauthKey === undefined ? {} : { oauthKey: addRow.oauthKey }}
-                      {...addRow?.oauthFlow === undefined ? {} : { oauthFlow: addRow.oauthFlow }}
-                      {...addRow?.oauthCredential === undefined ? {} : { oauthCredential: addRow.oauthCredential }}
+                      {...editorOAuthProps(addRow)}
                       t={t}
                       readOnly={!state.writable}
                       onAuthorizationChange={() => controller.load()}
