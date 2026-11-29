@@ -71,6 +71,36 @@ test('syncDshToMagpieGateway upserts magpie channels while preserving user provi
   });
 });
 
+test('Magpie model sync keeps advertised reasoning levels and their protocol values', async () => {
+  await withOwnedTempDir('magpie-reasoning-sync-', async (dshHome) => {
+    await syncDshToMagpieGateway({
+      dshHome,
+      gatewayAddr: '127.0.0.1:3425',
+      fetchJson: async () => ({ data: [
+        { id: 'devin/swe-2-1', reasoning: true, reasoning_levels: ['low', 'medium', 'high', 'xhigh', 'max'] },
+        { id: 'group', reasoning_levels: ['none', 'high', 'ultra', null] },
+        { id: 'no-reasoning', reasoning: false, reasoning_levels: ['high'] },
+        { id: 'unspecified', reasoning: true },
+        { id: 'off-only', reasoning_levels: ['none'] },
+        { id: 'response-model', api: 'openai-responses', supported_reasoning_levels: [{ effort: 'high' }] },
+      ] }),
+    });
+    const doc = parseDocument(fs.readFileSync(path.join(dshHome, 'profiles', 'web', 'cordis.patch.yml'), 'utf8'));
+    const providers = doc.toJS()[0].config.providers;
+    const [devin, group, disabled, unspecified, offOnly] = providers.magpie.models;
+    assert.deepEqual(devin.reasoningEfforts, { low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' });
+    assert.deepEqual(devin.compat, { supportsReasoningEffort: true, thinkingFormat: 'openai' });
+    assert.deepEqual(group.reasoningEfforts, { off: 'none', high: 'high' });
+    assert.equal(disabled.reasoningEfforts, false);
+    assert.equal(disabled.compat, undefined);
+    assert.equal(unspecified.reasoningEfforts, undefined);
+    assert.equal(offOnly.reasoningEfforts, undefined);
+    const [responses] = providers['magpie-responses'].models;
+    assert.deepEqual(responses.reasoningEfforts, { high: 'high' });
+    assert.equal(responses.compat, undefined);
+  });
+});
+
 test('detachWhaleBridgeDshChannel and remapDshDefaultModel preserve non-whalebridge defaults', async () => {
   await withOwnedTempDir('magpie-dsh-remap-', async (dshHome) => {
     const patchFile = path.join(dshHome, 'profiles', 'web', 'cordis.patch.yml');
@@ -253,6 +283,7 @@ test('syncDshToMagpieGateway handles config: {}, 4-space indent, custom gateway 
     const profileDoc = parseDocument(fs.readFileSync(profilePatch, 'utf8'), { uniqueKeys: true });
     assert.equal(profileDoc.errors.length, 0);
     assert.equal(profileDoc.getIn([0, 'config', 'providers', 'magpie', 'baseURL']), 'http://127.0.0.1:4555/v1');
+    assert.equal(profileDoc.getIn([0, 'config', 'providers', 'magpie', 'baseUrl']), undefined);
 
     const homeDoc = parseDocument(fs.readFileSync(homePatch, 'utf8'), { uniqueKeys: true });
     assert.equal(homeDoc.errors.length, 0);

@@ -19,6 +19,5 @@ if (process.isMainFrame && /^file:.*magpie-shell\.html(?:[?#].*)?$/u.test(locati
       return () => ipcRenderer.removeListener('magpie:shell-meta', receive);
     },
     reloadPage: () => ipcRenderer.send('magpie:reload'),
-    openExternalUpdate: () => ipcRenderer.invoke('magpie:open-external-update'),
   });
 }

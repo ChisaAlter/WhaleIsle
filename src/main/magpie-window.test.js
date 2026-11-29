@@ -162,7 +162,6 @@ test('openMagpieWindow mounts zero-injection sandboxed WebContentsView and guard
     url: 'http://127.0.0.1:3430/?k=abc',
     ownership: 'managed',
     version: '0.1.4708',
-    latestVersion: '0.1.4709',
     theme: { scheme: 'dark' },
   });
 
@@ -228,7 +227,6 @@ test('openMagpieWindow mounts zero-injection sandboxed WebContentsView and guard
     url: 'http://127.0.0.1:3430/?k=rotated',
     ownership: 'managed',
     version: '0.1.4708',
-    latestVersion: '0.1.4709',
     theme: { scheme: 'dark' },
   });
   assert.equal(createdWindows.length, 1);
@@ -282,8 +280,6 @@ test('openMagpieWindow mounts zero-injection sandboxed WebContentsView and guard
   assert.deepEqual(win.webContents.sent.at(-1), ['magpie:shell-meta', {
     ownership: 'managed',
     version: '0.1.4708',
-    latestVersion: '0.1.4709',
-    externalUpdateUrl: '',
     theme: { scheme: 'light' },
   }]);
 
