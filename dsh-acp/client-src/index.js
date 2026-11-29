@@ -147,12 +147,18 @@ export function apply(ctx) {
   // redeclare the native picker's child slots: they retain their owner.
   ctx.inject(['slots', 'modelDirectories', 'sessions'], (scope) => {
     const optionSlot = 'conversation.input.model.options';
+    const paneSlot = 'conversation.input.model.pane';
     function PickerWithTeam(props) {
       useSyncExternalStore(
         (fn) => scope.slots.subscribe(optionSlot, fn),
         () => scope.slots.getVersion(optionSlot),
       );
+      useSyncExternalStore(
+        (fn) => scope.slots.subscribe(paneSlot, fn),
+        () => scope.slots.getVersion(paneSlot),
+      );
       const entries = scope.slots.entriesOfSlot(optionSlot);
+      const paneEntries = scope.slots.entriesOfSlot(paneSlot) || [];
       return h(AgentModelSelect, {
         ...props,
         renderHostOptions: (owner) =>
@@ -164,6 +170,18 @@ export function apply(ctx) {
                 ...entry.inject?.(props.sessionId),
                 ...owner,
                 key: entry.options.id,
+                t: ctx.locale.bind(entry.locale),
+              }),
+            ),
+        renderHostPane: (paneKey, owner) =>
+          paneEntries
+            .filter((entry) => entry.options.key === paneKey)
+            .map((entry) =>
+              h(entry.component, {
+                ...props,
+                ...entry.inject?.(props.sessionId),
+                ...owner,
+                key: entry.options.key || paneKey,
                 t: ctx.locale.bind(entry.locale),
               }),
             ),

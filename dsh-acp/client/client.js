@@ -280,11 +280,45 @@ function acpModelReasoning(model, configuredModel = model) {
     efforts
   };
 }
-function railTabLabel(tab) {
-  if (tab.id === "builtin") return "DSH";
-  const ascii = String(tab.label || "").replace(/[^A-Za-z0-9]/g, "");
-  if (ascii) return ascii.slice(0, 2).toUpperCase();
-  return String(tab.label || "AI").slice(0, 2).toUpperCase();
+function parseModelDisplay(name2, id = name2) {
+  const full = String(name2 || id || "");
+  const slash = full.indexOf("/");
+  if (slash < 0) {
+    return { title: full, route: null, full };
+  }
+  const prefix = full.slice(0, slash);
+  const tail = full.slice(slash + 1);
+  if (!tail) {
+    return { title: full, route: null, full };
+  }
+  let route = prefix.replace(/^https?-/i, "").replace(/-(?:xyz|com|net)-v(\d+)$/i, "-v$1").replace(/-(?:com|xyz|net|io|org)$/i, "").replace(/^(?:ai|api)-/i, "");
+  const parts = route.split("-").filter(Boolean);
+  if (parts.length > 2 && route.length > 14) {
+    route = `${parts[0]}-${parts[parts.length - 1]}`;
+  }
+  if (route.length > 16) {
+    route = route.slice(0, 16);
+  }
+  return { title: tail, route: route || prefix, full };
+}
+var SHORT_EFFORT_MAP = {
+  low: "L",
+  medium: "M",
+  med: "M",
+  high: "H",
+  "extra high": "xH",
+  xhigh: "xH",
+  extra_high: "xH",
+  "extra-high": "xH",
+  max: "Max",
+  minimal: "Min",
+  min: "Min"
+};
+function shortEffortLabel(choice, defaultShortLabel, totalCount) {
+  if (totalCount <= 2) return choice.label;
+  if (choice.effort === void 0) return defaultShortLabel;
+  const key = String(choice.label || choice.effort || "").trim().toLowerCase();
+  return SHORT_EFFORT_MAP[key] ?? choice.label;
 }
 function editableModelOptions(model) {
   return (model?.options || []).filter(
@@ -412,11 +446,13 @@ var zh = {
   "menu.effort": "\u63A8\u7406\u7B49\u7EA7",
   "menu.aria": "Agent\u3001\u6A21\u578B\u4E0E\u63A8\u7406\u7B49\u7EA7",
   "menu.manageAgents": "\u7BA1\u7406 Agent \u4E0E\u8D26\u53F7\u8BBE\u7F6E\u2026",
+  "menu.inlineHint": "\u60AC\u505C\u884C\u53EF\u4E00\u6B65\u9009\u63A8\u7406",
   "aside.current": "\u5F53\u524D",
   "aside.preview": "\u9884\u89C8",
   "options.selectModelFirst": "\u9009\u4E2D\u6B64\u6A21\u578B\u540E\u53EF\u4FEE\u6539\u4F1A\u8BDD\u9009\u9879\u3002",
   "aside.noSelection": "\u672A\u9009\u62E9\u6A21\u578B",
   "agent.defaultName": "DeepSeek Harness",
+  "agent.builtinShort": "DSH \u5185\u7F6E",
   "agent.defaultBadge": "\u5185\u7F6E / API",
   "agent.externalBadge": "ACP",
   "trigger.loading": "\u6B63\u5728\u52A0\u8F7D\u6A21\u578B\u2026",
@@ -427,6 +463,7 @@ var zh = {
   "trigger.ariaAgent": "\u9009\u62E9\u667A\u80FD\u4F53\u4E0E\u6A21\u578B\uFF0C\u5F53\u524D {agent} \xB7 {model}",
   "trigger.ariaAgentEffort": "\u9009\u62E9\u667A\u80FD\u4F53\u4E0E\u6A21\u578B\uFF0C\u5F53\u524D {agent} \xB7 {model}\uFF0C\u63A8\u7406\u7B49\u7EA7 {effort}",
   "effort.providerDefault": "\u9ED8\u8BA4",
+  "effort.shortDefault": "\u9ED8",
   "agent.enabledBadge": "\u5DF2\u542F\u7528",
   "search.placeholder": "\u641C\u7D22\u6A21\u578B\u6216 Agent\u2026",
   "search.clear": "\u6E05\u9664\u641C\u7D22",
@@ -438,7 +475,8 @@ var zh = {
   "error.settingsNav": "\u8BF7\u4ECE\u201C\u8BBE\u7F6E \u2192 Agent\u201D\u6253\u5F00\u8D26\u53F7\u7BA1\u7406\u3002",
   "error.rpc": "\u8BF7\u6C42\u5931\u8D25",
   "error.clipboard": "\u65E0\u6CD5\u590D\u5236\u5230\u526A\u8D34\u677F\uFF0C\u8BF7\u624B\u52A8\u590D\u5236\u94FE\u63A5\u3002",
-  "action.reload": "\u91CD\u65B0\u52A0\u8F7D"
+  "action.reload": "\u91CD\u65B0\u52A0\u8F7D",
+  "action.back": "\u8FD4\u56DE"
 };
 var en = {
   nav: "Agent",
@@ -557,11 +595,13 @@ var en = {
   "menu.effort": "Effort",
   "menu.aria": "Agent, model, and reasoning effort",
   "menu.manageAgents": "Manage Agents & Accounts\u2026",
+  "menu.inlineHint": "Hover row for effort",
   "aside.current": "Current",
   "aside.preview": "Preview",
   "options.selectModelFirst": "Select this model to edit its session options.",
   "aside.noSelection": "No model selected",
   "agent.defaultName": "DeepSeek Harness",
+  "agent.builtinShort": "Built-in",
   "agent.defaultBadge": "Built-in / API",
   "agent.externalBadge": "ACP",
   "trigger.loading": "Loading models\u2026",
@@ -572,6 +612,7 @@ var en = {
   "trigger.ariaAgent": "Select agent and model, current {agent} \xB7 {model}",
   "trigger.ariaAgentEffort": "Select agent and model, current {agent} \xB7 {model}, reasoning effort {effort}",
   "effort.providerDefault": "Default",
+  "effort.shortDefault": "Def",
   "agent.enabledBadge": "Enabled",
   "search.placeholder": "Search models or agents\u2026",
   "search.clear": "Clear search",
@@ -583,7 +624,8 @@ var en = {
   "error.settingsNav": "Open Settings \u2192 Agent to manage accounts.",
   "error.rpc": "RPC error",
   "error.clipboard": "Unable to copy to clipboard. Please copy the link manually.",
-  "action.reload": "Reload"
+  "action.reload": "Reload",
+  "action.back": "Back"
 };
 
 // client-src/styles-settings.js
@@ -1315,7 +1357,7 @@ html[data-ds-theme-source="dark"] .dsh-acp-provider-icon img {
 
 // client-src/styles-picker.js
 var PICKER_CSS = `
-/* ACP ProviderModelPicker Composer Selector */
+/* ACP ProviderModelPicker Composer Selector (Single-Column Inline Effort) */
 .dsh-acp-ms-root {
   position: relative;
   display: inline-flex;
@@ -1328,9 +1370,10 @@ var PICKER_CSS = `
   gap: 6px;
   height: 28px;
   max-width: 360px;
-  padding: 0 10px;
-  border-radius: 6px;
+  padding: 0 8px;
+  border-radius: var(--dsw-radius-sm, 8px);
   border: none;
+  outline: none;
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
@@ -1338,41 +1381,48 @@ var PICKER_CSS = `
   font-weight: 500;
   cursor: pointer;
   user-select: none;
-  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+  transition: background-color var(--ds-transition-duration-fast, 100ms) var(--ds-ease-in-out, ease),
+              color var(--ds-transition-duration-fast, 100ms) var(--ds-ease-in-out, ease);
 }
 .dsh-acp-ms-trigger:hover:not(:disabled),
 .dsh-acp-ms-trigger[aria-expanded="true"] {
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
 }
+.dsh-acp-ms-trigger:focus-visible:not([data-selection-focus]) {
+  box-shadow: 0 0 0 2px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+}
 .dsh-acp-ms-trigger:disabled {
+  color: var(--dsw-alias-label-dimmed);
   opacity: 0.55;
   cursor: not-allowed;
 }
 .dsh-acp-ms-trigger-agent {
   flex-shrink: 0;
   padding: 1px 7px;
-  border-radius: 999px;
+  border-radius: var(--dsw-radius-button-sm, 14px);
   font-size: 11px;
   line-height: 16px;
   font-weight: 600;
-  color: var(--dsw-alias-state-business-primary, #3b82f6);
-  background: rgba(59, 130, 246, 0.14);
-  border: 0.5px solid rgba(59, 130, 246, 0.32);
+  color: var(--dsw-alias-state-business-primary);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 13%, transparent);
+  border: 0.5px solid color-mix(in srgb, var(--dsw-alias-state-business-primary) 34%, transparent);
 }
 .dsh-acp-ms-trigger-label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--dsw-alias-label-primary);
 }
 .dsh-acp-ms-trigger-effort {
   display: inline-grid;
   flex-shrink: 0;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-secondary);
   font-size: 11px;
-  padding: 0 5px;
-  border-radius: 4px;
-  background: var(--dsw-alias-bg-layer-3, rgba(128, 128, 128, 0.1));
+  line-height: 16px;
+  padding: 0 6px;
+  border-radius: var(--dsw-radius-compact, 6px);
+  background: var(--dsw-alias-interactive-bg-hover);
 }
 .dsh-acp-ms-effort-reserve,
 .dsh-acp-ms-effort-caption {
@@ -1388,16 +1438,16 @@ var PICKER_CSS = `
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex: 0 0 16px;
-  width: 16px;
-  height: 16px;
+  flex: 0 0 14px;
+  width: 14px;
+  height: 14px;
 }
 .dsh-acp-ms-chevron {
   flex-shrink: 0;
-  width: 14px;
-  height: 14px;
+  width: 13px;
+  height: 13px;
   color: var(--dsw-alias-label-tertiary);
-  transition: transform 160ms ease;
+  transition: transform var(--ds-transition-duration-fast, 100ms) var(--ds-ease-in-out, ease);
 }
 .dsh-acp-ms-chevron-open {
   transform: rotate(180deg);
@@ -1415,100 +1465,152 @@ var PICKER_CSS = `
 .dsh-acp-ms-initial-caption {
   grid-area: 1 / 1;
 }
+
 .dsh-acp-ms-menu {
   position: fixed;
   z-index: 1200;
-  width: 620px;
+  -webkit-app-region: no-drag;
+  width: 448px;
   max-width: calc(100vw - 24px);
-  height: 480px;
-  max-height: calc(100vh - 12px - max(12px, var(--dsh-frame-overlay-top, 12px)));
-  max-height: calc(100dvh - 12px - max(12px, var(--dsh-frame-overlay-top, 12px)));
+  height: auto;
+  max-height: min(480px, calc(100vh - 12px - max(12px, var(--dsh-frame-overlay-top, 12px))));
+  max-height: min(480px, calc(100dvh - 12px - max(12px, var(--dsh-frame-overlay-top, 12px))));
   padding: 0;
   display: flex;
-  flex-direction: row;
-  gap: 0;
+  flex-direction: column;
   overflow: hidden;
+  border-radius: var(--dsw-radius-md, 12px);
+  color: var(--dsw-alias-label-primary);
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
 }
 
-/* Left Agent Rail (replaces horizontal tabs) */
-.dsh-acp-ms-rail {
+/* Horizontal Agent Tabs */
+.dsh-acp-ms-tabs {
   display: flex;
-  flex-direction: column;
   align-items: center;
   gap: 4px;
-  width: 46px;
+  padding: 8px 10px 6px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l1);
+  overflow-x: auto;
+  overflow-y: hidden;
   flex-shrink: 0;
-  padding: 8px 6px;
-  border-right: 0.5px solid var(--dsw-alias-border-l2);
-  overflow-y: auto;
-  overflow-x: hidden;
 }
-.dsh-acp-ms-rail-btn {
-  position: relative;
-  display: flex;
+.dsh-acp-ms-tab {
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  flex-shrink: 0;
-  border: none;
-  border-radius: 8px;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border: 0.5px solid transparent;
+  border-radius: var(--dsw-radius-button-sm, 14px);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
-  font-size: 10px;
-  line-height: 14px;
-  font-weight: 700;
-  letter-spacing: 0.2px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
-  transition: background 120ms ease, color 120ms ease, box-shadow 120ms ease;
+  outline: none;
+  transition: background-color var(--ds-transition-duration-fast, 100ms) var(--ds-ease-in-out, ease),
+              color var(--ds-transition-duration-fast, 100ms) var(--ds-ease-in-out, ease),
+              border-color var(--ds-transition-duration-fast, 100ms) var(--ds-ease-in-out, ease);
 }
-.dsh-acp-ms-rail-btn:hover {
+.dsh-acp-ms-tab:hover,
+.dsh-acp-ms-tab:focus-visible {
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
 }
-.dsh-acp-ms-rail-btn[data-active="true"] {
-  background: rgba(59, 130, 246, 0.15);
-  box-shadow: inset 0 0 0 0.5px rgba(59, 130, 246, 0.45);
+.dsh-acp-ms-tab[data-active="true"] {
+  background: var(--dsw-alias-interactive-bg-active);
+  border-color: var(--dsw-alias-border-l2);
   color: var(--dsw-alias-label-primary);
 }
-.dsh-acp-ms-rail-dot {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 5px;
-  height: 5px;
+.dsh-acp-ms-tab-dot {
+  width: 6px;
+  height: 6px;
   border-radius: 999px;
   background: var(--dsw-alias-label-tertiary);
-  opacity: 0.45;
+  flex-shrink: 0;
 }
-.dsh-acp-ms-rail-dot[data-enabled="true"] {
-  background: #10b981;
-  opacity: 1;
+.dsh-acp-ms-tab-dot[data-enabled="true"] {
+  background: var(--dsw-alias-state-success-primary);
+}
+.dsh-acp-ms-tab-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-/* Center Column: Search + Flat Model List */
-.dsh-acp-ms-main {
+/* Integrated Borderless Search Row */
+.dsh-acp-ms-search-row {
+  position: relative;
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  flex: 1;
-  min-width: 0;
-  padding: 10px 10px 8px;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l1);
 }
+.dsh-acp-ms-search {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  border: 0 solid transparent !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 4px 2px;
+  height: auto;
+}
+.dsh-acp-ms-search:focus-within {
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+.dsh-acp-ms-search input {
+  padding: 0;
+  font-size: 12px;
+  line-height: 18px;
+}
+.dsh-acp-ms-search-with-query {
+  padding-right: 26px;
+}
+.dsh-acp-ms-search-clear {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: none;
+  background: transparent;
+  padding: 3px;
+  border-radius: var(--dsw-radius-sm, 8px);
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.dsh-acp-ms-search-clear:hover,
+.dsh-acp-ms-search-clear:focus-visible {
+  outline: none;
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+/* Single-Column Model Groups & Rows */
 .dsh-acp-ms-groups {
   display: flex;
   flex-direction: column;
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  gap: 1px;
-  padding-right: 2px;
+  padding: 4px 6px 6px;
+  gap: 2px;
 }
 .dsh-acp-ms-cat {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
 }
 .dsh-acp-ms-cat-header {
   display: flex;
@@ -1527,31 +1629,31 @@ var PICKER_CSS = `
 .dsh-acp-ms-cat-kind {
   flex-shrink: 0;
   padding: 1px 6px;
-  border-radius: 4px;
+  border-radius: var(--dsw-radius-xs, 4px);
   font-size: 10px;
   line-height: 14px;
-  font-weight: 700;
-  letter-spacing: 0.3px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
   text-transform: uppercase;
   color: var(--dsw-alias-label-secondary);
-  background: var(--dsw-alias-bg-layer-3, rgba(128, 128, 128, 0.14));
+  background: var(--dsw-alias-interactive-bg-hover);
 }
 .dsh-acp-ms-cat-kind[data-acp="true"] {
-  color: var(--dsw-alias-state-business-primary, #3b82f6);
-  background: rgba(59, 130, 246, 0.16);
+  color: var(--dsw-alias-state-business-primary);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 13%, transparent);
 }
 .dsh-acp-ms-cat-title {
-  font-size: 12.5px;
-  line-height: 17px;
+  font-size: 12px;
+  line-height: 16px;
   font-weight: 600;
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-alias-label-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .dsh-acp-ms-cat-vendor {
   font-size: 11px;
-  line-height: 15px;
+  line-height: 16px;
   color: var(--dsw-alias-label-tertiary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1563,50 +1665,75 @@ var PICKER_CSS = `
   gap: 6px;
   flex-shrink: 0;
 }
+.dsh-acp-ms-inline-hint {
+  font-size: 10.5px;
+  line-height: 14px;
+  color: var(--dsw-alias-label-caption);
+}
 .dsh-acp-ms-cat-count {
   font-size: 11px;
-  line-height: 15px;
+  line-height: 16px;
   color: var(--dsw-alias-label-tertiary);
   padding: 0 5px;
-  border-radius: 999px;
-  background: var(--dsw-alias-bg-layer-3, rgba(128, 128, 128, 0.1));
+  border-radius: var(--dsw-radius-button-sm, 14px);
+  background: var(--dsw-alias-interactive-bg-hover);
+  font-variant-numeric: tabular-nums;
 }
 
 .dsh-acp-ms-option {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   width: 100%;
-  padding: 6px 9px;
+  min-height: 36px;
+  padding: 2px 6px 2px 2px;
+  border-radius: var(--dsw-radius-sm, 8px);
+  background: transparent;
+  transition: background-color var(--ds-transition-duration-fast, 100ms) var(--ds-ease-in-out, ease);
+}
+.dsh-acp-ms-option:hover,
+.dsh-acp-ms-option[data-active="true"],
+.dsh-acp-ms-option:focus-within {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+.dsh-acp-ms-option[data-selected="true"] {
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);
+}
+.dsh-acp-ms-option-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 32px;
+  padding: 4px 6px 4px 8px;
   border: none;
-  border-radius: 7px;
+  border-radius: var(--dsw-radius-sm, 8px);
+  outline: none;
   background: transparent;
   color: var(--dsw-alias-label-primary);
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 18px;
   text-align: left;
   cursor: pointer;
 }
-.dsh-acp-ms-option:hover,
-.dsh-acp-ms-option:focus-visible,
-.dsh-acp-ms-option[data-active="true"] {
-  outline: none;
-  background: var(--dsw-alias-interactive-bg-hover);
-}
-.dsh-acp-ms-option[aria-checked="true"] {
-  background: rgba(59, 130, 246, 0.1);
-}
-.dsh-acp-ms-option:disabled {
+.dsh-acp-ms-option-main:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 .dsh-acp-ms-option-copy {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
   flex: 1;
+}
+.dsh-acp-ms-fav-star {
+  flex-shrink: 0;
+  color: var(--dsw-alias-state-warn-primary);
+  font-size: 11px;
+  line-height: 1;
 }
 .dsh-acp-ms-option-name {
   font-weight: 500;
@@ -1614,8 +1741,19 @@ var PICKER_CSS = `
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.dsh-acp-ms-route-pill {
+  flex-shrink: 0;
+  font-family: var(--ds-font-family-code);
+  font-size: 10.5px;
+  line-height: 15px;
+  padding: 1px 6px;
+  border-radius: var(--dsw-radius-compact, 6px);
+  color: var(--dsw-alias-label-secondary);
+  background: var(--dsw-alias-interactive-bg-hover);
+  border: 0.5px solid var(--dsw-alias-border-l1);
+}
 .dsh-acp-ms-option-sub {
-  font-family: var(--dsw-font-family-mono, monospace);
+  font-family: var(--ds-font-family-code);
   font-size: 10.5px;
   line-height: 14px;
   color: var(--dsw-alias-label-tertiary);
@@ -1623,208 +1761,227 @@ var PICKER_CSS = `
   text-overflow: ellipsis;
   white-space: nowrap;
   flex-shrink: 0;
-  max-width: 140px;
+  max-width: 110px;
+}
+.dsh-acp-ms-row-idle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.dsh-acp-ms-row-effort {
+  font-size: 11px;
+  line-height: 16px;
+  padding: 0 6px;
+  border-radius: var(--dsw-radius-compact, 6px);
+  color: var(--dsw-alias-label-secondary);
+  background: var(--dsw-alias-interactive-bg-hover);
 }
 .dsh-acp-ms-kbd {
   flex-shrink: 0;
-  font-family: var(--dsw-font-family-mono, monospace);
+  font-family: var(--ds-font-family-code);
   font-size: 10px;
   line-height: 14px;
-  color: var(--dsw-alias-label-tertiary);
-  padding: 1px 5px;
-  border-radius: 4px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-layer-3, rgba(128, 128, 128, 0.08));
+  color: var(--dsw-alias-label-caption);
+  padding: 1px 4px;
+  border: none;
+  background: transparent;
 }
 .dsh-acp-ms-check {
-  flex-shrink: 0;
-  width: 16px;
-  height: 16px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--dsw-alias-state-business-primary, #3b82f6);
-}
-.dsh-acp-ms-search-row {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-.dsh-acp-ms-search {
-  width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
-}
-.dsh-acp-ms-search-with-query {
-  padding-right: 26px;
-}
-.dsh-acp-ms-search-clear {
-  position: absolute;
-  right: 8px;
-  top: 50%;
-  transform: translateY(-50%);
-  border: none;
-  background: transparent;
-  padding: 2px;
-  border-radius: 4px;
-  color: var(--dsw-alias-label-tertiary);
-  cursor: pointer;
-  display: inline-flex;
-}
-.dsh-acp-ms-search-clear:hover,
-.dsh-acp-ms-search-clear:focus-visible {
-  outline: none;
-  background: var(--dsw-alias-interactive-bg-hover);
-}
-.dsh-acp-ms-empty {
-  padding: 12px 8px;
-  text-align: center;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 18px;
-}
-
-/* Right Aside: Current Selection + Effort Options + Manage */
-.dsh-acp-ms-aside {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  width: 216px;
-  box-sizing: border-box;
-  flex-shrink: 0;
-  padding: 10px 12px;
-  border-left: 0.5px solid var(--dsw-alias-border-l2);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-}
-.dsh-acp-ms-aside > * {
-  flex-shrink: 0;
-}
-.dsh-acp-ms-aside-title {
-  font-size: 11px;
-  line-height: 15px;
-  font-weight: 600;
-  color: var(--dsw-alias-label-tertiary);
-}
-.dsh-acp-ms-aside-model {
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 600;
-  color: var(--dsw-alias-label-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.dsh-acp-ms-aside-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  font-size: 11px;
-  line-height: 15px;
-  color: var(--dsw-alias-label-tertiary);
-}
-.dsh-acp-ms-aside-list {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-.dsh-acp-ms-boolean-option {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 28px;
-}
-.dsh-acp-ms-aside-option {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  width: 100%;
-  padding: 5px 8px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--dsw-alias-label-primary);
-  font-size: 12px;
-  line-height: 17px;
-  text-align: left;
-  cursor: pointer;
-}
-.dsh-acp-ms-aside-option:hover:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-hover);
-}
-.dsh-acp-ms-aside-option[data-active="true"] {
-  background: rgba(59, 130, 246, 0.1);
-}
-.dsh-acp-ms-aside-option:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-.dsh-acp-ms-aside-option-check {
   flex-shrink: 0;
   width: 14px;
   height: 14px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--dsw-alias-state-business-primary, #3b82f6);
+  color: var(--dsw-alias-state-business-primary);
 }
-.dsh-acp-ms-aside-divider {
-  height: 0.5px;
-  background: var(--dsw-alias-border-l2);
+.dsh-acp-ms-check svg {
+  width: 14px;
+  height: 14px;
 }
-.dsh-acp-ms-aside-foot {
-  margin-top: auto;
-  padding-top: 8px;
+
+/* Inline Hover Effort Pills */
+.dsh-acp-ms-inline-efforts {
+  display: none;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  padding: 2px;
+  border-radius: var(--dsw-radius-compact, 6px);
+  background: var(--dsw-alias-interactive-bg-hover);
+  border: 0.5px solid var(--dsw-alias-border-l2);
+}
+.dsh-acp-ms-option:hover .dsh-acp-ms-inline-efforts,
+.dsh-acp-ms-option[data-active="true"] .dsh-acp-ms-inline-efforts,
+.dsh-acp-ms-option:focus-within .dsh-acp-ms-inline-efforts {
+  display: inline-flex;
+}
+.dsh-acp-ms-option:hover .dsh-acp-ms-row-idle-meta,
+.dsh-acp-ms-option[data-active="true"] .dsh-acp-ms-row-idle-meta,
+.dsh-acp-ms-option:focus-within .dsh-acp-ms-row-idle-meta {
+  display: none;
+}
+@media (hover: none) {
+  .dsh-acp-ms-option[data-selected="true"] .dsh-acp-ms-inline-efforts,
+  .dsh-acp-ms-option[data-active="true"] .dsh-acp-ms-inline-efforts {
+    display: inline-flex;
+  }
+  .dsh-acp-ms-option[data-selected="true"] .dsh-acp-ms-row-idle-meta,
+  .dsh-acp-ms-option[data-active="true"] .dsh-acp-ms-row-idle-meta {
+    display: none;
+  }
+}
+.dsh-acp-ms-ef-pill {
+  border: none;
+  border-radius: var(--dsw-radius-xs, 4px);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 10.5px;
+  line-height: 15px;
+  font-weight: 500;
+  padding: 2px 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--ds-transition-duration-fast, 100ms) var(--ds-ease-in-out, ease),
+              color var(--ds-transition-duration-fast, 100ms) var(--ds-ease-in-out, ease);
+}
+.dsh-acp-ms-ef-pill:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-active);
+  color: var(--dsw-alias-label-primary);
+}
+.dsh-acp-ms-ef-pill[data-active="true"] {
+  background: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-label-on-color);
+  font-weight: 600;
+}
+.dsh-acp-ms-ef-pill:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.dsh-acp-ms-empty {
+  padding: 16px 12px;
+  text-align: center;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* Conditional Compact ACP Session Options */
+.dsh-acp-ms-model-options {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 10px;
+  border-top: 0.5px solid var(--dsw-alias-border-l1);
+  flex-shrink: 0;
+}
+.dsh-acp-ms-option-note {
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--dsw-alias-label-tertiary);
+}
+.dsh-acp-ms-option-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 24px;
+}
+.dsh-acp-ms-option-label {
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* Unified Compact Footer */
+.dsh-acp-ms-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-top: 0.5px solid var(--dsw-alias-border-l1);
+  flex-shrink: 0;
+}
+.dsh-acp-ms-session-options {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
 }
 .dsh-acp-ms-manage-btn {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  width: 100%;
   border: none;
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font-size: 11.5px;
   line-height: 16px;
-  padding: 5px 8px;
-  border-radius: 6px;
+  padding: 4px 8px;
+  border-radius: var(--dsw-radius-sm, 8px);
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
-.dsh-acp-ms-manage-btn:hover {
+.dsh-acp-ms-manage-btn:hover:not(:disabled) {
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
 }
+.dsh-acp-ms-manage-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Embedded Host Detail Pane (e.g. Agent Teams) */
+.dsh-acp-ms-detail {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+.dsh-acp-ms-detail-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l1);
+  flex-shrink: 0;
+}
+.dsh-acp-ms-back-btn {
+  border: none;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  padding: 3px 8px;
+  border-radius: var(--dsw-radius-sm, 8px);
+  cursor: pointer;
+}
+.dsh-acp-ms-back-btn:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+.dsh-acp-ms-detail-title {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}
+.dsh-acp-ms-detail-body {
+  padding: 10px 12px;
+  overflow-y: auto;
+  flex: 1 1 auto;
+}
+
 @media (max-width: 560px) {
   .dsh-acp-ms-menu {
-    flex-direction: column;
+    width: calc(100vw - 24px);
     height: min(620px, calc(100vh - 12px - max(12px, var(--dsh-frame-overlay-top, 12px))));
     height: min(620px, calc(100dvh - 12px - max(12px, var(--dsh-frame-overlay-top, 12px))));
-  }
-  .dsh-acp-ms-rail {
-    flex-direction: row;
-    width: 100%;
-    height: 48px;
-    box-sizing: border-box;
-    border-right: 0;
-    border-bottom: 0.5px solid var(--dsw-alias-border-l2);
-    overflow-x: auto;
-  }
-  .dsh-acp-ms-main {
-    flex: 1 1 auto;
-    min-height: 130px;
-    max-height: 200px;
-  }
-  .dsh-acp-ms-aside {
-    flex: 1 1 auto;
-    width: 100%;
-    min-height: 0;
-    padding: 10px 8px;
-    border-left: 0;
-    border-top: 0.5px solid var(--dsw-alias-border-l2);
   }
 }
 `;
@@ -4046,25 +4203,26 @@ function computeMenuPos(triggerEl, menuEl, current) {
   return current?.left === x && current?.top === y ? current : { left: x, top: y };
 }
 function buildTriggerLabels({ state, currentChoice, currentCategory, effortLabel, waiting, t }) {
-  const modelLabel = waiting ? t("trigger.loading") : currentChoice?.model?.name ?? (state?.current === null || state?.current === void 0 ? t("trigger.fallback") : state.current.model);
+  const rawModelLabel = waiting ? t("trigger.loading") : currentChoice?.model?.name ?? (state?.current === null || state?.current === void 0 ? t("trigger.fallback") : state.current.model);
+  const modelLabel = !waiting && state?.current ? parseModelDisplay(rawModelLabel).title : rawModelLabel;
   const isExternalAgent = Boolean(currentCategory?.isExternal);
   const agentDisplayName = currentCategory?.name || t("agent.defaultName");
   const effortSuffix = effortLabel ? ` \xB7 ${effortLabel}` : "";
-  const triggerTitle = isExternalAgent ? `${agentDisplayName} \xB7 ${modelLabel}${effortSuffix}` : `${modelLabel}${effortSuffix}`;
+  const triggerTitle = isExternalAgent ? `${agentDisplayName} \xB7 ${rawModelLabel}${effortSuffix}` : `${rawModelLabel}${effortSuffix}`;
   let triggerAria;
   if (waiting) triggerAria = t("trigger.loading");
   else if (!state?.current) triggerAria = t("trigger.selectAria");
   else if (isExternalAgent) {
-    triggerAria = effortLabel === void 0 ? t("trigger.ariaAgent", { agent: agentDisplayName, model: modelLabel }) : t("trigger.ariaAgentEffort", { agent: agentDisplayName, model: modelLabel, effort: effortLabel });
+    triggerAria = effortLabel === void 0 ? t("trigger.ariaAgent", { agent: agentDisplayName, model: rawModelLabel }) : t("trigger.ariaAgentEffort", { agent: agentDisplayName, model: rawModelLabel, effort: effortLabel });
   } else {
-    triggerAria = effortLabel === void 0 ? t("trigger.aria", { model: modelLabel }) : t("trigger.ariaEffort", { model: modelLabel, effort: effortLabel });
+    triggerAria = effortLabel === void 0 ? t("trigger.aria", { model: rawModelLabel }) : t("trigger.ariaEffort", { model: rawModelLabel, effort: effortLabel });
   }
   return { modelLabel, isExternalAgent, agentDisplayName, triggerTitle, triggerAria };
 }
-function focusActiveRailButton(menuEl) {
-  const btns = Array.from(menuEl?.querySelectorAll(".dsh-acp-ms-rail-btn") || []);
+function focusActiveTabButton(menuEl) {
+  const btns = Array.from(menuEl?.querySelectorAll(".dsh-acp-ms-tab") || []);
   if (btns.length === 0) return false;
-  const active = menuEl?.querySelector('.dsh-acp-ms-rail-btn[data-active="true"]') || btns[0];
+  const active = menuEl?.querySelector('.dsh-acp-ms-tab[data-active="true"]') || btns[0];
   active?.focus();
   return true;
 }
@@ -4073,34 +4231,32 @@ function isSearchCursorAtStart(searchEl) {
   if (!searchEl.value) return true;
   return searchEl.selectionStart === 0 && searchEl.selectionEnd === 0;
 }
-function handleRailHorizontalKey(event, railBtn, menuEl, searchEl) {
-  if (railBtn && event.key === "ArrowRight") {
+function handleTabHorizontalKey(event, tabBtn, menuEl, searchEl) {
+  if (tabBtn) {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      searchEl?.focus();
+      return;
+    }
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();
-    searchEl?.focus();
+    const btns2 = Array.from(menuEl?.querySelectorAll(".dsh-acp-ms-tab") || []);
+    const idx = btns2.indexOf(tabBtn);
+    if (idx < 0 || btns2.length === 0) return;
+    const dir = event.key === "ArrowRight" ? 1 : -1;
+    const next = btns2[(idx + dir + btns2.length) % btns2.length];
+    next?.focus();
+    next?.click();
     return;
   }
   if (event.key !== "ArrowLeft") return;
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
   if (event.target === searchEl && !isSearchCursorAtStart(searchEl)) return;
-  const btns = Array.from(menuEl?.querySelectorAll(".dsh-acp-ms-rail-btn") || []);
-  if (railBtn) {
+  const btns = Array.from(menuEl?.querySelectorAll(".dsh-acp-ms-tab") || []);
+  if (btns.length > 0) {
     event.preventDefault();
-    const idx = btns.indexOf(railBtn);
-    btns[(idx - 1 + btns.length) % btns.length]?.focus();
-  } else if (btns.length > 0) {
-    event.preventDefault();
-    focusActiveRailButton(menuEl);
+    focusActiveTabButton(menuEl);
   }
-}
-function handleRailVerticalKey(event, railBtn, menuEl) {
-  event.preventDefault();
-  const btns = Array.from(menuEl?.querySelectorAll(".dsh-acp-ms-rail-btn") || []);
-  const idx = btns.indexOf(railBtn);
-  if (idx < 0 || btns.length === 0) return;
-  const dir = event.key === "ArrowDown" ? 1 : -1;
-  const next = btns[(idx + dir + btns.length) % btns.length];
-  next?.focus();
-  next?.click();
 }
 function cycleProviderTab(event, { filterTabs, effectiveActiveTab, setActiveTab, setHighlightedIndex }) {
   event.preventDefault();
@@ -4141,10 +4297,10 @@ function handleDigitShortcut(event, { busy, visibleModels, chooseModel }) {
   return true;
 }
 function handleShortcutOrRouteKey(event, deps) {
-  const { railBtn, busy, visibleModels, activeModelIndex, chooseModel, searchEl } = deps;
+  const { tabBtn, busy, visibleModels, activeModelIndex, chooseModel, searchEl } = deps;
   if (handleDigitShortcut(event, deps)) return;
   if (event.key === "Enter") {
-    if (railBtn) return;
+    if (tabBtn) return;
     const highlighted = visibleModels[activeModelIndex];
     if (!busy && highlighted) {
       event.preventDefault();
@@ -4177,25 +4333,22 @@ function handleListMoveKey(event, { busy, visibleModels, activeModelIndex, setHi
   return false;
 }
 function handlePickerKeyDown(event, deps) {
-  const { open, close, searchEl, menuEl } = deps;
+  const { open, close, searchEl, menuEl, detailPane, exitDetail } = deps;
   if (event.nativeEvent?.isComposing) return;
   if (event.key === "Escape" && open) {
     event.preventDefault();
-    close(true);
+    if (detailPane) exitDetail?.();
+    else close(true);
     return;
   }
-  if (!open || isOptionControlTarget(event, searchEl)) return;
-  if (event.target === searchEl && event.key === "Tab" && event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey && focusActiveRailButton(menuEl)) {
+  if (!open || detailPane || isOptionControlTarget(event, searchEl)) return;
+  if (event.target === searchEl && event.key === "Tab" && event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey && focusActiveTabButton(menuEl)) {
     event.preventDefault();
     return;
   }
-  const railBtn = isElement(event.target) ? event.target.closest(".dsh-acp-ms-rail-btn") : null;
-  if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-    handleRailHorizontalKey(event, railBtn, menuEl, searchEl);
-    return;
-  }
-  if (railBtn && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
-    handleRailVerticalKey(event, railBtn, menuEl);
+  const tabBtn = isElement(event.target) ? event.target.closest(".dsh-acp-ms-tab") : null;
+  if (event.key === "ArrowLeft" || event.key === "ArrowRight" || tabBtn && event.key === "ArrowDown") {
+    handleTabHorizontalKey(event, tabBtn, menuEl, searchEl);
     return;
   }
   if ((event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
@@ -4203,7 +4356,7 @@ function handlePickerKeyDown(event, deps) {
     return;
   }
   if (handleListMoveKey(event, deps)) return;
-  handleShortcutOrRouteKey(event, { ...deps, railBtn });
+  handleShortcutOrRouteKey(event, { ...deps, tabBtn });
 }
 
 // client-src/picker-aside.js
@@ -4212,6 +4365,50 @@ function buildModelSelection(catId, model, selected, current) {
   if (defaultEffort === void 0) return { provider: catId, model: model.id };
   const reasoningEffort = selected ? current?.reasoningEffort ?? defaultEffort : defaultEffort;
   return { provider: catId, model: model.id, reasoningEffort };
+}
+function renderInlineEffortPills({
+  cat,
+  model,
+  selected,
+  current,
+  rowEfforts,
+  busy,
+  parsedTitle,
+  chooseModelWithEffort,
+  t
+}) {
+  if (rowEfforts.length === 0) return null;
+  const activeEffort = selected ? current?.reasoningEffort ?? model.reasoning?.defaultEffort : model.reasoning?.defaultEffort;
+  return h(
+    "div",
+    {
+      className: "dsh-acp-ms-inline-efforts",
+      role: "group",
+      "aria-label": t("menu.effort")
+    },
+    rowEfforts.map((choice) => {
+      const isActive = activeEffort === choice.effort;
+      const shortLabel = shortEffortLabel(choice, t("effort.shortDefault"), rowEfforts.length);
+      return h(
+        "button",
+        {
+          key: choice.key,
+          type: "button",
+          tabIndex: -1,
+          disabled: busy,
+          "data-active": isActive ? "true" : void 0,
+          className: "dsh-acp-ms-ef-pill",
+          title: `${parsedTitle} \xB7 ${choice.label}`,
+          "aria-label": `${parsedTitle} ${choice.label}`,
+          onClick: (event) => {
+            event.stopPropagation();
+            void chooseModelWithEffort(cat, model, choice.effort);
+          }
+        },
+        shortLabel
+      );
+    })
+  );
 }
 function renderPickerModelRow({
   cat,
@@ -4225,47 +4422,82 @@ function renderPickerModelRow({
   itemRefs,
   setHighlightedIndex,
   chooseModel,
-  shortcutPrefix
+  chooseModelWithEffort,
+  computeEffortChoices: computeEffortChoices2,
+  shortcutPrefix,
+  t
 }) {
   const selected = current?.provider === cat.id && current?.model === model.id;
   const selectingThis = pending?.provider === cat.id && pending?.model === model.id;
   const selection = buildModelSelection(cat.id, model, selected, current);
+  const parsed = parseModelDisplay(model.name, model.id);
+  const rowEfforts = computeEffortChoices2(model.reasoning, t);
   let checkNode = null;
   if (selectingThis) checkNode = h(StateDot, { state: "ongoing", size: 14 });
   else if (selected) checkNode = h(IconCheckOutlineRegular);
+  let currentEffortLabel = null;
+  if (selected && rowEfforts.length > 0) {
+    const activeEffort = current?.reasoningEffort ?? model.reasoning?.defaultEffort;
+    currentEffortLabel = rowEfforts.find((choice) => choice.effort === activeEffort)?.label ?? activeEffort;
+  }
+  const routeBadge = parsed.route ? h("span", { className: "dsh-acp-ms-route-pill" }, parsed.route) : model.id !== model.name ? h("span", { className: "dsh-acp-ms-option-sub" }, model.id) : null;
   return h(
-    "button",
+    "div",
     {
-      ref: (node) => {
-        itemRefs.current[idx] = node;
-      },
       key: `${cat.id}/${model.id}`,
-      id: `${id}-model-${idx}`,
-      type: "button",
-      role: "menuitemradio",
-      "aria-checked": selected,
-      tabIndex: -1,
-      "data-active": idx === activeModelIndex ? "true" : void 0,
-      disabled: busy,
       className: "dsh-acp-ms-option",
-      title: model.name,
-      onFocus: () => setHighlightedIndex(idx),
-      onMouseMove: busy || idx === activeModelIndex ? void 0 : () => setHighlightedIndex(idx),
-      onClick: () => void chooseModel(selection, cat)
+      "data-active": idx === activeModelIndex ? "true" : void 0,
+      "data-selected": selected ? "true" : void 0,
+      onMouseMove: busy || idx === activeModelIndex ? void 0 : () => setHighlightedIndex(idx)
     },
     h(
-      "span",
-      { className: "dsh-acp-ms-option-copy" },
-      h("span", { className: "dsh-acp-ms-option-name" }, model.favorite ? `\u2605 ${model.name}` : model.name),
-      model.id !== model.name ? h("span", { className: "dsh-acp-ms-option-sub" }, model.id) : null
+      "button",
+      {
+        ref: (node) => {
+          itemRefs.current[idx] = node;
+        },
+        id: `${id}-model-${idx}`,
+        type: "button",
+        role: "menuitemradio",
+        "aria-checked": selected,
+        tabIndex: -1,
+        disabled: busy,
+        className: "dsh-acp-ms-option-main",
+        title: model.name,
+        onFocus: () => setHighlightedIndex(idx),
+        onClick: () => void chooseModel(selection, cat)
+      },
+      h(
+        "span",
+        { className: "dsh-acp-ms-option-copy" },
+        model.favorite ? h("span", { className: "dsh-acp-ms-fav-star", "aria-hidden": true }, "\u2605") : null,
+        h("span", { className: "dsh-acp-ms-option-name" }, parsed.title),
+        routeBadge
+      ),
+      h(
+        "span",
+        { className: "dsh-acp-ms-row-idle" },
+        currentEffortLabel ? h("span", { className: "dsh-acp-ms-row-effort dsh-acp-ms-row-idle-meta" }, currentEffortLabel) : idx < 9 ? h("kbd", { className: "dsh-acp-ms-kbd dsh-acp-ms-row-idle-meta", "aria-hidden": true }, `${shortcutPrefix}${idx + 1}`) : null,
+        h("span", { className: "dsh-acp-ms-check", "aria-hidden": true }, checkNode)
+      )
     ),
-    h("span", { className: "dsh-acp-ms-check", "aria-hidden": true }, checkNode),
-    idx < 9 ? h("kbd", { className: "dsh-acp-ms-kbd", "aria-hidden": true }, `${shortcutPrefix}${idx + 1}`) : null
+    renderInlineEffortPills({
+      cat,
+      model,
+      selected,
+      current,
+      rowEfforts,
+      busy,
+      parsedTitle: parsed.title,
+      chooseModelWithEffort,
+      t
+    })
   );
 }
 function renderPickerCategoryGroup({
   cat,
   startIdx,
+  groupIndex,
   id,
   state,
   activeModelIndex,
@@ -4273,7 +4505,10 @@ function renderPickerCategoryGroup({
   itemRefs,
   setHighlightedIndex,
   chooseModel,
-  shortcutPrefix
+  chooseModelWithEffort,
+  computeEffortChoices: computeEffortChoices2,
+  shortcutPrefix,
+  t
 }) {
   return h(
     "div",
@@ -4299,6 +4534,7 @@ function renderPickerCategoryGroup({
       h(
         "div",
         { className: "dsh-acp-ms-cat-right" },
+        groupIndex === 0 ? h("span", { className: "dsh-acp-ms-inline-hint" }, t("menu.inlineHint")) : null,
         h("span", { className: "dsh-acp-ms-cat-count" }, String((cat.models || []).length))
       )
     ),
@@ -4315,45 +4551,15 @@ function renderPickerCategoryGroup({
         itemRefs,
         setHighlightedIndex,
         chooseModel,
-        shortcutPrefix
+        chooseModelWithEffort,
+        computeEffortChoices: computeEffortChoices2,
+        shortcutPrefix,
+        t
       })
     )
   );
 }
-function renderPickerEffortSection({ effortChoices, previewEffort, busy, chooseEffort, t }) {
-  if (effortChoices.length === 0) return null;
-  return h(
-    Fragment,
-    null,
-    h("div", { className: "dsh-acp-ms-aside-divider" }),
-    h("div", { className: "dsh-acp-ms-aside-title" }, t("menu.effort")),
-    h(
-      "div",
-      { className: "dsh-acp-ms-aside-list", role: "group", "aria-label": t("menu.effort") },
-      effortChoices.map((choice) => {
-        const active = previewEffort === choice.effort;
-        return h(
-          "button",
-          {
-            key: choice.key,
-            type: "button",
-            disabled: busy,
-            "data-active": active ? "true" : void 0,
-            className: "dsh-acp-ms-aside-option",
-            onClick: () => chooseEffort(choice.effort)
-          },
-          h("span", null, choice.label),
-          h(
-            "span",
-            { className: "dsh-acp-ms-aside-option-check", "aria-hidden": true },
-            active ? h(IconCheckOutlineRegular) : null
-          )
-        );
-      })
-    )
-  );
-}
-function renderPickerEditableOptions({
+function renderModelOptionsStrip({
   editableOptions,
   optionSelections,
   optionsReady,
@@ -4367,17 +4573,17 @@ function renderPickerEditableOptions({
   if (editableOptions.length === 0) return null;
   const controlDisabled = !sessionId || busy || savingOption !== null || !previewIsCurrent || !optionsReady;
   return h(
-    Fragment,
-    null,
-    !sessionId ? h("div", { className: "dsh-acp-ms-aside-meta" }, t("options.needsSession")) : null,
-    sessionId && !previewIsCurrent ? h("div", { className: "dsh-acp-ms-aside-meta" }, t("options.selectModelFirst")) : null,
+    "div",
+    { className: "dsh-acp-ms-model-options dsh-acp-ms-session-options" },
+    !sessionId ? h("div", { className: "dsh-acp-ms-option-note" }, t("options.needsSession")) : null,
+    sessionId && !previewIsCurrent ? h("div", { className: "dsh-acp-ms-option-note" }, t("options.selectModelFirst")) : null,
     editableOptions.map((option) => {
       const value = optionSelections.find((entry) => entry.id === option.id)?.value ?? option.currentValue;
-      const cls = `dsh-acp-ms-aside-list${option.type === "boolean" ? " dsh-acp-ms-boolean-option" : ""}`;
+      const cls = `dsh-acp-ms-option-field${option.type === "boolean" ? " dsh-acp-ms-boolean-option" : ""}`;
       return h(
         "label",
         { key: option.id, className: cls, title: option.description || "" },
-        h("span", { className: "dsh-acp-ms-aside-title" }, option.name || option.label || option.id),
+        h("span", { className: "dsh-acp-ms-option-label" }, option.name || option.label || option.id),
         option.type === "boolean" ? h("input", {
           type: "checkbox",
           checked: value === true,
@@ -4400,40 +4606,28 @@ function renderPickerEditableOptions({
     })
   );
 }
-function renderPickerAside(props) {
-  const {
-    previewIsCurrent,
-    previewModel,
-    previewCategory,
-    locked,
-    busy,
-    close,
-    triggerRef,
-    renderHostOptions,
-    onManageAgents,
-    reportHostOptionFailure,
-    t
-  } = props;
+function renderPickerDetailPane({ detailPane, locked, busy, close, triggerRef, reportHostOptionFailure, renderHostPane, exitDetail, t }) {
   return h(
     "div",
-    { className: "dsh-acp-ms-aside" },
-    h("div", { className: "dsh-acp-ms-aside-title" }, t(previewIsCurrent ? "aside.current" : "aside.preview")),
+    { className: "dsh-acp-ms-detail" },
     h(
       "div",
-      { className: "dsh-acp-ms-aside-model", title: previewModel?.name },
-      previewModel?.name || t("aside.noSelection")
+      { className: "dsh-acp-ms-detail-head" },
+      h(
+        "button",
+        {
+          type: "button",
+          className: "dsh-acp-ms-back-btn",
+          onClick: exitDetail
+        },
+        `\u2190 ${t("action.back")}`
+      ),
+      h("span", { className: "dsh-acp-ms-detail-title" }, detailPane.title || detailPane.key)
     ),
     h(
       "div",
-      { className: "dsh-acp-ms-aside-meta" },
-      previewCategory ? h("span", null, `${previewCategory.isExternal ? "ACP" : "API"} \xB7 ${previewCategory.name}`) : null,
-      previewCategory?.vendor ? h("span", null, previewCategory.vendor) : null,
-      previewCategory?.isExternal ? h("span", null, t("agent.enabledBadge")) : null
-    ),
-    h(
-      "div",
-      { className: "dsh-acp-ms-session-options" },
-      renderHostOptions({
+      { className: "dsh-acp-ms-detail-body scrollable" },
+      renderHostPane?.(detailPane.key, {
         locked: locked || busy,
         dismiss: () => {
           close();
@@ -4441,18 +4635,6 @@ function renderPickerAside(props) {
         },
         reportFailure: reportHostOptionFailure
       })
-    ),
-    renderPickerEffortSection(props),
-    renderPickerEditableOptions(props),
-    h(
-      "div",
-      { className: "dsh-acp-ms-aside-foot" },
-      h(
-        "button",
-        { type: "button", className: "dsh-acp-ms-manage-btn", disabled: locked, onClick: onManageAgents },
-        h(IconSettingsOutline162, { size: 13 }),
-        h("span", null, t("menu.manageAgents"))
-      )
     )
   );
 }
@@ -4476,6 +4658,14 @@ function renderPickerPopoverMenu(props) {
     groupsRef,
     filteredCategories,
     allChoices,
+    locked,
+    close,
+    triggerRef,
+    renderHostOptions,
+    onManageAgents,
+    reportHostOptionFailure,
+    detailPane,
+    setDetailPane,
     t
   } = props;
   const shortcutPrefix = isMacPlatform() ? "\u2318" : "Ctrl+";
@@ -4499,37 +4689,39 @@ function renderPickerPopoverMenu(props) {
       "data-state": motionState,
       "aria-hidden": open ? void 0 : true
     },
-    h(
-      "div",
-      { className: "dsh-acp-ms-rail", role: "tablist", "aria-label": t("menu.agent") },
-      filterTabs.map(
-        (tab) => h(
-          "button",
-          {
-            key: tab.id,
-            type: "button",
-            role: "tab",
-            "aria-selected": effectiveActiveTab === tab.id,
-            "aria-label": tab.label,
-            title: tab.label,
-            "data-active": effectiveActiveTab === tab.id ? "true" : void 0,
-            className: "dsh-acp-ms-rail-btn",
-            onClick: () => {
-              setActiveTab(tab.id);
-              setHighlightedIndex(0);
-            }
-          },
-          tab.isExternal ? h("span", { className: "dsh-acp-ms-rail-dot", "data-enabled": "true" }) : null,
-          h("span", { className: "dsh-acp-ms-rail-label" }, railTabLabel(tab))
+    detailPane ? renderPickerDetailPane(props) : [
+      filterTabs.length > 1 ? h(
+        "div",
+        { key: "tabs", className: "dsh-acp-ms-tabs", role: "tablist", "aria-label": t("menu.agent") },
+        filterTabs.map(
+          (tab) => h(
+            "button",
+            {
+              key: tab.id,
+              type: "button",
+              role: "tab",
+              "aria-selected": effectiveActiveTab === tab.id,
+              "aria-label": tab.label,
+              title: tab.label,
+              "data-active": effectiveActiveTab === tab.id ? "true" : void 0,
+              className: "dsh-acp-ms-tab",
+              onClick: () => {
+                setActiveTab(tab.id);
+                setHighlightedIndex(0);
+              }
+            },
+            tab.isExternal ? h("span", { className: "dsh-acp-ms-tab-dot", "data-enabled": "true" }) : null,
+            h(
+              "span",
+              { className: "dsh-acp-ms-tab-label" },
+              tab.id === "builtin" ? t("agent.builtinShort") : tab.label
+            )
+          )
         )
-      )
-    ),
-    h(
-      "div",
-      { className: "dsh-acp-ms-main" },
+      ) : null,
       h(
         "div",
-        { className: "dsh-acp-ms-search-row" },
+        { key: "search", className: "dsh-acp-ms-search-row" },
         h(Input, {
           ref: searchRef,
           className: `dsh-acp-ms-search${query !== "" ? " dsh-acp-ms-search-with-query" : ""}`,
@@ -4565,6 +4757,7 @@ function renderPickerPopoverMenu(props) {
       h(
         "div",
         {
+          key: "groups",
           ref: groupsRef,
           id: `${id}-models`,
           className: "dsh-acp-ms-groups scrollable",
@@ -4573,16 +4766,39 @@ function renderPickerPopoverMenu(props) {
           hidden: filteredCategories.length === 0
         },
         groupsWithOffsets.map(
-          ({ cat, startIdx }) => renderPickerCategoryGroup({ ...props, cat, startIdx, shortcutPrefix })
+          ({ cat, startIdx }, groupIndex) => renderPickerCategoryGroup({ ...props, cat, startIdx, groupIndex, shortcutPrefix })
         )
       ),
       filteredCategories.length === 0 ? h(
         "div",
-        { className: "dsh-acp-ms-empty", role: "status" },
+        { key: "empty", className: "dsh-acp-ms-empty", role: "status" },
         t(allChoices.length === 0 ? "empty.models" : "search.empty")
-      ) : null
-    ),
-    renderPickerAside(props)
+      ) : null,
+      renderModelOptionsStrip(props),
+      h(
+        "div",
+        { key: "footer", className: "dsh-acp-ms-footer" },
+        h(
+          "div",
+          { className: "dsh-acp-ms-session-options" },
+          renderHostOptions({
+            locked: locked || busy,
+            dismiss: () => {
+              close();
+              triggerRef.current?.focus();
+            },
+            openPane: (pane) => setDetailPane(pane),
+            reportFailure: reportHostOptionFailure
+          })
+        ),
+        h(
+          "button",
+          { type: "button", className: "dsh-acp-ms-manage-btn", disabled: locked, onClick: onManageAgents },
+          h(IconSettingsOutline162, { size: 13 }),
+          h("span", null, t("menu.manageAgents"))
+        )
+      )
+    ]
   );
 }
 
@@ -4844,6 +5060,8 @@ function createPickerActions({
   searchRef,
   rootRef,
   menuRef,
+  detailPane,
+  setDetailPane,
   setOpen,
   setQuery,
   setHighlightedIndex,
@@ -4864,13 +5082,23 @@ function createPickerActions({
   };
   const close = (restoreFocus = false) => {
     setOpen(false);
-    if (restoreFocus) queueMicrotask(() => triggerRef.current?.focus());
+    setDetailPane(null);
+    if (restoreFocus) {
+      const focusTrigger = () => triggerRef.current?.focus();
+      if (typeof queueMicrotask === "function") queueMicrotask(focusTrigger);
+      else setTimeout(focusTrigger, 0);
+    }
+  };
+  const closeAfterSelection = () => {
+    setSelectionFocus(true);
+    close(true);
   };
   const show = () => {
     setSelectionFocus(false);
     triggerRef.current?.focus();
     setQuery("");
     setHighlightedIndex(null);
+    setDetailPane(null);
     setActiveTab(filterTabs.some((tab) => tab.id === currentProviderId) ? currentProviderId : filterTabs[0]?.id ?? "builtin");
     setOpen(true);
     reload();
@@ -4886,6 +5114,7 @@ function createPickerActions({
     if (busy) return;
     lastActionRef.current = "select";
     setFailedAction(null);
+    closeAfterSelection();
     void select(selection).then(
       (result) => {
         if (!mountedRef.current || !result || result.ok) return;
@@ -4903,11 +5132,35 @@ function createPickerActions({
     const nextSel = category?.isExternal ? { provider: selection.provider, model: selection.model } : selection;
     const sameModel = state?.current?.provider === nextSel.provider && state?.current?.model === nextSel.model;
     const sameEffort = nextSel.reasoningEffort === void 0 || state?.current?.reasoningEffort === nextSel.reasoningEffort;
-    if (sameModel && sameEffort) return;
+    if (sameModel && sameEffort) {
+      closeAfterSelection();
+      return;
+    }
+    submitSelection(nextSel, category);
+  };
+  const chooseModelWithEffort = (category, model, effort) => {
+    if (!category || !model) return;
+    const nextSel = {
+      provider: category.id,
+      model: model.id,
+      ...effort === void 0 ? {} : { reasoningEffort: effort }
+    };
+    const modelDefault = model.reasoning?.defaultEffort;
+    const currentEffective = state?.current?.reasoningEffort ?? modelDefault;
+    const sameModel = state?.current?.provider === category.id && state?.current?.model === model.id;
+    const sameEffort = currentEffective === effort;
+    if (sameModel && sameEffort) {
+      closeAfterSelection();
+      return;
+    }
     submitSelection(nextSel, category);
   };
   const chooseEffort = (effort) => {
-    if (!previewChoice || previewIsCurrent && previewEffort === effort) return;
+    if (!previewChoice) return;
+    if (previewIsCurrent && previewEffort === effort) {
+      closeAfterSelection();
+      return;
+    }
     submitSelection(
       { provider: previewCategory.id, model: previewModel.id, ...effort === void 0 ? {} : { reasoningEffort: effort } },
       previewCategory
@@ -4939,12 +5192,12 @@ function createPickerActions({
     }
   };
   const onRootBlur = (event) => {
-    if (!event.relatedTarget && (savingOption !== null || busy) && menuRef.current?.contains(event.target)) return;
+    if (!event.relatedTarget && (savingOption !== null || busy || detailPane !== null) && menuRef.current?.contains(event.target)) return;
     if (event.relatedTarget instanceof Element && event.relatedTarget.closest("[data-dsh-toast]") !== null) return;
     const inside = rootRef.current?.contains(event.relatedTarget) === true || menuRef.current?.contains(event.relatedTarget) === true;
     if (!event.relatedTarget || !inside) close();
   };
-  return { reload, close, show, chooseModel, chooseEffort, retrySelection, chooseOption, onRootBlur };
+  return { reload, close, closeAfterSelection, show, chooseModel, chooseModelWithEffort, chooseEffort, retrySelection, chooseOption, onRootBlur };
 }
 function deriveReasoningState({ state, currentChoice, preview, t }) {
   const reasoning = currentChoice?.model?.reasoning;
@@ -4983,7 +5236,7 @@ function buildToastElement({ toast, failedAction, setFailedAction, setToast, act
   });
 }
 function AgentModelSelect(props) {
-  const { locked, available, directory, load, select, rpc, openAgentSettings, t, sessionId, renderHostOptions } = props;
+  const { locked, available, directory, load, select, rpc, openAgentSettings, t, sessionId, renderHostOptions, renderHostPane } = props;
   const state = useSyncExternalStore((fn) => directory.subscribe(fn), () => directory.getSnapshot());
   const [open, setOpen] = useState(false);
   const { mounted, state: motionState } = usePresence2(open);
@@ -5008,6 +5261,7 @@ function AgentModelSelect(props) {
   const groupsRef = useRef(null);
   const itemRefs = useRef([]);
   const [menuPos, setMenuPos] = useState(null);
+  const [detailPane, setDetailPane] = useState(null);
   const id = useId();
   const loadRef = useRef(load);
   loadRef.current = load;
@@ -5112,6 +5366,8 @@ function AgentModelSelect(props) {
     searchRef,
     rootRef,
     menuRef,
+    detailPane,
+    setDetailPane,
     setOpen,
     setQuery,
     setHighlightedIndex,
@@ -5131,6 +5387,12 @@ function AgentModelSelect(props) {
     toastSeq.current += 1;
     setToast({ seq: toastSeq.current, text });
   };
+  const exitDetail = () => {
+    setDetailPane(null);
+    const focusSearch = () => searchRef.current?.focus();
+    if (typeof queueMicrotask === "function") queueMicrotask(focusSearch);
+    else setTimeout(focusSearch, 0);
+  };
   return h(
     "div",
     {
@@ -5149,7 +5411,9 @@ function AgentModelSelect(props) {
         setActiveTab,
         chooseModel: actions.chooseModel,
         searchEl: searchRef.current,
-        menuEl: menuRef.current
+        menuEl: menuRef.current,
+        detailPane,
+        exitDetail
       }),
       onMouseDown: (event) => {
         if (event.target instanceof Element && event.target.closest("button") !== null) event.preventDefault();
@@ -5198,10 +5462,16 @@ function AgentModelSelect(props) {
         close: actions.close,
         triggerRef,
         renderHostOptions,
+        renderHostPane,
+        detailPane,
+        setDetailPane,
+        exitDetail,
         effortChoices,
         previewEffort,
+        computeEffortChoices,
         ...preview,
         chooseModel: actions.chooseModel,
+        chooseModelWithEffort: actions.chooseModelWithEffort,
         chooseEffort: actions.chooseEffort,
         chooseOption: actions.chooseOption,
         savingOption,
@@ -5629,12 +5899,18 @@ function apply(ctx) {
   });
   ctx.inject(["slots", "modelDirectories", "sessions"], (scope) => {
     const optionSlot = "conversation.input.model.options";
+    const paneSlot = "conversation.input.model.pane";
     function PickerWithTeam(props) {
       useSyncExternalStore(
         (fn) => scope.slots.subscribe(optionSlot, fn),
         () => scope.slots.getVersion(optionSlot)
       );
+      useSyncExternalStore(
+        (fn) => scope.slots.subscribe(paneSlot, fn),
+        () => scope.slots.getVersion(paneSlot)
+      );
       const entries = scope.slots.entriesOfSlot(optionSlot);
+      const paneEntries = scope.slots.entriesOfSlot(paneSlot) || [];
       return h(AgentModelSelect, {
         ...props,
         renderHostOptions: (owner) => entries.filter((entry) => entry.options.id === "agent-team").map(
@@ -5643,6 +5919,15 @@ function apply(ctx) {
             ...entry.inject?.(props.sessionId),
             ...owner,
             key: entry.options.id,
+            t: ctx.locale.bind(entry.locale)
+          })
+        ),
+        renderHostPane: (paneKey, owner) => paneEntries.filter((entry) => entry.options.key === paneKey).map(
+          (entry) => h(entry.component, {
+            ...props,
+            ...entry.inject?.(props.sessionId),
+            ...owner,
+            key: entry.options.key || paneKey,
             t: ctx.locale.bind(entry.locale)
           })
         )

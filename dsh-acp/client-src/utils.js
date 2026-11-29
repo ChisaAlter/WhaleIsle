@@ -197,6 +197,53 @@ export function railTabLabel(tab) {
   return String(tab.label || 'AI').slice(0, 2).toUpperCase();
 }
 
+export function parseModelDisplay(name, id = name) {
+  const full = String(name || id || '');
+  const slash = full.indexOf('/');
+  if (slash < 0) {
+    return { title: full, route: null, full };
+  }
+  const prefix = full.slice(0, slash);
+  const tail = full.slice(slash + 1);
+  if (!tail) {
+    return { title: full, route: null, full };
+  }
+  let route = prefix
+    .replace(/^https?-/i, '')
+    .replace(/-(?:xyz|com|net)-v(\d+)$/i, '-v$1')
+    .replace(/-(?:com|xyz|net|io|org)$/i, '')
+    .replace(/^(?:ai|api)-/i, '');
+  const parts = route.split('-').filter(Boolean);
+  if (parts.length > 2 && route.length > 14) {
+    route = `${parts[0]}-${parts[parts.length - 1]}`;
+  }
+  if (route.length > 16) {
+    route = route.slice(0, 16);
+  }
+  return { title: tail, route: route || prefix, full };
+}
+
+const SHORT_EFFORT_MAP = {
+  low: 'L',
+  medium: 'M',
+  med: 'M',
+  high: 'H',
+  'extra high': 'xH',
+  xhigh: 'xH',
+  extra_high: 'xH',
+  'extra-high': 'xH',
+  max: 'Max',
+  minimal: 'Min',
+  min: 'Min',
+};
+
+export function shortEffortLabel(choice, defaultShortLabel, totalCount) {
+  if (totalCount <= 2) return choice.label;
+  if (choice.effort === undefined) return defaultShortLabel;
+  const key = String(choice.label || choice.effort || '').trim().toLowerCase();
+  return SHORT_EFFORT_MAP[key] ?? choice.label;
+}
+
 export function editableModelOptions(model) {
   return (model?.options || []).filter(
     (option) =>

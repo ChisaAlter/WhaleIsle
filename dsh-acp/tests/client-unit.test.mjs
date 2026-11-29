@@ -7,6 +7,8 @@ import {
   deriveUniqueAgentId,
   safeHttpsIconUrl,
   copyTextToClipboard,
+  parseModelDisplay,
+  shortEffortLabel,
 } from '../client-src/utils.js';
 import { handlePickerKeyDown, computeMenuPos, resolveOverlayTopMargin } from '../client-src/picker-data.js';
 import { PICKER_CSS } from '../client-src/styles-picker.js';
@@ -140,20 +142,55 @@ test('safeHttpsIconUrl allows only https URLs and copyTextToClipboard throws whe
   await assert.rejects(copyTextToClipboard(''), /Nothing to copy/i);
 });
 
-test('handlePickerKeyDown lets ArrowLeft/Home/End edit non-empty search text and routes empty/pos-0 ArrowLeft & Shift+Tab to rail', () => {
-  let railFocused = 0;
+test('parseModelDisplay and shortEffortLabel simplify route prefixes and long effort names cleanly', () => {
+  assert.deepEqual(parseModelDisplay('https-gogo-aiqingxiang-xyz-v1/gpt-6.2-sol'), {
+    title: 'gpt-6.2-sol',
+    route: 'gogo-v1',
+    full: 'https-gogo-aiqingxiang-xyz-v1/gpt-6.2-sol',
+  });
+  assert.deepEqual(parseModelDisplay('ai-apizn-com/gpt-6.2-sol'), {
+    title: 'gpt-6.2-sol',
+    route: 'apizn',
+    full: 'ai-apizn-com/gpt-6.2-sol',
+  });
+  assert.deepEqual(parseModelDisplay('devin/swe-2-1'), {
+    title: 'swe-2-1',
+    route: 'devin',
+    full: 'devin/swe-2-1',
+  });
+  assert.deepEqual(parseModelDisplay('claude-sonnet-4-6'), {
+    title: 'claude-sonnet-4-6',
+    route: null,
+    full: 'claude-sonnet-4-6',
+  });
+
+  assert.equal(shortEffortLabel({ effort: undefined, label: '默认' }, '默', 6), '默');
+  assert.equal(shortEffortLabel({ effort: 'low', label: 'Low' }, '默', 6), 'L');
+  assert.equal(shortEffortLabel({ effort: 'medium', label: 'Medium' }, '默', 6), 'M');
+  assert.equal(shortEffortLabel({ effort: 'high', label: 'High' }, '默', 6), 'H');
+  assert.equal(shortEffortLabel({ effort: 'xhigh', label: 'Extra High' }, '默', 6), 'xH');
+  assert.equal(shortEffortLabel({ effort: 'max', label: 'Max' }, '默', 6), 'Max');
+  assert.equal(shortEffortLabel({ effort: 'on', label: 'On (default)' }, '默', 1), 'On (default)');
+});
+
+test('handlePickerKeyDown lets ArrowLeft/Home/End edit non-empty search text and routes empty/pos-0 ArrowLeft, Shift+Tab, and Escape detail back', () => {
+  let tabFocused = 0;
+  let searchFocused = 0;
   let highlighted = 2;
-  const railBtn = { focus: () => { railFocused += 1; }, closest: () => railBtn };
+  let closed = 0;
+  let exitedDetail = 0;
+  const tabBtn = { focus: () => { tabFocused += 1; }, click() {}, closest: (sel) => (sel === '.dsh-acp-ms-tab' ? tabBtn : null) };
+  const tabBtn2 = { focus: () => { tabFocused += 1; }, click() {}, closest: (sel) => (sel === '.dsh-acp-ms-tab' ? tabBtn2 : null) };
   const searchEl = {
     value: 'claude',
     selectionStart: 3,
     selectionEnd: 3,
     closest: () => null,
-    focus() {},
+    focus() { searchFocused += 1; },
   };
   const menuEl = {
-    querySelectorAll: () => [railBtn],
-    querySelector: () => railBtn,
+    querySelectorAll: (sel) => (sel === '.dsh-acp-ms-tab' ? [tabBtn, tabBtn2] : []),
+    querySelector: (sel) => (sel.includes('.dsh-acp-ms-tab') ? tabBtn : null),
   };
   const makeEvent = (key, extra = {}) => {
     let prevented = false;
@@ -168,7 +205,9 @@ test('handlePickerKeyDown lets ArrowLeft/Home/End edit non-empty search text and
   };
   const deps = {
     open: true,
-    close() {},
+    close() { closed += 1; },
+    detailPane: null,
+    exitDetail() { exitedDetail += 1; },
     searchEl,
     menuEl,
     busy: false,
@@ -187,17 +226,17 @@ test('handlePickerKeyDown lets ArrowLeft/Home/End edit non-empty search text and
     handlePickerKeyDown(ev, deps);
     assert.equal(ev.prevented, false, `${key} inside non-empty search must not be hijacked`);
   }
-  assert.equal(railFocused, 0);
+  assert.equal(tabFocused, 0);
   assert.equal(highlighted, 2);
 
-  // Caret at 0 with Shift+Tab or empty search with ArrowLeft jumps focus to rail
+  // Caret at 0 with Shift+Tab or empty search with ArrowLeft jumps focus to horizontal Agent tab
   searchEl.value = '';
   searchEl.selectionStart = 0;
   searchEl.selectionEnd = 0;
   const leftEmpty = makeEvent('ArrowLeft');
   handlePickerKeyDown(leftEmpty, deps);
   assert.equal(leftEmpty.prevented, true);
-  assert.equal(railFocused, 1);
+  assert.equal(tabFocused, 1);
 
   searchEl.value = 'claude';
   searchEl.selectionStart = 3;
@@ -205,7 +244,20 @@ test('handlePickerKeyDown lets ArrowLeft/Home/End edit non-empty search text and
   const shiftTab = makeEvent('Tab', { shiftKey: true });
   handlePickerKeyDown(shiftTab, deps);
   assert.equal(shiftTab.prevented, true);
-  assert.equal(railFocused, 2);
+  assert.equal(tabFocused, 2);
+
+  // ArrowDown on tab returns focus to search box
+  const downFromTab = makeEvent('ArrowDown', { target: tabBtn });
+  handlePickerKeyDown(downFromTab, deps);
+  assert.equal(downFromTab.prevented, true);
+  assert.equal(searchFocused, 1);
+
+  // Escape leaves detailPane before closing picker
+  const escDetail = makeEvent('Escape');
+  handlePickerKeyDown(escDetail, { ...deps, detailPane: { key: 'agent-team', title: 'Team' } });
+  assert.equal(escDetail.prevented, true);
+  assert.equal(exitedDetail, 1);
+  assert.equal(closed, 0);
 });
 
 test('computeMenuPos clamps to non-negative coordinates on narrow viewports', () => {
@@ -272,11 +324,11 @@ test('computeMenuPos and PICKER_CSS respect --dsh-frame-overlay-top and --dsh-fr
 
   assert.match(
     PICKER_CSS,
-    /max-height:\s*calc\(100vh - 12px - max\(12px, var\(--dsh-frame-overlay-top, 12px\)\)\);/,
+    /max-height:\s*min\(480px,\s*calc\(100vh - 12px - max\(12px, var\(--dsh-frame-overlay-top, 12px\)\)\)\);/,
   );
   assert.match(
     PICKER_CSS,
-    /max-height:\s*calc\(100dvh - 12px - max\(12px, var\(--dsh-frame-overlay-top, 12px\)\)\);/,
+    /max-height:\s*min\(480px,\s*calc\(100dvh - 12px - max\(12px, var\(--dsh-frame-overlay-top, 12px\)\)\)\);/,
   );
   assert.match(
     PICKER_CSS,
@@ -405,4 +457,118 @@ test('AgentModelSelect retry preserves reasoningEffort on same-model effort fail
   assert.equal(submitted.length, 1, 'retrying same-model reasoning effort must not early-return');
   assert.deepEqual(submitted[0], { provider: 'acp:codex', model: 'gpt-5', reasoningEffort: 'high' });
   void wrapped;
+});
+
+test('AgentModelSelect closes immediately when choosing a model, re-selecting current model, picking inline effort, or pressing Enter/Ctrl+1', async () => {
+  const dir = {
+    subscribe: () => () => {},
+    getSnapshot: () => ({
+      status: 'ready',
+      current: { provider: 'builtin', model: 'auto/gpt-6.2-sol', reasoningEffort: 'high' },
+      groups: [
+        {
+          id: 'builtin',
+          name: 'magpie',
+          models: [
+            {
+              id: 'auto/gpt-6.2-sol',
+              name: 'auto/gpt-6.2-sol',
+              reasoning: { efforts: [{ id: 'low', name: 'Low' }, { id: 'high', name: 'High' }, { id: 'max', name: 'Max' }] },
+            },
+            {
+              id: 'devin/swe-2-1',
+              name: 'devin/swe-2-1',
+              reasoning: { efforts: [{ id: 'low', name: 'Low' }, { id: 'high', name: 'High' }, { id: 'max', name: 'Max' }] },
+            },
+          ],
+        },
+      ],
+      failures: [],
+      pending: null,
+    }),
+  };
+
+  function makeOpenHarness() {
+    const submitted = [];
+    const states = [
+      true, // 0: open
+      'builtin', // 1: activeTab
+      [], // 2: acpCatalog
+      '', // 3: query
+      null, // 4: highlightedIndex
+      false, // 5: selectionFocus
+      null, // 6: toast
+      null, // 7: failedAction
+      null, // 8: optionState
+      null, // 9: savingOption
+      null, // 10: menuPos
+      null, // 11: detailPane
+    ];
+    const mounted = mountClientBundle({ states });
+    const selector = mounted.registered.get('conversation.input.model').component;
+    const wrapped = selector({
+      sessionId: 's1',
+      available: true,
+      directory: dir,
+      load: async () => {},
+      select: async (sel) => { submitted.push(sel); return { ok: true }; },
+      rpc: async () => ({ agents: [] }),
+      openAgentSettings: () => true,
+      t: (k) => k,
+      renderHostOptions: () => [],
+    });
+    mounted.resetCursor();
+    const tree = wrapped.type(wrapped.props);
+    return { tree, states, submitted };
+  }
+
+  // 1. Clicking another model submits & closes immediately
+  {
+    const { tree, states, submitted } = makeOpenHarness();
+    const devinBtn = collectNodes(tree).find((n) => n.props?.role === 'menuitemradio' && n.props?.title === 'devin/swe-2-1');
+    assert.ok(devinBtn);
+    await devinBtn.props.onClick();
+    assert.equal(submitted.length, 1);
+    assert.deepEqual({ ...submitted[0] }, { provider: 'builtin', model: 'devin/swe-2-1' });
+    assert.equal(states[0], false, 'selecting another model must auto-close');
+  }
+
+  // 2. Clicking current model still auto-closes without re-submitting
+  {
+    const { tree, states, submitted } = makeOpenHarness();
+    const autoBtn = collectNodes(tree).find((n) => n.props?.role === 'menuitemradio' && n.props?.title === 'auto/gpt-6.2-sol');
+    await autoBtn.props.onClick();
+    assert.equal(submitted.length, 0);
+    assert.equal(states[0], false, 'clicking already-selected model must auto-close');
+  }
+
+  // 3. Clicking an inline effort pill on another model sets both model + effort & closes
+  {
+    const { tree, states, submitted } = makeOpenHarness();
+    const maxPill = collectNodes(tree).find((n) => n.props?.className === 'dsh-acp-ms-ef-pill' && n.props?.['aria-label'] === 'swe-2-1 Max');
+    assert.ok(maxPill, 'inline effort pill must be rendered for model with reasoning');
+    await maxPill.props.onClick({ stopPropagation() {} });
+    assert.equal(submitted.length, 1);
+    assert.deepEqual({ ...submitted[0] }, { provider: 'builtin', model: 'devin/swe-2-1', reasoningEffort: 'max' });
+    assert.equal(states[0], false, 'clicking inline effort pill must auto-close');
+  }
+
+  // 4. Keyboard Ctrl+2 / Enter submits & closes
+  {
+    const { tree, states, submitted } = makeOpenHarness();
+    let prevented = false;
+    tree.props.onKeyDown({
+      key: '2',
+      ctrlKey: true,
+      altKey: false,
+      shiftKey: false,
+      metaKey: false,
+      nativeEvent: { isComposing: false },
+      target: { closest: () => null },
+      preventDefault: () => { prevented = true; },
+    });
+    assert.equal(prevented, true);
+    assert.equal(submitted.length, 1);
+    assert.equal(states[0], false, 'Ctrl+digit shortcut must auto-close');
+  }
 });

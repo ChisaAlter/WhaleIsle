@@ -1,4 +1,4 @@
-import { ACP_PREFIX, acpModelReasoning } from './utils.js';
+import { ACP_PREFIX, acpModelReasoning, parseModelDisplay } from './utils.js';
 
 function mapConfiguredAcpAgent(agent, liveGroup, externalBadge) {
   const providerId = agent.providerId || `${ACP_PREFIX}${agent.id}`;
@@ -182,16 +182,17 @@ export function computeMenuPos(triggerEl, menuEl, current) {
 }
 
 export function buildTriggerLabels({ state, currentChoice, currentCategory, effortLabel, waiting, t }) {
-  const modelLabel = waiting
+  const rawModelLabel = waiting
     ? t('trigger.loading')
     : currentChoice?.model?.name
       ?? (state?.current === null || state?.current === undefined ? t('trigger.fallback') : state.current.model);
+  const modelLabel = !waiting && state?.current ? parseModelDisplay(rawModelLabel).title : rawModelLabel;
   const isExternalAgent = Boolean(currentCategory?.isExternal);
   const agentDisplayName = currentCategory?.name || t('agent.defaultName');
   const effortSuffix = effortLabel ? ` · ${effortLabel}` : '';
   const triggerTitle = isExternalAgent
-    ? `${agentDisplayName} · ${modelLabel}${effortSuffix}`
-    : `${modelLabel}${effortSuffix}`;
+    ? `${agentDisplayName} · ${rawModelLabel}${effortSuffix}`
+    : `${rawModelLabel}${effortSuffix}`;
 
   let triggerAria;
   if (waiting) triggerAria = t('trigger.loading');
@@ -199,21 +200,21 @@ export function buildTriggerLabels({ state, currentChoice, currentCategory, effo
   else if (isExternalAgent) {
     triggerAria =
       effortLabel === undefined
-        ? t('trigger.ariaAgent', { agent: agentDisplayName, model: modelLabel })
-        : t('trigger.ariaAgentEffort', { agent: agentDisplayName, model: modelLabel, effort: effortLabel });
+        ? t('trigger.ariaAgent', { agent: agentDisplayName, model: rawModelLabel })
+        : t('trigger.ariaAgentEffort', { agent: agentDisplayName, model: rawModelLabel, effort: effortLabel });
   } else {
     triggerAria =
       effortLabel === undefined
-        ? t('trigger.aria', { model: modelLabel })
-        : t('trigger.ariaEffort', { model: modelLabel, effort: effortLabel });
+        ? t('trigger.aria', { model: rawModelLabel })
+        : t('trigger.ariaEffort', { model: rawModelLabel, effort: effortLabel });
   }
   return { modelLabel, isExternalAgent, agentDisplayName, triggerTitle, triggerAria };
 }
 
-function focusActiveRailButton(menuEl) {
-  const btns = Array.from(menuEl?.querySelectorAll('.dsh-acp-ms-rail-btn') || []);
+function focusActiveTabButton(menuEl) {
+  const btns = Array.from(menuEl?.querySelectorAll('.dsh-acp-ms-tab') || []);
   if (btns.length === 0) return false;
-  const active = menuEl?.querySelector('.dsh-acp-ms-rail-btn[data-active="true"]') || btns[0];
+  const active = menuEl?.querySelector('.dsh-acp-ms-tab[data-active="true"]') || btns[0];
   active?.focus();
   return true;
 }
@@ -224,35 +225,32 @@ function isSearchCursorAtStart(searchEl) {
   return searchEl.selectionStart === 0 && searchEl.selectionEnd === 0;
 }
 
-function handleRailHorizontalKey(event, railBtn, menuEl, searchEl) {
-  if (railBtn && event.key === 'ArrowRight') {
+function handleTabHorizontalKey(event, tabBtn, menuEl, searchEl) {
+  if (tabBtn) {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      searchEl?.focus();
+      return;
+    }
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     event.preventDefault();
-    searchEl?.focus();
+    const btns = Array.from(menuEl?.querySelectorAll('.dsh-acp-ms-tab') || []);
+    const idx = btns.indexOf(tabBtn);
+    if (idx < 0 || btns.length === 0) return;
+    const dir = event.key === 'ArrowRight' ? 1 : -1;
+    const next = btns[(idx + dir + btns.length) % btns.length];
+    next?.focus();
+    next?.click();
     return;
   }
   if (event.key !== 'ArrowLeft') return;
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
   if (event.target === searchEl && !isSearchCursorAtStart(searchEl)) return;
-  const btns = Array.from(menuEl?.querySelectorAll('.dsh-acp-ms-rail-btn') || []);
-  if (railBtn) {
+  const btns = Array.from(menuEl?.querySelectorAll('.dsh-acp-ms-tab') || []);
+  if (btns.length > 0) {
     event.preventDefault();
-    const idx = btns.indexOf(railBtn);
-    btns[(idx - 1 + btns.length) % btns.length]?.focus();
-  } else if (btns.length > 0) {
-    event.preventDefault();
-    focusActiveRailButton(menuEl);
+    focusActiveTabButton(menuEl);
   }
-}
-
-function handleRailVerticalKey(event, railBtn, menuEl) {
-  event.preventDefault();
-  const btns = Array.from(menuEl?.querySelectorAll('.dsh-acp-ms-rail-btn') || []);
-  const idx = btns.indexOf(railBtn);
-  if (idx < 0 || btns.length === 0) return;
-  const dir = event.key === 'ArrowDown' ? 1 : -1;
-  const next = btns[(idx + dir + btns.length) % btns.length];
-  next?.focus();
-  next?.click();
 }
 
 function cycleProviderTab(event, { filterTabs, effectiveActiveTab, setActiveTab, setHighlightedIndex }) {
@@ -308,10 +306,10 @@ function handleDigitShortcut(event, { busy, visibleModels, chooseModel }) {
 }
 
 function handleShortcutOrRouteKey(event, deps) {
-  const { railBtn, busy, visibleModels, activeModelIndex, chooseModel, searchEl } = deps;
+  const { tabBtn, busy, visibleModels, activeModelIndex, chooseModel, searchEl } = deps;
   if (handleDigitShortcut(event, deps)) return;
   if (event.key === 'Enter') {
-    if (railBtn) return;
+    if (tabBtn) return;
     const highlighted = visibleModels[activeModelIndex];
     if (!busy && highlighted) {
       event.preventDefault();
@@ -351,14 +349,15 @@ function handleListMoveKey(event, { busy, visibleModels, activeModelIndex, setHi
 }
 
 export function handlePickerKeyDown(event, deps) {
-  const { open, close, searchEl, menuEl } = deps;
+  const { open, close, searchEl, menuEl, detailPane, exitDetail } = deps;
   if (event.nativeEvent?.isComposing) return;
   if (event.key === 'Escape' && open) {
     event.preventDefault();
-    close(true);
+    if (detailPane) exitDetail?.();
+    else close(true);
     return;
   }
-  if (!open || isOptionControlTarget(event, searchEl)) return;
+  if (!open || detailPane || isOptionControlTarget(event, searchEl)) return;
   if (
     event.target === searchEl
     && event.key === 'Tab'
@@ -366,18 +365,14 @@ export function handlePickerKeyDown(event, deps) {
     && !event.altKey
     && !event.ctrlKey
     && !event.metaKey
-    && focusActiveRailButton(menuEl)
+    && focusActiveTabButton(menuEl)
   ) {
     event.preventDefault();
     return;
   }
-  const railBtn = isElement(event.target) ? event.target.closest('.dsh-acp-ms-rail-btn') : null;
-  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-    handleRailHorizontalKey(event, railBtn, menuEl, searchEl);
-    return;
-  }
-  if (railBtn && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
-    handleRailVerticalKey(event, railBtn, menuEl);
+  const tabBtn = isElement(event.target) ? event.target.closest('.dsh-acp-ms-tab') : null;
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight' || (tabBtn && event.key === 'ArrowDown')) {
+    handleTabHorizontalKey(event, tabBtn, menuEl, searchEl);
     return;
   }
   if ((event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey
@@ -386,5 +381,5 @@ export function handlePickerKeyDown(event, deps) {
     return;
   }
   if (handleListMoveKey(event, deps)) return;
-  handleShortcutOrRouteKey(event, { ...deps, railBtn });
+  handleShortcutOrRouteKey(event, { ...deps, tabBtn });
 }
