@@ -1,7 +1,19 @@
 # 决策记录
 
-这些资料保存重要取舍和历史原因。当前工作方式由[维护说明](../maintenance/README.md)负责。
+这些资料保存重要取舍、缺陷根因教训和架构演进背景。当前开发与防回归工作方式由 [维护说明](../maintenance/README.md) 负责。
 
-只有以后确实需要知道“为什么这样做”的长期决定才值得记录；普通修复写在 PR。语言、标题和章节按内容需要选择，不做格式校验、生命周期审批或翻译配对。现有目录和历史记录保留；失效内容标明历史背景，不改写过去的验证结果。
+## 目录结构
 
-没有专用归档状态机或归档确认清单。需要整理时用正常 Git 操作维护文档和相关链接。
+- **活跃提案（`proposed/*.md`）**：当前待落地或正在推进的重大架构与产品决策：
+  - [proposed/2026-11-29-whaleisle-cloud-route-b.md](proposed/2026-11-29-whaleisle-cloud-route-b.md)：WhaleIsle 端云架构路线 B、双账号解耦与本机信任模型
+  - 历史未推进提案已合并归档至 [proposed/ARCHIVE-2026-09.md](proposed/ARCHIVE-2026-09.md)
+- **已落地决策分类账本（`implemented/`）**：按领域合并索引历次架构、产品、流程与缺陷修复根因，完整原始单文件可通过各条目标注的 Git 历史提交查阅：
+  - [implemented/architecture.md](implemented/architecture.md)
+  - [implemented/bug-fix.md](implemented/bug-fix.md)
+  - [implemented/product.md](implemented/product.md)
+  - [implemented/process.md](implemented/process.md)
+- **已归档与被否决记录（[archived.md](archived.md)）**：已被新设计替代或明确拒绝的历史方案索引。
+
+## 维护原则
+
+只有以后确实需要知道“为什么这样做”的长期决定才值得新增记录（可参考 [_template.md](_template.md)）；普通实现与日常修复直接写在 PR 与对应回归测试中。新增文档统一使用中文，不做格式门槛或双语配对。
