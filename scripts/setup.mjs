@@ -25,10 +25,10 @@ const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 
 const childEnv = pnpmInstallEnv();
 
-function run(command, args, cwd = root) {
+function run(command, args, { shell = false } = {}) {
   console.log(`> ${command} ${args.join(' ')}`);
   const result = spawnSync(command, args, {
-    cwd, env: childEnv, stdio: 'inherit', shell: false, windowsHide: true,
+    cwd: root, env: childEnv, stdio: 'inherit', shell, windowsHide: true,
   });
   if (result.error) throw result.error;
   if (result.status !== 0) process.exit(result.status || 1);
@@ -82,7 +82,7 @@ console.log(`[setup] Node v${process.versions.node} 满足 engines ${manifest.en
 if (rootDepsCurrent()) {
   console.log('[setup] 根目录 node_modules 与 package-lock.json 一致，跳过 npm ci');
 } else {
-  run(npm, ['ci']);
+  run(npm, ['ci'], { shell: process.platform === 'win32' });
 }
 if (!fs.existsSync(electronDistBinary())) {
   run(process.execPath, [path.join('node_modules', 'electron', 'install.js')]);

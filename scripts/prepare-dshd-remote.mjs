@@ -318,6 +318,7 @@ async function probeDshdDaemonRuntime(targetRoot = runtimeRoot) {
       });
       let stdout = '';
       let stderr = '';
+      let daemonError = '';
       let sawReady = false;
       let settled = false;
       const finish = (err) => {
@@ -338,6 +339,9 @@ async function probeDshdDaemonRuntime(targetRoot = runtimeRoot) {
         for (const line of lines) {
           try {
             const record = JSON.parse(line);
+            if (record.msg === 'dshd_daemon_start_failed' || record.msg === 'dshd_daemon_crash') {
+              daemonError = String(record.error ?? '').slice(-8000);
+            }
             if (record.msg === 'dshd_daemon_ready' && !sawReady) {
               sawReady = true;
               child.stdin.write('stop\n');
@@ -350,13 +354,13 @@ async function probeDshdDaemonRuntime(targetRoot = runtimeRoot) {
       child.stderr.setEncoding('utf8');
       child.stderr.on('data', (chunk) => { stderr = `${stderr}${chunk}`.slice(-8000); });
       child.on('error', (err) => finish(err));
-      child.on('exit', (code, signal) => {
+      child.on('close', (code, signal) => {
         if (sawReady && code === 0) {
           finish();
           return;
         }
         finish(new Error(
-          `[dshd-remote] daemon probe failed (${signal || `code ${code}`})\n${stderr || stdout}`,
+          `[dshd-remote] daemon probe failed (${signal || `code ${code}`})\n${daemonError || stderr || stdout}`,
         ));
       });
     });
