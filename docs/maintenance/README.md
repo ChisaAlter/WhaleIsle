@@ -50,7 +50,7 @@ ESLint 的 `no-empty` 禁止未说明的空 catch，`whaleisle/no-empty-promise-
 
 原有 `scripts/measure-desktop-lifecycle.mjs --profile c1` 继续只测隔离 Node 进程中的导入与目录列举热路径；其结果不能替代真实 Electron 启动、重启或主线程测量。
 
-`test.yml` 在 PR、main 推送及手动运行时提供开发反馈。文档修改不触发产品构建。产品改动在 Windows 上构建实际分发 profile、运行行为测试、生成安装包并启动打包后的应用；上游行为与原生窗口检查按影响选择。版本号变化的 main 推送会同时构建 macOS 安装包，其他时候按需手动启用。
+`test.yml` 在 PR、main 推送及手动运行时提供开发反馈。文档修改不触发产品构建。常规开发只自动验收 Windows 桌面；工具和 Web 检查仍按改动选择。Linux 桌面兼容性检查和不打包的 macOS 测试仅按需手动点选。版本号变化的 main 推送仍会同时构建 macOS 安装包。
 
 main 的开发 CI 成功后，`release.yml` 使用该次构建的原始资产。package.json 的版本高于已发布版本时自动发布；版本未增加则不发版。上传失败重试分发，不重编译。具体操作见[发布说明](../handbook/modules/release-process.md)。
 
