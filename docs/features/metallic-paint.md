@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-09-18 |
 
-历史验证与变更记录见 [docs/history/metallic-paint.md](../history/metallic-paint.md)。
+历史验证与变更记录见 [docs/history/metallic-paint.md](../history/README.md#metallic-paint)。
 
 ## User paths
 
@@ -46,7 +46,7 @@
 
 ## Sources
 
-- Decision: [2026-09-17-metallic-paint-toggle](../decisions/implemented/product/2026-09-17-metallic-paint-toggle.md)（默认值由 [2026-09-18-metallic-paint-default-off](../decisions/implemented/product/2026-09-18-metallic-paint-default-off.md) 翻转为关）
+- Decision: [2026-09-17-metallic-paint-toggle](../decisions/implemented/product.md#2026-09-17-metallic-paint-toggle)（默认值由 [2026-09-18-metallic-paint-default-off](../decisions/implemented/product.md#2026-09-18-metallic-paint-default-off) 翻转为关）
 
 - Reference: <https://ayase.cn/motion/#/component/metallic-paint>（React Bits `MetallicPaint`；本站 demo 为 CSS 渐变扫光版）
 - Design language: [../design-language.md](../design-language.md)；motion: [../motion.md](../motion.md)

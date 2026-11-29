@@ -4,7 +4,7 @@
 
 **Project 的主页面就是完整的普通对话页，右侧只有一个可折叠的悬浮任务栏。主 Agent 负责理解、调度、协调、验收和交付，实际工作由原生 Team / Subagent 执行。**
 
-本文记录用户本轮确定的方向，并给出可直接用于开发的具体方案。用户已授权实施；[实施计划](../plans/2026-11-13-project-superagent-redesign-plan.md)说明开发顺序与完成标准，[源码研究](../../research/2026-11-13-project-superagent-source-notes.md)区分官方原型的实际实现和本项目需要补的能力。
+本文记录用户本轮确定的方向，并给出可直接用于开发的具体方案。用户已授权实施；[实施计划](../ARCHIVE.md#2026-11-13-project-superagent-redesign-plan)说明开发顺序与完成标准，[源码研究](../../research/2026-11-13-project-superagent-source-notes.md)区分官方原型的实际实现和本项目需要补的能力。
 
 ## 1. 本轮确定什么，暂时不做什么
 
@@ -280,4 +280,4 @@
 
 用户可以在熟悉的对话页持续提出要求，看到多个真实后台工作按条件并行或排队；主 Agent 始终保持协调角色，能验收、退回和交付；原生 Team/Subagent 正常使用；任务栏轻量、可折叠且不妨碍聊天；旧数据、权限与停止恢复语义完整保留。
 
-具体场景、阶段交付物和检查入口见[实施计划](../plans/2026-11-13-project-superagent-redesign-plan.md)。
+具体场景、阶段交付物和检查入口见[实施计划](../ARCHIVE.md#2026-11-13-project-superagent-redesign-plan)。

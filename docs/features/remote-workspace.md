@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-09-29 |
 
-历史验证与变更记录见 [docs/history/remote-workspace.md](../history/remote-workspace.md)。
+历史验证与变更记录见 [docs/history/remote-workspace.md](../history/README.md#remote-workspace)。
 
 ## User paths
 
@@ -56,6 +56,6 @@
 ## Sources
 
 - Design: 会话内方案评审（picker 合并 + 全量 port + 默认开 + 新 section + 保名）
-- Decision: [SSH 远程工作区以代码级合并为桌面内置功能](../decisions/implemented/product/2026-09-19-remote-workspace.md)
+- Decision: [SSH 远程工作区以代码级合并为桌面内置功能](../decisions/implemented/product.md#2026-09-19-remote-workspace)
 - Upstream source: `github.com/flymysql/dsh-remote` v0.8.21（MIT）；上游 `packages/ssh/*` 仅作对照，不复用
 - 相关卡：`whale-assistant`（vendor 插件 + overlay + 开关管线）、`directory-picker-drives`（picker fork 现状）、`usage-stats`（desktop-plugins 覆盖同名市场安装先例）、`remote-settings`（手机 remote section，区分用）

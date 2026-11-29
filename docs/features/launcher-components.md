@@ -6,7 +6,7 @@
 | **status** | `implemented` |
 | **last verified** | 2026-11-23 |
 
-历史验证与变更记录见 [docs/history/launcher-components.md](../history/launcher-components.md)。
+历史验证与变更记录见 [docs/history/launcher-components.md](../history/README.md#launcher-components)。
 
 ## User paths
 
@@ -53,4 +53,4 @@
 ## Sources
 
 - Impl: `src/launcher/magpie/`、`src/main/magpie-window.js`、`src/main/ipc-components.js`、`scripts/sync-magpie-cnb.mjs`
-- Decision: [跨平台入口与 CI 修复](../decisions/implemented/bug-fix/2026-09-28-clean-ci-portability.md)
+- Decision: [跨平台入口与 CI 修复](../decisions/implemented/bug-fix.md#2026-09-28-clean-ci-portability)

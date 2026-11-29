@@ -15,7 +15,7 @@
 
 | **last verified (crowding opt-in + overflow)** | 2026-09-28 |
 
-历史验证与变更记录见 [docs/history/git-titlebar.md](../history/git-titlebar.md)。
+历史验证与变更记录见 [docs/history/git-titlebar.md](../history/README.md#git-titlebar)。
 
 
 ## User paths
@@ -84,9 +84,9 @@
 
 ## Sources
 
-- Decision: [Git 标题栏一次 refresh 共用一份读取上下文](../decisions/proposed/architecture/2026-09-22-git-refresh-read-context.md)
-- Decision: [Git 状态不可用时隐藏标题栏操作组](../decisions/implemented/bug-fix/2026-09-23-hide-unavailable-git-titlebar.md)
-- Decision: [会话日志默认收起 + 次级 Agent 操作溢出按钮](../decisions/implemented/bug-fix/2026-09-28-titlebar-crowding-opt-in-and-overflow.md)
+- Decision: [Git 标题栏一次 refresh 共用一份读取上下文](../decisions/proposed/ARCHIVE-2026-09.md#2026-09-22-git-refresh-read-context)
+- Decision: [Git 状态不可用时隐藏标题栏操作组](../decisions/implemented/bug-fix.md#2026-09-23-hide-unavailable-git-titlebar)
+- Decision: [会话日志默认收起 + 次级 Agent 操作溢出按钮](../decisions/implemented/bug-fix.md#2026-09-28-titlebar-crowding-opt-in-and-overflow)
 
 - Handbook：[../handbook/modules/git-titlebar.md](../handbook/modules/git-titlebar.md)
-- Spec：[../superpowers/specs/2026-08-18-t3-git-tool-verbatim-leftovers-design.md](../superpowers/specs/2026-08-18-t3-git-tool-verbatim-leftovers-design.md)
+- Spec：[../superpowers/specs/2026-08-18-t3-git-tool-verbatim-leftovers-design.md](../superpowers/ARCHIVE.md#2026-08-18-t3-git-tool-verbatim-leftovers-design)

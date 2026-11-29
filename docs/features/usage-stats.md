@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-10-21 |
 
-历史验证与变更记录见 [docs/history/usage-stats.md](../history/usage-stats.md)。
+历史验证与变更记录见 [docs/history/usage-stats.md](../history/README.md#usage-stats)。
 
 ## User paths
 
@@ -58,13 +58,13 @@
 
 ## Sources
 
-- Decision: [用量统计以宿主继承前缀判定计数边界](../decisions/implemented/bug-fix/2026-09-29-usage-inherited-boundary.md)
+- Decision: [用量统计以宿主继承前缀判定计数边界](../decisions/implemented/bug-fix.md#2026-09-29-usage-inherited-boundary)
 
-- Decision: [用量统计面板改挂运行时链接，不再维护 profile 副本](../decisions/proposed/architecture/2026-09-22-usage-panel-runtime-link.md)
-- Decision: [紧凑月历与会话修复身份](../decisions/implemented/product/2026-09-23-usage-calendar-repair.md)
-- Decision: [用量热力图改贡献图、会话修复解码器内置](../decisions/implemented/product/2026-09-25-usage-heatmap-graph-repair-codec.md)
-- Decision: [上游 0.1.7 后内置插件契约漂移的统一修复与回归闸门](../decisions/implemented/bug-fix/2026-09-25-vendored-plugins-017-contract-drift.md)
+- Decision: [用量统计面板改挂运行时链接，不再维护 profile 副本](../decisions/proposed/ARCHIVE-2026-09.md#2026-09-22-usage-panel-runtime-link)
+- Decision: [紧凑月历与会话修复身份](../decisions/implemented/product.md#2026-09-23-usage-calendar-repair)
+- Decision: [用量热力图改贡献图、会话修复解码器内置](../decisions/implemented/product.md#2026-09-25-usage-heatmap-graph-repair-codec)
+- Decision: [上游 0.1.7 后内置插件契约漂移的统一修复与回归闸门](../decisions/implemented/bug-fix.md#2026-09-25-vendored-plugins-017-contract-drift)
 
 - Handbook：[../handbook/modules/usage-stats.md](../handbook/modules/usage-stats.md)
-- Spec：[../superpowers/specs/2026-08-23-usage-stats-design.md](../superpowers/specs/2026-08-23-usage-stats-design.md)
+- Spec：[../superpowers/specs/2026-08-23-usage-stats-design.md](../superpowers/ARCHIVE.md#2026-08-23-usage-stats-design)
 - Implementation entry：`src/main/usage-panel-preset.js` `ensureUsagePanelPlugin`

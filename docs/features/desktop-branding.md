@@ -7,7 +7,7 @@
 | **last verified (window icon)** | 2026-10-01 |
 | **last verified** | 2026-09-25 |
 
-历史验证与变更记录见 [docs/history/desktop-branding.md](../history/desktop-branding.md)。
+历史验证与变更记录见 [docs/history/desktop-branding.md](../history/README.md#desktop-branding)。
 
 ## User paths
 
@@ -63,5 +63,5 @@
 ## Sources
 
 - Design: [DSHD 设计语言](../design-language.md)
-- Decision: [统一鲸鱼品牌资源](../decisions/implemented/product/2026-09-18-whale-brand-assets.md)，[对外应用名统一为 Whale Isle](../decisions/implemented/product/2026-09-25-whale-isle-application-name.md)，[统一无空格英文主商标 WhaleIsle](../decisions/implemented/product/2026-11-27-whaleisle-primary-english-brand.md)，[Windows 任务栏身份](../decisions/implemented/bug-fix/2026-10-01-windows-taskbar-identity.md)
+- Decision: [统一鲸鱼品牌资源](../decisions/implemented/product.md#2026-09-18-whale-brand-assets)，[对外应用名统一为 Whale Isle](../decisions/implemented/product.md#2026-09-25-whale-isle-application-name)，[统一无空格英文主商标 WhaleIsle](../decisions/implemented/product.md#2026-11-27-whaleisle-primary-english-brand)，[Windows 任务栏身份](../decisions/implemented/bug-fix.md#2026-10-01-windows-taskbar-identity)
 - Implementation entry: `vendor/deepseek-harness/packages/client/ui-brand-official/src/client/Brand.tsx`

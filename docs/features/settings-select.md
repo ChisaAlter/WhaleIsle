@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-09-23 |
 
-历史验证与变更记录见 [docs/history/settings-select.md](../history/settings-select.md)。
+历史验证与变更记录见 [docs/history/settings-select.md](../history/README.md#settings-select)。
 
 ## User paths
 

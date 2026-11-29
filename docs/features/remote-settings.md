@@ -7,7 +7,7 @@
 | **last verified (project audit)** | 2026-09-30 |
 | **last verified** | 2026-09-25 |
 
-历史验证与变更记录见 [docs/history/remote-settings.md](../history/remote-settings.md)。
+历史验证与变更记录见 [docs/history/remote-settings.md](../history/README.md#remote-settings)。
 
 ## User paths
 
@@ -75,11 +75,11 @@
 
 ## Sources
 
-- Decision: [全面审查修复](../decisions/implemented/bug-fix/2026-09-30-project-audit-fixes.md)
+- Decision: [全面审查修复](../decisions/implemented/bug-fix.md#2026-09-30-project-audit-fixes)
 
-- Decision: [远端 CLI 身份文件回落到绝对 home](../decisions/proposed/bug-fix/2026-09-19-remote-home-identity-isolation.md)
-- Decision: [远程失效监听地址的人话错误与下拉标注](../decisions/implemented/bug-fix/2026-09-25-remote-stale-bind-address.md)
+- Decision: [远端 CLI 身份文件回落到绝对 home](../decisions/proposed/ARCHIVE-2026-09.md#2026-09-19-remote-home-identity-isolation)
+- Decision: [远程失效监听地址的人话错误与下拉标注](../decisions/implemented/bug-fix.md#2026-09-25-remote-stale-bind-address)
 
-- [2026-09-08 ayase.cn 远程服务器迁移](../qa/results/2026-09-08/remote-ayase-deployment.md)
-- Plan：gateway_product_redo / fix_qr_pairing / [2026-08-28-remote-epipe-hardening](../superpowers/plans/2026-08-28-remote-epipe-hardening.md)
+- [2026-09-08 ayase.cn 远程服务器迁移](../qa/results/ARCHIVE.md#2026-09-08)
+- Plan：gateway_product_redo / fix_qr_pairing / [2026-08-28-remote-epipe-hardening](../superpowers/ARCHIVE.md#2026-08-28-remote-epipe-hardening)
 - Vendored：`vendor/chisacode-remote/DESKTOP-FORK.md`

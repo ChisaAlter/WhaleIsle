@@ -82,7 +82,7 @@ function classifyPath(path, scope) {
   }
   if (/^(eslint\.config\.mjs|eslint-suppressions\.json)$/.test(path)) { scope.product = true; scope.tools = true }
   if (/^\.github\/workflows\/(?:magpie-)?cnb-mirror\.yml$/.test(path)) { scope.tools = true; return }
-  if (/^scripts\/(verify-md-links\.mjs|lib\/(?:gate|cnb-client)\.mjs|publish-release\.mjs|publish-macos-supplement\.mjs|sync-cnb\.mjs|sync-magpie-cnb\.mjs|release-download\.mjs|ci-scope\.mjs)$/.test(path)) return
+  if (/^scripts\/(verify-md-links\.mjs|check-regression-guards\.mjs|lib\/(?:gate|cnb-client)\.mjs|publish-release\.mjs|publish-macos-supplement\.mjs|sync-cnb\.mjs|sync-magpie-cnb\.mjs|release-download\.mjs|ci-scope\.mjs)$/.test(path)) return
   if (/\.test\.(js|mjs)$/.test(path)) { classifyTestPath(path, scope); return }
   if (/^(src\/|mobile\/|vendor\/|dsh-acp\/|assets\/|build\/|scripts\/|\.github\/workflows\/)/.test(path) ||
       /^(package(-lock)?\.json|pnpm(-lock\.yaml|-workspace\.yaml)|\.nvmrc|\.npmrc|electron-builder.*\.yml)$/.test(path)) scope.product = true

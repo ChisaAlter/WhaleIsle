@@ -11,7 +11,7 @@
 | **last verified (v3 gate)** | 2026-09-23 |
 | **last verified** | 2026-09-20 |
 
-历史验证与变更记录见 [docs/history/data-import.md](../history/data-import.md)。
+历史验证与变更记录见 [docs/history/data-import.md](../history/README.md#data-import)。
 
 会话 JSONL/zstd 的只读展示元数据解析位于 `src/main/data-import-session-meta.js`；扫描、导入与事务编排保留在 `data-import.js`。
 
@@ -75,10 +75,10 @@
 
 ## Sources
 
-- Decision: [可选导入不抢占冷启动](../decisions/implemented/bug-fix/2026-09-29-optional-import-startup.md)
+- Decision: [可选导入不抢占冷启动](../decisions/implemented/bug-fix.md#2026-09-29-optional-import-startup)
 
-- Decision: [启动器审计收尾修复](../decisions/implemented/bug-fix/2026-09-28-launcher-audit-closeout-fixes.md)
-- Decision: [启动器更新确认与导入任务归属](../decisions/implemented/bug-fix/2026-09-24-launcher-update-import-ownership.md)
-- Decision: [v3 会话日志参与桌面导入闸门](../decisions/implemented/bug-fix/2026-09-23-v3-session-import-gate.md)
+- Decision: [启动器审计收尾修复](../decisions/implemented/bug-fix.md#2026-09-28-launcher-audit-closeout-fixes)
+- Decision: [启动器更新确认与导入任务归属](../decisions/implemented/bug-fix.md#2026-09-24-launcher-update-import-ownership)
+- Decision: [v3 会话日志参与桌面导入闸门](../decisions/implemented/bug-fix.md#2026-09-23-v3-session-import-gate)
 
 - Implementation：`src/main/data-import.js`、`src/renderer/launcher-import.js`

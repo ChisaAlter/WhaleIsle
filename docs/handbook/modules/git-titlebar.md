@@ -45,4 +45,4 @@
 ## 延伸阅读
 
 - Feature：[../../features/git-titlebar.md](../../features/git-titlebar.md)
-- [../superpowers/specs/2026-08-18-t3-git-tool-verbatim-leftovers-design.md](../../superpowers/specs/2026-08-18-t3-git-tool-verbatim-leftovers-design.md)
+- [../superpowers/specs/2026-08-18-t3-git-tool-verbatim-leftovers-design.md](../../superpowers/ARCHIVE.md#2026-08-18-t3-git-tool-verbatim-leftovers-design)

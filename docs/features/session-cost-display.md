@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-09-29 |
 
-历史验证与变更记录见 [docs/history/session-cost-display.md](../history/session-cost-display.md)。
+历史验证与变更记录见 [docs/history/session-cost-display.md](../history/README.md#session-cost-display)。
 
 ## User paths
 
@@ -17,7 +17,7 @@
 
 ## Invariants
 
-- 费用与官方峰谷时开关的连续点击遵循[底栏偏好并发保护](../decisions/implemented/bug-fix/2026-09-29-session-stats-live-toggle.md)：旧配置与过期写入不能回滚最新选择；最新保存失败才恢复已确认值。
+- 费用与官方峰谷时开关的连续点击遵循[底栏偏好并发保护](../decisions/implemented/bug-fix.md#2026-09-29-session-stats-live-toggle)：旧配置与过期写入不能回滚最新选择；最新保存失败才恢复已确认值。
 - 计费时刻表与峰谷行一致：北京时间（UTC+8）工作日 09:00–12:00 ∪ 14:00–18:00 为高峰，其余（含周末）为空闲。Host 折算在 `token-meter/src/billing-window.ts`，浏览器呈现孪生体在 `ui-conversation/src/client/chat/peak-valley.ts`，两处必须一起改。
 - 每个用量样本按其步骤 `step/start` 时刻的窗口计价（跨边界请求按开始时刻计）；无匹配步骤开始的样本退回自身事件时间。样本沿用 tokenUsage 的按 (turn, step) 替换规则。
 - **每个样本同时按其模型路由归因**：`request/context`（`provider`/`model`）打底，`request/header` 的 `header.config` 覆盖；投影按 `provider/model` 复合键保留**每路由一组峰/谷桶**（`stateVersion` 3），会话级 `peak`/`offPeak` 保持为各路由之和。同一 (turn, step) 的替换样本从**它原先所在的路由与时段**扣回、再加到当前路由与时段，与时段替换语义对称；归零的路由行被删除。**同一模型 id 由两个提供方服务时必须各自成行**（用户价按 `provider/model` 记账，两方单价可以不同）。

@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-09-19 |
 
-历史验证与变更记录见 [docs/history/message-edit.md](../history/message-edit.md)。
+历史验证与变更记录见 [docs/history/message-edit.md](../history/README.md#message-edit)。
 
 ## User paths
 

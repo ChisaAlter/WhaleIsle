@@ -17,7 +17,7 @@
 | **last verified** | 2026-09-26 |
 | **last verified** | 2026-09-28 |
 
-历史验证与变更记录见 [docs/history/boot-page.md](../history/boot-page.md)。
+历史验证与变更记录见 [docs/history/boot-page.md](../history/README.md#boot-page)。
 
 ## User paths
 
@@ -53,7 +53,7 @@
 - `src/main/harness-controller.js`、`harness-extract.js`、`window.js`、`window-harness-cover.test.js`（boot 布局断言）、`boot-log-dump.js`、`plugin-tree-failure.js`、`plugin-recovery-actions.js`
 - `src/main/harness-controller*.test.js`；`src/launcher/launcher-service.js` 仅限自动插件恢复的 import journal 准入接线
 - `assets/whale-spin.svg`、`assets/whale-head.png` — 用户指定的加载与品牌资源
-- 本卡、[启动页决策记录](../decisions/implemented/product/2026-09-26-boot-sea-horizon-scene.md)、handbook boot / plugin-recovery 章、[design-language 桌面启动页段](../design-language.md#桌面启动页)及其英文配对
+- 本卡、[启动页决策记录](../decisions/implemented/product.md#2026-09-26-boot-sea-horizon-scene)、handbook boot / plugin-recovery 章、[design-language 桌面启动页段](../design-language.md#桌面启动页)及其英文配对
 - `docs/motion.md` 仅限 boot→harness 揭示清单（2026-09-29 用户确认扩展）
 - `src/main/window-marketplace.test.js` 仅补齐揭示清理所需 Electron 替身方法（2026-09-29 用户确认继续）
 
@@ -71,15 +71,15 @@
 
 ## Sources
 
-- Decision: [安装恢复边界](../decisions/implemented/bug-fix/2026-09-29-installation-recovery.md)
+- Decision: [安装恢复边界](../decisions/implemented/bug-fix.md#2026-09-29-installation-recovery)
 
-- Decision: [启动页窗控对齐主界面](../decisions/implemented/bug-fix/2026-09-29-boot-window-controls.md)
+- Decision: [启动页窗控对齐主界面](../decisions/implemented/bug-fix.md#2026-09-29-boot-window-controls)
 
-- Decision: [启动器审计收尾修复（A2）](../decisions/implemented/bug-fix/2026-09-28-launcher-audit-closeout-fixes.md)
-- Decision: [启动页改海平线画布](../decisions/implemented/product/2026-09-26-boot-sea-horizon-scene.md)
-- Decision（已归档）：[启动页使用三段响应式仪器画布](../decisions/archived/product/2026-09-25-boot-page-responsive-instrument-canvas.md)、[日志分区双页制](../decisions/archived/product/2026-09-26-boot-log-details-page.md)
-- Decision: [统一鲸鱼品牌资源](../decisions/implemented/product/2026-09-18-whale-brand-assets.md)
+- Decision: [启动器审计收尾修复（A2）](../decisions/implemented/bug-fix.md#2026-09-28-launcher-audit-closeout-fixes)
+- Decision: [启动页改海平线画布](../decisions/implemented/product.md#2026-09-26-boot-sea-horizon-scene)
+- Decision（已归档）：[启动页使用三段响应式仪器画布](../decisions/archived.md#2026-09-25-boot-page-responsive-instrument-canvas)、[日志分区双页制](../decisions/archived.md#2026-09-26-boot-log-details-page)
+- Decision: [统一鲸鱼品牌资源](../decisions/implemented/product.md#2026-09-18-whale-brand-assets)
 
 - Handbook：[../handbook/modules/boot-lifecycle.md](../handbook/modules/boot-lifecycle.md)、[../handbook/flows/boot-to-ready.md](../handbook/flows/boot-to-ready.md)
 - Design：[../design-language.md](../design-language.md#桌面启动页)
-- Spec：[../superpowers/specs/2026-08-18-plugin-startup-recovery-design.md](../superpowers/specs/2026-08-18-plugin-startup-recovery-design.md)
+- Spec：[../superpowers/specs/2026-08-18-plugin-startup-recovery-design.md](../superpowers/ARCHIVE.md#2026-08-18-plugin-startup-recovery-design)

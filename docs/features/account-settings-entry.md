@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-09-23 |
 
-历史验证与变更记录见 [docs/history/account-settings-entry.md](../history/account-settings-entry.md)。
+历史验证与变更记录见 [docs/history/account-settings-entry.md](../history/README.md#account-settings-entry)。
 
 ## User paths
 
@@ -43,6 +43,6 @@
 ## Sources
 
 - Design: [设计语言](../design-language.md)
-- Decision: [Harness 0.1.7 桌面接口适配](../decisions/implemented/architecture/2026-09-23-harness-017-desktop-adaptation.md)
-- Decision: [远程入口收束到账户菜单](../decisions/implemented/product/2026-09-23-remote-account-menu.md)
+- Decision: [Harness 0.1.7 桌面接口适配](../decisions/implemented/architecture.md#2026-09-23-harness-017-desktop-adaptation)
+- Decision: [远程入口收束到账户菜单](../decisions/implemented/product.md#2026-09-23-remote-account-menu)
 - Implementation entry: [SettingsRoot.tsx](../../vendor/deepseek-harness/packages/client/ui-settings-general/src/client/SettingsRoot.tsx)

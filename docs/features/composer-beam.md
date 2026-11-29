@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-09-23 |
 
-历史验证与变更记录见 [docs/history/composer-beam.md](../history/composer-beam.md)。
+历史验证与变更记录见 [docs/history/composer-beam.md](../history/README.md#composer-beam)。
 
 ## User paths
 

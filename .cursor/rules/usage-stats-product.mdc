@@ -1,6 +1,7 @@
 ---
 description: Settings usage stats is the preset dsh-usage-panel restyle; tokens plus estimated billing (peak/valley, no balance API)
-alwaysApply: true
+globs: vendor/dsh-usage-panel/**,src/main/usage-panel*,vendor/deepseek-harness/packages/client/ui-model-selection/**
+alwaysApply: false
 ---
 
 [docs/features/usage-stats.md](../../docs/features/usage-stats.md)

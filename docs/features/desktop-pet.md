@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-09-18 |
 
-历史验证与变更记录见 [docs/history/desktop-pet.md](../history/desktop-pet.md)。
+历史验证与变更记录见 [docs/history/desktop-pet.md](../history/README.md#desktop-pet)。
 
 ## User paths
 

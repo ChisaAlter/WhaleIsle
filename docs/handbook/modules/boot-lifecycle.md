@@ -16,11 +16,11 @@
 
 - `whenReady` 预建隐藏启动器并进入冷启动门；更新检查不阻塞正常自动启动，可选导入来源也不占用启动路径。
 - Windows 主窗与启动器通过 `applyWindowsAppDetails` 先写图标、重启命令和产品名，再仅写 AppID；第二次调用触发读取完整品牌信息的任务栏刷新，两次均在首次显示前完成。
-- 安装版 Windows 在预建窗口前检查旧通知自动生成、与正式 GUI ID 冲突的 `Electron.lnk`。固定当前用户开始菜单路径及普通文件 / Electron 目标 / 空参数 / 默认图标全部匹配后，将原字节移入 userData 唯一 `Electron.lnk.backup` 备份，不保留 `.lnk` 扩展名；读错或身份不符不修改。只有完成移动才异步通知 Shell 该旧路径 → 备份路径（`SHCNE_RENAMEITEM`、`SHCNF_PATHW | SHCNF_FLUSH`），等待事件投递；原生回调最多等待 500ms，通知失败或超时仍保留备份并继续启动。期限只结束启动等待，不取消原生调用，迟到回调不翻转超时结果；投递完成不证明任务栏像素正确。不匹配分支不加载原生桥，不清全局缓存、不重启 Explorer。原始 Electron 源码通知已禁止重新注册，用户固定项及其它快捷方式保留。见[任务栏身份决定](../../decisions/implemented/bug-fix/2026-10-01-windows-taskbar-identity.md)。
+- 安装版 Windows 在预建窗口前检查旧通知自动生成、与正式 GUI ID 冲突的 `Electron.lnk`。固定当前用户开始菜单路径及普通文件 / Electron 目标 / 空参数 / 默认图标全部匹配后，将原字节移入 userData 唯一 `Electron.lnk.backup` 备份，不保留 `.lnk` 扩展名；读错或身份不符不修改。只有完成移动才异步通知 Shell 该旧路径 → 备份路径（`SHCNE_RENAMEITEM`、`SHCNF_PATHW | SHCNF_FLUSH`），等待事件投递；原生回调最多等待 500ms，通知失败或超时仍保留备份并继续启动。期限只结束启动等待，不取消原生调用，迟到回调不翻转超时结果；投递完成不证明任务栏像素正确。不匹配分支不加载原生桥，不清全局缓存、不重启 Explorer。原始 Electron 源码通知已禁止重新注册，用户固定项及其它快捷方式保留。见[任务栏身份决定](../../decisions/implemented/bug-fix.md#2026-10-01-windows-taskbar-identity)。
 - `HarnessController` 拥有子进程与揭示时机；boot 只消费事件。  
 - Harness 宿主 `dsh-cli-runner.mjs` 以 POSIX 进程组组长身份启动，并把桌面常开不写的 stdin 管道作为生命线：Electron 被按组强杀或 SIGKILL 时管道关闭，宿主用 `signalProcessTree` 停止自身整棵树（5 秒后 SIGKILL 兜底），不留 ppid=1 孤儿。Windows 不启用：那里没有进程组孤儿问题，且读 stdin 管道会让一次性命令无法退出。
 - 同一 stdin 管道还承载内部密钥通道（#427）：`web` host 且父进程置 `DSHD_INTERNAL_SECRETS_VIA_STDIN=1` 时，runner 在 import CLI/加载插件前按行收 `DSH_DESKTOP_INSTALL_TOKEN` / `DSHD_TASK_CONTROL_TOKEN` / `DSHD_PLATFORM_TOKEN` 与 `internal-secrets-end` 结束标记，存入 `globalThis[Symbol.for('whaleisle.internalSecrets')]` 的只读密钥视图（仅 `get(name)`，条目不可改写）——不写回 `process.env`，故 shell/MCP/LSP 等任何后代进程默认继承不到，Linux 的 `/proc/<pid>/environ` 初始环境里也没有；插件经 `vendor/dsh-shared/lib/internal-secret.mjs`（CJS 侧 `src/shared/secret.js`）的 `internalSecret(name)` 读取，无 env 回退。只有桌面自起的 `web` host 走该通道；外部 `dsh`/`npx` 启动的宿主拿不到令牌，内部控制面对其 fail closed。残余风险：令牌仍在 host 进程内存中，同用户进程可读其内存（Windows 上尤为直接，无 `/proc/<pid>/environ` 的进程外替代面）——本设计只收缩环境继承面，不防同权限内存检查。
-- Windows Setup 在暂存安装目录完成 Harness 归档摘要核验、提取和最终路径 junction 准备，应用启动优先使用 `resources/vendor/deepseek-harness`，不重复写入 userData 运行时树。`pack --dir`、macOS 和旧 tar 安装布局仍走启动提取；该路径的链接批量检查、恢复与清理由异步文件 API 执行，每五秒向既有日志报告完成数/总数。准备阶段可在文件操作之间取消，目录替换开始后完成最终链接或回滚才返回。详见[安装恢复决定](../../decisions/implemented/bug-fix/2026-09-29-installation-recovery.md)。
+- Windows Setup 在暂存安装目录完成 Harness 归档摘要核验、提取和最终路径 junction 准备，应用启动优先使用 `resources/vendor/deepseek-harness`，不重复写入 userData 运行时树。`pack --dir`、macOS 和旧 tar 安装布局仍走启动提取；该路径的链接批量检查、恢复与清理由异步文件 API 执行，每五秒向既有日志报告完成数/总数。准备阶段可在文件操作之间取消，目录替换开始后完成最终链接或回滚才返回。详见[安装恢复决定](../../decisions/implemented/bug-fix.md#2026-09-29-installation-recovery)。
 - 恢复与手动重启共享未完成的 boot 导航；新 Harness 揭示前必须等待旧导航完成，避免迟到的启动页覆盖新界面。
 - 插件装载进度留在 boot，不切官方加载页。
 - 悬浮面板 `dsh-pad` 随桌面运行时提供，普通启动和跳过用户插件的恢复启动都默认加载。默认插入由 `DSHD_PROFILE_DEFAULT_PATCH` 在 profile/home 用户补丁之前合成，插件管理器的持久禁用、配置修改和热重载因此可作用于默认面板；恢复启动不读取用户补丁。已有用户安装在普通启动中优先，保留其 profile/home 配置及自定义面板路径；恢复启动通过独立链接使用随包版本，不改用户安装目录。启动器显式禁用仍生效。随包版本默认关闭插件自己的原地更新器，跟随桌面版本更新。
@@ -41,11 +41,11 @@
 
 ## 退出/更新保护（P1）
 
-显式 quit 与安装/启动器停止一样跳过工作清单二次确认，但保留检查、接纳锁和 drain；检查、排空或关停失败会记录诊断并自动清理退出，不追加故障恢复确认。最终窗口关闭的期限见[托盘、关闭与更新](tray-update.md#用户路径)。Host 不把本地回环空闲长连接计作远程工作，agent/job/在途请求仍独立检查，见[退出修复](../../decisions/implemented/bug-fix/2026-09-29-quit-transport-false-positive.md)。重启/重载仍需活动任务确认。
+显式 quit 与安装/启动器停止一样跳过工作清单二次确认，但保留检查、接纳锁和 drain；检查、排空或关停失败会记录诊断并自动清理退出，不追加故障恢复确认。最终窗口关闭的期限见[托盘、关闭与更新](tray-update.md#用户路径)。Host 不把本地回环空闲长连接计作远程工作，agent/job/在途请求仍独立检查，见[退出修复](../../decisions/implemented/bug-fix.md#2026-09-29-quit-transport-false-positive)。重启/重载仍需活动任务确认。
 
-关闭遮罩的 CSS / 脚本 / 两帧等待在主进程有 500ms 期限。隐藏页面的 requestAnimationFrame 可以不执行，因此它只负责尽力显示反馈，超时或 renderer 出错后照常进入 `harness.shutdown()`；任务保护和正常资源清理不跳过。见[绘制等待决定](../../decisions/implemented/bug-fix/2026-10-01-closing-overlay-paint-deadline.md)。
+关闭遮罩的 CSS / 脚本 / 两帧等待在主进程有 500ms 期限。隐藏页面的 requestAnimationFrame 可以不执行，因此它只负责尽力显示反馈，超时或 renderer 出错后照常进入 `harness.shutdown()`；任务保护和正常资源清理不跳过。见[绘制等待决定](../../decisions/implemented/bug-fix.md#2026-10-01-closing-overlay-paint-deadline)。
 
-退出、重启、停止、reload、更新、增量安装全部过 `src/main/task-protection.js` 协调器：`inspect → 脏则确认（壳层弹窗，无可见窗退原生框） → acquire（Host 接纳锁 + drain）→ 复查 → commit`；launcher 发起的停止（peer `stop-desktop` 与自带启动器 `stopOp`）带 `preConfirmed` 跳过两道确认门——点击即同意。Host 侧 `vendor/dsh-task-control`（overlay `desktop-task-control.patch.yml` 每次启动挂载）包裹 webServer 路由/升级/`connection/request` 瀑布与 `sessionController.resolveAgent`、`jobs.start`，锁定期间新工作一律拒绝，解锁时驱动 schedule `requestDrive` 恢复到期投递。slim 包经 userData 的 `task-control-peer.json` 握手让外部桌面自己跑协调；无握手的旧桌面走 WM_CLOSE，进程仍在即阻断，不再 `taskkill /F`。决策记录：[../decisions/implemented/architecture/2026-09-25-task-protection-coordinator.md](../../decisions/implemented/architecture/2026-09-25-task-protection-coordinator.md)。
+退出、重启、停止、reload、更新、增量安装全部过 `src/main/task-protection.js` 协调器：`inspect → 脏则确认（壳层弹窗，无可见窗退原生框） → acquire（Host 接纳锁 + drain）→ 复查 → commit`；launcher 发起的停止（peer `stop-desktop` 与自带启动器 `stopOp`）带 `preConfirmed` 跳过两道确认门——点击即同意。Host 侧 `vendor/dsh-task-control`（overlay `desktop-task-control.patch.yml` 每次启动挂载）包裹 webServer 路由/升级/`connection/request` 瀑布与 `sessionController.resolveAgent`、`jobs.start`，锁定期间新工作一律拒绝，解锁时驱动 schedule `requestDrive` 恢复到期投递。slim 包经 userData 的 `task-control-peer.json` 握手让外部桌面自己跑协调；无握手的旧桌面走 WM_CLOSE，进程仍在即阻断，不再 `taskkill /F`。决策记录：[../decisions/implemented/architecture/2026-09-25-task-protection-coordinator.md](../../decisions/implemented/architecture.md#2026-09-25-task-protection-coordinator)。
 
 ## 不变量
 

@@ -94,7 +94,7 @@ Feature card：[../../features/desktop-live2d-pet.md](../../features/desktop-liv
 
 `stepPose()` 在 `applyLiveState()` 之后统一按 12/13 的闭合程度减弱同侧 14–25 冲突眼形，并按双眼共同闭合程度退出 37/38 共享瞳向；待机眨眼、单眼眨眼和互动因此共用同一仲裁，另一只睁眼、眉毛与嘴部表情保留，重新睁眼后正常表情恢复。
 
-睡眠的面部控制独占 0–38 通道：入睡逐渐退出其他表情与光标视线，熟睡仅保留 12/13 自然闭眼，避免困倦、笑眼和瞳向叠加造成眼线错位或放大；醒来后释放。头身和呼吸仍由实时模型驱动。完整动作库另有[暂缓实施方案](../../superpowers/plans/2026-09-25-whale-full-animation-library.md)，不属于当前已完成能力。
+睡眠的面部控制独占 0–38 通道：入睡逐渐退出其他表情与光标视线，熟睡仅保留 12/13 自然闭眼，避免困倦、笑眼和瞳向叠加造成眼线错位或放大；醒来后释放。头身和呼吸仍由实时模型驱动。完整动作库另有[暂缓实施方案](../../superpowers/ARCHIVE.md#2026-09-25-whale-full-animation-library)，不属于当前已完成能力。
 
 移植自 THA4 web_demo `IdlePoseGenerator`：0–11 眉、12–23 眼形、24–25 小瞳、26–36 嘴形、37–38 瞳向、39–40 头向、41 颈、42–43 身体摆动、44 呼吸。
 
@@ -317,5 +317,5 @@ preload `pet-live2d` 角色只暴露下表面（`window.shell`），主进程对
 
 - Feature card：[desktop-live2d-pet](../../features/desktop-live2d-pet.md) / [desktop-pet](../../features/desktop-pet.md)
 - 设计语言宠物节：[../../design-language.md#桌面宠物](../../design-language.md#桌面宠物)
-- 集成计划：[../../superpowers/plans/2026-09-14-pet-indesktop-integration.md](../../superpowers/plans/2026-09-14-pet-indesktop-integration.md)
+- 集成计划：[../../superpowers/plans/2026-09-14-pet-indesktop-integration.md](../../superpowers/ARCHIVE.md#2026-09-14-pet-indesktop-integration)
 - 模型管线：`C:\Ai\tha4`（Talking Head Anime 4 蒸馏 → ONNX RGBA）

@@ -18,7 +18,7 @@
 | **last verified (window motion)** | 2026-09-29 |
 | **last verified** | 2026-09-27(续3) |
 
-历史验证与变更记录见 [docs/history/desktop-launcher.md](../history/desktop-launcher.md)。
+历史验证与变更记录见 [docs/history/desktop-launcher.md](../history/README.md#desktop-launcher)。
 
 ## User paths
 
@@ -117,15 +117,15 @@
 
 ## Sources
 
-- Decision: [项目审查修复](../decisions/implemented/bug-fix/2026-09-30-project-audit-fixes.md)
+- Decision: [项目审查修复](../decisions/implemented/bug-fix.md#2026-09-30-project-audit-fixes)
 
-- Decision: [安装恢复边界](../decisions/implemented/bug-fix/2026-09-29-installation-recovery.md)
+- Decision: [安装恢复边界](../decisions/implemented/bug-fix.md#2026-09-29-installation-recovery)
 
-- Decision: [首页单一操作与诊断](../decisions/implemented/bug-fix/2026-09-29-launcher-home-state.md)、[可选导入不抢占冷启动](../decisions/implemented/bug-fix/2026-09-29-optional-import-startup.md)
+- Decision: [首页单一操作与诊断](../decisions/implemented/bug-fix.md#2026-09-29-launcher-home-state)、[可选导入不抢占冷启动](../decisions/implemented/bug-fix.md#2026-09-29-optional-import-startup)
 
-- Decision: [启动器收尾审计修复](../decisions/implemented/bug-fix/2026-09-28-launcher-audit-closeout-fixes.md)
+- Decision: [启动器收尾审计修复](../decisions/implemented/bug-fix.md#2026-09-28-launcher-audit-closeout-fixes)
 
-- Decision: [启动器更新确认与导入任务归属](../decisions/implemented/bug-fix/2026-09-24-launcher-update-import-ownership.md)、[透明无边框窗口的注入式窗控自愈与几何最大化判定](../decisions/implemented/bug-fix/2026-09-25-window-chrome-self-heal.md)、[透明窗圆角剪影用嵌边发丝环锚定边缘](../decisions/implemented/bug-fix/2026-09-25-window-silhouette-edge-ring.md)
-- Decision: [冷启动的更新检查退出自动启动关键路径](../decisions/proposed/product/2026-09-22-nonblocking-startup-update.md)、[Git 标题栏一次刷新共用一份读取上下文](../decisions/proposed/architecture/2026-09-22-git-refresh-read-context.md)
+- Decision: [启动器更新确认与导入任务归属](../decisions/implemented/bug-fix.md#2026-09-24-launcher-update-import-ownership)、[透明无边框窗口的注入式窗控自愈与几何最大化判定](../decisions/implemented/bug-fix.md#2026-09-25-window-chrome-self-heal)、[透明窗圆角剪影用嵌边发丝环锚定边缘](../decisions/implemented/bug-fix.md#2026-09-25-window-silhouette-edge-ring)
+- Decision: [冷启动的更新检查退出自动启动关键路径](../decisions/proposed/ARCHIVE-2026-09.md#2026-09-22-nonblocking-startup-update)、[Git 标题栏一次刷新共用一份读取上下文](../decisions/proposed/ARCHIVE-2026-09.md#2026-09-22-git-refresh-read-context)
 
 - Implementation：`src/main/launcher-gate.js`、`src/launcher/launcher-service.js`、`src/launcher/install-detect.js`、`src/launcher/release-source.js`、`src/launcher/runtime-install.js`、`src/launcher/product.js`、`src/renderer/launcher.html`、`src/renderer/theme.js`、`src/shared/themes.js`

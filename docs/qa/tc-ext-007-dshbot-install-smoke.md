@@ -1,6 +1,6 @@
 # TC-EXT-007 · Bots 移除与升级数据保留 · 执行手册
 
-本用例检查 CI Windows 安装包中的 Bots/dshbot 移除、旧桌面受管挂载清理和用户数据保留。当前合同见[移除说明](../features/dshbot.md)，用例入口见[生产验收用例库](production-acceptance-test-cases.md#tc-ext-007--bots-移除与升级数据保留--p0)。以下是待执行步骤，不是验证通过记录。旧版安装、建群和卸载的执行结果保留在原 [2026-08-26 报告](results/2026-08-26/tc-ext-007-dshbot.md)，不用于证明当前产品。
+本用例检查 CI Windows 安装包中的 Bots/dshbot 移除、旧桌面受管挂载清理和用户数据保留。当前合同见[移除说明](../features/dshbot.md)，用例入口见[生产验收用例库](production-acceptance-test-cases.md#tc-ext-007--bots-移除与升级数据保留--p0)。以下是待执行步骤，不是验证通过记录。旧版安装、建群和卸载的执行结果保留在原 [2026-08-26 报告](results/ARCHIVE.md#2026-08-26)，不用于证明当前产品。
 
 ## 前置
 

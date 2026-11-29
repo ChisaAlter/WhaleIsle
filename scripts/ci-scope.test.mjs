@@ -95,9 +95,13 @@ test('lint config and its suppression ledger select product and tools checks', (
     { product: true, harness: false, vendor_plugins: false, whale_web: false, tools: true, motion: false })
 })
 test('tool test edits run independently and manual builds have full scope', () => {
-  assert.deepEqual(selectChecks(['scripts/release-download.test.mjs', 'scripts/verify-md-links.mjs', 'scripts/lib/cnb-client.mjs', 'scripts/publish-release.mjs', 'scripts/publish-macos-supplement.mjs', 'scripts/sync-magpie-cnb.mjs', '.github/workflows/cnb-mirror.yml', '.github/workflows/magpie-cnb-mirror.yml']),
+  assert.deepEqual(selectChecks(['scripts/release-download.test.mjs', 'scripts/verify-md-links.mjs', 'scripts/check-regression-guards.mjs', 'scripts/lib/cnb-client.mjs', 'scripts/publish-release.mjs', 'scripts/publish-macos-supplement.mjs', 'scripts/sync-magpie-cnb.mjs', '.github/workflows/cnb-mirror.yml', '.github/workflows/magpie-cnb-mirror.yml']),
     { product: false, harness: false, vendor_plugins: false, whale_web: false, tools: true, motion: false })
   assert.ok(Object.values(selectChecks([], { manual: true })).every(Boolean))
+  const ci = load(readFileSync(new URL('../.github/workflows/test.yml', import.meta.url), 'utf8'))
+  assert.ok(ci.jobs.scope.steps.some(s => s.run === 'node scripts/verify-md-links.mjs'))
+  assert.ok(ci.jobs.scope.steps.some(s => s.run === 'node scripts/check-regression-guards.mjs'))
+  assert.ok(ci.jobs.tools.steps.some(s => s.run === 'npm run lint'))
 })
 test('the main push that bumps the version also builds the macOS installer', () => {
   assert.equal(versionChanged('{"version":"0.3.14"}', '{"version":"0.3.15"}'), true)

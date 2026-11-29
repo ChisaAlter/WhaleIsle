@@ -239,7 +239,7 @@ Windows 安装包由 [Development CI](../../.github/workflows/test.yml) 的 wind
 
 **步骤：** 打开安装目录（默认 `%LOCALAPPDATA%\Programs\Deepseek-Harness-Desktop\`）运行 `resources\node.exe -v`。
 
-**期望：** 完整版本与该候选 SHA 的 `.nvmrc` 及 `release.yml` 的 `setup-node` 日志一致（当前 **24.21.0**，`node-version-file: .nvmrc`）；版本不一致则该包验收失败。Electron 内置 Node 与 Office 独立锁定的 Node 不替代这里的随包 Harness Node 核对，见 [Node 24 发布基线](../decisions/implemented/process/2026-09-29-node24-release-runtime.md)。
+**期望：** 完整版本与该候选 SHA 的 `.nvmrc` 及 `release.yml` 的 `setup-node` 日志一致（当前 **24.21.0**，`node-version-file: .nvmrc`）；版本不一致则该包验收失败。Electron 内置 Node 与 Office 独立锁定的 Node 不替代这里的随包 Harness Node 核对，见 [Node 24 发布基线](../decisions/implemented/process.md#2026-09-29-node24-release-runtime)。
 
 ---
 
@@ -770,7 +770,7 @@ Windows 安装包由 [Development CI](../../.github/workflows/test.yml) 的 wind
 
 **期望：** 功能、设置开关、源码快照、打包运行时与桌面挂载全部移除；迁移只清理受管装载残留，保留用户数据与通用插件能力。精确边界见[移除说明](../features/dshbot.md)，执行细节见[安装包手册](tc-ext-007-dshbot-install-smoke.md)。本段为当前验收要求，未执行的路径不记为通过；下方旧报告及汇总表中的历史结果只对应其原版本。
 
-**2026-08-26 源码实机（不填本表 Pass）：** 云端 Linux X11 GUI 对源码 Electron 完整轮换 A/B(自动)/C 三相：未装分支 walk 全绿 → `dsh plugin add github:…#path:/vendor/dshbot`（钉到 `7972a34`）后探针翻转（Bots 页签出现、已安装列出、`dshbot-room` preset 自装）→ remove + 重启回未装分支且三处残留全净。9 个 dshbot 套件 95/95、全仓 1099/0。B 相手工建群因无 `DEEPSEEK_API_KEY` BLOCKED；Windows 安装包三相维持 BLOCKED。报告：[results/2026-08-26/tc-ext-007-dshbot.md](results/2026-08-26/tc-ext-007-dshbot.md)。
+**2026-08-26 源码实机（不填本表 Pass）：** 云端 Linux X11 GUI 对源码 Electron 完整轮换 A/B(自动)/C 三相：未装分支 walk 全绿 → `dsh plugin add github:…#path:/vendor/dshbot`（钉到 `7972a34`）后探针翻转（Bots 页签出现、已安装列出、`dshbot-room` preset 自装）→ remove + 重启回未装分支且三处残留全净。9 个 dshbot 套件 95/95、全仓 1099/0。B 相手工建群因无 `DEEPSEEK_API_KEY` BLOCKED；Windows 安装包三相维持 BLOCKED。报告：[results/2026-08-26/tc-ext-007-dshbot.md](results/ARCHIVE.md#2026-08-26)。
 
 ### TC-EXT-008 · 设置内用量统计 · P0
 
@@ -1078,7 +1078,7 @@ Windows 安装包由 [Development CI](../../.github/workflows/test.yml) 的 wind
 
 以下是原轮次的记录与证据约定，保留结果，不用于当前版本放行。本表当时按 **2026-09-01 CI run 33455954068 / SHA256 `F2C571D2…`（Node 22.22.2，树 `cc430e8562`）** 重写。首包 `45EEC4AA` / 本机 Node 24 pack `49BD62B5` **不得**当作本轮发版 SHA。**不得**沿用 2026-08-23/24 旧 SHA 的 Pass。
 
-证据目录：[results/2026-08-31/EXECUTION-REPORT.md](results/2026-08-31/EXECUTION-REPORT.md)
+证据目录：[results/2026-08-31/EXECUTION-REPORT.md](results/ARCHIVE.md#2026-08-31)
 
 | ID | 优先级 | 结果 | 证据种类 | 缺陷/豁免 | 执行人 | 日期 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -1227,7 +1227,7 @@ Windows 安装包由 [Development CI](../../.github/workflows/test.yml) 的 wind
 | 模型：`ayase` / `grok-4.6` @ `https://ayase.cn/v1` | 已配置 ☑ |
 | 附录 A 五轮（安装包会话，TC-WS-006 仓） | 1–5 过 ☑；reject ☑ vision ☑ editUser ☑ |
 | P0 结果 | 全 Pass □ / 有 Fail □ / 有 Blocked+负责人忽略 □ — 历史实测 P0（含 MODEL-004 / SESS-003 / TERM-002 / NEG-005）Pass；造障 INST-004/005/006/011/011b、LAUNCH-005/008、NEG-002 **Blocked**（未注入）。此行不证明后续版本 |
-| P1 豁免/发布说明 | 见 [results/2026-08-31/EXECUTION-REPORT.md](results/2026-08-31/EXECUTION-REPORT.md) §7 |
+| P1 豁免/发布说明 | 见 [results/2026-08-31/EXECUTION-REPORT.md](results/ARCHIVE.md#2026-08-31) §7 |
 | 结论 | **可交付** □ / **不可交付** □（CI Node 22 同树包已测） / **负责人忽略剩余 Blocked** □ — 测试已绑定该 SHA；产品负责人未签；未 tag / 未发 Release |
 | 测试负责人 / 日期 | Trent · 2026-09-01 |
 | 产品负责人 / 日期 | □ |

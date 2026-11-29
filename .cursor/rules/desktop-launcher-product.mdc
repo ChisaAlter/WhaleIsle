@@ -1,6 +1,7 @@
 ---
 description: Desktop launcher is the cold-start gate — update ask, import, versions, plugin forensics
-alwaysApply: true
+globs: src/launcher/**,src/main-launcher/**,src/renderer/launcher*
+alwaysApply: false
 ---
 
 [docs/features/desktop-launcher.md](../../docs/features/desktop-launcher.md)

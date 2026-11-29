@@ -8,7 +8,7 @@
 | **last verified (window gate)** | 2026-09-29 |
 | **last verified** | 2026-11-08 |
 
-历史验证与变更记录见 [docs/history/harness-upstream-sync.md](../history/harness-upstream-sync.md)。
+历史验证与变更记录见 [docs/history/harness-upstream-sync.md](../history/README.md#harness-upstream-sync)。
 
 ## User paths
 
@@ -56,8 +56,8 @@
 ## Sources
 
 - Design: [设计语言](../design-language.md)
-- Spec / plan: [上游同步方案](../superpowers/plans/2026-08-18-harness-rc7-vendor-pin.md)
-- Decision: [alpha.2 桌面适配](../decisions/implemented/architecture/2026-09-18-harness-alpha2-desktop-adaptation.md)
-- Decision: [0.1.7-alpha.2 桌面适配](../decisions/implemented/architecture/2026-09-23-harness-017-desktop-adaptation.md)
-- Decision: [标题栏点击区域](../decisions/implemented/bug-fix/2026-09-23-titlebar-click-regions.md)
+- Spec / plan: [上游同步方案](../superpowers/ARCHIVE.md#2026-08-18-harness-rc7-vendor-pin)
+- Decision: [alpha.2 桌面适配](../decisions/implemented/architecture.md#2026-09-18-harness-alpha2-desktop-adaptation)
+- Decision: [0.1.7-alpha.2 桌面适配](../decisions/implemented/architecture.md#2026-09-23-harness-017-desktop-adaptation)
+- Decision: [标题栏点击区域](../decisions/implemented/bug-fix.md#2026-09-23-titlebar-click-regions)
 - Implementation entry: [harness-sync.js](../../src/shared/harness-sync.js)

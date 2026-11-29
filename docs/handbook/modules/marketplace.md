@@ -89,5 +89,5 @@ npm/GitHub/API token 在落盘前脱敏，仍建议分享前复核用户自定�
 
 ## 延伸阅读
 
-- [../../superpowers/specs/2026-08-25-marketplace-desktop-integration.md](../../superpowers/specs/2026-08-25-marketplace-desktop-integration.md)
-- [../../superpowers/specs/2026-08-18-marketplace-parity-design.md](../../superpowers/specs/2026-08-18-marketplace-parity-design.md)
+- [../../superpowers/specs/2026-08-25-marketplace-desktop-integration.md](../../superpowers/ARCHIVE.md#2026-08-25-marketplace-desktop-integration)
+- [../../superpowers/specs/2026-08-18-marketplace-parity-design.md](../../superpowers/ARCHIVE.md#2026-08-18-marketplace-parity-design)

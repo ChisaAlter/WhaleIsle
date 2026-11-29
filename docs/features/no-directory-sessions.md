@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-09-27 |
 
-历史验证与变更记录见 [docs/history/no-directory-sessions.md](../history/no-directory-sessions.md)。
+历史验证与变更记录见 [docs/history/no-directory-sessions.md](../history/README.md#no-directory-sessions)。
 
 ## User paths
 
@@ -53,9 +53,9 @@
 
 ## Sources
 
-- Decision: [blank Session reuse after presentation release](../decisions/implemented/bug-fix/2026-09-18-blank-session-reuse.md)
-- Decision: [Let the document tab read scratch-session files](../decisions/implemented/bug-fix/2026-09-23-scratch-cwd-document-tab-read.md)
-- Decision: [工作区列表加载中也可选择无工作目录](../decisions/implemented/bug-fix/2026-09-27-no-directory-pick-during-workspace-load.md)
+- Decision: [blank Session reuse after presentation release](../decisions/implemented/bug-fix.md#2026-09-18-blank-session-reuse)
+- Decision: [Let the document tab read scratch-session files](../decisions/implemented/bug-fix.md#2026-09-23-scratch-cwd-document-tab-read)
+- Decision: [工作区列表加载中也可选择无工作目录](../decisions/implemented/bug-fix.md#2026-09-27-no-directory-pick-during-workspace-load)
 
 - Agent Note：[2026-08-15-no-directory-task-sessions.md](../../vendor/deepseek-harness/.agents/notes/implemented/feature/2026-08-15-no-directory-task-sessions.md)
 - 合树背景：alpha.1/alpha.2 pin 时该 leftover 被上游覆盖（仅残留 `connectNoDirectory` 桩与 `menu.noDirectory` 文案），本卡在 alpha.4 上重建并加 marker 防再次丢失

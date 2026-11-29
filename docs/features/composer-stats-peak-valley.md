@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-09-29 |
 
-历史验证与变更记录见 [docs/history/composer-stats-peak-valley.md](../history/composer-stats-peak-valley.md)。
+历史验证与变更记录见 [docs/history/composer-stats-peak-valley.md](../history/README.md#composer-stats-peak-valley)。
 
 ## User paths
 
@@ -52,7 +52,7 @@
 
 ## Sources
 
-- Decision: [会话统计即时开关](../decisions/implemented/bug-fix/2026-09-29-session-stats-live-toggle.md)
+- Decision: [会话统计即时开关](../decisions/implemented/bug-fix.md#2026-09-29-session-stats-live-toggle)
 
 - Agent Note：[vendor/deepseek-harness/.agents/notes/implemented/feature/2026-08-29-composer-peak-valley-status.md](../../vendor/deepseek-harness/.agents/notes/implemented/feature/2026-08-29-composer-peak-valley-status.md)
 - Implementation entry：`ui-conversation/src/client/chat/PeakValleyRow.tsx`、`chat/peak-valley.ts`、`input/model-facts.ts`、`apply.ts`（settings 行 order 75 / dock 条目 order 2）；`ui-chat/src/client/chat/StatsPills.tsx`

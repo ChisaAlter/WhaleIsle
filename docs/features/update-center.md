@@ -6,7 +6,7 @@
 | **status** | `implemented` |
 | **last verified** | 2026-10-29 |
 
-历史验证与变更记录见 [docs/history/update-center.md](../history/update-center.md)。
+历史验证与变更记录见 [docs/history/update-center.md](../history/README.md#update-center)。
 
 ## 用户路径
 

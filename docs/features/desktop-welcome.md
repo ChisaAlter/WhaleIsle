@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-09-29 |
 
-历史验证与变更记录见 [docs/history/desktop-welcome.md](../history/desktop-welcome.md)。
+历史验证与变更记录见 [docs/history/desktop-welcome.md](../history/README.md#desktop-welcome)。
 
 ## User paths
 
@@ -39,9 +39,9 @@
 
 ## Sources
 
-- Decision: [Direct desktop entry](../decisions/implemented/product/2026-09-29-direct-desktop-entry.md)
+- Decision: [Direct desktop entry](../decisions/implemented/product.md#2026-09-29-direct-desktop-entry)
 
-- Decision: [Upstream desktop bridges](../decisions/implemented/architecture/2026-09-26-upstream-desktop-bridges.md)
-- Decision: [Welcome resource closure](../decisions/implemented/bug-fix/2026-09-29-welcome-resource-closure.md)
+- Decision: [Upstream desktop bridges](../decisions/implemented/architecture.md#2026-09-26-upstream-desktop-bridges)
+- Decision: [Welcome resource closure](../decisions/implemented/bug-fix.md#2026-09-29-welcome-resource-closure)
 - Design: [Desktop welcome](../design-language.md#桌面欢迎窗)
 - Implementation entry: `src/main/welcome-window.js`, `src/renderer/welcome.html`

@@ -60,5 +60,5 @@ macOS：`~/Library/Application Support/Deepseek-Harness-Desktop/`
 
 ## 延伸阅读
 
-- Spec：[../superpowers/specs/2026-08-22-desktop-dsh-home-design.md](../../superpowers/specs/2026-08-22-desktop-dsh-home-design.md)
+- Spec：[../superpowers/specs/2026-08-22-desktop-dsh-home-design.md](../../superpowers/ARCHIVE.md#2026-08-22-desktop-dsh-home-design)
 - [boot-lifecycle.md](boot-lifecycle.md)、[marketplace.md](marketplace.md)、[terminal.md](terminal.md)

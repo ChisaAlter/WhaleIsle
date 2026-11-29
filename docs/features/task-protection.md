@@ -13,7 +13,7 @@
 | **last verified** | 2026-09-27(续2) |
 | **last verified** | 2026-09-28 |
 
-历史验证与变更记录见 [docs/history/task-protection.md](../history/task-protection.md)。
+历史验证与变更记录见 [docs/history/task-protection.md](../history/README.md#task-protection)。
 
 后台长连接卡住更新、关闭和开关重启的事故见 [Postmortem 0002](../postmortem/0002-background-connections-block-drain.md)。
 
@@ -74,19 +74,19 @@
 
 ## Sources
 
-- Decision: [关闭遮罩绘制等待有界](../decisions/implemented/bug-fix/2026-10-01-closing-overlay-paint-deadline.md)
+- Decision: [关闭遮罩绘制等待有界](../decisions/implemented/bug-fix.md#2026-10-01-closing-overlay-paint-deadline)
 
-- Decision: [项目审查修复](../decisions/implemented/bug-fix/2026-09-30-project-audit-fixes.md)
+- Decision: [项目审查修复](../decisions/implemented/bug-fix.md#2026-09-30-project-audit-fixes)
 
-- Decision: [安装恢复边界](../decisions/implemented/bug-fix/2026-09-29-installation-recovery.md)
+- Decision: [安装恢复边界](../decisions/implemented/bug-fix.md#2026-09-29-installation-recovery)
 
-- Decision: [内置插件链接的幂等准备](../decisions/implemented/bug-fix/2026-09-29-desktop-plugin-links.md)
+- Decision: [内置插件链接的幂等准备](../decisions/implemented/bug-fix.md#2026-09-29-desktop-plugin-links)
 
-- Decision: [退出本地连接误报与确认移除](../decisions/implemented/bug-fix/2026-09-29-quit-transport-false-positive.md)
+- Decision: [退出本地连接误报与确认移除](../decisions/implemented/bug-fix.md#2026-09-29-quit-transport-false-positive)
 
-- Decision: [干净 CI 与 drain 生命周期修复](../decisions/implemented/bug-fix/2026-09-28-clean-ci-portability.md)
-- Decision: [任务保护协调器与 Host 接纳锁](../decisions/implemented/architecture/2026-09-25-task-protection-coordinator.md)
-- Decision: [启动器停止失效与控件互斥修复](../decisions/implemented/bug-fix/2026-09-27-launcher-stop-controls.md)
+- Decision: [干净 CI 与 drain 生命周期修复](../decisions/implemented/bug-fix.md#2026-09-28-clean-ci-portability)
+- Decision: [任务保护协调器与 Host 接纳锁](../decisions/implemented/architecture.md#2026-09-25-task-protection-coordinator)
+- Decision: [启动器停止失效与控件互斥修复](../decisions/implemented/bug-fix.md#2026-09-27-launcher-stop-controls)
 - Plan: `docs/superpowers/plans/2026-09-25-upstream-adoption-plan.md` §5–§6.4
 - Upstream seam: `vendor/deepseek-harness/apps/desktop-host/src/update-tasks.ts`、`quit-inspection.ts`、`packages/client/connection/src/index.ts`
 - Evidence: `docs/superpowers/evidence/2026-09-25-upstream-adoption/`（p0-baseline.md / producer-manifest.md / ledger.md）

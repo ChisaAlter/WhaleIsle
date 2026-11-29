@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-09-23 |
 
-历史验证与变更记录见 [docs/history/background-gradient.md](../history/background-gradient.md)。
+历史验证与变更记录见 [docs/history/background-gradient.md](../history/README.md#background-gradient)。
 
 ## User paths
 
@@ -62,7 +62,7 @@
 
 ## Sources
 
-- Decision: [背景特效预览复用画布规则](../decisions/implemented/bug-fix/2026-09-23-background-effect-preview.md)
+- Decision: [背景特效预览复用画布规则](../decisions/implemented/bug-fix.md#2026-09-23-background-effect-preview)
 
 - Reference: <https://ayase.cn/motion/#/component/background-gradient-animation>（Aceternity `BackgroundGradientAnimation` 移植；hard-light 循环光斑）
 - Design language: [../design-language.md](../design-language.md)；motion: [../motion.md](../motion.md)

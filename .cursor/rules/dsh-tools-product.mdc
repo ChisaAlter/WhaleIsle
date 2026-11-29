@@ -1,6 +1,7 @@
 ---
 description: Harness rejects malformed tool-call identities before persistence or execution
-alwaysApply: true
+globs: vendor/dsh-deepseek-tools/**,vendor/deepseek-harness/packages/core/tools/**,vendor/deepseek-harness/packages/llm/**
+alwaysApply: false
 ---
 
 [docs/features/dsh-tools.md](../../docs/features/dsh-tools.md)

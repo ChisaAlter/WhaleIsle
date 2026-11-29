@@ -8,13 +8,13 @@
 | **last verified (release lock)** | 2026-10-02 |
 | **last verified** | 2026-09-29 |
 
-历史验证与变更记录见 [docs/history/mobile-remote.md](../history/mobile-remote.md)。
+历史验证与变更记录见 [docs/history/mobile-remote.md](../history/README.md#mobile-remote)。
 
 ## 当前改造轮次（2026-09-06）
 
 **2026-10-04 Kotlin 原生迁移：** 用户要求 Android 改为 Kotlin 原生；现有 ChisaCode offer、认证和 E2EE wire 协议保持不变，由 Kotlin 实现通信与加密存储，Compose 接管聊天、工作区/目录/会话、Git 和设置。APK 不再内嵌 SPA，也没有旧版工作页入口；唯一升级读取器在原 asset origin 空白页迁移旧凭据与文字草稿，不执行 SPA、不联网。浏览器 Web 路径不变；实际构建与真机结果见对应 PR，历史验证不能认证本轮。
 
-用户已批准[Web 与 Android 交互改造计划](../superpowers/plans/2026-09-06-mobile-web-android-interaction.md)。该轮的 Web 与 Android 本地候选及「共享网页为唯一聊天实现」属于历史基线；T1 公网 Web、适用 T2 LAN、T3 真机整体验收未完成，历史“Android 不签 / Deferred”不作为原生迁移豁免。[分轨证据](../../tools/mobile-web-qa/results/2026-09-06-interaction/README.md)不继承历史 Pass。浏览器仍用 Web SPA，Android 已配对聊天改由 Compose 绘制；短面板、全屏任务、返回与触控命中区按设计语言手机节执行。
+用户已批准[Web 与 Android 交互改造计划](../superpowers/ARCHIVE.md#2026-09-06-mobile-web-android-interaction)。该轮的 Web 与 Android 本地候选及「共享网页为唯一聊天实现」属于历史基线；T1 公网 Web、适用 T2 LAN、T3 真机整体验收未完成，历史“Android 不签 / Deferred”不作为原生迁移豁免。[分轨证据](../../tools/mobile-web-qa/results/2026-09-06-interaction/README.md)不继承历史 Pass。浏览器仍用 Web SPA，Android 已配对聊天改由 Compose 绘制；短面板、全屏任务、返回与触控命中区按设计语言手机节执行。
 
 ## User paths
 
@@ -174,11 +174,11 @@
 
 ## Sources
 
-- Decision: [远程入口收束到账户菜单](../decisions/implemented/product/2026-09-23-remote-account-menu.md)
-- Decision: [手机远程改用 Claude 式页面结构](../decisions/implemented/product/2026-09-24-mobile-remote-claude-structure.md)
-- Decision: [Android 聊天主界面改为原生 Compose](../decisions/implemented/product/2026-09-29-mobile-native-chat.md)
+- Decision: [远程入口收束到账户菜单](../decisions/implemented/product.md#2026-09-23-remote-account-menu)
+- Decision: [手机远程改用 Claude 式页面结构](../decisions/implemented/product.md#2026-09-24-mobile-remote-claude-structure)
+- Decision: [Android 聊天主界面改为原生 Compose](../decisions/implemented/product.md#2026-09-29-mobile-native-chat)
 
-- 2026-09-08 新域名部署与公网 E2E：[远程服务器迁移记录](../qa/results/2026-09-08/remote-ayase-deployment.md)。
+- 2026-09-08 新域名部署与公网 E2E：[远程服务器迁移记录](../qa/results/ARCHIVE.md#2026-09-08)。
 
 - 2026-09-06 目录一致性复核：公网旧版模块的成员筛选缺失已定向部署修复，缓存版本 `20260906T034605Z`；本地与公网浏览器目录 fixture 均 Pass，三个发布文件的公网哈希一致。未替换桌面安装版，不记双端会话实机全量 Pass。证据见 [归档与目录差异](../../tools/mobile-web-qa/results/2026-09-06-session-catalog.md)；复测命令为 `node tools/mobile-web-qa/run-catalog-parity-qa.mjs <公网 SPA 根 URL>`。
 
@@ -194,4 +194,4 @@
 - 归档：[session-archive.md](session-archive.md)
 - Kill list：[_kill-http-remote](_kill-http-remote.md)
 - Web 全功能执行表：[../qa/mobile-remote-full-web-cases.md](../qa/mobile-remote-full-web-cases.md)
-- 缺陷修复计划：[2026-09-02-mobile-remote-defect-remediation.md](../superpowers/plans/2026-09-02-mobile-remote-defect-remediation.md)
+- 缺陷修复计划：[2026-09-02-mobile-remote-defect-remediation.md](../superpowers/ARCHIVE.md#2026-09-02-mobile-remote-defect-remediation)

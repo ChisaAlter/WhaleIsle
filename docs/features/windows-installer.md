@@ -7,7 +7,7 @@
 | **last verified (release process)** | 2026-10-02 |
 | **last verified** | 2026-09-20 |
 
-历史验证与变更记录见 [docs/history/windows-installer.md](../history/windows-installer.md)。
+历史验证与变更记录见 [docs/history/windows-installer.md](../history/README.md#windows-installer)。
 
 ## User paths
 
@@ -59,11 +59,11 @@
 | --- | --- |
 | Automated | `node --test src/main/installer-branding.test.js src/main/ci-isolation.test.js`：NSIS、资源与工作流接线；`npm run test:release`：冻结 SHA、核心/影响计划、真实资产摘要、安装签字与限制、CI 平台资格、续传以及首次 smoke 失败阻断。GitHub 实际运行结果另行记录。 |
 | Automated | `node --test scripts/check-release-assets.test.mjs`：32 项，含合法 v26/缺 legacy 通过、SHA256/大小/版本/tag/元数据 sha512/blockmap stem/重复 Setup/重复键/畸形 YAML/类型错误/遍历/远程与绝对 URL/超大元数据/缺失资产/符号链接/目录顶替/读取失败全部拒绝，以及四条**变异检验**（禁用 SHA256、SHA512、`files[].url` 名称比对、`files[].size` 比对后，变异副本必须接受出厂版会拒绝的坏资产集、且仍接受合法资产集） |
-| Manual / QA | `TC-INST-001`（GUI 安装走查）、`TC-INST-009`（`/S` 覆盖升级）、`TC-INST-010`（卸载）、`TC-INST-012/013` in [production-acceptance-test-cases.md](../qa/production-acceptance-test-cases.md)；每次改品牌位图后对 CI windows artifact 目检欢迎/许可/目录/完成/卸载五页——实机执行清单（artifact 下载/SHA256/逐页 checklist/zh_CN）固化在 [TC-INST-RUNBOOK.md](../qa/results/2026-08-25/installer-branding/TC-INST-RUNBOOK.md) |
+| Manual / QA | `TC-INST-001`（GUI 安装走查）、`TC-INST-009`（`/S` 覆盖升级）、`TC-INST-010`（卸载）、`TC-INST-012/013` in [production-acceptance-test-cases.md](../qa/production-acceptance-test-cases.md)；每次改品牌位图后对 CI windows artifact 目检欢迎/许可/目录/完成/卸载五页——实机执行清单（artifact 下载/SHA256/逐页 checklist/zh_CN）固化在 [TC-INST-RUNBOOK.md](../qa/results/ARCHIVE.md#2026-08-25) |
 
 ## Sources
 
-- Decision: [统一鲸鱼品牌资源](../decisions/implemented/product/2026-09-18-whale-brand-assets.md)，[对外应用名统一为 Whale Isle](../decisions/implemented/product/2026-09-25-whale-isle-application-name.md)，[晋级前由共享的只读校验器核对发布资产](../decisions/proposed/process/2026-09-20-release-asset-validation.md)，[发布与晋级工作流使用不可变 action 版本](../decisions/proposed/process/2026-09-19-workflow-action-sha-pinning.md)
+- Decision: [统一鲸鱼品牌资源](../decisions/implemented/product.md#2026-09-18-whale-brand-assets)，[对外应用名统一为 Whale Isle](../decisions/implemented/product.md#2026-09-25-whale-isle-application-name)，[晋级前由共享的只读校验器核对发布资产](../decisions/proposed/ARCHIVE-2026-09.md#2026-09-20-release-asset-validation)，[发布与晋级工作流使用不可变 action 版本](../decisions/proposed/ARCHIVE-2026-09.md#2026-09-19-workflow-action-sha-pinning)
 
 - Design: [design-language.md](../design-language.md)（官方浅色表 / 品牌蓝仅强调 / 鲸鱼娘大头徽标；安装器 chrome 对齐「桌面启动器」一节，不是启动页仪器画布），[dsh-webui-tokens.css](../../src/shared/dsh-webui-tokens.css)，`assets/whale-head.png`（用户提供的品牌源图）
 - Spec: electron-builder NSIS 选项（assisted installer 默认无欢迎页、默认 `nsis3-metro.bmp` 侧栏——本卡替换为品牌资产）

@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-09-29 |
 
-历史验证与变更记录见 [docs/history/window-motion.md](../history/window-motion.md)。
+历史验证与变更记录见 [docs/history/window-motion.md](../history/README.md#window-motion)。
 
 ## User paths
 
@@ -45,8 +45,8 @@
 
 ## Sources
 
-- Decision: [圆角与动画同时保留](../decisions/implemented/bug-fix/2026-09-29-rounded-window-motion.md)
+- Decision: [圆角与动画同时保留](../decisions/implemented/bug-fix.md#2026-09-29-rounded-window-motion)
 - Design: [设计语言](../design-language.md)
 - Handbook: [窗口与 Chrome](../handbook/modules/window-chrome.md)
-- QA: [2026-09-29 纠正验证](../qa/results/2026-09-29-corner-motion/README.md)
+- QA: [2026-09-29 纠正验证](../qa/results/ARCHIVE.md#2026-09-29-corner-motion)
 - Implementation entry: `src/main/window.js`、`src/main/chrome.js`

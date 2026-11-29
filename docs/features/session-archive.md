@@ -7,7 +7,7 @@
 | **last verified (archive filters)** | 2026-10-06 |
 | **last verified** | 2026-09-23 |
 
-历史验证与变更记录见 [docs/history/session-archive.md](../history/session-archive.md)。
+历史验证与变更记录见 [docs/history/session-archive.md](../history/README.md#session-archive)。
 
 ## User paths
 
@@ -61,6 +61,6 @@
 
 - Decision: none
 
-- Spec / plan: [2026-08-23-github-issues-17-18-19.md](../superpowers/plans/2026-08-23-github-issues-17-18-19.md)
+- Spec / plan: [2026-08-23-github-issues-17-18-19.md](../superpowers/ARCHIVE.md#2026-08-23-github-issues-17-18-19)
 - Agent Note（已归档）: `vendor/deepseek-harness/.agents/notes/archived/feature/2026-07-31-session-archive-global-set.md`
 - Delete: `vendor/deepseek-harness/.agents/notes/implemented/feature/2026-08-23-archived-session-delete.md`

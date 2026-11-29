@@ -31,4 +31,4 @@
 
 ## 延伸阅读
 
-- [../superpowers/specs/2026-08-19-wallpaper-gallery-window-design.md](../../superpowers/specs/2026-08-19-wallpaper-gallery-window-design.md)
+- [../superpowers/specs/2026-08-19-wallpaper-gallery-window-design.md](../../superpowers/ARCHIVE.md#2026-08-19-wallpaper-gallery-window-design)

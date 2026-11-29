@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-11-01 |
 
-历史验证与变更记录见 [docs/history/running-spinner-cost.md](../history/running-spinner-cost.md)。
+历史验证与变更记录见 [docs/history/running-spinner-cost.md](../history/README.md#running-spinner-cost)。
 
 ## User paths
 

@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-09-27 |
 
-历史验证与变更记录见 [docs/history/close-behavior.md](../history/close-behavior.md)。
+历史验证与变更记录见 [docs/history/close-behavior.md](../history/README.md#close-behavior)。
 
 ## User paths
 
@@ -43,7 +43,7 @@
 
 ## Sources
 
-- Decision: [2026-09-27-tray-close-once-toast](../decisions/implemented/product/2026-09-27-tray-close-once-toast.md)
-- Decision: [2026-09-26-upstream-desktop-bridges](../decisions/implemented/architecture/2026-09-26-upstream-desktop-bridges.md)（`TrayHideNotice` 移植来源）
+- Decision: [2026-09-27-tray-close-once-toast](../decisions/implemented/product.md#2026-09-27-tray-close-once-toast)
+- Decision: [2026-09-26-upstream-desktop-bridges](../decisions/implemented/architecture.md#2026-09-26-upstream-desktop-bridges)（`TrayHideNotice` 移植来源）
 - Handbook: [tray-update](../handbook/modules/tray-update.md)
 - Implementation entry: `src/main/background-notice.js`、`src/main/index.js` `bindMainClose`

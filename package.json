@@ -58,7 +58,8 @@
     "test:tools": "node --test \"scripts/**/*.test.mjs\"",
     "eval:harness": "node scripts/eval-harness.mjs",
     "test:eval-harness": "node --test scripts/eval-harness.test.mjs",
-    "docs:check": "node scripts/verify-md-links.mjs"
+    "docs:check": "node scripts/verify-md-links.mjs",
+    "check:guards": "node scripts/check-regression-guards.mjs"
   },
   "engines": {
     "node": "^24.22.3 || >=26.13.1"

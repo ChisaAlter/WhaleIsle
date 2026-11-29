@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-11-18 |
 
-历史验证与变更记录见 [docs/history/transparent-theme.md](../history/transparent-theme.md)。
+历史验证与变更记录见 [docs/history/transparent-theme.md](../history/README.md#transparent-theme)。
 
 ## User paths
 
