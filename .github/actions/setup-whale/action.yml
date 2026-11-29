@@ -105,6 +105,7 @@ runs:
           vendor/deepseek-harness/apps/cli/lib
           vendor/deepseek-harness/apps/desktop/lib
           vendor/deepseek-harness/apps/desktop-host/lib
+          vendor/deepseek-harness/apps/plugin-market-generator/lib
           vendor/deepseek-harness/apps/web/dist
         key: dsh-stages-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vendor/harness-upstream.json', 'vendor/deepseek-harness/pnpm-lock.yaml', 'vendor/deepseek-harness/package.json', 'vendor/deepseek-harness/tsconfig*.json', 'vendor/deepseek-harness/tsdown.config.ts') }}-${{ hashFiles('vendor/deepseek-harness/packages/**/src/**', 'vendor/deepseek-harness/packages/client/ui-codex-sidebar/lib/**', 'vendor/deepseek-harness/apps/**/src/**', 'vendor/deepseek-harness/native/system/**', 'vendor/deepseek-harness/scripts/**') }}
         restore-keys: |
