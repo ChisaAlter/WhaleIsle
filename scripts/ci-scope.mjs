@@ -44,7 +44,7 @@ function isHarnessTrigger(path) {
     /^vendor\/harness-upstream\.json$/.test(path) ||
     /^src\/shared\/harness-(?:desktop-forks.*|upstream\.js)$/.test(path) ||
     /^scripts\/(?:setup-harness\.js|sync-upstream\.js|check-skip-compose-contract\.js|check-built-shell\.mjs)$/.test(path) ||
-    /^(?:\.nvmrc|\.github\/workflows\/test\.yml|\.github\/actions\/)/.test(path)
+    /^(?:\.nvmrc|\.github\/actions\/)/.test(path)
 }
 
 /**
