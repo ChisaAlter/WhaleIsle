@@ -19,6 +19,11 @@ test('desktop code gets product and typecheck checks without the upstream matrix
   assert.deepEqual(selectChecks(['src/launcher/components/index.js', 'src/main/update.test.js']),
     { product: true, harness: false, vendor_plugins: false, whale_web: false, tools: true, motion: false })
 })
+test('desktop CI scheduling changes run Windows and tools without rebuilding the upstream matrix', () => {
+  assert.deepEqual(selectChecks(['.github/workflows/test.yml', 'scripts/ci-scope.mjs']),
+    { product: true, harness: false, vendor_plugins: false, whale_web: false, tools: true, motion: false })
+  assert.equal(selectChecks(['.github/workflows/test.yml', 'vendor/deepseek-harness/apps/web/src/index.ts']).harness, true)
+})
 test('relocated ACP source and tests retain plugin checks while its docs stay lightweight', () => {
   for (const file of ['dsh-acp/lib/index.js', 'dsh-acp/tests/plugin.test.mjs']) {
     assert.deepEqual(selectChecks([file]), { product: true, harness: false, vendor_plugins: true, whale_web: false, tools: false, motion: false })
