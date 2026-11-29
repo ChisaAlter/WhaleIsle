@@ -11,6 +11,9 @@ const { withOwnedTempDir } = require('../src/shared/fs-safe.js');
 if (process.env.NODE_PATH) require('node:module').Module._initPaths();
 const electron = require('electron');
 
+/** @typedef {{file: string, range: string|undefined, socketClosed: boolean, res: import('node:http').ServerResponse, bytes: number}} FixtureRequest */
+/** @typedef {{range: string|undefined, response: boolean, status?: number, bytes: number, earlyClose: boolean}} WireRequest */
+
 async function bounded(pending, label, ms = 2000) {
   let timer;
   try {
@@ -84,7 +87,11 @@ async function runNative() {
           const file = new URL(req.url, 'http://127.0.0.1').pathname.slice(1), f = active;
           const record = { file, range: req.headers.range, socketClosed: false, res, bytes: 0 };
           f.requests.push(record);
-          const stalled = () => { f.stalled = record; req.socket.once('close', () => { record.socketClosed = true; }); };
+          const stalled = () => {
+            f.stalled = record;
+            req.socket.once('close', () => { record.socketClosed = true; });
+            f.observeServerStall();
+          };
           if (file === 'full-sums') { res.end(`${newHash}  ${asset}`); }
           else if (file === 'full.exe') {
             const offset = Number(/^bytes=(\d+)-$/.exec(req.headers.range || '')?.[1] || 0);
@@ -147,14 +154,27 @@ async function runNative() {
         updater.quitAndInstall = updater.install = updater.doInstall = () => forbid('installation');
         const options = updater.createProviderRuntimeOptions.bind(updater);
         updater.createProviderRuntimeOptions = () => ({ ...options(), platform: 'win32' });
-        const executor = updater.httpExecutor = new ElectronHttpExecutor(), wire = [];
+        const executor = updater.httpExecutor = new ElectronHttpExecutor();
+        /** @type {WireRequest[]} */
+        const wire = [];
+        /** @type {() => void} */
+        let resolveStall;
+        /** @type {Promise<'stalled'>} */
+        const stalledOnWire = new Promise(resolve => { resolveStall = () => resolve('stalled'); });
+        let serverStalled = false;
+        const observeStall = () => {
+          if (serverStalled && (mode === 'metadata' || wire.some(w => w.range && w.response
+            && (mode === 'error' ? w.status === 503 : w.bytes === 10)))) resolveStall();
+        };
         executor.download = async () => forbid('whole-file executor.download');
         const createRequest = executor.createRequest;
         executor.createRequest = function (opts, callback) {
+          /** @type {WireRequest} */
           const event = { range: opts.headers?.range, response: false, bytes: 0, earlyClose: false }; wire.push(event);
           const request = createRequest.call(this, opts, response => {
             event.response = true; event.status = response.statusCode;
-            response.on('data', chunk => { event.bytes += chunk.length; });
+            response.on('data', chunk => { event.bytes += chunk.length; observeStall(); });
+            observeStall();
             callback(response);
           });
           request.once('close', () => { event.earlyClose = !event.response; });
@@ -167,7 +187,9 @@ async function runNative() {
             checksumUrl: base + 'base-sums', blockmapUrl: base + oldAsset + '.blockmap' }) };
         const helper = await updater.getOrCreateDownloadHelper();
         assert.equal(helper.cacheDir, cache);
-        active = { name, mode, requests: [], wire, updater, helper, cache,
+        active = { name, mode, requests: /** @type {FixtureRequest[]} */ ([]), wire, updater, helper, cache, stalledOnWire,
+          stalled: /** @type {FixtureRequest | undefined} */ (undefined),
+          observeServerStall: () => { serverStalled = true; observeStall(); },
           run: (signal, timeoutMs = 8000, watchdog = false) => downloadLatestViaUpdater({ expectedCheck: target, signal, timeoutMs }, null,
             watchdog ? { ...deps, requestSetTimeout: (fn, ms) => setTimeout(fn, ms === 45000 || ms === 20000 ? 250 : ms),
               requestClearTimeout: clearTimeout } : deps) };
@@ -198,15 +220,19 @@ async function runNative() {
         ['range-503-unfinished-body', 'error'], ['budget-timeout-retry', 'timeout']]) {
         const f = await fixture(name, mode), controller = new AbortController();
         const pending = f.run(controller.signal, mode === 'timeout' ? 1000 : 8000);
-        await until(() => f.stalled && (mode === 'metadata' || f.wire.some(w => w.range && w.response
-          && (mode === 'error' ? w.status === 503 : w.bytes === 10))), `${name}: stall must occur`);
-        assert.equal(f.stalled.res.writableEnded, false, 'server has not ended the stalled response');
-        if (mode === 'metadata') { assert.equal(f.stalled.res.headersSent, false); assert.equal(ranges(f).length, 0); }
-        else { assert.equal(f.stalled.bytes, 10); assert.equal(f.stalled.res.headersSent, true); }
+        // The download already owns the deadline. Await the actual wire event
+        // or report the download result if it settles before reaching the stall.
+        const observed = await Promise.race([f.stalledOnWire, pending]);
+        assert.ok(observed === 'stalled', `${name}: download settled before stall: ${JSON.stringify(observed)}`);
+        const stalled = f.stalled;
+        assert.ok(stalled, 'server has a stalled response');
+        assert.equal(stalled.res.writableEnded, false, 'server has not ended the stalled response');
+        if (mode === 'metadata') { assert.equal(stalled.res.headersSent, false); assert.equal(ranges(f).length, 0); }
+        else { assert.equal(stalled.bytes, 10); assert.equal(stalled.res.headersSent, true); }
         const earlyClose = f.wire.some(w => w.range && w.earlyClose);
         if (mode === 'range') assert.ok(earlyClose, 'real Electron close precedes response');
         if (mode === 'range' || mode === 'metadata') {
-          assert.equal(f.stalled.socketClosed, false, 'connection is still stalled before user cancellation');
+          assert.equal(stalled.socketClosed, false, 'connection is still stalled before user cancellation');
           assert.equal(f.updater[mode === 'range' ? 'downloadPromise' : 'checkForUpdatesPromise'] != null, true);
         }
         const start = Date.now();
@@ -214,11 +240,11 @@ async function runNative() {
         const result = await bounded(pending, `${name}: operation must settle`);
         const reason = mode === 'error' ? 'HTTP_ERROR_503' : mode === 'timeout' ? 'timeout' : 'cancelled';
         assert.equal(result.ok, false); assert.equal(result.reason, reason, result.message);
-        await until(() => f.stalled.socketClosed, `${name}: actual server socket must close`);
+        await until(() => stalled.socketClosed, `${name}: actual server socket must close`);
         assert.equal(f.updater.checkForUpdatesPromise, null, 'metadata cleanup'); invariant(f);
         const settledMs = Date.now() - start;
         if (mode !== 'error') await retry(f);
-        cases.push({ name, result: 'passed', reason, settledMs, ranges: ranges(f).length, socketClosed: f.stalled.socketClosed,
+        cases.push({ name, result: 'passed', reason, settledMs, ranges: ranges(f).length, socketClosed: stalled.socketClosed,
           ...(mode === 'range' ? { closeBeforeResponse: earlyClose } : {}) });
       }
       for (const mode of ['ignored-range', 'wrong-range', 'idle', 'headers']) {
