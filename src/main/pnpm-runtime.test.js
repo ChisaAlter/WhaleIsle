@@ -43,7 +43,8 @@ test('plain Node CLI runner import chain is shipped outside the Electron archive
 test('built dsh installs and removes an offline bundle from paths with Chinese and spaces', { timeout: 120000 }, async t => {
   if (!requirePrerequisite(t, harnessWorkspace())) return;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-pnpm-中文 路径-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  // The CLI has closed, but Windows can still be releasing executable handles.
+  t.after(() => fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
   const runtime = path.join(dir, '软件 WhaleIsle');
   fs.mkdirSync(runtime);
   const node = path.join(runtime, path.basename(process.execPath));
