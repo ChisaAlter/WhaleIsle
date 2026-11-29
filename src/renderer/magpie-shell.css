@@ -4,6 +4,12 @@
 
 html {
   --caption-h: 38px;
+  /* Match the Magpie Web canvas under the native view and around its clipped corners. */
+  --magpie-web-canvas: #f4f4f6;
+}
+
+html[data-ds-dark-theme] {
+  --magpie-web-canvas: #1a1a1e;
 }
 
 html, body {
@@ -19,7 +25,7 @@ body {
   position: relative;
   border-radius: 20px;
   corner-shape: round;
-  background: var(--dsw-alias-bg-base);
+  background: var(--magpie-web-canvas);
 }
 
 body::after {
@@ -43,93 +49,119 @@ html[data-window-maximized] body::after {
 }
 
 .magpie-topbar {
-  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  height: 38px;
-  padding: 0 124px 0 14px;
-  background: var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1));
-  border-bottom: 1px solid var(--dsw-alias-border-l1);
+  gap: 12px;
+  height: var(--caption-h);
+  padding-inline: 18px 8px;
+  background: var(--dsw-specific-sidebar-fill);
+  border-bottom: var(--dsh-window-hairline, 1px) solid var(--dsw-alias-border-l2);
   -webkit-app-region: drag;
   user-select: none;
 }
 
 html[data-platform="darwin"] .magpie-topbar {
-  padding: 0 14px 0 84px;
+  padding-inline: 84px 12px;
 }
 
 .magpie-brand {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   min-width: 0;
-}
-
-.magpie-title {
   font-size: 13px;
-  font-weight: 600;
-  line-height: 20px;
-  color: var(--dsw-alias-label-primary);
-}
-
-.magpie-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 8px;
-  border-radius: 999px;
-  font-size: 11px;
-  line-height: 16px;
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 14%, transparent);
-  color: var(--dsw-alias-state-business-primary);
+  font-weight: 550;
   white-space: nowrap;
 }
 
-.magpie-badge[hidden] {
-  display: none;
+.magpie-brand img {
+  flex: none;
+  object-fit: contain;
 }
 
-.magpie-version {
-  font-size: 11px;
+.magpie-brand span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.magpie-tools,
+.magpie-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.magpie-meta {
+  font-size: 12px;
   line-height: 16px;
   color: var(--dsw-alias-label-secondary);
   white-space: nowrap;
 }
 
-.magpie-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.magpie-version {
+  font-variant-numeric: tabular-nums;
+}
+
+.magpie-ownership:not([hidden]) + .magpie-version {
+  padding-inline-start: 8px;
+  border-inline-start: var(--dsh-window-hairline, 1px) solid var(--dsw-alias-border-l2);
+}
+
+.magpie-reload {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: var(--dsw-radius-button-sm);
+  border: 0;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
   -webkit-app-region: no-drag;
 }
 
-.magpie-btn {
-  height: 28px;
-  padding: 0 12px;
-  border-radius: var(--dsw-radius-button-sm);
-  border: 1px solid var(--dsw-alias-border-l2);
-  background: transparent;
-  color: var(--dsw-alias-label-primary);
-  font: inherit;
-  font-size: 12px;
-  line-height: 18px;
-  cursor: pointer;
+.magpie-reload svg {
+  width: 16px;
+  height: 16px;
+  pointer-events: none;
 }
 
-.magpie-btn:focus-visible {
+.magpie-reload:focus-visible {
   outline: 2px solid var(--dsw-alias-state-business-primary);
   outline-offset: -2px;
 }
 
-.magpie-btn:hover {
+.magpie-reload:hover {
   background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
 }
 
-.magpie-btn[hidden] {
-  display: none;
+.magpie-reload:active {
+  background: var(--dsw-alias-border-l2);
 }
 
 .window-controls {
-  padding: 3px 8px;
+  position: static;
+  height: auto;
+  padding: 0;
+}
+
+@media (max-width: 380px) {
+  .magpie-ownership {
+    display: none;
+  }
+
+  .magpie-ownership:not([hidden]) + .magpie-version {
+    padding-inline-start: 0;
+    border-inline-start: 0;
+  }
+}
+
+@media (max-width: 290px) {
+  .magpie-meta {
+    display: none;
+  }
 }

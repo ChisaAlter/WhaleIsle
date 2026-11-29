@@ -77,6 +77,21 @@ afterEach(() => {
 })
 
 describe('build stage credentials', () => {
+  it('rebuilds the Host compiler when archived marketplace declarations are missing', async () => {
+    const root = repository()
+    const environment = { DSH_CLIENT_COMMIT_HASH: 'aaaaaaa' }
+    const generator = resolve(root, 'apps/plugin-market-generator')
+    mkdirSync(resolve(generator, 'src'), { recursive: true })
+    mkdirSync(resolve(generator, 'lib/types'), { recursive: true })
+    writeFileSync(resolve(generator, 'src/generate.ts'), 'export const generate = () => 1\n')
+    const declaration = resolve(generator, 'lib/types/generate.d.ts')
+    writeFileSync(declaration, 'export declare const generate: () => number\n')
+    await recordAll(root, environment)
+    rmSync(declaration)
+    await expect(stagesToRun(root, environment, readStageCredentials(root)))
+      .resolves.toEqual(['host', 'client', 'web'])
+  })
+
   it('rebuilds the Client copy gate when a terminal payload is missing', async () => {
     const root = repository()
     const environment = { DSH_CLIENT_COMMIT_HASH: 'aaaaaaa' }

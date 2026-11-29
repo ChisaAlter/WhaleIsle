@@ -13,15 +13,21 @@
 <body>
   <header class="magpie-topbar">
     <div class="magpie-brand">
-      <span class="magpie-title">Magpie</span>
-      <span class="magpie-badge" id="magpie-ownership"></span>
-      <span class="magpie-version" id="magpie-version"></span>
+      <img src="../../assets/whale-head.png" alt="" width="16" height="16" />
+      <span>WhaleIsle</span>
     </div>
-    <div class="magpie-actions">
-      <button type="button" class="magpie-btn" id="magpie-update-btn" hidden>有新版本</button>
-      <button type="button" class="magpie-btn" id="magpie-reload-btn" title="重新加载页面">刷新</button>
+    <div class="magpie-tools">
+      <div class="magpie-meta" role="group" aria-label="Magpie 实例信息">
+        <span class="magpie-ownership" id="magpie-ownership" hidden></span>
+        <span class="magpie-version" id="magpie-version" hidden></span>
+      </div>
+      <button type="button" class="magpie-reload" id="magpie-reload-btn" title="重新加载 Magpie" aria-label="重新加载 Magpie">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M13.5 7A5.6 5.6 0 1 0 13 10.5M13.5 2.8V7H9.3" />
+        </svg>
+      </button>
+      <div class="window-controls"></div>
     </div>
-    <div class="window-controls"></div>
   </header>
   <script src="../shared/dom.js"></script>
   <script src="window-controls.js"></script>

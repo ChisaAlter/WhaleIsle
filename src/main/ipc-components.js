@@ -66,12 +66,8 @@ function register({ handle, send, onQuitCommit }) {
     if (!isBridge(id)) return svc.update(id, progress(event, id));
     const previousUrl = bridge.state()?.url;
     const result = await bridge.update(progress(event, id));
-    if (result?.externalUrl) {
-      await require('./open-external').openExternalHttp(result.externalUrl);
-      return result;
-    }
     // A failed switch can restore the old version on a new management URL.
-    if (result.ok || bridge.state()?.url !== previousUrl) require('./magpie-window').closeMagpieWindow();
+    if ((result.ok && !result.message) || bridge.state()?.url !== previousUrl) require('./magpie-window').closeMagpieWindow();
     return result;
   });
 
@@ -101,8 +97,6 @@ function register({ handle, send, onQuitCommit }) {
       url: result.url,
       ownership: result.ownership || row?.ownership,
       version: result.version || row?.installedVersion,
-      latestVersion: row?.latest || '',
-      externalUpdateUrl: row?.capabilities?.externalUpdateUrl || '',
       onClose: typeof bridge.stopCompanion === 'function' ? () => { void bridge.stopCompanion(); } : null,
     });
     return { ok: true };

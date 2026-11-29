@@ -13,6 +13,7 @@ const {
   MAGPIE_ID, platformAssetName, resolveMagpieConfigDir,
 } = require('./platform');
 const { resolveLatestMagpieRelease } = require('./release');
+const { updateExternalMagpie } = require('./external-update');
 const { EPHEMERAL_RUNTIME_ENTRIES, detectMagpieState, hasSharedUserConfig, probeConcurrency } = require('./detect');
 const {
   detachMagpieDshChannels, readDshDefaultModel, remapDshDefaultModel, syncDshToMagpieGateway,
@@ -62,23 +63,18 @@ function buildUnsupportedRow(platform, arch) {
     state: 'unsupported', ownership: 'managed', source: 'official', kind: 'service',
     pid: null, url: '', updateAvailable: false, configurable: false,
     message: `Magpie 暂不支持当前平台（${platform}-${arch}）。`,
-    capabilities: {
-      canInstall: false, canStart: false, canStop: false, canOpen: false,
-      canUpdate: false, canRollback: false, canUninstall: false, canDeleteData: false,
-      externalUpdateUrl: '',
-    },
+    capabilities: buildCapabilities({ detected: {}, supported: false }),
   };
 }
 
 /** @param {any} opts */
-function buildCapabilities({ rec, detected, rel, supported, isExternal, updateAvailable }) {
+function buildCapabilities({ rec, detected, supported, isExternal, updateAvailable = false }) {
   const hasRec = Boolean(rec);
   const running = Boolean(detected.running);
   if (isExternal) {
     return {
       canInstall: false, canStart: false, canStop: false, canOpen: true,
-      canUpdate: false, canRollback: false, canUninstall: false, canDeleteData: false,
-      externalUpdateUrl: updateAvailable ? (rel?.releaseUrl || '') : '',
+      canUpdate: supported && Boolean(detected.gateway?.version), canRollback: false, canUninstall: false, canDeleteData: false,
     };
   }
   return {
@@ -90,7 +86,6 @@ function buildCapabilities({ rec, detected, rel, supported, isExternal, updateAv
     canRollback: Boolean(rec?.previous),
     canUninstall: hasRec,
     canDeleteData: hasRec && (!detected.sharedConfig || Boolean(rec?.managedOnly)),
-    externalUpdateUrl: '',
   };
 }
 
@@ -128,12 +123,12 @@ function buildComponentRow(ctx) {
   if (!rec && !isExternal && !supported) return buildUnsupportedRow(platform, arch);
 
   const { currentVersion, latestVersion, updateAvailable } = resolveRowVersions(rec, detected, rel, isExternal);
-  const gwPid = detected.gateway ? detected.gateway.pid : null;
+  const capabilities = buildCapabilities({ rec, detected, supported, isExternal, updateAvailable });
   return {
     id: MAGPIE_ID,
     name: 'Magpie',
     description: '复用或托管官方 Magpie 网关，统一管理多供应商、订阅账号、路由与 DSH 接入。',
-    version: latestVersion || currentVersion || '0.0.0',
+    version: currentVersion || latestVersion || '0.0.0',
     installedVersion: currentVersion,
     latest: latestVersion,
     previousVersion: isExternal || !rec ? '' : (rec.previous || ''),
@@ -141,13 +136,13 @@ function buildComponentRow(ctx) {
     ownership: detected.ownership,
     source: 'official',
     kind: 'service',
-    pid: gwPid ?? detected.managedPid ?? null,
+    pid: detected.gateway?.pid ?? detected.managedPid ?? null,
     companionPid: detected.companionPid ?? null,
     url: detected.webUrl || '',
     updateAvailable,
-    configurable: Boolean(rec || isExternal),
-    message: catalogError || lastNotice || resolveLegacyHint(rec, detected, desktopState),
-    capabilities: buildCapabilities({ rec, detected, rel, supported, isExternal, updateAvailable }),
+    configurable: capabilities.canOpen,
+    message: (isExternal ? '' : catalogError) || lastNotice || resolveLegacyHint(rec, detected, desktopState),
+    capabilities,
   };
 }
 
@@ -212,7 +207,7 @@ function createMagpieService(deps = {}) {
   let cachedDetected = null;
 
   const installed = () => readJsonSafe(installedFile);
-  const emit = (/** @type {Function | undefined} */ fn, /** @type {string} */ phase, /** @type {number} */ percent, message = '') => {
+  const emit = (/** @type {Function | undefined} */ fn, /** @type {string} */ phase, /** @type {number | undefined} */ percent, message = '') => {
     fn?.({ id: MAGPIE_ID, phase, percent, message });
   };
 
@@ -649,7 +644,15 @@ function createMagpieService(deps = {}) {
     return locked(async () => {
       const current = await inspect();
       if (current.ownership === 'external' || current.ownership === 'external-ui-companion') {
-        return { ok: true, externalUrl: catalog?.release?.releaseUrl || '' };
+        if (!supported || !current.gateway?.version) throw new Error('无法更新当前本机 Magpie。');
+        await assertIdleBeforeStop(current.gateway.addr);
+        const message = await updateExternalMagpie({
+          ...deps, gateway: current.gateway, root, configDir, platform, runTool,
+          report: (/** @type {string} */ phase, /** @type {number | undefined} */ percent) => emit(progress, phase, percent),
+        });
+        await inspect();
+        emit(progress, 'done', 100);
+        return { ok: true, component: row(), ...(message ? { message } : {}) };
       }
       const rec = installed();
       if (!rec) throw new Error('请先安装 Magpie');
