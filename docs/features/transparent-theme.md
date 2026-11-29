@@ -19,7 +19,7 @@
 
 ## Invariants
 
-- 持久化字段是 `ui-theme` 设置节的 `transparentTheme`（boolean，默认 false）；schema 在 `theme-settings.ts`。
+- 持久化字段是 `ui-theme` 设置节的 `glassOpacity`（滑杆范围 `40–100`，默认取最左端 `40%`，`DEFAULT_GLASS_OPACITY = MIN_GLASS_OPACITY`）与 `transparentTheme`（boolean，默认 false）；schema 在 `theme-settings.ts`。
 - **壁纸门控**：无有效壁纸 data URL 时 flag 惰性 —— `--dsw-alias-glass-opacity` 与表面混色仍走玻璃滑杆，否则菜单/对话框会在不透明画布上隐形。
 - 生效 = `mixWallpaperSurfaces(tokens, mode, TRANSPARENT_GLASS_SOLIDITY /* 0 */)` + `--dsw-alias-glass-opacity: 0%`；不是新皮肤，不新增 token 名。
 - 终端 pane（`--dsw-alias-terminal-pane`）吃独立的 `terminalOpacity` 持久化字段（40–100，默认 `TERMINAL_PANE_MIN_SOLIDITY`=75），不随玻璃滑杆；本主题 0% 实心度输入下仍按该值混色 —— 75 只是默认与可读性提示线，低于它的显式取值被尊重，无单元格背景的 TUI 选中行由用户自担风险；显式 SGR 单元格背景仍画实心。

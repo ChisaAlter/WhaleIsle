@@ -64,8 +64,8 @@ describe('elevation tokens', () => {
       .filter(rule => rule.selectors.includes(selector))
       .flatMap(rule => rule.declarations)
       .findLast(([property]) => property === token)?.[1]
-    expect(value('body', '--dsw-alias-glass-opacity')).toBe('80%')
-    expect(value('body[data-ds-dark-theme]', '--dsw-alias-glass-opacity')).toBe('80%')
+    expect(value('body', '--dsw-alias-glass-opacity')).toBe('40%')
+    expect(value('body[data-ds-dark-theme]', '--dsw-alias-glass-opacity')).toBe('40%')
     for (const [selector, token, rgb] of [
       ['body', '--dsw-menu-surface-fill', '252 253 254'],
       ['body[data-ds-dark-theme]', '--dsw-menu-surface-fill', '48 49 54'],

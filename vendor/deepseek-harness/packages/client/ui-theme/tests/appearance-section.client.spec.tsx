@@ -365,7 +365,7 @@ describe('AppearanceSection', () => {
     fireEvent.change(screen.getByRole('slider', { name: '玻璃透明度' }), { target: { value: '55' } })
     expect(b.setGlassOpacity).toHaveBeenCalledWith(55)
     fireEvent.click(screen.getAllByRole('button', { name: '重置' })[0]!)
-    expect(b.setGlassOpacity).toHaveBeenCalledWith(80)
+    expect(b.setGlassOpacity).toHaveBeenCalledWith(40)
 
     const fonts = screen.getAllByPlaceholderText('系统默认')
     fireEvent.change(fonts[0]!, { target: { value: 'Inter' } })

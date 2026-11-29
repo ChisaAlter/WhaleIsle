@@ -75,7 +75,7 @@ describe('ThemeRuntime', () => {
     // jsdom matchMedia is absent; system resolves to light.
     expect(snapshot.active.id).toBe('deepseek')
     expect(snapshot.active.colorScheme).toBe('light')
-    expect(snapshot.active.tokens).toMatchObject({ '--dsw-alias-glass-opacity': '80%' })
+    expect(snapshot.active.tokens).toMatchObject({ '--dsw-alias-glass-opacity': '40%' })
     expect(snapshot.activeLightThemeId).toBe('deepseek')
     expect(snapshot.activeDarkThemeId).toBe('deepseek')
     expect(snapshot.themes.map(t => t.id)).toEqual(['light', 'dark'])
@@ -363,7 +363,7 @@ describe('ThemeRuntime', () => {
     expect(theme.getTheme().active.tokens).toMatchObject({ '--new': 'new-light' })
     current()
     current()
-    expect(theme.getTheme().active.tokens).toEqual({ '--dsw-alias-glass-opacity': '80%' })
+    expect(theme.getTheme().active.tokens).toEqual({ '--dsw-alias-glass-opacity': '40%' })
     expect(events).toHaveLength(3)
   })
 
@@ -652,7 +652,7 @@ describe('ThemeRuntime', () => {
     expect(theme.getTheme().wallpaperPixelate).toBe(40)
     expect(theme.getTheme().active.tokens['--dsw-alias-bg-base']).toContain('var(--dsw-static-neutral-bluish-00)')
     expect(theme.getTheme().active.tokens['--dsw-alias-terminal-pane']).toContain('var(--dsw-static-neutral-bluish-00)')
-    // The pane keeps its own default (75%), not the 80% glass slider.
+    // The pane keeps its own default (75%), not the 40% glass slider.
     expect(theme.getTheme().active.tokens['--dsw-alias-terminal-pane']).toContain('75%')
     theme.setTerminalOpacity(50)
     expect(theme.getTheme().active.tokens['--dsw-alias-terminal-pane']).toContain('50%')
@@ -791,7 +791,7 @@ describe('ThemeRuntime', () => {
     theme.setTransparentTheme(true)
     expect(theme.getTheme().transparentTheme).toBe(true)
     // The gradient is not a wallpaper: the glass slider stays effective.
-    expect(theme.getTheme().active.tokens['--dsw-alias-glass-opacity']).toBe('80%')
+    expect(theme.getTheme().active.tokens['--dsw-alias-glass-opacity']).toBe('40%')
     expect(theme.getTheme().active.tokens['--dsw-alias-bg-base']).toContain('color-mix')
   })
 
@@ -801,7 +801,7 @@ describe('ThemeRuntime', () => {
     // Without a wallpaper the flag persists but the glass slider stays effective.
     theme.setTransparentTheme(true)
     expect(theme.getTheme().transparentTheme).toBe(true)
-    expect(theme.getTheme().active.tokens['--dsw-alias-glass-opacity']).toBe('80%')
+    expect(theme.getTheme().active.tokens['--dsw-alias-glass-opacity']).toBe('40%')
     flushWrites()
     expect(host.set).toHaveBeenCalledWith('transparentTheme', true)
     // With a wallpaper the whole chrome goes fully see-through.
@@ -816,7 +816,7 @@ describe('ThemeRuntime', () => {
     expect(tokens['--dsw-alias-terminal-pane']).toContain('75%')
     // Turning the flag off restores the glass slider.
     theme.setTransparentTheme(false)
-    expect(theme.getTheme().active.tokens['--dsw-alias-glass-opacity']).toBe('80%')
+    expect(theme.getTheme().active.tokens['--dsw-alias-glass-opacity']).toBe('40%')
     // Same-value set is a no-op.
     const published = events.length
     theme.setTransparentTheme(false)
@@ -830,18 +830,18 @@ describe('ThemeRuntime', () => {
     expect(theme.getTheme().windowAcrylic).toBe(true)
     // Low values remain see-through; the high end can reach an opaque canvas.
     expect(theme.getTheme().active.tokens['--dsw-alias-bg-base']).toContain('color-mix')
-    expect(theme.getTheme().active.tokens['--dsw-alias-bg-base']).toContain('30%')
-    theme.setGlassOpacity(40)
     expect(theme.getTheme().active.tokens['--dsw-alias-bg-base']).toContain('6%')
+    theme.setGlassOpacity(80)
+    expect(theme.getTheme().active.tokens['--dsw-alias-bg-base']).toContain('30%')
     const overlayTokens = () => {
       const tokens = theme.getTheme().active.tokens
       return [tokens['--dsw-alias-glass-opacity'], tokens['--dsw-alias-bg-layer-1'], tokens['--dsw-alias-bg-layer-2']]
     }
     const frosted = overlayTokens()
-    expect(frosted.every(token => token?.includes('80%'))).toBe(true)
+    expect(frosted.every(token => token?.includes('40%'))).toBe(true)
     flushWrites()
     expect(host.set).toHaveBeenCalledWith('windowAcrylic', true)
-    expect(host.set).toHaveBeenCalledWith('glassOpacity', 40)
+    expect(host.set).toHaveBeenCalledWith('glassOpacity', 80)
     theme.setGlassOpacity(90)
     expect(theme.getTheme().active.tokens['--dsw-alias-bg-base']).toContain('62%')
     theme.setGlassOpacity(100)
@@ -864,8 +864,8 @@ describe('ThemeRuntime', () => {
     // no blur nudge fires.
     theme.setTransparentTheme(true)
     expect(theme.getTheme().transparentTheme).toBe(true)
-    expect(theme.getTheme().active.tokens['--dsw-alias-glass-opacity']).toBe('80%')
-    expect(theme.getTheme().active.tokens['--dsw-alias-bg-base']).toContain('30%')
+    expect(theme.getTheme().active.tokens['--dsw-alias-glass-opacity']).toBe('40%')
+    expect(theme.getTheme().active.tokens['--dsw-alias-bg-base']).toContain('6%')
     expect(theme.getTheme().wallpaperBlur).toBe(0)
     // A wallpaper arriving under acrylic does not become effective either.
     theme.setWallpaper({ wallpaperImage: '' })

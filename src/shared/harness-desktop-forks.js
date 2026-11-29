@@ -173,7 +173,8 @@ const FORK_FILE_MARKERS = [
   { file: 'packages/client/ui-settings-models/scripts/live-fetch-enrich-probe.ts', includes: [] },
   // Presentation skins (Claude / Codex): a family-level skin id and the
   // pre-paint root attribute and skin-selected mascot seats.
-  { file: 'packages/client/ui-theme/src/theme-family.ts', includes: ['ThemeSkinId', 'skin?: ThemeSkinId', 'wallpaper?: string'] },
+  { file: 'packages/client/ui-theme/src/theme-family.ts', includes: ['ThemeSkinId', 'skin?: ThemeSkinId', 'wallpaper?: string', 'export const DEFAULT_GLASS_OPACITY = MIN_GLASS_OPACITY'] },
+  { file: 'packages/client/ui-theme/src/styles/design-platform.css', includes: ['--dsw-alias-glass-opacity: 40%;'] },
   { file: 'packages/client/ui-theme/src/builtin-families.ts', includes: ['CODEX_FAMILY', 'CLAUDE_FAMILY', '--dsh-codex-panel'] },
   { file: 'packages/client/ui-theme/src/theme-settings.ts', includes: ['THEME_SKIN_WALLPAPER_FIELD', 'skinWallpaperEnabled', 'THEME_WINDOW_ACRYLIC_FIELD', 'windowAcrylic', 'windowMaterialSupported'] },
   { file: 'packages/client/ui-theme/src/index.ts', includes: ['skinWallpaperEnabled', 'windowAcrylic'] },
