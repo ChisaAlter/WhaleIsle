@@ -225,7 +225,7 @@
 
 .providerSelect button[aria-haspopup='menu'] {
   min-height: 40px;
-  border: 1px solid var(--dsw-alias-border-l4);
+  border: 0.5px solid var(--dsw-alias-border-l4);
   border-radius: var(--dsw-radius-sm);
   background: var(--dsw-alias-bg-layer-3);
 }
