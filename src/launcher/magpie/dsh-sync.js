@@ -557,8 +557,9 @@ function gatewayReasoningEfforts(model) {
   if (model.reasoning === false) return false;
   /** @type {unknown[]} */
   const levels = Array.isArray(model.reasoning_levels) ? model.reasoning_levels
-    : Array.isArray(model.supported_reasoning_levels) ? model.supported_reasoning_levels.map(level => level?.effort)
-    : [];
+    : Array.isArray(model.supported_reasoning_levels)
+      ? model.supported_reasoning_levels.map((/** @type {{ effort?: unknown } | null} */ level) => level?.effort)
+      : [];
   const efforts = Object.fromEntries(levels.flatMap(wire => {
     if (typeof wire !== 'string') return [];
     const level = wire === 'none' ? 'off' : wire;

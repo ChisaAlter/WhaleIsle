@@ -566,8 +566,6 @@ const IPC_CONTRACT = Object.freeze([
   { channel: 'magpie:shell-meta', kind: 'event', roles: [SURFACES.MAGPIE_SHELL] },
   { channel: 'magpie:reload', kind: 'send', roles: [SURFACES.MAGPIE_SHELL],
     transport: 'webContents' },
-  { channel: 'magpie:open-external-update', kind: 'invoke', roles: [SURFACES.MAGPIE_SHELL],
-    transport: 'webContents' },
 
   // --- Minimized approval popup window ------------------------------------------------------
   { channel: 'shell:approval-popup-state', kind: 'invoke', roles: [SURFACES.APPROVAL_POPUP],
