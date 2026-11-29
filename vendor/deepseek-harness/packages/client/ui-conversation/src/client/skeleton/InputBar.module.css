@@ -656,12 +656,9 @@
 .activity:empty { display: none; }
 .activityExpanded { flex: 1; min-width: 0; }
 
-.root[data-composer-collapsed] {
-  padding-bottom: 10px;
-}
-
 .root[data-composer-collapsed] .dock {
-  display: none;
+  /* Hide the footer without reclaiming its space below the card. */
+  visibility: hidden;
 }
 
 .card[data-composer-collapsed] {

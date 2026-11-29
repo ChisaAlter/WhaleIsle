@@ -59,6 +59,39 @@ describe('desktop fork: typing keeps the reader position', () => {
     await scaffold?.close()
   })
 
+  it('keeps the input card at the same bottom gap when scrolling collapses it', async () => {
+    onTestFailed(() => saveFailureShot(page, 'web-e2e-collapsed-composer-bottom-gap'))
+    const host = page.locator('[data-conversation-scroll]')
+    const card = host.locator('[data-composer-card]')
+    const collapsedCard = host.locator('[data-composer-card][data-composer-collapsed]')
+    const dock = host.locator('[data-composer-dock]')
+    const measure = () => card.evaluate(async (element) => {
+      await Promise.all(element.getAnimations().map(animation => animation.finished))
+      const seat = element.closest('[data-composer-seat]')!
+      const box = element.getBoundingClientRect()
+      return { gap: seat.getBoundingClientRect().bottom - box.bottom, height: box.height }
+    })
+
+    await host.evaluate(element => { element.scrollTop = element.scrollHeight })
+    await collapsedCard.waitFor({ state: 'detached' })
+    await dock.waitFor({ state: 'visible' })
+    const expanded = await measure()
+
+    await page.mouse.move(700, 300)
+    await page.mouse.wheel(0, -650)
+    await collapsedCard.waitFor({ state: 'visible' })
+    await dock.waitFor({ state: 'hidden' })
+    const collapsed = await measure()
+    expect(collapsed.height).toBeLessThan(expanded.height)
+    expect(collapsed.gap).toBeCloseTo(expanded.gap, 1)
+
+    await page.getByRole('button', { name: 'Back to bottom', exact: true }).click()
+    await collapsedCard.waitFor({ state: 'detached' })
+    await dock.waitFor({ state: 'visible' })
+    expect((await measure()).gap).toBeCloseTo(expanded.gap, 1)
+    expect(tripwire.pageErrors).toEqual([])
+  }, 60_000)
+
   it('types, grows, and overflows the draft without moving the transcript', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-fork-composer-typing-reading'))
     await page.mouse.move(700, 300)
