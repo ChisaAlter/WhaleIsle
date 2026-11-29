@@ -39,6 +39,6 @@
 
 ## 延伸阅读
 
-- [../superpowers/specs/2026-08-18-plugin-startup-recovery-design.md](../../superpowers/specs/2026-08-18-plugin-startup-recovery-design.md)
+- [../superpowers/specs/2026-08-18-plugin-startup-recovery-design.md](../../superpowers/ARCHIVE.md#2026-08-18-plugin-startup-recovery-design)
 - [boot-lifecycle.md](boot-lifecycle.md)
 - [../../features/desktop-launcher.md](../../features/desktop-launcher.md)

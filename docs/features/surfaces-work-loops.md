@@ -10,7 +10,7 @@
 | **last verified (source launch)** | 2026-09-24 |
 | **last verified** | 2026-10-01 |
 
-历史验证与变更记录见 [docs/history/surfaces-work-loops.md](../history/surfaces-work-loops.md)。
+历史验证与变更记录见 [docs/history/surfaces-work-loops.md](../history/README.md#surfaces-work-loops)。
 
 ## User paths
 
@@ -85,25 +85,25 @@
 
 ## Sources
 
-- Decision: [Files 目录入口与旧查看器地址恢复](../decisions/implemented/bug-fix/2026-10-01-sidebar-files-guide-address.md)
+- Decision: [Files 目录入口与旧查看器地址恢复](../decisions/implemented/bug-fix.md#2026-10-01-sidebar-files-guide-address)
 
-- Decision: [项目审查修复：Files 生命周期与预览路径编码](../decisions/implemented/bug-fix/2026-09-30-project-audit-fixes.md)
+- Decision: [项目审查修复：Files 生命周期与预览路径编码](../decisions/implemented/bug-fix.md#2026-09-30-project-audit-fixes)
 
-- Decision: [单一右栏原位工作环](../decisions/implemented/architecture/2026-09-28-single-panel-in-place.md)
+- Decision: [单一右栏原位工作环](../decisions/implemented/architecture.md#2026-09-28-single-panel-in-place)
 
-- Decision: [空态入口卡镜像上游 guide 注册表](../decisions/archived/product/2026-09-27-empty-state-upstream-guide.md)
-- Decision: [ReviewDiff 高亮 Worker 化](../decisions/implemented/architecture/2026-09-26-review-diff-highlight-worker.md)
-- Decision: [Browser 预览在右栏与聊天浮层间交接](../decisions/implemented/bug-fix/2026-09-24-browser-preview-surface-handoff.md)
+- Decision: [空态入口卡镜像上游 guide 注册表](../decisions/archived.md#2026-09-27-empty-state-upstream-guide)
+- Decision: [ReviewDiff 高亮 Worker 化](../decisions/implemented/architecture.md#2026-09-26-review-diff-highlight-worker)
+- Decision: [Browser 预览在右栏与聊天浮层间交接](../decisions/implemented/bug-fix.md#2026-09-24-browser-preview-surface-handoff)
 
-- Decision: [交付文件的 Explorer 定位窗口可见](../decisions/implemented/bug-fix/2026-09-23-visible-explorer-reveal.md)
+- Decision: [交付文件的 Explorer 定位窗口可见](../decisions/implemented/bug-fix.md#2026-09-23-visible-explorer-reveal)
 
-- Decision: [恢复 DSHD 原有右栏](../decisions/implemented/product/2026-09-23-right-sidebar-dshd-guide.md)
-- Decision: [右栏展开时标题行避让](../decisions/implemented/bug-fix/2026-09-23-surface-titlebar-fit.md)
-- Decision: [聊天文件预览迁移到右侧 Sidebar 资源路由](../decisions/implemented/bug-fix/2026-09-21-chat-file-sidebar-resource-route.md)
-- Decision: [PTC 产出的文件纳入收尾正文的点击词表](../decisions/implemented/bug-fix/2026-09-22-ptc-produced-file-mentions.md)
+- Decision: [恢复 DSHD 原有右栏](../decisions/implemented/product.md#2026-09-23-right-sidebar-dshd-guide)
+- Decision: [右栏展开时标题行避让](../decisions/implemented/bug-fix.md#2026-09-23-surface-titlebar-fit)
+- Decision: [聊天文件预览迁移到右侧 Sidebar 资源路由](../decisions/implemented/bug-fix.md#2026-09-21-chat-file-sidebar-resource-route)
+- Decision: [PTC 产出的文件纳入收尾正文的点击词表](../decisions/implemented/bug-fix.md#2026-09-22-ptc-produced-file-mentions)
 
 - Handbook：[../handbook/modules/surfaces.md](../handbook/modules/surfaces.md)
 - Note：`vendor/deepseek-harness/.agents/notes/implemented/feature/2026-08-16-surfaces-terminal-work-loops.md`
 - 悬浮文件预览 Note：`vendor/deepseek-harness/.agents/notes/implemented/feature/2026-09-07-floating-workspace-file-preview.md`
 - AGENTS.md Surfaces 段
-- 审查与硬化计划：[../superpowers/plans/2026-08-25-surfaces-terminal-hardening.md](../superpowers/plans/2026-08-25-surfaces-terminal-hardening.md)
+- 审查与硬化计划：[../superpowers/plans/2026-08-25-surfaces-terminal-hardening.md](../superpowers/ARCHIVE.md#2026-08-25-surfaces-terminal-hardening)

@@ -34,4 +34,4 @@
 
 ## 延伸阅读
 
-- [../superpowers/specs/2026-08-19-files-browser-logic-port-design.md](../../superpowers/specs/2026-08-19-files-browser-logic-port-design.md)
+- [../superpowers/specs/2026-08-19-files-browser-logic-port-design.md](../../superpowers/ARCHIVE.md#2026-08-19-files-browser-logic-port-design)

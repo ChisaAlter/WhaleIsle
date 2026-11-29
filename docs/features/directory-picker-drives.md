@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-09-15 |
 
-历史验证与变更记录见 [docs/history/directory-picker-drives.md](../history/directory-picker-drives.md)。
+历史验证与变更记录见 [docs/history/directory-picker-drives.md](../history/README.md#directory-picker-drives)。
 
 ## User paths
 

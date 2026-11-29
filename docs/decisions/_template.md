@@ -1,10 +1,6 @@
 # Decision: <标题>
 
-Status: implemented
-
-中文 | [English](_template.en.md)
-
-复制为单语记录时删除本切换行和这段提示。只有方案尚未确定时才改用 proposed 和提案章节；没有真实备选时删除备选节。
+Status: implemented复制为单语记录时删除本切换行和这段提示。只有方案尚未确定时才改用 proposed 和提案章节；没有真实备选时删除备选节。
 
 ## Problem
 

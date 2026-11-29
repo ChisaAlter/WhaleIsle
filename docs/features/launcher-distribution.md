@@ -6,7 +6,7 @@
 | **status** | `proposed` |
 | **last verified** | 2026-09-24 |
 
-历史验证与变更记录见 [docs/history/launcher-distribution.md](../history/launcher-distribution.md)。
+历史验证与变更记录见 [docs/history/launcher-distribution.md](../history/README.md#launcher-distribution)。
 
 ## User paths
 
@@ -50,5 +50,5 @@
 
 ## Sources
 
-- Decision: [启动器独立分发架构](../decisions/proposed/architecture/2026-09-24-launcher-standalone-distribution.md)
-- Plan: [启动器重构计划](../superpowers/plans/2026-09-24-launcher-refactor.md)
+- Decision: [启动器独立分发架构](../decisions/proposed/ARCHIVE-2026-09.md#2026-09-24-launcher-standalone-distribution)
+- Plan: [启动器重构计划](../superpowers/ARCHIVE.md#2026-09-24-launcher-refactor)

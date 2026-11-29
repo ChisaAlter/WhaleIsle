@@ -1,8 +1,4 @@
-# DSHD 设计语言：手机远程交互
-
-中文 | [English](design-language-mobile.en.md)
-
-本文是 [design-language.md](design-language.md)「手机远程交互」节的完整契约；token 总表、强制规则与例外以母文档为准。2026-10-25 用户要求手机端尽量接近桌面，替代[旧 Claude 式结构](decisions/implemented/product/2026-09-24-mobile-remote-claude-structure.md)中的圆角抽屉、最近导航、衬线品牌和短操作全屏页。
+# DSHD 设计语言：手机远程交互本文是 [design-language.md](design-language.md)「手机远程交互」节的完整契约；token 总表、强制规则与例外以母文档为准。2026-10-25 用户要求手机端尽量接近桌面，替代[旧 Claude 式结构](decisions/implemented/product.md#2026-09-24-mobile-remote-claude-structure)中的圆角抽屉、最近导航、衬线品牌和短操作全屏页。
 
 远程 Web 与 Android 共用桌面 WhaleIsle 的信息层级、颜色、字体栈和语义 token。画布与侧栏各取对应的基线角色；不引入第二套产品皮肤。Web 使用镜像 `--dsw-alias-*` / `--dsw-specific-*`，Android 使用同值 `DshTokens`。品牌头像使用 `assets/whale-head.png` 的同源透明图，与双色驼峰 `WhaleIsle`（`Whale` 为主文字色、`Isle` 为品牌蓝）及「BASED ON DEEPSEEK HARNESS」字标组合；中文辅助名「鲸屿」仅出现在设置「关于」（`WhaleIsle（鲸屿）`），不得用简笔鲸鱼或 emoji 替代，头像不加方形底板。
 

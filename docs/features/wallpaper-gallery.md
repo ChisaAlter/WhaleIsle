@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-09-01 |
 
-历史验证与变更记录见 [docs/history/wallpaper-gallery.md](../history/wallpaper-gallery.md)。
+历史验证与变更记录见 [docs/history/wallpaper-gallery.md](../history/README.md#wallpaper-gallery)。
 
 ## User paths
 
@@ -59,8 +59,8 @@
 
 - Handbook: [../handbook/modules/wallpaper.md](../handbook/modules/wallpaper.md)、[../handbook/flows/wallpaper-set.md](../handbook/flows/wallpaper-set.md)
 - Design language: [docs/design-language.md](../design-language.md)
-- Spec: [docs/superpowers/specs/2026-08-19-wallpaper-gallery-window-design.md](../superpowers/specs/2026-08-19-wallpaper-gallery-window-design.md)
-- Plan: [docs/superpowers/plans/2026-08-19-wallpaper-gallery-window.md](../superpowers/plans/2026-08-19-wallpaper-gallery-window.md)
+- Spec: [docs/superpowers/specs/2026-08-19-wallpaper-gallery-window-design.md](../superpowers/ARCHIVE.md#2026-08-19-wallpaper-gallery-window-design)
+- Plan: [docs/superpowers/plans/2026-08-19-wallpaper-gallery-window.md](../superpowers/ARCHIVE.md#2026-08-19-wallpaper-gallery-window)
 - Agent Note: [vendor/deepseek-harness/.agents/notes/implemented/feature/2026-08-18-wallpaper-gallery-and-crop.md](../../vendor/deepseek-harness/.agents/notes/implemented/feature/2026-08-18-wallpaper-gallery-and-crop.md)
 - Short rule: [.cursor/rules/wallpaper-gallery-product.mdc](../../.cursor/rules/wallpaper-gallery-product.mdc)
 - Implementation: `WallpaperRow.tsx`、`WallpaperGalleryModal.tsx`、`src/main/wallpaper-catalog.js`

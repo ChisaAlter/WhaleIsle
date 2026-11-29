@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-10-30 |
 
-历史验证与变更记录见 [docs/history/session-idle-release.md](../history/session-idle-release.md)。
+历史验证与变更记录见 [docs/history/session-idle-release.md](../history/README.md#session-idle-release)。
 
 ## User paths
 

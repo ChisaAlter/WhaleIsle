@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-08-25 |
 
-历史验证与变更记录见 [docs/history/dsh-home.md](../history/dsh-home.md)。
+历史验证与变更记录见 [docs/history/dsh-home.md](../history/README.md#dsh-home)。
 
 ## User paths
 
@@ -54,7 +54,7 @@
 
 - Decision: none
 
-- Spec：[../superpowers/specs/2026-08-22-desktop-dsh-home-design.md](../superpowers/specs/2026-08-22-desktop-dsh-home-design.md)
+- Spec：[../superpowers/specs/2026-08-22-desktop-dsh-home-design.md](../superpowers/ARCHIVE.md#2026-08-22-desktop-dsh-home-design)
 - Handbook：[../handbook/modules/dsh-home.md](../handbook/modules/dsh-home.md)
-- Recovery（不改）：[../superpowers/specs/2026-08-18-plugin-startup-recovery-design.md](../superpowers/specs/2026-08-18-plugin-startup-recovery-design.md)
+- Recovery（不改）：[../superpowers/specs/2026-08-18-plugin-startup-recovery-design.md](../superpowers/ARCHIVE.md#2026-08-18-plugin-startup-recovery-design)
 - Implementation：`src/shared/dsh-home.js`、`src/main/index.js` `whenReady`

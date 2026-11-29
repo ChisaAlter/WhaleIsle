@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-09-25 |
 
-历史验证与变更记录见 [docs/history/office-runtime.md](../history/office-runtime.md)。
+历史验证与变更记录见 [docs/history/office-runtime.md](../history/README.md#office-runtime)。
 
 ## User paths
 
@@ -50,7 +50,7 @@
 
 ## Sources
 
-- Decision: [桌面文档运行时](../decisions/implemented/architecture/2026-09-25-desktop-office-runtime.md)
+- Decision: [桌面文档运行时](../decisions/implemented/architecture.md#2026-09-25-desktop-office-runtime)
 - Plan: `docs/superpowers/plans/2026-09-25-upstream-adoption-plan.md` §5/P3/F7
 - Engine resolution: `vendor/deepseek-harness/scripts/libreoffice-packages.mjs` + `prebuilds.json`
 - Upstream composition: `vendor/deepseek-harness/packages/bundle/web-app/cordis.patch.yml`

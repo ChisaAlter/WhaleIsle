@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-11-03 |
 
-历史验证与变更记录见 [docs/history/composer-dock-stability.md](../history/composer-dock-stability.md)。
+历史验证与变更记录见 [docs/history/composer-dock-stability.md](../history/README.md#composer-dock-stability)。
 
 ## User paths
 

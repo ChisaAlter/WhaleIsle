@@ -6,7 +6,7 @@
 | **status** | `killed` |
 | **last verified** | 2026-09-17 |
 
-历史验证与变更记录见 [docs/history/_kill-http-remote.md](../history/_kill-http-remote.md)。
+历史验证与变更记录见 [docs/history/_kill-http-remote.md](../history/README.md#_kill-http-remote)。
 
 Product pairing is **dshd offer (vendored ChisaCode offer v2) + createChisaCodeDaemon + same-protocol phone**. The old HTTP path is retired as the main path. Dual-stack is **not** in scope unless explicitly re-opened.
 

@@ -8,7 +8,7 @@
 | **status** | `active` |
 | **last verified** | 2026-09-30 |
 
-历史验证与变更记录见 [docs/history/marketplace-settings.md](../history/marketplace-settings.md)。
+历史验证与变更记录见 [docs/history/marketplace-settings.md](../history/README.md#marketplace-settings)。
 
 ## User paths
 
@@ -152,9 +152,9 @@ Gate：`src/host/install-dsh-plugin-client.test.js`、`src/main/desktop-install-
 
 ## Sources
 
-- Decision: [2026-09-28-launcher-audit-closeout-fixes](../decisions/implemented/bug-fix/2026-09-28-launcher-audit-closeout-fixes.md)
-- Decision: [2026-09-30-project-audit-fixes](../decisions/implemented/bug-fix/2026-09-30-project-audit-fixes.md)
+- Decision: [2026-09-28-launcher-audit-closeout-fixes](../decisions/implemented/bug-fix.md#2026-09-28-launcher-audit-closeout-fixes)
+- Decision: [2026-09-30-project-audit-fixes](../decisions/implemented/bug-fix.md#2026-09-30-project-audit-fixes)
 
 - Handbook：[../handbook/modules/marketplace.md](../handbook/modules/marketplace.md)、[../handbook/flows/marketplace-install.md](../handbook/flows/marketplace-install.md)
-- Spec：[../superpowers/specs/2026-08-25-marketplace-desktop-integration.md](../superpowers/specs/2026-08-25-marketplace-desktop-integration.md)、[../superpowers/specs/2026-08-18-marketplace-parity-design.md](../superpowers/specs/2026-08-18-marketplace-parity-design.md)
+- Spec：[../superpowers/specs/2026-08-25-marketplace-desktop-integration.md](../superpowers/ARCHIVE.md#2026-08-25-marketplace-desktop-integration)、[../superpowers/specs/2026-08-18-marketplace-parity-design.md](../superpowers/ARCHIVE.md#2026-08-18-marketplace-parity-design)
 - Agent note：`vendor/deepseek-harness/.agents/notes/implemented/feature/2026-08-25-desktop-owned-market-section.md`

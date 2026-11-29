@@ -1,37 +1,32 @@
 # 产品功能资料
 
-记录用户行为、负责代码和桌面差异。相关检查是可选定位入口，不能自动展开为每次修改的执行清单。普通修复无需新卡片或刷新验证日期；没有格式门槛。当前工作方式见[维护说明](../maintenance/README.md)。
+记录长期保持的用户行为契约、负责代码入口和桌面差异。卡上的验证入口用于按改动范围定位现成检查，不展开为每次修改必须全跑的固定清单。当前开发与防回归工作方式见 [维护说明](../maintenance/README.md)。
 
 ## 与其他文档的分工
-
 
 | 层 | 职责 | 本树是否替代 |
 | --- | --- | --- |
 | [docs/handbook/](../handbook/README.md) | 蓝图、流程、模块当前态 | 否；卡片挂手册章 |
 | [design-language.md](../design-language.md) / [motion.md](../motion.md) | 视觉与动效语言 | 否；卡片只链接 |
-| [superpowers/specs](../superpowers/specs/) / [plans](../superpowers/plans/) | 设计与施工过程 | 否；定稿后把**不变量**收进卡片 |
+| [superpowers/ARCHIVE.md](../superpowers/ARCHIVE.md) | 历史设计与施工归档索引 | 否；定稿后把不变量收进卡片 |
 | [qa/production-acceptance-test-cases.md](../qa/production-acceptance-test-cases.md) | 历史用例库：需要时查找相关操作步骤 | 否；卡片 `gates` 挂用例 ID |
-| [docs/decisions/](../decisions/README.md) | 决策记录：动机、被否方案、代价（含 rejected/archived 生命周期） | 否；卡只写「是什么」，「为什么」链到决策记录 |
+| [docs/decisions/](../decisions/README.md) | 决策记录：动机、被否方案、根因教训 | 否；卡只写「是什么」，「为什么」链到决策记录 |
 | harness Agent Notes | 上游决策记录 | 否；桌面相关卡可链接 |
-| `.cursor/rules/*.mdc` | 负责资料的导航入口 | 否；文末链到本卡，细节以卡为准 |
+| `.cursor/rules/*.mdc` | 按文件路径触发的负责资料导航入口 | 否；细节以卡和唯一维护准则为准 |
 
-本树保存当前产品契约；架构细节链接到 handbook，历史验证链接到原记录，不重复维护同一事实。篇幅按必要内容决定，不设页数要求。
-
-卡上的 Gates 是风险对应的验证入口，不要求每次机械执行整张清单；实际必要行为与失败边界不能删减。维护执行只遵循[WhaleIsle 唯一维护准则](../maintenance/README.md)；[发布操作说明](../handbook/modules/release-process.md)细化原包流程。卡片、旧决定或旧报告不追加固定全量清单、候选审批或禁止开发 CI 的要求。
+本树保存当前产品契约；架构细节链接到 handbook，历史验证链接到 [docs/history/README.md](../history/README.md)，不重复维护同一事实。篇幅按必要内容决定，不设页数要求。
 
 ## 更新方式
 
-资料用于理解长期行为。实际行为改变时更新负责页面；普通实现修复只需 PR。现有模板可参考，没有必填字段、日期刷新、状态格式或新卡片前置要求。历史验证结果保持原样，不冒充本次验证。
+实际用户行为或权限边界改变时更新负责页面，新增功能卡同步登记到下方索引（由 `npm run check:guards` 校验）；普通实现修复只需 PR 与回归测试。长期上游差异由相关功能页说明行为和原因，源码标记位置见 `src/shared/harness-desktop-forks.js`。
 
-长期上游差异由相关功能页说明行为和原因，位置见 src/shared/harness-desktop-forks.js；整合方法见维护说明。Allowed touch 和 Gates 用于导航，不是审批边界或必跑清单。
 ## 索引
-
 
 | id | 一句话 | 主入口 | gates 摘要 |
 | --- | --- | --- | --- |
 | [Whale UI](openui.md) | 正文、工具卡和会话面板的统一交互页面与原会话动作 | `ui-chat` / `src/whale-ui` / `src/main/openui.js` | 语言、状态与动作回归，生产构建和实际应用检查 |
-| [release-process](release-process.md) | 固定候选、影响验收、失败分级与原包晋级 | release/publish workflows | 计划、验收记录、CI 资格和工作流测试 |
-| [window-motion](window-motion.md) | 20px 透明圆角与 Windows 原生动画同时验收 | `shellWindowChrome` / window factories | 参数单测 + HWND/IPC 实机 + 可见过渡 |
+| [release-process](release-process.md) | 自动发版、影响验证与原包分发流程 | release/publish workflows | 版本、资产校验与工作流测试 |
+| [window-motion](window-motion.md) | 20px 透明圆角与 Windows 原生动画同时保持 | `shellWindowChrome` / window factories | 参数单测 + HWND/IPC 实机 + 可见过渡 |
 | [desktop-branding](desktop-branding.md) | 桌面与 Web 侧栏双色驼峰「WhaleIsle」，保留 Harness 归属 | `ui-brand-official` 品牌槽位 | 定向测试、官方构建、深浅色复核 |
 | [vision-fallback](vision-fallback.md) | 识图路由的图片准入、描述与主请求重写 | llm-vision-fallback / agent-loop | 无密钥组合与图片准入 |
 | [core-regression-gates](core-regression-gates.md) | 核心会话、模型和工具回归阻断 CI | test.yml | 核心集合与 CI 契约 |
@@ -53,6 +48,8 @@
 | [mobile-remote](mobile-remote.md) | 侧栏远程弹窗 + `mobile/web` SPA；入口开放，配对默认关闭 | `DshdRemote` / `ui-settings-remote` | 卡内实机矩阵为准 |
 | [remote-settings](remote-settings.md) | 设置→远程双标签（网关 + dsh-im）；未配置时默认服务器模式 | `ui-settings-remote` / `dsh-im-desktop` | 桌面装配回归；真实账号绑定/收发按卡内门槛验收 |
 | [remote-workspace](remote-workspace.md) | SSH 机器管理、远程目录选择与镜像工作区 | `dsh-remote-desktop` / `vendor/dsh-remote` | ensure/overlay/skip-compose + 负路径测试 |
+| [kill-http-remote](_kill-http-remote.md) | 旧版 HTTP RemoteGateway 退役清单，统一单栈 ChisaCode 配对 | `DshdRemote` / `mobile/web` | 禁止恢复旧 `:3180` HTTP 网关 |
+| [dshbot](dshbot.md) | 已移除旧 dshbot 插件的受管残留清理与用户数据保留契约 | `src/main/legacy-dshbot-preset.js` | TC-EXT-007 与迁移单测 |
 | [plugin-session-navigation](plugin-session-navigation.md) | 插件固定会话的持久化标题、列表隔离与空会话布局 | vendor session-controller / ui-workspace | 投影、导航与真实插件链路 |
 | [dsh-home](dsh-home.md) | 桌面 `userData/dsh-home`；Harness 不读官方 `~/.dsh` | `dsh-home.js` / spawnEnv | TC-INST-009、011；TC-WS-006 |
 | [desktop-launcher](desktop-launcher.md) | 冷启动闸门：更新询问、启停桌面、版本、插件问诊 | `launcher.*` / launcher-gate | TC-LAUNCH-001…007 |

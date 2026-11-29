@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-09-15 |
 
-历史验证与变更记录见 [docs/history/cursor-effects.md](../history/cursor-effects.md)。
+历史验证与变更记录见 [docs/history/cursor-effects.md](../history/README.md#cursor-effects)。
 
 ## User paths
 

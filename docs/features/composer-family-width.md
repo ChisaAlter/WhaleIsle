@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-10-18 |
 
-历史验证与变更记录见 [docs/history/composer-family-width.md](../history/composer-family-width.md)。
+历史验证与变更记录见 [docs/history/composer-family-width.md](../history/README.md#composer-family-width)。
 
 ## User paths
 

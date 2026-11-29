@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-09-18 |
 
-历史验证与变更记录见 [docs/history/plugin-session-navigation.md](../history/plugin-session-navigation.md)。
+历史验证与变更记录见 [docs/history/plugin-session-navigation.md](../history/README.md#plugin-session-navigation)。
 
 ## User paths
 
@@ -35,6 +35,6 @@
 
 ## Sources
 
-- Decision: [blank Session reuse after presentation release](../decisions/implemented/bug-fix/2026-09-18-blank-session-reuse.md)
-- Decision: [alpha.1 merge drift adjudication](../decisions/implemented/bug-fix/2026-09-17-vendor-alpha1-merge-drift-remediation.md)
+- Decision: [blank Session reuse after presentation release](../decisions/implemented/bug-fix.md#2026-09-18-blank-session-reuse)
+- Decision: [alpha.1 merge drift adjudication](../decisions/implemented/bug-fix.md#2026-09-17-vendor-alpha1-merge-drift-remediation)
 - Implementation entry: `vendor/deepseek-harness/packages/api/session-controller/`、`vendor/deepseek-harness/packages/client/ui-workspace/`、`vendor/deepseek-harness/packages/client/ui-conversation/`

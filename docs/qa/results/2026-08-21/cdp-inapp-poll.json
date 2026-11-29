@@ -1,7 +1,0 @@
-{
-  "hasConn": true,
-  "hasGhostty": true,
-  "hasTool": true,
-  "hasHigh": true,
-  "tail": "新会话\n项目\nworkspace\n用一句话回复：你已连通，并\n刚刚\n设置\n用一句话回复：你已连通，并\n对话\n轨迹\n用一句话回复：你已连通，并给出一个三位数验证码。用标记 INAPP_T1 开头。\n13:04\n上下文注入\n@deepseek-ai/dsh-system-prompt\n上下文注入\nskill-catalog\n\nINAPP_T1 你已连通，三位数验证码为 456。\n\n13:05 · 用时 14秒 · 首 token 14秒 · 3107 tok/s\nWorkspace Write\ngrok-4.6\nHigh\n1 轮 · 1 步| LLM 14.6s| 首 token 平均 14.3s · 3107 tok/s| 缓存命中 2%| 输入 9.8K tok · 输出 814 tok\nUnable to load libghostty-vt (404) — close and reopen the terminal to retry.\n详情\n点击消息流中的工具行查看详情\n打开一个面板\n\n选择要在右侧栏显示的内容。\n\n浏览器\n打开本地应用或 URL。\n终端\n在此工作区启动一个 shell。\n文件\n浏览并阅读工作区文件。\n差异\n查看 git 变更。\n代理\n查看正在运行的代理。\nInitialize Git"
-}

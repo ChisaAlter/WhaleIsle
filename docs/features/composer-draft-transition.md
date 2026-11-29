@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-10-18 |
 
-历史验证与变更记录见 [docs/history/composer-draft-transition.md](../history/composer-draft-transition.md)。
+历史验证与变更记录见 [docs/history/composer-draft-transition.md](../history/README.md#composer-draft-transition)。
 
 ## User paths
 
@@ -45,5 +45,5 @@
 ## Sources
 
 - Design: [design-language.md](../design-language.md)、[motion.md](../motion.md)
-- Decision: [草稿发送稳定等待与合成层位移](../decisions/implemented/bug-fix/2026-09-23-composer-enter-hold.md)
+- Decision: [草稿发送稳定等待与合成层位移](../decisions/implemented/bug-fix.md#2026-09-23-composer-enter-hold)
 - Implementation entry: `vendor/deepseek-harness/packages/client/ui-conversation/src/client/skeleton/`

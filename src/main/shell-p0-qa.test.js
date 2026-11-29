@@ -82,7 +82,7 @@ test('shell P0 QA is wired into the main-process smoke path', () => {
   assert.match(smoke, /DSH_QA_PERSIST/);
   assert.match(smoke, /DSH_QA_RECOVERY/);
   const installedFull = fs.readFileSync(
-    path.join(__dirname, '../../docs/qa/results/2026-08-31/ci-installer/run-installed-full.mjs'),
+    path.join(__dirname, '../../tests/installed-qa/run-installed-full.mjs'),
     'utf8',
   );
   assert.match(installedFull, /DSH_QA_PERSIST/);

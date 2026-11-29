@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-11-01 |
 
-历史验证与变更记录见 [docs/history/chat-cold-rows.md](../history/chat-cold-rows.md)。
+历史验证与变更记录见 [docs/history/chat-cold-rows.md](../history/README.md#chat-cold-rows)。
 
 ## User paths
 

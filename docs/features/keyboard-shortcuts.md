@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-09-26 |
 
-历史验证与变更记录见 [docs/history/keyboard-shortcuts.md](../history/keyboard-shortcuts.md)。
+历史验证与变更记录见 [docs/history/keyboard-shortcuts.md](../history/README.md#keyboard-shortcuts)。
 
 ## User paths
 
@@ -49,6 +49,6 @@
 
 ## Sources
 
-- Decision: [上游优先原生快捷键拦截](../decisions/implemented/architecture/2026-09-26-native-first-shortcut-interception.md)（supersedes 09-25 local-first）
+- Decision: [上游优先原生快捷键拦截](../decisions/implemented/architecture.md#2026-09-26-native-first-shortcut-interception)（supersedes 09-25 local-first）
 - Plan: `docs/superpowers/plans/2026-09-25-upstream-adoption-plan.md` §5/P2
 - Evidence: `docs/superpowers/evidence/2026-09-25-upstream-adoption/ledger.md`（K-1…K-10）

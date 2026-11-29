@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-10-17 |
 
-历史验证与变更记录见 [docs/history/tool-result-images.md](../history/tool-result-images.md)。
+历史验证与变更记录见 [docs/history/tool-result-images.md](../history/README.md#tool-result-images)。
 
 ## User paths
 
@@ -58,6 +58,6 @@
 
 ## Sources
 
-- Decision: [Tool result images are visible through one shared gallery](../decisions/implemented/product/2026-09-22-tool-result-images.md)
+- Decision: [Tool result images are visible through one shared gallery](../decisions/implemented/product.md#2026-09-22-tool-result-images)
 - Issue: [GitHub issue #96](https://github.com/ChisaAlter/Deepseek-Harness-Desktop/issues/96)
 - Implementation entry: `vendor/deepseek-harness/packages/client/ui-tool/src/client/tool/toolviews/GenericToolCard.tsx`

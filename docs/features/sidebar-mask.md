@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-09-14 |
 
-历史验证与变更记录见 [docs/history/sidebar-mask.md](../history/sidebar-mask.md)。
+历史验证与变更记录见 [docs/history/sidebar-mask.md](../history/README.md#sidebar-mask)。
 
 ## User paths
 

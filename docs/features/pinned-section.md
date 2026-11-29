@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-11-01 |
 
-历史验证与变更记录见 [docs/history/pinned-section.md](../history/pinned-section.md)。
+历史验证与变更记录见 [docs/history/pinned-section.md](../history/README.md#pinned-section)。
 
 ## User paths
 

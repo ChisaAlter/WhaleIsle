@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-09-13 |
 
-历史验证与变更记录见 [docs/history/composer-typing-fx.md](../history/composer-typing-fx.md)。
+历史验证与变更记录见 [docs/history/composer-typing-fx.md](../history/README.md#composer-typing-fx)。
 
 ## User paths
 

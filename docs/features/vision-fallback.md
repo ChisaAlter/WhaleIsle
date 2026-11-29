@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-09-23 |
 
-历史验证与变更记录见 [docs/history/vision-fallback.md](../history/vision-fallback.md)。
+历史验证与变更记录见 [docs/history/vision-fallback.md](../history/README.md#vision-fallback)。
 
 ## User paths
 

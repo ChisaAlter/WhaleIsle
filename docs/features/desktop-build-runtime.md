@@ -13,7 +13,7 @@
 | **last verified (window bridge)** | 2026-09-29 |
 | **last verified** | 2026-09-30 |
 
-历史验证与变更记录见 [docs/history/desktop-build-runtime.md](../history/desktop-build-runtime.md)。
+历史验证与变更记录见 [docs/history/desktop-build-runtime.md](../history/README.md#desktop-build-runtime)。
 
 ## User paths
 
@@ -91,18 +91,18 @@
 
 ## Sources
 
-- Decision: [项目审查修复](../decisions/implemented/bug-fix/2026-09-30-project-audit-fixes.md)
+- Decision: [项目审查修复](../decisions/implemented/bug-fix.md#2026-09-30-project-audit-fixes)
 
-- Decision: [安装恢复边界](../decisions/implemented/bug-fix/2026-09-29-installation-recovery.md)
+- Decision: [安装恢复边界](../decisions/implemented/bug-fix.md#2026-09-29-installation-recovery)
 
-- Decision: [发布构建使用 Node 24 LTS](../decisions/implemented/process/2026-09-29-node24-release-runtime.md)
+- Decision: [发布构建使用 Node 24 LTS](../decisions/implemented/process.md#2026-09-29-node24-release-runtime)
 
-- Decision: [运行时按源实例装配并在解压后恢复链接](../decisions/implemented/architecture/2026-09-28-runtime-instance-layout.md)
-- Decision: [打包实例门禁恢复与账户运行时依赖补齐](../decisions/implemented/bug-fix/2026-09-28-packaging-identity-gates-and-ws.md)
-- Decision: [桌面清单保留完整脚本、运行时依赖与打包资源契约](../decisions/proposed/bug-fix/2026-09-19-desktop-manifest-runtime-contract.md)
-- Decision: [构建输入按真实来源判定，每次运行只枚举一次](../decisions/proposed/process/2026-09-22-build-input-scan-dedup.md)
-- Decision: [官方构建按阶段验证输入-产物凭据，命中即复用](../decisions/proposed/process/2026-09-21-build-stage-credentials.md)
-- Decision: [打包装配复用已验证的插件依赖树](../decisions/proposed/process/2026-09-22-packaging-plugin-reuse.md)
-- Evidence: [2026-09-19 审计修复计划](../superpowers/plans/2026-09-19-audit-repair-optimization.md)
+- Decision: [运行时按源实例装配并在解压后恢复链接](../decisions/implemented/architecture.md#2026-09-28-runtime-instance-layout)
+- Decision: [打包实例门禁恢复与账户运行时依赖补齐](../decisions/implemented/bug-fix.md#2026-09-28-packaging-identity-gates-and-ws)
+- Decision: [桌面清单保留完整脚本、运行时依赖与打包资源契约](../decisions/proposed/ARCHIVE-2026-09.md#2026-09-19-desktop-manifest-runtime-contract)
+- Decision: [构建输入按真实来源判定，每次运行只枚举一次](../decisions/proposed/ARCHIVE-2026-09.md#2026-09-22-build-input-scan-dedup)
+- Decision: [官方构建按阶段验证输入-产物凭据，命中即复用](../decisions/proposed/ARCHIVE-2026-09.md#2026-09-21-build-stage-credentials)
+- Decision: [打包装配复用已验证的插件依赖树](../decisions/proposed/ARCHIVE-2026-09.md#2026-09-22-packaging-plugin-reuse)
+- Evidence: [2026-09-19 审计修复计划](../superpowers/ARCHIVE.md#2026-09-19-audit-repair-optimization)
 - Implementation entry: `package.json`、`scripts/after-pack.js`、`scripts/production-runtime.js`、`scripts/install-harness.cjs`、`scripts/source-scan.mjs`、`src/main/package-contract.test.js`
 - 相关卡：`windows-installer`（NSIS 品牌）、`remote-workspace`（dsh-remote 资源）、`desktop-launcher`（updater 元数据）

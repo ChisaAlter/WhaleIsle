@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-09-16 |
 
-历史验证与变更记录见 [docs/history/custom-instructions.md](../history/custom-instructions.md)。
+历史验证与变更记录见 [docs/history/custom-instructions.md](../history/README.md#custom-instructions)。
 
 ## User paths
 

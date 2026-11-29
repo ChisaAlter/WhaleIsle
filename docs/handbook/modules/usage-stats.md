@@ -38,5 +38,5 @@
 
 ## 延伸阅读
 
-- [用量统计设计](../../superpowers/specs/2026-08-23-usage-stats-design.md)
+- [用量统计设计](../../superpowers/ARCHIVE.md#2026-08-23-usage-stats-design)
 - [v0.3 计费开发流程](../../../vendor/dsh-usage-panel/docs/billing-development-plan.md)

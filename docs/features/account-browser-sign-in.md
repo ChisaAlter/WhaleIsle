@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-09-24 |
 
-历史验证与变更记录见 [docs/history/account-browser-sign-in.md](../history/account-browser-sign-in.md)。
+历史验证与变更记录见 [docs/history/account-browser-sign-in.md](../history/README.md#account-browser-sign-in)。
 
 ## User paths
 
@@ -38,6 +38,6 @@
 
 ## Sources
 
-- Decision: [桌面账户登录自动打开浏览器](../decisions/implemented/bug-fix/2026-09-24-account-browser-sign-in.md)
+- Decision: [桌面账户登录自动打开浏览器](../decisions/implemented/bug-fix.md#2026-09-24-account-browser-sign-in)
 - Implementation entry: [ui-settings-account](../../vendor/deepseek-harness/packages/client/ui-settings-account/src/client/index.ts)
 - Desktop browser precedent: [Harness desktop](../../vendor/deepseek-harness/apps/desktop/src/main.ts)

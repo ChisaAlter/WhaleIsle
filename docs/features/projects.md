@@ -64,4 +64,4 @@ Project 以左侧边栏独立入口打开主区全高项目工作台（总览画
 
 - 后端与前端实现位于 `vendor/dsh-project/`（HTTP + SSE 前缀 `/projects-api`，插件说明见 [vendor/dsh-project/README.md](../../vendor/dsh-project/README.md)）；壳层全高面板、标题栏门控与嵌入式会话样式位于 `vendor/deepseek-harness/packages/client/{ui-layout,ui-git,ui-titlebar,ui-conversation}`。
 - 桌面装配与运行时暂存位于 `src/main/dsh-project-desktop.js`；工作区权威与路径打开分别位于 `src/main/workspace-authority.js` 与 `src/main/project-environment.js`；重做版本保留原有历史会话与磁盘文件不覆盖。
-- 历史架构与早期验证记录保留在 [docs/history/projects.md](../history/projects.md)。
+- 历史架构与早期验证记录保留在 [docs/history/projects.md](../history/README.md#projects)。

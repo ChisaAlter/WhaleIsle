@@ -48,6 +48,6 @@
 ## 延伸阅读
 
 - [远程工作区 Feature 卡](../../features/remote-workspace.md)
-- [SSH 远程工作区决策](../../decisions/implemented/product/2026-09-19-remote-workspace.md)
+- [SSH 远程工作区决策](../../decisions/implemented/product.md#2026-09-19-remote-workspace)
 - [添加 SSH 远程工作区流程](../flows/remote-workspace.md)
 - [手机远程](mobile-remote.md)（另一能力）

@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-08-29 |
 
-历史验证与变更记录见 [docs/history/skills-groups.md](../history/skills-groups.md)。
+历史验证与变更记录见 [docs/history/skills-groups.md](../history/README.md#skills-groups)。
 
 ## User paths
 

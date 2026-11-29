@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-09-29 |
 
-历史验证与变更记录见 [docs/history/whale-assistant.md](../history/whale-assistant.md)。
+历史验证与变更记录见 [docs/history/whale-assistant.md](../history/README.md#whale-assistant)。
 
 ## User paths
 
@@ -97,19 +97,19 @@
 
 ## Sources
 
-- Decision: [鲸鱼娘优化的局部回退与发布阻断](../decisions/implemented/architecture/2026-09-24-whale-performance-partial-rollback.md)
+- Decision: [鲸鱼娘优化的局部回退与发布阻断](../decisions/implemented/architecture.md#2026-09-24-whale-performance-partial-rollback)
 
-- Decision: [鲸鱼娘按变化持久化并合并画布绘制](../decisions/implemented/architecture/2026-09-24-whale-runtime-footprint.md)
+- Decision: [鲸鱼娘按变化持久化并合并画布绘制](../decisions/implemented/architecture.md#2026-09-24-whale-runtime-footprint)
 
-- Decision: [鲸鱼娘唯一常驻会话与设置重排](../decisions/implemented/product/2026-09-24-whale-single-conversation-settings.md)
+- Decision: [鲸鱼娘唯一常驻会话与设置重排](../decisions/implemented/product.md#2026-09-24-whale-single-conversation-settings)
 
-- Decision: [助理配置名必须进入实际提示词](../decisions/implemented/bug-fix/2026-09-24-whale-configured-name-in-prompt.md)、[鲸鱼娘人格身份绑定预设而非会话快照](../decisions/implemented/bug-fix/2026-09-26-whale-persona-identity-root-fix.md)
+- Decision: [助理配置名必须进入实际提示词](../decisions/implemented/bug-fix.md#2026-09-24-whale-configured-name-in-prompt)、[鲸鱼娘人格身份绑定预设而非会话快照](../decisions/implemented/bug-fix.md#2026-09-26-whale-persona-identity-root-fix)
 
-- Decision: [dsh-whale 会话打开迁移到 uiWorkspace.openSession](../decisions/implemented/bug-fix/2026-09-21-dsh-whale-open-session-016.md)、[鲸鱼娘会话表情包](../decisions/implemented/product/2026-09-21-whale-sticker-replies.md)
+- Decision: [dsh-whale 会话打开迁移到 uiWorkspace.openSession](../decisions/implemented/bug-fix.md#2026-09-21-dsh-whale-open-session-016)、[鲸鱼娘会话表情包](../decisions/implemented/product.md#2026-09-21-whale-sticker-replies)
 
-- Decision: [上游 0.1.7 后内置插件契约漂移的统一修复与回归闸门](../decisions/implemented/bug-fix/2026-09-25-vendored-plugins-017-contract-drift.md)
+- Decision: [上游 0.1.7 后内置插件契约漂移的统一修复与回归闸门](../decisions/implemented/bug-fix.md#2026-09-25-vendored-plugins-017-contract-drift)
 
-- Decision: [隐藏预置在显式注册契约下保持不可选](../decisions/implemented/bug-fix/2026-09-29-hidden-agent-preset-regression.md)
+- Decision: [隐藏预置在显式注册契约下保持不可选](../decisions/implemented/bug-fix.md#2026-09-29-hidden-agent-preset-regression)
 
 - 实现：`vendor/dsh-whale`（人格、preset、Session 与 RPC）、`src/main/dsh-whale-desktop.js`（overlay 挂载）；通用展示合同见[插件会话导航](plugin-session-navigation.md)。
 - 计划：`C:\Users\48818\.devin\plans\plan-982243d12396a533.md` Part C

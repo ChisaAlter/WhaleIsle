@@ -6,7 +6,7 @@
 | **status** | `active` |
 | **last verified** | 2026-09-20 |
 
-历史验证与变更记录见 [docs/history/terminal-drawer.md](../history/terminal-drawer.md)。
+历史验证与变更记录见 [docs/history/terminal-drawer.md](../history/README.md#terminal-drawer)。
 
 ## User paths
 
@@ -49,8 +49,8 @@
 ## Sources
 
 - Decision: none
-- Owning decision: [PTY 输出按 burst 合并后再跨 IPC](../decisions/proposed/architecture/2026-09-22-pty-output-coalescing.md)
+- Owning decision: [PTY 输出按 burst 合并后再跨 IPC](../decisions/proposed/ARCHIVE-2026-09.md#2026-09-22-pty-output-coalescing)
 
 - Handbook：[../handbook/modules/terminal.md](../handbook/modules/terminal.md)
 - Note：`vendor/deepseek-harness/.agents/notes/implemented/feature/2026-08-16-surfaces-terminal-work-loops.md`
-- 审查与硬化计划：[../superpowers/plans/2026-08-25-surfaces-terminal-hardening.md](../superpowers/plans/2026-08-25-surfaces-terminal-hardening.md)
+- 审查与硬化计划：[../superpowers/plans/2026-08-25-surfaces-terminal-hardening.md](../superpowers/ARCHIVE.md#2026-08-25-surfaces-terminal-hardening)
