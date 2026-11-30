@@ -70,6 +70,7 @@ function makeFixture(t, npmVersion = '0.1.0-rc.5') {
   writeFile(root, 'packages/client/ui-layout/src/client/AppFrame.tsx', [
     'return <div className={css.mainPanel} data-main-panel>{panel}</div>',
     'surfaces: layoutInfo.surfaces,',
+    'data-window-drag-controls',
     '',
   ].join('\n'));
   writeFile(root, 'packages/client/ui-surfaces/src/client/apply.ts', [
@@ -339,7 +340,7 @@ function makeFixture(t, npmVersion = '0.1.0-rc.5') {
       'packages/host/directory-picker-browse/tests/service.spec.ts': 'WINDOWS_VOLUME_ROOT\n',
       'packages/client/ui-directory-picker-browse/src/client/index.ts': 'pickWorkspaceDirectory createPickerPreferenceStore\n',
       'packages/client/ui-directory-picker-browse/src/client/DirectoryBrowser.tsx': 'nativePicker browser.nativePicker\n',
-      'packages/client/ui-layout/src/client/AppFrame.tsx': "surfaces: 0 css.mainPanel data-main-panel\n",
+      'packages/client/ui-layout/src/client/AppFrame.tsx': "surfaces: 0 css.mainPanel data-main-panel data-window-drag-controls\n",
       'packages/client/ui-layout/src/client/AppFrame.module.css': '.mainPanel { grid-row: 2; }\n/* No app-region: its controls subtract themselves */\n--dsh-phone-drawer-canvas: var(--dsw-static-neutral-bluish-00);\n.frame[data-phone-sidebar] .titlebarTrailing { visibility: hidden; }\n',
       'packages/client/ui-primitives/src/ImageLightbox.module.css': '.close { top: calc(20px + var(--dshd-wco-caption, 0px)); }\n',
       'packages/client/ui-layout/src/client/index.ts': "surfaces: number\n    'surfaces': { kind: 'single', scope: 'session-maybe' },\n    'shell.titlebar.trailing': { kind: 'list', scope: 'root' },\n    'shell.terminalDrawer': { kind: 'single', scope: 'session-maybe' },\n    // every other key renders inside the content row only\n",
@@ -395,7 +396,8 @@ function makeFixture(t, npmVersion = '0.1.0-rc.5') {
     };
     // Presentation-skin fork: every marker snippet lives in these files.
     const skinSeams = {
-      'packages/client/web/src/base.css': '[data-window-decoration]\n',
+      'packages/client/web/src/base.css': ':where(html:not([data-windows-titlebar]) *) {}\n[data-window-decoration]\n:where([data-window-drag], [data-window-drag-controls]) :is(\nhtml:not([data-windows-titlebar]) [data-window-drag-exclude]\n',
+      'packages/client/web/src/window-drag/recall.ts': "[data-dshd-caption=\"band\"]\ndoc.documentElement.hasAttribute('data-windows-titlebar')\n",
       'packages/client/ui-workspace/src/client/shortcuts.ts': 'workspace.reveal\nopenWorkspacePath\n',
       'packages/client/ui-workspace/src/client/toast/register.ts': 'revealWorkspaceFailed\n',
       'packages/client/ui-theme/src/theme-family.ts': 'ThemeSkinId\nskin?: ThemeSkinId\nwallpaper?: string\nexport const DEFAULT_GLASS_OPACITY = MIN_GLASS_OPACITY\n',

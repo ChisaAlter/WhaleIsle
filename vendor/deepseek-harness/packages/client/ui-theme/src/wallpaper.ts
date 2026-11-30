@@ -707,6 +707,7 @@ export function applyWallpaperLayer(extras: {
     layer = document.createElement('div')
     layer.id = WALLPAPER_LAYER_ID
     layer.setAttribute('aria-hidden', 'true')
+    layer.setAttribute('data-window-decoration', '')
     document.body.insertBefore(layer, document.body.firstChild)
     applied = null
   }

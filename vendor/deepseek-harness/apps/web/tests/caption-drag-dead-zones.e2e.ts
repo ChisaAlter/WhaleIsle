@@ -221,6 +221,50 @@ describe('desktop fork: caption band drags everywhere except over controls', () 
     await rightToggle.click()
     await expectConsistent('right panel closed again')
 
+    // Long scrolled transcript: fenced code blocks carry `tabindex="0"` and
+    // messages include buttons/links. Scroll them behind the 48px caption band
+    // on Windows (`data-platform="win32"`) and confirm overflow-clipped
+    // transcript content never punches dead `no-drag` zones in the titlebar.
+    await page.evaluate(() => { document.documentElement.dataset.platform = 'win32' })
+    const codeLines = Array.from({ length: 40 }, (_, index) => `const line_${index} = ${index}`).join('\n')
+    const longReply = [
+      'Scroll regression fixture with a [link](https://example.com) and a tall code block:',
+      '',
+      '```ts',
+      codeLines,
+      '```',
+      '',
+      ...Array.from({ length: 24 }, (_, index) => `Paragraph ${index}: filler lines to ensure deep vertical scrolling past the 48px caption band.`),
+    ].join('\n')
+    agent.session.append('turn/start', { turn: 2 })
+    agent.session.append('user/message', createUserMessage({
+      content: [{ type: 'text', text: 'Render a tall code block for scroll drag testing.' }], source: { kind: 'user' },
+    }), { surfaceOp: 'append' })
+    agent.session.append('step/start', { turn: 2, step: 1 })
+    agent.session.append('assistant/message', {
+      stream: [], turn: 2, step: 1,
+      message: createMessage({
+        role: 'assistant', content: [{ type: 'text', text: longReply }],
+        source: { kind: 'model', provider: 'fixture', model: 'fixture' },
+      }),
+    }, { surfaceOp: 'append' })
+    agent.session.append('step/end', { turn: 2, step: 1 })
+    agent.session.append('turn/end', { turn: 2, reason: { kind: 'completed' } })
+    await scaffold.ctx.sessions.flush(agent.session)
+    await page.getByText('Paragraph 23:').waitFor({ timeout: 10_000 })
+
+    const overlapped = await page.evaluate(() => {
+      const scroller = document.querySelector<HTMLElement>('[data-conversation-scroll]')
+      const pre = document.querySelector<HTMLElement>('pre[tabindex]')
+      if (scroller === null || pre === null) return false
+      const preTop = pre.getBoundingClientRect().top
+      scroller.scrollTop += Math.max(0, preTop - 12)
+      const rect = pre.getBoundingClientRect()
+      return rect.top < 48 && rect.bottom > 12
+    })
+    expect(overlapped, 'code block with tabindex must scroll into the 0..48px caption band').toBe(true)
+    await expectConsistent('scrolled long transcript with code blocks and buttons behind caption band')
+
     expect(tripwire.pageErrors).toEqual([])
   })
 })

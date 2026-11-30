@@ -110,7 +110,7 @@ afterEach(() => {
 })
 
 describe('window drag watcher installation', () => {
-  it('installs nothing outside the darwin platform', async () => {
+  it('installs nothing without a desktop platform or under a native Windows titlebar', async () => {
     delete document.documentElement.dataset.platform
     const seams = harness()
     const stop = installWindowDragRecall({
@@ -123,6 +123,36 @@ describe('window drag watcher installation', () => {
     seams.runFrames()
     expect(marked()).toBe(false)
     expect(seams.watched()).toEqual([])
+    stop()
+
+    document.documentElement.dataset.platform = 'win32'
+    document.documentElement.setAttribute('data-windows-titlebar', '')
+    const nativeSeams = harness()
+    const stopNative = installWindowDragRecall({
+      document, scheduleFrame: nativeSeams.scheduleFrame, watchBox: nativeSeams.watchBox,
+    })
+    nativeSeams.runFrames()
+    expect(marked()).toBe(false)
+    expect(nativeSeams.watched()).toEqual([])
+    stopNative()
+    document.documentElement.removeAttribute('data-windows-titlebar')
+  })
+
+  it('installs and pulses on Windows integrated shells', () => {
+    document.documentElement.dataset.platform = 'win32'
+    const seams = harness()
+    const stop = installWindowDragRecall({
+      document, scheduleFrame: seams.scheduleFrame, watchBox: seams.watchBox,
+    })
+    const band = document.createElement('div')
+    band.setAttribute('data-dshd-caption', 'band')
+    place(band, [0, 0, 1000, 48])
+    document.body.append(band)
+    seams.runFrames()
+    expect(marked()).toBe(true)
+    expect(seams.watched()).toEqual([band])
+    seams.runFrames()
+    expect(marked()).toBe(false)
     stop()
   })
 

@@ -583,6 +583,7 @@ export function AppFrame({
         ref={trailingRef}
         className={css.titlebarTrailing}
         data-titlebar-trailing
+        data-window-drag-controls
         data-titlebar-trailing-over-surfaces={!rightbarTracked || undefined}
         id="dshd-shell-titlebar-trailing"
       >

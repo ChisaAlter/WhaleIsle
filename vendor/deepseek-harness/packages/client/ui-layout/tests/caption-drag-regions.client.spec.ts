@@ -65,11 +65,11 @@ function blocks(text: string): CssBlock[] {
 describe('caption drag regions across client stylesheets', () => {
   const files = cssFiles()
 
-  it('keeps full-window noninteractive shell decorations out of the Mac overlay subtraction', () => {
+  it('keeps full-window noninteractive shell decorations out of the overlay subtraction', () => {
     const base = files.find(file => file.path === 'packages/client/web/src/base.css')!
     const overlays = blocks(base.text).filter(block => block.selector.includes('body >') && /-webkit-app-region:\s*no-drag/.test(block.body))
     expect(overlays.map(block => block.selector)).toEqual([
-      "html[data-platform='darwin'] body > :not(#root, [data-window-decoration])",
+      'html[data-platform]:not([data-windows-titlebar]) body > :not(#root, [data-window-decoration])',
     ])
   })
 
@@ -98,14 +98,19 @@ describe('caption drag regions across client stylesheets', () => {
     expect(noDrag('packages/client/ui-titlebar/src/client/PanelToggles.module.css')).not.toContain('.cluster')
   })
 
-  it('subtracts native and custom interactive controls from drag regions on every platform', () => {
+  it('subtracts native and custom interactive controls only inside drag rows or controls scopes', () => {
     const base = files.find(file => file.path === 'packages/client/web/src/base.css')
     expect(base).toBeDefined()
-    const interactive = blocks(base!.text).find(block => block.selector.startsWith(':is(')
+    const unscoped = blocks(base!.text).find(block => block.selector.startsWith(':is(')
+      && /-webkit-app-region:\s*no-drag/.test(block.body))
+    expect(unscoped, 'global unscoped interactive no-drag lets scrolled transcript controls erase the caption band').toBeUndefined()
+    const interactive = blocks(base!.text).find(block => block.selector.startsWith(':where([data-window-drag], [data-window-drag-controls]) :is(')
       && /-webkit-app-region:\s*no-drag/.test(block.body))
     expect(interactive?.selector).toContain('button')
     expect(interactive?.selector).toContain("[role='button']")
     expect(interactive?.selector).toContain('[tabindex]')
+    const appFrame = readFileSync(join(repoRoot, 'packages/client/ui-layout/src/client/AppFrame.tsx'), 'utf8')
+    expect(appFrame).toMatch(/data-titlebar-trailing[\s\S]{0,120}data-window-drag-controls/)
   })
 
   it('punches a no-drag hole in every position: fixed layer', () => {

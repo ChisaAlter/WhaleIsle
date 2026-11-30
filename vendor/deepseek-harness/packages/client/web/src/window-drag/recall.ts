@@ -21,8 +21,8 @@
  */
 import { DRAG_MARK, RECALL_MARK } from './regions.ts'
 
-/** The selector of an element that owns a window drag region. */
-const ROW_SELECTOR = `[${DRAG_MARK}]`
+/** The selector of elements whose geometry affects the window drag surface. */
+const ROW_SELECTOR = `[${DRAG_MARK}], [data-dshd-caption="band"], [data-window-drag-controls]`
 
 /**
  * Quiet frames a report tolerates before the loop stops again. A CSS transition's
@@ -52,15 +52,17 @@ export interface WindowDragRecallOptions {
 }
 
 /**
- * Watch the window's marked drag rows and pulse the recall mark whenever their
- * geometry can have moved. Installs nothing outside the darwin platform, where no
- * app-region rule exists.
+ * Watch the window's marked drag rows and caption controls and pulse the recall
+ * mark whenever their geometry can have moved. Installs nothing outside
+ * integrated desktop shells (no `data-platform`, or `data-windows-titlebar`
+ * where a dedicated native bar owns dragging).
  * @param options - the document to watch and the two scheduling seams.
  * @returns a disposer that stops watching, drops any pending frame, and clears the mark.
  */
 export function installWindowDragRecall(options: WindowDragRecallOptions): () => void {
   const doc = options.document
-  if (doc.documentElement.dataset.platform !== 'darwin') return () => {}
+  const platform = doc.documentElement.dataset.platform
+  if (!platform || doc.documentElement.hasAttribute('data-windows-titlebar')) return () => {}
   const scheduleFrame = options.scheduleFrame ?? defaultScheduleFrame
   const watchBox = options.watchBox ?? defaultWatchBox
   /** The last frame's measurement per row, the baseline a change is read against. */

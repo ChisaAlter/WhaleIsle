@@ -67,8 +67,23 @@ const FORK_FILE_MARKERS = [
   { file: 'packages/client/ui-theme/src/client/minimal-mode-lifecycle.ts', includes: ['claimSuggestion', 'stopWaiting'] },
   { file: 'packages/client/ui-layout/src/client/MinimalModePrompt.tsx', includes: ['minimal.prompt.enable', 'minimal.prompt.never'] },
   { file: 'packages/client/ui-primitives/src/reduced-effects.ts', includes: ['useMinimalMode', 'dsh:render-mode'] },
-  // Mac menu ownership and the noninteractive shell-decoration drag exclusion.
-  { file: 'packages/client/web/src/base.css', includes: ['[data-window-decoration]'] },
+  // Integrated-shell app-region model: reset inheritance, exclude noninteractive
+  // shell decorations, and scope interactive no-drag strictly to drag rows /
+  // controls scopes so overflow-clipped scrollable content cannot erase the
+  // 48px caption band.
+  {
+    file: 'packages/client/web/src/base.css',
+    includes: [
+      ':where(html:not([data-windows-titlebar]) *)',
+      '[data-window-decoration]',
+      ':where([data-window-drag], [data-window-drag-controls]) :is(',
+      'html:not([data-windows-titlebar]) [data-window-drag-exclude]',
+    ],
+  },
+  {
+    file: 'packages/client/web/src/window-drag/recall.ts',
+    includes: ['[data-dshd-caption="band"]', "doc.documentElement.hasAttribute('data-windows-titlebar')"],
+  },
   { file: 'packages/client/ui-workspace/src/client/shortcuts.ts', includes: ['workspace.reveal', 'openWorkspacePath'] },
   { file: 'packages/client/ui-workspace/src/client/toast/register.ts', includes: ['revealWorkspaceFailed'] },
   // Desktop panel defaults remain configurable beneath profile and home patches.
@@ -414,7 +429,7 @@ const FORK_FILE_MARKERS = [
   // the scaffold's upstream -auto disable+insert pair must stay removed (it
   // duplicates the shipped client browse row and fails every boot sweep).
   // One full-height DSHD column owns guide and content; no second host or toggle.
-  { file: 'packages/client/ui-layout/src/client/AppFrame.tsx', includes: ['surfaces: 0'], excludes: ["renderSlot('surfaces'"] },
+  { file: 'packages/client/ui-layout/src/client/AppFrame.tsx', includes: ['surfaces: 0', 'data-window-drag-controls'], excludes: ["renderSlot('surfaces'"] },
   { file: 'packages/client/ui-surfaces/src/client/apply.ts', includes: ['openWorkspaceSurface', 'openResourceIn', 'openTabIn'], excludes: ['collapseRightPanel', 'ctx.layout.openSurfaces()'] },
   { file: 'packages/client/ui-sidebar-right/src/client/index.ts', includes: ['layout.openRightbar'], excludes: ['layout.closeSurfaces()'] },
   // Chromium merges every :has() invalidation set, so the covered-content rules of a navigator row end in a tagged compound, not `:not(.navigator)` alone.
