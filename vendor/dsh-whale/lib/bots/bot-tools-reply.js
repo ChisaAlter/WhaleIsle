@@ -230,6 +230,27 @@ function resolveBotSendTarget(runtime, caller, args, isWorkerCtx) {
   return { error: null, target, purpose, text };
 }
 
+/** @param {any} runtime @param {any} target @param {string} messageId @param {(rt: any, name: string, err: unknown, meta?: any) => void} reportErr */
+async function openTargetHomeSession(runtime, target, messageId, reportErr) {
+  let home;
+  try {
+    home = await runtime.sessionRuntime.openHomeChat(target.id);
+  } catch (error) {
+    const msg = String(/** @type {any} */ (error)?.message ?? error);
+    runtime.workStore.setRequestOutcome(messageId, 'failed');
+    reportErr(runtime, 'bot_send', error, { messageId, toBotId: target.id });
+    return { error: errOut(`Failed to open Home Chat for bot "${target.name}": ${msg}`), sessionId: null };
+  }
+  const sessionId = typeof home?.sessionId === 'string' ? home.sessionId.trim() : '';
+  if (!home || home.ok === false || !sessionId) {
+    const reason = String(home?.refusal?.reason || home?.error || home?.code || 'home_chat_unavailable');
+    runtime.workStore.setRequestOutcome(messageId, 'failed');
+    reportErr(runtime, 'bot_send', reason, { messageId, toBotId: target.id });
+    return { error: errOut(`Failed to open Home Chat for bot "${target.name}": ${reason}`), sessionId: null };
+  }
+  return { error: null, sessionId };
+}
+
 /** @param {any} runtime @param {any} caller @param {any} args @param {(c: any) => boolean} isWorkerCtx @param {(rt: any, name: string, err: unknown, meta?: any) => void} reportErr */
 export async function executeBotSend(runtime, caller, args, isWorkerCtx, reportErr) {
   const resolved = resolveBotSendTarget(runtime, caller, args, isWorkerCtx);
@@ -243,11 +264,13 @@ export async function executeBotSend(runtime, caller, args, isWorkerCtx, reportE
   });
   if (reqRes.deduplicated) return okOut(JSON.stringify(reqRes));
 
-  const home = await runtime.sessionRuntime.openHomeChat(target.id);
+  const opened = await openTargetHomeSession(runtime, target, reqRes.request.messageId, reportErr);
+  if (opened.error || !opened.sessionId) return opened.error ?? errOut('Target Home Chat unavailable.');
+  const targetSessionId = opened.sessionId;
   const msgText = `[From bot ${caller.bot.name} (${purpose})]\n${text}`;
   runtime.workStore.setRequestOutcome(reqRes.request.messageId, 'posted');
   const deliver = Promise.resolve()
-    .then(() => runtime.sessionRuntime.runSingleTurn(home.sessionId, msgText, {
+    .then(() => runtime.sessionRuntime.runSingleTurn(targetSessionId, msgText, {
       botId: target.id,
       sourceKind: 'dsh-bots:bot-send',
       source: { kind: 'dsh-bots:bot-send', fromBotId: caller.bot.id, messageId: reqRes.request.messageId },

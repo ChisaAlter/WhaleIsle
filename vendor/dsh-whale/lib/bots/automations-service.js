@@ -109,7 +109,7 @@ function parseResultsTo(resultsTo) {
     return { kind: resultsTo === 'home' ? 'home' : 'chat' };
   }
   if (typeof resultsTo === 'string') {
-    if (resultsTo === 'item' || resultsTo === 'pet') return { kind: resultsTo };
+    if (resultsTo === 'item' || resultsTo === 'pet' || resultsTo === 'im') return { kind: resultsTo };
     if (resultsTo.startsWith('im:')) return { kind: 'im', channel: resultsTo.slice(3).trim() };
     return { kind: 'chat' };
   }
@@ -337,55 +337,48 @@ export function createAutomationsService(deps) {
     return { deleted };
   }
 
+  /** @param {{ auto: any, bot: any, sourceSessionId: string | null, deliveryPrompt: string }} args */
+  async function deliverResultToHomeChat({ auto, bot, sourceSessionId, deliveryPrompt }) {
+    const home = await sessionRuntime.openHomeChat(bot.id);
+    if (!home || home.ok === false || !home.sessionId || home.sessionId === sourceSessionId) return null;
+    if (typeof sessionRuntime.deliverAutomationResult === 'function') {
+      await sessionRuntime.deliverAutomationResult(home.sessionId, deliveryPrompt, {
+        botId: bot.id, automationId: auto.id, automationName: auto.name,
+      });
+    } else {
+      await sessionRuntime.runSingleTurn(home.sessionId, deliveryPrompt, {
+        timeoutMs: 60_000, botId: bot.id, isBackground: true, origin: 'automation-result',
+        sourceKind: 'dsh-bots:automation', source: { kind: 'dsh-bots:automation', automationId: auto.id, phase: 'deliver-result' },
+      });
+    }
+    return { kind: 'chat', sessionId: home.sessionId };
+  }
+
   /** @param {{ auto: any, bot: any, sourceSessionId: string | null, cleanReply: string }} args */
   async function deliverResult({ auto, bot, sourceSessionId, cleanReply }) {
     if (!cleanReply) return null;
-    const summary = cleanReply.length > MAX_SUMMARY_CHARS
-      ? `${cleanReply.slice(0, MAX_SUMMARY_CHARS)}…`
-      : cleanReply;
+    const summary = cleanReply.length > MAX_SUMMARY_CHARS ? `${cleanReply.slice(0, MAX_SUMMARY_CHARS)}…` : cleanReply;
     const deliveryPrompt = `[Wisle: Automation "${auto.name}" result]\n${summary}`;
     const groupDest = resolveGroupDestination(auto);
-
     if (groupDest) {
       const groupsSvc = groupsServiceOf();
       if (groupsSvc && typeof groupsSvc.postAutomationResult === 'function') {
         const res = await groupsSvc.postAutomationResult({
-          groupId: groupDest.groupId,
-          threadId: groupDest.threadId,
-          botId: bot.id,
-          automation: auto,
-          text: summary,
+          groupId: groupDest.groupId, threadId: groupDest.threadId, botId: bot.id, automation: auto, text: summary,
         });
         return { kind: 'group', groupId: groupDest.groupId, threadId: groupDest.threadId, messageId: res?.message?.id ?? null };
       }
       if (groupsSvc && typeof groupsSvc.send === 'function') {
         const res = await groupsSvc.send({
-          groupId: groupDest.groupId,
-          threadId: groupDest.threadId,
-          text: deliveryPrompt,
-          authorName: bot.name,
+          groupId: groupDest.groupId, threadId: groupDest.threadId, text: deliveryPrompt, authorName: bot.name,
         });
         return { kind: 'group', groupId: groupDest.groupId, threadId: groupDest.threadId, messageId: res?.message?.id ?? null };
       }
       return null;
     }
-
-    if (auto.resultsTo === 'chat') {
-      const home = await sessionRuntime.openHomeChat(bot.id);
-      if (!home?.sessionId || home.sessionId === sourceSessionId) return null;
-      if (typeof sessionRuntime.deliverAutomationResult === 'function') {
-        await sessionRuntime.deliverAutomationResult(home.sessionId, deliveryPrompt, {
-          botId: bot.id,
-          automationId: auto.id,
-          automationName: auto.name,
-        });
-      } else {
-        await sessionRuntime.runSingleTurn(home.sessionId, deliveryPrompt, {
-          timeoutMs: 60_000, botId: bot.id, isBackground: true, origin: 'automation-result',
-          sourceKind: 'dsh-bots:automation', source: { kind: 'dsh-bots:automation', automationId: auto.id, phase: 'deliver-result' },
-        });
-      }
-      return { kind: 'chat', sessionId: home.sessionId };
+    const target = parseResultsTo(auto.resultsTo);
+    if (target.kind === 'chat' || target.kind === 'home') {
+      return deliverResultToHomeChat({ auto, bot, sourceSessionId, deliveryPrompt });
     }
     return null;
   }
@@ -473,16 +466,27 @@ export function createAutomationsService(deps) {
     if (!ok) return { routed: { routed: false, kind: 'failed' }, deliveredTo: null };
     if (quiet || !cleanReply) return { routed: { routed: false, kind: quiet ? 'quiet' : 'chat' }, deliveredTo: null };
     const target = parseResultsTo(auto.resultsTo);
-    if (groupDest || auto.runsIn === 'new') {
+    if (groupDest) {
       const deliveredTo = await deliverResult({ auto, bot, sourceSessionId: targetSessionId, cleanReply }).catch(() => null);
-      return {
-        deliveredTo,
-        routed: { routed: Boolean(deliveredTo), kind: groupDest ? 'group' : target.kind },
-      };
+      return { deliveredTo, routed: { routed: Boolean(deliveredTo), kind: 'group' } };
     }
-    if (target.kind === 'pet') return { deliveredTo: null, routed: routeResultToPet(deps, cleanReply) };
-    if (target.kind === 'item' && deps.itemsStore) return { deliveredTo: null, routed: routeResultToItem(deps, bot, auto, target, targetSessionId, cleanReply) };
-    if (target.kind === 'im') return { deliveredTo: null, routed: await routeResultToIm(deps, bot, target, targetSessionId, cleanReply) };
+    if (target.kind === 'pet') {
+      const routed = routeResultToPet(deps, cleanReply);
+      return { deliveredTo: routed.routed ? { kind: 'pet' } : null, routed };
+    }
+    if (target.kind === 'item') {
+      if (!deps.itemsStore) return { deliveredTo: null, routed: { routed: false, kind: 'item', reason: 'items_store_unavailable' } };
+      const routed = routeResultToItem(deps, bot, auto, target, targetSessionId, cleanReply);
+      return { deliveredTo: routed.routed ? { kind: 'item', itemUid: routed.itemUid } : null, routed };
+    }
+    if (target.kind === 'im') {
+      const routed = await routeResultToIm(deps, bot, target, targetSessionId, cleanReply);
+      return { deliveredTo: routed.routed ? { kind: 'im', channel: target.channel ?? null } : null, routed };
+    }
+    if (auto.runsIn === 'new' && (target.kind === 'chat' || target.kind === 'home')) {
+      const deliveredTo = await deliverResult({ auto, bot, sourceSessionId: targetSessionId, cleanReply }).catch(() => null);
+      return { deliveredTo, routed: { routed: Boolean(deliveredTo), kind: target.kind } };
+    }
     return { deliveredTo: null, routed: { routed: true, kind: target.kind } };
   }
 

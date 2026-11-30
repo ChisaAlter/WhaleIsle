@@ -70,13 +70,16 @@ export function whalePresetDefinition(homeDir) {
   };
 }
 
-/** @param {string | undefined} homeDir */
-function botCustomSkillDirs(homeDir) {
-  if (!homeDir) return [];
-  return [
-    path.join(homeDir, 'data', 'bots'),
-    path.join(homeDir, 'data', 'bots', '_meta', 'bot-linked-skills'),
-  ];
+/**
+ * Shared static `customSkillDirs` for `dsh-bot` / `dsh-bot-worker`.
+ * Intentionally empty: `@deepseek-ai/dsh-skill-filesystem` merges `customSkillDirs`
+ * across all sessions regardless of `cwd`, which would leak Bot A's private/linked
+ * skills into Bot B. Per-bot `<botHome>/skills` and `_meta/bot-linked-skills/<id>/skills`
+ * are discovered dynamically per-`cwd` by `dsh-whale-bot-skills` (`bot-skills-provider.js`).
+ * @param {string} [_homeDir]
+ */
+export function botCustomSkillDirs(_homeDir) {
+  return [];
 }
 
 /** Shared compaction group used by bot & bot-worker presets. */
@@ -98,8 +101,28 @@ function botCompactionGroup() {
   };
 }
 
-/** Hidden preset for all Wisle Bots (`dsh-bot`) sessions. */
-export function botPresetDefinition(homeDir) {
+/** Platform-gated shell + background jobs plugin rows shared by bot & worker presets. @param {string} [platform] */
+function botShellAndJobPlugins(platform = process.platform) {
+  return [
+    { id: 'tool-bash', name: '@deepseek-ai/dsh-tool-bash', disabled: platform === 'win32' },
+    { id: 'tool-pwsh', name: '@deepseek-ai/dsh-tool-pwsh', disabled: platform !== 'win32' },
+    { id: 'tool-jobs', name: '@deepseek-ai/dsh-tool-jobs' },
+  ];
+}
+
+/** Shared standard capability tool rows aligned with Harness standard preset. */
+function botStandardToolPlugins() {
+  return [
+    { id: 'tool-todo', name: '@deepseek-ai/dsh-tool-todo', config: { allowParallelInProgress: true } },
+    { id: 'tool-web', name: '@deepseek-ai/dsh-tool-web', config: { fetch: true, searchTimeoutMs: 60000 } },
+    { id: 'present', name: '@deepseek-ai/dsh-tool-present' },
+    { id: 'tool-office', name: '@deepseek-ai/dsh-tool-office' },
+  ];
+}
+
+/** Hidden preset for all Wisle Bots (`dsh-bot`) sessions. @param {string} homeDir @param {{ platform?: string }} [options] */
+export function botPresetDefinition(homeDir, options = {}) {
+  const platform = options?.platform ?? process.platform;
   return {
     id: BOT_PRESET_ID,
     name: 'Wisle Bot',
@@ -110,20 +133,23 @@ export function botPresetDefinition(homeDir) {
       { id: 'persona', name: '@deepseek-ai/dsh-persona', config: { includeRuntimeContext: false, prefix: '' } },
       { id: 'time-context', name: '@deepseek-ai/dsh-time-context' },
       { id: 'agent-instructions', name: '@deepseek-ai/dsh-agent-instructions', config: { maxBytes: 65536 } },
+      ...botShellAndJobPlugins(platform),
       { id: 'tool-fs', name: '@deepseek-ai/dsh-tool-fs' },
       { id: 'tool-fs-search', name: '@deepseek-ai/dsh-tool-fs-search', config: { sampleOverCapGlobResults: false } },
       { id: 'skill-filesystem', name: '@deepseek-ai/dsh-skill-filesystem', config: { includeDefaultRoots: true, customSkillDirs: botCustomSkillDirs(homeDir) } },
       { id: 'tool-skill', name: '@deepseek-ai/dsh-tool-skill' },
       { id: 'tool-ask-user', name: '@deepseek-ai/dsh-tool-ask-user' },
       { id: 'tool-schedule', name: '@deepseek-ai/dsh-tool-schedule' },
+      ...botStandardToolPlugins(),
       botCompactionGroup(),
       { id: 'bot-tools', name: 'dsh-whale/bot-tools' },
     ],
   };
 }
 
-/** Hidden preset for dispatched coding workers (`dsh-bot-worker`) with sandboxed shell & worker-only bot tools. @param {string} homeDir */
-export function botWorkerPresetDefinition(homeDir) {
+/** Hidden preset for dispatched coding workers (`dsh-bot-worker`) with sandboxed shell & worker-only bot tools. @param {string} homeDir @param {{ platform?: string }} [options] */
+export function botWorkerPresetDefinition(homeDir, options = {}) {
+  const platform = options?.platform ?? process.platform;
   return {
     id: BOT_WORKER_PRESET_ID,
     name: 'Wisle Bot Worker',
@@ -134,12 +160,13 @@ export function botWorkerPresetDefinition(homeDir) {
       { id: 'persona', name: '@deepseek-ai/dsh-persona', config: { includeRuntimeContext: false, prefix: '' } },
       { id: 'time-context', name: '@deepseek-ai/dsh-time-context' },
       { id: 'agent-instructions', name: '@deepseek-ai/dsh-agent-instructions', config: { maxBytes: 65536 } },
+      ...botShellAndJobPlugins(platform),
       { id: 'tool-fs', name: '@deepseek-ai/dsh-tool-fs' },
       { id: 'tool-fs-search', name: '@deepseek-ai/dsh-tool-fs-search', config: { sampleOverCapGlobResults: false } },
-      { id: 'tool-shell', name: '@deepseek-ai/dsh-tool-shell' },
       { id: 'skill-filesystem', name: '@deepseek-ai/dsh-skill-filesystem', config: { includeDefaultRoots: true, customSkillDirs: botCustomSkillDirs(homeDir) } },
       { id: 'tool-skill', name: '@deepseek-ai/dsh-tool-skill' },
       { id: 'tool-ask-user', name: '@deepseek-ai/dsh-tool-ask-user' },
+      ...botStandardToolPlugins(),
       botCompactionGroup(),
       { id: 'worker-tools', name: 'dsh-whale/worker-tools' },
     ],

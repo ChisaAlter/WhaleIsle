@@ -360,6 +360,12 @@ export interface SessionForkRequest {
   readonly beforeSeq?: number
   /** False asks the Host to check for required migration before forking. Defaults to true. */
   readonly allowMigration?: boolean
+  /** Optional target Workspace to place and attach the forked Session into (mutually exclusive with `cwd`). */
+  readonly workspaceId?: WorkspaceId
+  /** Optional target working directory override (mutually exclusive with `workspaceId`). */
+  readonly cwd?: string
+  /** Optional Agent preset override: a preset id, or `null` to use the Host's default ordinary preset. */
+  readonly agentPreset?: string | null
 }
 
 /** Identity of a newly forked Session. */

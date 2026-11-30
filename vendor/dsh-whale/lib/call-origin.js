@@ -80,19 +80,31 @@ function activeTurnMessage(events) {
   return message;
 }
 
+/** @param {any} source */
+function isInteractiveBotSource(source) {
+  const kind = String(source?.kind ?? '');
+  if (kind === 'dsh-bots:group' || kind === 'dsh-bots:bot-send' || kind === 'dsh-bots:worker') {
+    return true;
+  }
+  return kind === 'dsh-bots:look-around' && source?.phase === 'start-suggestion';
+}
+
 /** @param {any} message */
 function classifyActiveMessage(message) {
   const source = message.data?.source ?? {};
   const rpcId = String(source.rpcId ?? '');
   const sourceKind = String(source.kind ?? '');
+  if (IM_NON_OWNER_RPC_RE.test(rpcId) || IM_GROUP_RPC_RE.test(rpcId) || isTaintingEvent(message)) {
+    return { kind: 'im-non-owner', message, reason: NON_OWNER_IM_REFUSAL_TEXT };
+  }
+  if (isInteractiveBotSource(source)) {
+    return { kind: 'bot-interactive', message, reason: '' };
+  }
   if (sourceKind === 'schedule' || sourceKind === 'dsh-whale:pulse' || sourceKind.startsWith('dsh-bots:')) {
     return { kind: 'pulse', message, reason: '' };
   }
   if (source.kind === 'plugin' && source.plugin === 'dsh-whale' && (source.form === 'pulse' || PULSE_RPC_RE.test(rpcId))) {
     return { kind: 'pulse', message, reason: '' };
-  }
-  if (IM_NON_OWNER_RPC_RE.test(rpcId) || IM_GROUP_RPC_RE.test(rpcId) || isTaintingEvent(message)) {
-    return { kind: 'im-non-owner', message, reason: NON_OWNER_IM_REFUSAL_TEXT };
   }
   if (IM_OWNER_PRIVATE_RPC_RE.test(rpcId)) return { kind: 'im-owner', message, reason: '' };
   if (source.kind === 'dsh-im:inbound') return { kind: 'im', message, reason: '' };

@@ -228,6 +228,144 @@ describe('search tools over the real subprocess service + the packaged rg', () =
       expect(result.error).toMatchObject({ info: { name: 'SearchError', code: 'SEARCH_INVALID_PATTERN' } })
     })
 
+    it('prunes fixed-depth relative patterns with --max-depth while keeping basename-only patterns unbounded', async () => {
+      await mkdir(join(dir, 'repo-a', 'deep', 'nested'), { recursive: true })
+      await mkdir(join(dir, 'repo-b'), { recursive: true })
+      await writeFile(join(dir, 'package.json'), '{}')
+      await writeFile(join(dir, 'repo-a', 'package.json'), '{}')
+      await writeFile(join(dir, 'repo-a', '.gitignore'), '')
+      await writeFile(join(dir, 'repo-a', 'deep', 'nested', 'package.json'), '{}')
+      await writeFile(join(dir, 'repo-b', 'package.json'), '{}')
+      await writeFile(join(dir, 'repo-b', '.gitignore'), '')
+      const spawn = vi.spyOn(ctx.subprocess, 'spawn')
+
+      const pkgResult = await call('glob', { pattern: '*/package.json' }, agent())
+      expect(pkgResult.isError).toBe(false)
+      expect(text(pkgResult).split('\n').sort()).toEqual([
+        join('repo-a', 'package.json'),
+        join('repo-b', 'package.json'),
+      ])
+      expect(spawn.mock.calls.at(-1)?.[0].argv).toContain('--max-depth=2')
+
+      const ignoreResult = await call('glob', { pattern: '*/.gitignore' }, agent())
+      expect(ignoreResult.isError).toBe(false)
+      expect(text(ignoreResult).split('\n').sort()).toEqual([
+        join('repo-a', '.gitignore'),
+        join('repo-b', '.gitignore'),
+      ])
+      expect(spawn.mock.calls.at(-1)?.[0].argv).toContain('--max-depth=2')
+
+      const deepBasenameResult = await call('glob', { pattern: 'package.json' }, agent())
+      expect(deepBasenameResult.isError).toBe(false)
+      expect(text(deepBasenameResult).split('\n').sort()).toEqual([
+        'package.json',
+        join('repo-a', 'deep', 'nested', 'package.json'),
+        join('repo-a', 'package.json'),
+        join('repo-b', 'package.json'),
+      ])
+      expect(spawn.mock.calls.at(-1)?.[0].argv.some(arg => arg.startsWith('--max-depth='))).toBe(false)
+    })
+
+    it('matches relative multi-segment globs when path is an absolute directory outside workdir or a relative subdirectory', async () => {
+      const externalDir = await mkdtemp(join(tmpdir(), 'dsh-search-ext-'))
+      try {
+        await mkdir(join(externalDir, 'repo-a', 'deep'), { recursive: true })
+        await mkdir(join(externalDir, 'repo-b'), { recursive: true })
+        await writeFile(join(externalDir, 'root-file.json'), '{}')
+        await writeFile(join(externalDir, 'repo-a', 'package.json'), '{}')
+        await writeFile(join(externalDir, 'repo-a', '.gitignore'), '')
+        await writeFile(join(externalDir, 'repo-a', 'deep', 'package.json'), '{}')
+        await writeFile(join(externalDir, 'repo-b', 'package.json'), '{}')
+        await writeFile(join(externalDir, 'repo-b', '.gitignore'), '')
+
+        await mkdir(join(dir, 'src', 'sub'), { recursive: true })
+        await writeFile(join(dir, 'src', 'sub', 'nested.ts'), 'export const nested = true\n')
+
+        const spawn = vi.spyOn(ctx.subprocess, 'spawn')
+
+        // Defect B + A: external absolute directory + */package.json
+        const extPkg = await call('glob', { pattern: '*/package.json', path: externalDir }, agent())
+        expect(extPkg.isError).toBe(false)
+        if (extPkg.isError) throw new Error('expected external glob success')
+        expect(extPkg.value).toMatchObject({ root: externalDir })
+        expect(text(extPkg).split('\n').sort()).toEqual([
+          join(externalDir, 'repo-a', 'package.json'),
+          join(externalDir, 'repo-b', 'package.json'),
+        ])
+        const extSpec = spawn.mock.calls.at(-1)?.[0]
+        expect(extSpec?.cwd).toBe(externalDir)
+        expect(extSpec?.argv).toContain('--max-depth=2')
+        expect(extSpec?.argv).not.toContain('--')
+
+        // External absolute directory + */.gitignore
+        const extIgnore = await call('glob', { pattern: '*/.gitignore', path: externalDir }, agent())
+        expect(extIgnore.isError).toBe(false)
+        expect(text(extIgnore).split('\n').sort()).toEqual([
+          join(externalDir, 'repo-a', '.gitignore'),
+          join(externalDir, 'repo-b', '.gitignore'),
+        ])
+
+        // External absolute directory + basename-only *.json (all depths, no --max-depth)
+        const extAllJson = await call('glob', { pattern: '*.json', path: externalDir }, agent())
+        expect(extAllJson.isError).toBe(false)
+        expect(text(extAllJson).split('\n').sort()).toEqual([
+          join(externalDir, 'repo-a', 'deep', 'package.json'),
+          join(externalDir, 'repo-a', 'package.json'),
+          join(externalDir, 'repo-b', 'package.json'),
+          join(externalDir, 'root-file.json'),
+        ])
+        expect(spawn.mock.calls.at(-1)?.[0].argv.some(arg => arg.startsWith('--max-depth='))).toBe(false)
+
+        // Relative subdirectory path + relative multi-segment pattern
+        const relSub = await call('glob', { pattern: 'sub/*.ts', path: 'src' }, agent())
+        expect(relSub.isError).toBe(false)
+        expect(text(relSub)).toBe(join('src', 'sub', 'nested.ts'))
+      } finally {
+        await rm(externalDir, { recursive: true, force: true })
+      }
+    })
+
+    it('preserves junction, VCS exclusion, single-file, and missing-path contracts for external paths', async () => {
+      const externalDir = await mkdtemp(join(tmpdir(), 'dsh-search-ext-edge-'))
+      const externalLink = `${externalDir}-link`
+      try {
+        await mkdir(join(externalDir, 'repo-a'), { recursive: true })
+        await mkdir(join(externalDir, 'repo-b'), { recursive: true })
+        await mkdir(join(externalDir, '.git'), { recursive: true })
+        await writeFile(join(externalDir, 'root-file.json'), '{}')
+        await writeFile(join(externalDir, 'repo-a', 'package.json'), '{}')
+        await writeFile(join(externalDir, 'repo-b', 'package.json'), '{}')
+        await writeFile(join(externalDir, '.git', 'config.ts'), 'never listed\n')
+        await symlink(externalDir, externalLink, 'junction')
+
+        // Symlink/junction directory path outside workdir
+        const linkPkg = await call('glob', { pattern: '*/package.json', path: externalLink }, agent())
+        expect(linkPkg.isError).toBe(false)
+        expect(text(linkPkg).split('\n').sort()).toEqual([
+          join(externalLink, 'repo-a', 'package.json'),
+          join(externalLink, 'repo-b', 'package.json'),
+        ])
+
+        // VCS directory at external absolute path still excluded
+        const extGit = await call('glob', { pattern: '*', path: join(externalDir, '.git') }, agent())
+        expect(extGit.isError).toBe(false)
+        expect(text(extGit)).toBe('No files found')
+
+        // Single-file target outside workdir still works
+        const singleFile = await call('glob', { pattern: '*.json', path: join(externalDir, 'root-file.json') }, agent())
+        expect(singleFile.isError).toBe(false)
+        expect(text(singleFile)).toBe(join(externalDir, 'root-file.json'))
+
+        // Non-existent path still classifies as SEARCH_FAILED
+        const missing = await call('glob', { pattern: '*/package.json', path: join(externalDir, 'no-such-dir') }, agent())
+        expect(missing.isError).toBe(true)
+        expect(missing.error).toMatchObject({ info: { name: 'SearchError', code: 'SEARCH_FAILED' } })
+      } finally {
+        await rm(externalLink, { recursive: true, force: true })
+        await rm(externalDir, { recursive: true, force: true })
+      }
+    })
+
     describe('bare directory without .git', () => {
       const bareDirs: string[] = []
       afterEach(() => {

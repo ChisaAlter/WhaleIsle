@@ -546,7 +546,15 @@ export class SessionManager {
    * @returns the fork result (the child session id).
    */
   async fork(
-    opts: { sessionId: SessionId; atSeq?: SessionSeq; beforeSeq?: SessionSeq; allowMigration?: boolean },
+    opts: {
+      sessionId: SessionId
+      atSeq?: SessionSeq
+      beforeSeq?: SessionSeq
+      allowMigration?: boolean
+      workspaceId?: WorkspaceId
+      cwd?: string
+      agentPreset?: string | null
+    },
   ): Promise<RemoteResult<{ sessionId: SessionId }>> {
     const source = this.summaries.find(s => s.sessionId === opts.sessionId)
     const result = await this.remote.session.fork({
@@ -554,14 +562,20 @@ export class SessionManager {
       ...opts.atSeq === undefined ? {} : { atSeq: opts.atSeq },
       ...opts.beforeSeq === undefined ? {} : { beforeSeq: opts.beforeSeq },
       ...opts.allowMigration === undefined ? {} : { allowMigration: opts.allowMigration },
+      ...opts.workspaceId === undefined ? {} : { workspaceId: opts.workspaceId },
+      ...opts.cwd === undefined ? {} : { cwd: opts.cwd },
+      ...opts.agentPreset === undefined ? {} : { agentPreset: opts.agentPreset },
     })
     const childId = result.ok
       ? result.value.sessionId
       : workspaceAttachSessionId(result.error)
+    const placeholderCwd = opts.cwd !== undefined
+      ? opts.cwd
+      : (opts.workspaceId === undefined ? source?.cwd : undefined)
     if (childId !== undefined) {
       this.recordMutation({ kind: 'placeholder', summary: { agentAvailable: true,
         sessionId: childId, updatedAt: Date.now(), running: false, blank: true,
-        ...(source?.cwd !== undefined ? { cwd: source.cwd } : {}),
+        ...(placeholderCwd !== undefined ? { cwd: placeholderCwd } : {}),
       } })
     }
     return result

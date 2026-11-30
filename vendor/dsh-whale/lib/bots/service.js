@@ -311,6 +311,29 @@ export function createBotsService(deps) {
     });
   }
 
+  /** @param {any} existing @param {any} saved @param {Record<string, any>} patch @param {{ skipUnpauseMail?: boolean }} options */
+  async function syncUpdatedBotSideEffects(existing, saved, patch, options) {
+    if (saved.name !== existing.name && saved.chatSessionId) {
+      await sessionRuntime.syncHomeChatTitle?.(saved.chatSessionId, saved.name);
+    }
+    if (Object.prototype.hasOwnProperty.call(patch, 'permissionMode') && saved.permissionMode !== existing.permissionMode) {
+      sessionRuntime.syncBotPermissionMode?.(saved.id, saved.permissionMode ?? null);
+    }
+    if (Array.isArray(patch.skillProjects)) {
+      const skillSources = saved.skillProjects.flatMap((proj) => scanProjectSkillDirs(proj));
+      syncLinkedSkills(metaRoot, saved.id, skillSources);
+    }
+    if (existing.paused && saved.paused === false) {
+      eventBus.emit({ botIds: [saved.id], kinds: ['status', 'items'] });
+      if (!options?.skipUnpauseMail) {
+        triggerUnpauseOwedMail(deps, sessionRuntime, saved);
+      }
+    }
+    if (getGlobalSettings().petBotId === saved.id || patch.imDefault !== undefined) {
+      deps.onPetBotChanged?.(saved);
+    }
+  }
+
   /**
    * @param {string} botId
    * @param {Record<string, any>} [patch]
@@ -338,20 +361,7 @@ export function createBotsService(deps) {
 
       const saved = botsStore.updateBot(existing.id, next, now);
       writeManagedFiles(homeDirFor(saved), saved);
-
-      if (Array.isArray(patch.skillProjects)) {
-        const skillSources = saved.skillProjects.flatMap((proj) => scanProjectSkillDirs(proj));
-        syncLinkedSkills(metaRoot, saved.id, skillSources);
-      }
-      if (existing.paused && saved.paused === false) {
-        eventBus.emit({ botIds: [saved.id], kinds: ['status', 'items'] });
-        if (!options?.skipUnpauseMail) {
-          triggerUnpauseOwedMail(deps, sessionRuntime, saved);
-        }
-      }
-      if (getGlobalSettings().petBotId === saved.id || patch.imDefault !== undefined) {
-        deps.onPetBotChanged?.(saved);
-      }
+      await syncUpdatedBotSideEffects(existing, saved, patch, options);
       eventBus.emit({ botIds: [saved.id], kinds: ['bot'] });
       return sessionRuntime.computeBotSummary(saved, {
         needsYouCount: itemsStore.needsYou({ ownerBotId: saved.id }).length,

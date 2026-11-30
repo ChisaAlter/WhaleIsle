@@ -32,7 +32,9 @@ import { createBudgetService } from './budget-service.js';
 import { createMailReconciler } from './mail-reconciler.js';
 import { createBotsHttpHandler } from './rpc-router.js';
 import { installBotPromptAndTurnHooks } from './prompt-engine.js';
-import { setActiveBotsRuntime } from './bot-tools-registry.js';
+import { installBotToolGuard, setActiveBotsRuntime } from './bot-tools-registry.js';
+import { installBotSkillsProvider } from './bot-skills-provider.js';
+import { installAgentPermissionSync } from './permission-sync.js';
 import { botPresetDefinition, botWorkerPresetDefinition } from '../preset.js';
 import { bindImNeedsYouActionHandler, resolveRawImOutboundBridge } from './im-needs-you.js';
 
@@ -217,6 +219,7 @@ function createDesktopCapabilityBridges({ ctx = null, options = {} }) {
  *   voiceBridge?: any,
  *   onError?: (error: unknown, context?: Record<string, any>) => void,
  *   _skipImActionBinding?: boolean,
+ *   installAgentPermissionSync?: boolean,
  *   getRecentOwnerMessages?: (bot: any, opts?: any) => Promise<any[]> | any[],
  *   runLookAroundSweep?: (bot: any, prompt: string) => Promise<{ ok: boolean, summary?: string }>,
  *   runTidyUpModel?: (bot: any, prompt: string) => Promise<string | null>,
@@ -313,6 +316,7 @@ export function createBotsRuntime(options) {
     workStore,
     eventBus,
     budgetService,
+    installAgentPermissionSync: options.installAgentPermissionSync,
     getController: options.getController,
     getLookAroundUpNext: (botId) => runtime.lookAroundService?.listUpNext(botId) ?? [],
     getAutomations: (botId) => runtime.automationsService?.list({ botId }) ?? [],
@@ -592,11 +596,13 @@ export function mountBotsIntoHost(ctx, { home, allowLegacyMigration = true }) {
         dshHome: home,
         allowLegacyMigration,
         _skipImActionBinding: true,
+        installAgentPermissionSync: false,
       });
     }
     return instance;
   };
 
+  /** @param {{ forceForBotPreset?: boolean } | null} [hint] */
   const getRuntimeIfReady = (hint = null) => {
     if (disposed) return null;
     if (instance) return instance;
@@ -608,11 +614,13 @@ export function mountBotsIntoHost(ctx, { home, allowLegacyMigration = true }) {
 
   setActiveBotsRuntime(() => ensureRuntime());
   const disposePrompt = installBotPromptAndTurnHooks(ctx, (hint) => getRuntimeIfReady(hint));
+  const disposePermissionSync = installAgentPermissionSync({ ctx, getRuntime: (hint) => getRuntimeIfReady(hint) });
   const disposeImActionBinding = bindImNeedsYouActionHandler({ ctx, getRuntime: () => ensureRuntime() });
 
   const disposeAll = () => {
     disposed = true;
     try { disposeImActionBinding?.(); } catch { /* Best-effort IM action teardown. */ }
+    try { disposePermissionSync?.(); } catch { /* Best-effort permission sync teardown. */ }
     try { disposePrompt?.(); } catch { /* Best-effort prompt hook teardown. */ }
     setActiveBotsRuntime(null);
     if (instance) {
@@ -646,6 +654,16 @@ export function mountBotsIntoHost(ctx, { home, allowLegacyMigration = true }) {
       await rt.http.handler(req, res, peer);
     },
   }), 'dsh-bots:http');
+
+  ctx.inject?.(['tools'], (/** @type {any} */ host) => {
+    const install = () => installBotToolGuard(host, () => getRuntimeIfReady(), { presetScoped: false });
+    return typeof host.effect === 'function' ? host.effect(install, 'dsh-bots:tool-guard') : install();
+  });
+
+  ctx.inject?.(['skills'], (/** @type {any} */ host) => {
+    const install = () => installBotSkillsProvider(host, (hint) => getRuntimeIfReady(hint), { home });
+    return typeof host.effect === 'function' ? host.effect(install, 'dsh-bots:skills-provider') : install();
+  });
 
   ctx.inject?.(['agentPresets'], (host) => host.effect(async () => {
     const disposeBot = await host.agentPresets.register(botPresetDefinition(home));

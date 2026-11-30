@@ -114,6 +114,7 @@ export function installWorkspaceShortcuts(
     const action = navigation.resolveSessionAction(target.id, 'rename')
     if (action !== undefined) return { status: 'handled', run: action }
     if (target.presentation?.owner === 'project') return { status: 'blocked', reason: t('shortcut.projectActionUnavailable') }
+    if (target.presentation !== undefined) return { status: 'blocked', reason: t('shortcut.noSession') }
     return target.blank ? { status: 'blocked', reason: t('shortcut.noSession') }
       : { status: 'handled', run: () => { controls.rename(target.id, target.title?.trim() ?? '') } }
   })
@@ -139,6 +140,7 @@ export function installWorkspaceShortcuts(
     const action = navigation.resolveSessionAction(target.id, 'archive')
     if (action !== undefined) return { status: 'handled', run: action }
     if (target.presentation?.owner === 'project') return { status: 'blocked', reason: t('shortcut.projectActionUnavailable') }
+    if (target.presentation !== undefined) return { status: 'blocked', reason: t('shortcut.noSession') }
     return { status: 'handled', run: () => {
         archiveSession(target.id)
       } }

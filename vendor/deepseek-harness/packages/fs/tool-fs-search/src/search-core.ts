@@ -109,6 +109,14 @@ export interface RipgrepRun {
   rawTruncated: boolean
 }
 
+/** Optional working-directory overrides for a single {@link runRipgrep} invocation. */
+export interface RipgrepRunOptions {
+  /** Working directory passed to the spawned `rg` process (defaults to the resolved session workdir). */
+  cwd?: string
+  /** Pre-resolved session workdir so callers that already ensured it do not call `workingDirectory.ensure()` twice. */
+  workdir?: string
+}
+
 /**
  * The retained stderr tail as a diagnostic excerpt, with a truncation note when
  * the subprocess seam dropped bytes.
@@ -244,6 +252,7 @@ function boundedCollectedStdout(stdout: SubprocessOutputRead, rawOutputMaxBytes:
  * @param rawOutputMaxBytes - cap on the complete raw stdout the tool will parse.
  * @param graceMs - the seam's terminate-escalation grace period.
  * @param stderrMaxBytes - cap on the retained stderr diagnostic tail.
+ * @param options - optional `cwd` / pre-resolved `workdir` overrides.
  * @returns the complete stdout, the zero-result flag, and the resolved workdir.
  */
 export async function runRipgrep(
@@ -254,18 +263,20 @@ export async function runRipgrep(
   rawOutputMaxBytes: number,
   graceMs: number,
   stderrMaxBytes: number,
+  options?: RipgrepRunOptions,
 ): Promise<RipgrepRun> {
   if (exec.signal.aborted) {
     throw new SearchError(`${toolName} was aborted before completion (tool timeout or caller cancellation)`, 'SEARCH_ABORTED')
   }
-  const workdir = exec.agent === undefined
+  const workdir = options?.workdir ?? (exec.agent === undefined
     ? process.cwd()
-    : await ctx.workingDirectory.ensure(exec.agent, exec.signal)
+    : await ctx.workingDirectory.ensure(exec.agent, exec.signal))
+  const spawnCwd = options?.cwd ?? workdir
   let handle: SubprocessHandle
   try {
     handle = await spawnRipgrep(ctx.subprocess, {
       argv,
-      cwd: workdir,
+      cwd: spawnCwd,
       stdio: {
         stdin: 'ignore',
         stdout: 'pipe',

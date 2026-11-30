@@ -351,3 +351,22 @@ it('blocks reading shortcuts while unavailable or outside the main Conversation 
   expect(command.resolve(context)).toMatchObject({ status: 'blocked', reason: en['shortcut.noSession'] })
   expect(b.markSession).not.toHaveBeenCalled()
 })
+
+it('blocks unhandled rename and archive shortcuts on bot presentation-owned sessions while allowing fork', async () => {
+  const b = await bench()
+  b.list.set({
+    ...b.list.getSnapshot(),
+    byId: {
+      [sid('a')]: {
+        ...row('a', true),
+        presentation: { owner: 'dsh-bots:home', title: 'Fish' },
+      },
+    },
+  })
+  expect(b.commands.get('session.rename')!.resolve(context).status).toBe('blocked')
+  expect(b.commands.get('session.archive')!.resolve(context).status).toBe('blocked')
+  const fork = b.commands.get('session.fork')!.resolve(context)
+  expect(fork.status).toBe('handled')
+  if (fork.status === 'handled') fork.run()
+  expect(b.navigation.forkSession).toHaveBeenCalledExactlyOnceWith(sid('a'))
+})

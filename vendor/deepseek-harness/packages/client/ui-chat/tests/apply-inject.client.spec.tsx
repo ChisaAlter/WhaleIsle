@@ -340,6 +340,27 @@ describe('Chat inject API', () => {
         sessionId: ROOT, atSeq: 18, increaseTitle: true, onCreated: expect.any(Function) as (childId: SessionId) => void,
       })
     })
+
+    const ownerChild = brandString<SessionId>('ordinary-bot-fork')
+    const ownerFork = vi.fn(async (options?: { onCreated?: (id: SessionId) => void }) => {
+      options?.onCreated?.(ownerChild)
+      return ownerChild
+    })
+    const resolveSessionFork = vi.fn(() => ownerFork)
+    ;(b.runtime.ctx.uiWorkspace as unknown as { resolveSessionFork?: typeof resolveSessionFork }).resolveSessionFork = resolveSessionFork
+    fork.mockClear()
+    injected.forkAt(19)
+    await vi.waitFor(() => {
+      expect(b.openSession).toHaveBeenLastCalledWith(ownerChild)
+    })
+    expect(resolveSessionFork).toHaveBeenCalledWith(ROOT)
+    expect(ownerFork).toHaveBeenCalledWith({
+      atSeq: 19,
+      increaseTitle: true,
+      onCreated: expect.any(Function) as (childId: SessionId) => void,
+      open: true,
+    })
+    expect(fork).not.toHaveBeenCalled()
     await b.runtime.dispose()
   })
 

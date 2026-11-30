@@ -404,6 +404,60 @@ describe('command construction (plain argv)', () => {
       '--', 'docs dir'])
   })
 
+  it.each([
+    ['*/package.json', 2],
+    ['*/.gitignore', 2],
+    ['./*/package.json', 2],
+    ['./package.json', 1],
+    ['a/b/*.ts', 3],
+    ['./a/b/*.ts', 3],
+    ['packages/core/src/*.ts', 4],
+    ['{src,lib}/*.ts', 2],
+    ['src/*.{ts,tsx}', 2],
+  ])('glob: appends --max-depth for fixed-depth relative pattern %s (depth %i)', (pattern, depth) => {
+    const argv = buildGlobCommand({ pattern })
+    expect(argv).toContain(`--max-depth=${depth}`)
+    expect(argv.indexOf(`--glob=${pattern}`)).toBeLessThan(argv.indexOf(`--max-depth=${depth}`))
+  })
+
+  it.each([
+    '*',
+    '*.ts',
+    '*mygo*',
+    'package.json',
+    '**/*.ts',
+    'src/**/*.ts',
+    'a/**/b/*.ts',
+    'a/**',
+    'a**b/c.ts',
+    '!src/*.ts',
+    '!*/package.json',
+    '{a,b/c}/*.ts',
+    '{a/b,c/d}/*.ts',
+    'a[^x]b/package.json',
+    'a[!x]b/package.json',
+    'a[.-0]b/package.json',
+    'a/[b/c]/d.ts',
+    'a/[unclosed',
+    'a/{b,c',
+    'a/b}',
+    'src/',
+    'a/b/',
+    'a//b.ts',
+    '../a/*.ts',
+    'src/../src/*.ts',
+    'a/./b.ts',
+    './.',
+    '/a/b.ts',
+    '/package.json',
+    'C:/AI/*.ts',
+    'C:\\AI\\*.ts',
+    '*\\package.json',
+  ])('glob: omits --max-depth for unbounded or ambiguous pattern %s', (pattern) => {
+    const argv = buildGlobCommand({ pattern })
+    expect(argv.some(arg => arg.startsWith('--max-depth='))).toBe(false)
+  })
+
   it('grep: fixed rg --json argv with the pattern in --regexp= form', () => {
     expect(buildGrepCommand({ pattern: 'foo.*bar' })).toEqual(['--json', '--regexp=foo.*bar'])
   })

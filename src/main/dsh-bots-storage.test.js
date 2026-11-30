@@ -1207,24 +1207,46 @@ test('preset.js, package.json exports, shared RPC/constants, and model-tool-effe
   assert.equal(whaleDef.id, 'whale-girl');
   assert.ok(whaleDef.plugins.some((p) => p.name === 'dsh-whale/tools'));
 
-  // dsh-bot switches to dsh-whale/bot-tools & includes _meta/bot-linked-skills
+  // dsh-bot switches to dsh-whale/bot-tools & exposes platform-gated shell, jobs, standard tools & depth-1 customSkillDirs
   const botDef = preset.botPresetDefinition(home);
   assert.equal(botDef.id, 'dsh-bot');
   assert.equal(botDef.order, 91);
   assert.ok(botDef.plugins.some((p) => p.name === 'dsh-whale/bot-tools'));
   assert.ok(!botDef.plugins.some((p) => p.name === 'dsh-whale/tools'));
+  for (const requiredPlugin of [
+    '@deepseek-ai/dsh-tool-bash',
+    '@deepseek-ai/dsh-tool-pwsh',
+    '@deepseek-ai/dsh-tool-jobs',
+    '@deepseek-ai/dsh-tool-fs',
+    '@deepseek-ai/dsh-tool-fs-search',
+    '@deepseek-ai/dsh-tool-web',
+    '@deepseek-ai/dsh-tool-todo',
+    '@deepseek-ai/dsh-tool-present',
+    '@deepseek-ai/dsh-tool-office',
+    'dsh-whale/bot-tools',
+  ]) {
+    assert.ok(botDef.plugins.some((p) => p.name === requiredPlugin), `missing bot plugin ${requiredPlugin}`);
+  }
   const botSkillsPlugin = botDef.plugins.find((p) => p.id === 'skill-filesystem');
-  assert.ok(botSkillsPlugin.config.customSkillDirs.some((d) => d.endsWith(path.join('_meta', 'bot-linked-skills'))));
+  assert.ok(Array.isArray(botSkillsPlugin.config.customSkillDirs));
+  assert.ok(!botSkillsPlugin.config.customSkillDirs.some((d) => d.endsWith(path.join('_meta', 'bot-linked-skills'))));
 
-  // dsh-bot-worker hidden preset (order: 92) with fs, fs-search, shell, worker-tools
+  // dsh-bot-worker hidden preset (order: 92) with platform-gated shell, jobs, fs, fs-search, standard tools, worker-tools
   const workerDef = preset.botWorkerPresetDefinition(home);
   assert.equal(workerDef.id, 'dsh-bot-worker');
   assert.equal(workerDef.order, 92);
   assert.equal(workerDef.hidden, true);
+  assert.ok(!workerDef.plugins.some((p) => p.name === '@deepseek-ai/dsh-tool-shell'));
   for (const requiredPlugin of [
+    '@deepseek-ai/dsh-tool-bash',
+    '@deepseek-ai/dsh-tool-pwsh',
+    '@deepseek-ai/dsh-tool-jobs',
     '@deepseek-ai/dsh-tool-fs',
     '@deepseek-ai/dsh-tool-fs-search',
-    '@deepseek-ai/dsh-tool-shell',
+    '@deepseek-ai/dsh-tool-web',
+    '@deepseek-ai/dsh-tool-todo',
+    '@deepseek-ai/dsh-tool-present',
+    '@deepseek-ai/dsh-tool-office',
     'dsh-whale/worker-tools',
   ]) {
     assert.ok(workerDef.plugins.some((p) => p.name === requiredPlugin), `missing worker plugin ${requiredPlugin}`);
