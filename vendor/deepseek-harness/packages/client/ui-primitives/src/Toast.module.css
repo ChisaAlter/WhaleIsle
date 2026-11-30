@@ -14,6 +14,8 @@
   right: 0;
   max-height: calc(100vh - 144px);
   overflow-y: auto;
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
   /* Above the 1000 the image lightbox backdrop uses: a failure reported while
      a preview is open must stay readable. */
   z-index: 1100;
@@ -31,27 +33,47 @@
   pointer-events: none;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   /* Fixed boxes with `left` set shrink-to-fit against the space RIGHT of
      `left` (the -50% translate happens after sizing), so an anchored banner
      near the window edge would wrap early. max-content sizes the box from
      its text alone, capped by the max-width below. */
   width: max-content;
-  max-width: min(640px, calc(100vw - 48px));
-  padding: 12px 16px;
-  border-radius: var(--dsw-radius-lg);
-  /* The design platform's toast surface is dark in BOTH themes (bluish-800
-     light / bluish-750 dark), so the label and the action text below stay
-     fixed instead of flipping with the theme. */
-  background: var(--dsw-alias-toast-bg);
-  color: var(--dsw-alias-toast-label);
-  font-size: 14px;
-  line-height: 22px;
-  box-shadow: var(--dsw-shadow-lv3);
+  max-width: min(560px, calc(100vw - 48px));
+  padding: 9px 14px;
+  border: 0;
+  border-radius: var(--dsw-radius-md);
+  --dsw-elevation-stroke-color: var(--dsw-alias-border-l2);
+  background: var(--dsw-specific-menu);
+  backdrop-filter: var(--dsw-menu-backdrop-filter);
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  box-shadow: var(--dsw-elevation-prominent);
   transform: translateX(-50%);
   animation:
     dsh-toast-in 160ms ease-out,
     dsh-toast-fade 1000ms ease calc(var(--dsh-toast-hold, 3000ms) - var(--dsh-toast-elapsed, 0ms)) forwards;
+}
+
+.toast[data-tone='error'] {
+  --dsw-elevation-stroke-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 34%, var(--dsw-alias-border-l2));
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 8%, var(--dsw-specific-menu));
+}
+
+.toast[data-tone='warning'] {
+  --dsw-elevation-stroke-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 32%, var(--dsw-alias-border-l2));
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 8%, var(--dsw-specific-menu));
+}
+
+.toast[data-tone='success'] {
+  --dsw-elevation-stroke-color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 28%, var(--dsw-alias-border-l2));
+}
+
+:global(html[data-dsh-skin='codex']) .toast,
+:global(html[data-dsh-skin='claude']) .toast {
+  backdrop-filter: none;
 }
 
 .toast[hidden] {
@@ -63,14 +85,30 @@
 }
 
 .icon {
-  display: grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--dsw-radius-xs);
   color: var(--dsw-alias-state-warn-label);
+  background: transparent;
 }
 
 .icon.success {
   color: var(--dsw-alias-state-success-primary);
+  background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 14%, transparent);
+}
+
+.icon.error {
+  color: var(--dsw-alias-state-error-primary);
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 14%, transparent);
+}
+
+.icon.warning {
+  color: var(--dsw-alias-state-warn-label);
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 14%, transparent);
 }
 
 .text {
@@ -85,12 +123,12 @@
   padding: 0;
   border: 0;
   background: none;
-  /* Reads as the action against the always-dark toast surface without an underline. */
-  color: var(--dsw-alias-toast-action);
+  color: var(--dsw-alias-link);
   font: inherit;
+  font-weight: 500;
   cursor: pointer;
   /* Breathing room where the action text meets the surrounding copy. */
-  margin-inline: 3px;
+  margin-inline: 4px;
   /* The banner surface stays click-through (`pointer-events: none` above);
      only its action text takes the pointer. */
   pointer-events: auto;

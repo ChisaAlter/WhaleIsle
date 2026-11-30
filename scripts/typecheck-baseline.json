@@ -9569,7 +9569,6 @@
         "Property 'enterWorkspace' does not exist on type '{}'.": 1,
         "Property 'enumerable' does not exist on type '{}'.": 1,
         "Property 'error' does not exist on type '{}'.": 3,
-        "Property 'holdMs' does not exist on type '{}'.": 2,
         "Property 'id' does not exist on type 'never'.": 3,
         "Property 'matches' does not exist on type '{}'.": 2,
         "Property 'memory' does not exist on type '{}'.": 3,
@@ -9586,8 +9585,7 @@
         "Property 'status' does not exist on type 'never'.": 3,
         "Property 'stayOverview' does not exist on type '{}'.": 2,
         "Property 'task' does not exist on type '{}'.": 8,
-        "Property 'title' does not exist on type 'never'.": 2,
-        "Property 'tone' does not exist on type '{}'.": 1
+        "Property 'title' does not exist on type 'never'.": 2
       },
       "TS2345": {
         "Argument of type 'any' is not assignable to parameter of type 'never'.": 1,
@@ -9684,7 +9682,7 @@
         "Parameter 'taskId' implicitly has an 'any' type.": 3,
         "Parameter 'tasks' implicitly has an 'any' type.": 1,
         "Parameter 'template' implicitly has an 'any' type.": 1,
-        "Parameter 'text' implicitly has an 'any' type.": 2,
+        "Parameter 'text' implicitly has an 'any' type.": 1,
         "Parameter 'tk' implicitly has an 'any' type.": 5,
         "Parameter 'v' implicitly has an 'any' type.": 4,
         "Parameter 'val' implicitly has an 'any' type.": 6,
@@ -9816,7 +9814,7 @@
         "Binding element 'target' implicitly has an 'any' type.": 1,
         "Binding element 'task' implicitly has an 'any' type.": 2,
         "Binding element 'taskList' implicitly has an 'any' type.": 1,
-        "Binding element 'text' implicitly has an 'any' type.": 3,
+        "Binding element 'text' implicitly has an 'any' type.": 2,
         "Binding element 'threadApi' implicitly has an 'any' type.": 1,
         "Binding element 'threadsOpen' implicitly has an 'any' type.": 1,
         "Binding element 'title' implicitly has an 'any' type.": 4,
@@ -9834,7 +9832,6 @@
         "Variable 'source' implicitly has type 'any' in some locations where its type cannot be determined.": 1
       },
       "TS7053": {
-        "Element implicitly has an 'any' type because expression of type 'any' can't be used to index type '{ nav: string; title: string; projects: string; allProjects: string; switchProject: string; project: string; newProject: string; emptyHeroTitle: string; emptyHeroDesc: string; projectName: string; ... <n> more ...; errorPrefix: string; }'.": 2,
         "Element implicitly has an 'any' type because expression of type 'string' can't be used to index type '{}'.": 2
       }
     },

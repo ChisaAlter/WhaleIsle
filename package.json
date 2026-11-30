@@ -1,7 +1,7 @@
 {
   "name": "deepseek-harness-desktop",
   "productName": "Wisle",
-  "version": "0.3.16",
+  "version": "0.3.17",
   "description": "Wisle desktop app based on DeepSeek Harness",
   "author": "Chisa",
   "license": "MIT",

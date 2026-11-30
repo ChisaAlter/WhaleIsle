@@ -440,6 +440,8 @@ function makeFixture(t, npmVersion = '0.1.0-rc.5') {
       'packages/client/ui-chat/src/client/chat/MessageItem.tsx': 'data-dsh-message-role\n',
       'packages/client/ui-primitives/src/Pill.module.css': '--dsw-specific-input-major\n--dsw-menu-backdrop-filter\n',
       'packages/client/ui-primitives/src/SegmentedTabs.module.css': '--dsw-specific-input-major\n--dsw-menu-backdrop-filter\n',
+      'packages/client/ui-primitives/src/Toast.tsx': "data-tone\ntone === 'error'\n",
+      'packages/client/ui-primitives/src/Toast.module.css': "--dsw-specific-menu\n--dsw-menu-backdrop-filter\ndata-tone='error'\n",
       'packages/client/ui-primitives/src/UserMessageBubble.module.css': '--dsh-bubble-radius\n',
       'packages/client/ui-chat/src/client/chat/UserContent.tsx': 'data-dsh-message-bubble\n',
       'packages/client/ui-chat/src/client/chat/AssistantMarkdown.tsx': 'data-dsh-message-role\n',

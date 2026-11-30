@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { IconCheckCircleOutlineRegular } from './icons/index.tsx'
+import { IconCheckCircleOutlineRegular, IconWarningOutlineRegular } from './icons/index.tsx'
 import { acquireToastStack, registerToastLayer } from './useModalLayer.ts'
 import css from './Toast.module.css'
 
@@ -30,9 +30,10 @@ const ACTION_HOLD_MS = 6000
  * the banner unmounting mid-fade.
  * @param props.text - resolved banner copy; the owner passes localized text.
  * @param props.icon - optional leading glyph (e.g. a warning icon); ignored
- * under `tone="success"`, which brings its own glyph.
- * @param props.tone - 'success' renders the design's circled green check as
- * the leading glyph; omitted, the icon seat keeps its warning tint.
+ * when `tone` supplies its own semantic glyph.
+ * @param props.tone - 'success' renders a circled green check, 'error' and
+ * 'warning' render a semantic warning glyph with matching surface tinting;
+ * omitted, an explicit icon keeps the default tint without a badge wash.
  * @param props.actions - optional inline actions continuing the sentence:
  * each renders its plain-text `prefix` (a connective like 或) followed by its
  * localized `label` as blue clickable text, flowing after `text` as one
@@ -51,7 +52,7 @@ const ACTION_HOLD_MS = 6000
 export function Toast({ text, icon, tone, anchor, holdMs: requestedHold = HOLD_MS, actions, onDone }: {
   text: string
   icon?: ReactNode
-  tone?: 'success' | undefined
+  tone?: 'success' | 'error' | 'warning' | undefined
   anchor?: HTMLElement | null
   /** Null asks for the longer hold of a notice with a recovery action. */
   holdMs?: number | null | undefined
@@ -116,6 +117,7 @@ export function Toast({ text, icon, tone, anchor, holdMs: requestedHold = HOLD_M
       role="alert"
       hidden={!visible}
       data-dsh-toast=""
+      data-tone={tone}
       style={{
         ...left === null ? {} : { left },
         '--dsh-toast-hold': `${String(holdMs)}ms`,
@@ -123,8 +125,12 @@ export function Toast({ text, icon, tone, anchor, holdMs: requestedHold = HOLD_M
       } as CSSProperties}
     >
       {tone === 'success'
-        ? <span className={`${css.icon} ${css.success}`} aria-hidden><IconCheckCircleOutlineRegular /></span>
-        : icon !== undefined && <span className={css.icon} aria-hidden>{icon}</span>}
+        ? <span className={`${css.icon} ${css.success}`} aria-hidden><IconCheckCircleOutlineRegular size={14} /></span>
+        : tone === 'error'
+          ? <span className={`${css.icon} ${css.error}`} aria-hidden><IconWarningOutlineRegular size={14} /></span>
+          : tone === 'warning'
+            ? <span className={`${css.icon} ${css.warning}`} aria-hidden><IconWarningOutlineRegular size={14} /></span>
+            : icon !== undefined && <span className={css.icon} aria-hidden>{icon}</span>}
       <span className={css.text}>
         {text}
         {actions?.map(action => (

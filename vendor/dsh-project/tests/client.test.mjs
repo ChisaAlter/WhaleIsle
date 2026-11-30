@@ -556,7 +556,16 @@ function makeBench(options = {}) {
   const StateDot = ({ state }) => h('span', { 'data-state-dot': state })
   const Tag = ({ tone, children }) => h('span', { 'data-tag-tone': tone }, children)
   const Tooltip = ({ label, children }) => children
-  const Toast = ({ text, holdMs }) => h('div', { role: 'alert', 'data-toast': 'true', 'data-hold-ms': String(holdMs) }, text)
+  const Toast = ({ text, tone, holdMs, actions }) =>
+    h(
+      'div',
+      { role: 'alert', 'data-toast': 'true', 'data-tone': tone || '', 'data-hold-ms': String(holdMs) },
+      h('span', null, text),
+      Array.isArray(actions) &&
+        actions.map((action) =>
+          h('button', { key: action.label, type: 'button', onClick: action.onClick }, action.label),
+        ),
+    )
 
   const mockPrimitives = { Button, Input, Modal, Pill, SegmentedTabs, SegmentedControl, Switch, StateDot, Tag, Tooltip, Toast }
 
@@ -1333,6 +1342,80 @@ test('memory search debounces across identical SSE updates, re-queries on real c
       await new Promise((r) => setTimeout(r, 260))
     })
     assert.ok(b.container.querySelector('[data-memory-topic="offline-notes"]'))
+  } finally {
+    await b.cleanup()
+  }
+})
+
+test('missing workspace open-path shows localized error toast with settings recovery action and omits cloudy 12px inner glow', async () => {
+  let openMode = 'missing'
+  const b = makeBench({
+    onApi({ method, pathname }) {
+      if (method === 'POST' && pathname === '/open-path') {
+        if (openMode === 'missing') return { status: 404, body: { error: 'path_not_found' } }
+        if (openMode === 'missing_project') return { status: 404, body: { error: 'project_not_found' } }
+        if (openMode === 'descriptive') return { status: 404, body: { error: '找不到参考文件：docs/spec.md', code: 'reference_not_found' } }
+        return { status: 403, body: { error: 'path_outside_project_scope' } }
+      }
+      return null
+    },
+  })
+  try {
+    await b.mountPage()
+
+    const injectedCss = [...b.dom.window.document.querySelectorAll('style')].map((el) => el.textContent).join('\n')
+    assert.doesNotMatch(injectedCss, /inset 0 0 12px/, 'project cards and fallback controls must not apply cloudy 12px inner glow')
+
+    const wsPill = b.container.querySelector('button.pj-ws-pill')
+    assert.ok(wsPill)
+    await act(async () => {
+      wsPill.click()
+      await new Promise((r) => setTimeout(r, 20))
+    })
+
+    const toast = b.container.querySelector('[data-toast]')
+    assert.ok(toast, 'expected error toast on missing workspace')
+    assert.equal(toast.getAttribute('data-tone'), 'error')
+    assert.match(toast.textContent, /工作目录不存在或已被移动/)
+    assert.match(toast.textContent, /\/repo\/alpha/)
+    assert.doesNotMatch(toast.textContent, /path_not_found/)
+
+    const recoverBtn = [...toast.querySelectorAll('button')].find((el) => el.textContent === '重新选择目录')
+    assert.ok(recoverBtn, 'missing workspace toast must provide a reselect workspace action')
+    await act(async () => { recoverBtn.click() })
+    assert.ok(b.container.querySelector('[role="dialog"][aria-label="项目设置"]'), 'recovery action must open project settings modal')
+
+    const closeSettingsBtn = b.container.querySelector('[role="dialog"][aria-label="项目设置"] button[aria-label="关闭"]')
+    if (closeSettingsBtn) await act(async () => { closeSettingsBtn.click() })
+
+    openMode = 'outside'
+    await act(async () => {
+      wsPill.click()
+      await new Promise((r) => setTimeout(r, 20))
+    })
+    const scopeToast = b.container.querySelector('[data-toast]')
+    assert.ok(scopeToast)
+    assert.match(scopeToast.textContent, /不在当前项目允许访问的目录范围内/)
+    assert.doesNotMatch(scopeToast.textContent, /path_outside_project_scope/)
+
+    openMode = 'missing_project'
+    await act(async () => {
+      wsPill.click()
+      await new Promise((r) => setTimeout(r, 20))
+    })
+    const missingProjToast = b.container.querySelector('[data-toast]')
+    assert.ok(missingProjToast)
+    assert.match(missingProjToast.textContent, /该项目已不存在或已被删除/)
+    assert.doesNotMatch(missingProjToast.textContent, /工作目录不存在/)
+
+    openMode = 'descriptive'
+    await act(async () => {
+      wsPill.click()
+      await new Promise((r) => setTimeout(r, 20))
+    })
+    const descriptiveToast = b.container.querySelector('[data-toast]')
+    assert.ok(descriptiveToast)
+    assert.match(descriptiveToast.textContent, /找不到参考文件：docs\/spec\.md/)
   } finally {
     await b.cleanup()
   }

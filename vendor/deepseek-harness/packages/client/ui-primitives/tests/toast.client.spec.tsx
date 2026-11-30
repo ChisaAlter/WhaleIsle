@@ -131,6 +131,25 @@ describe('Toast', () => {
     }
   })
 
+  it('renders semantic leading glyphs and data-tone for error and warning banners', async () => {
+    const first = render(<Toast text="工作目录不存在" tone="error" onDone={vi.fn()} />)
+    await settle()
+    const errorBanner = first.getByRole('alert')
+    expect(errorBanner.getAttribute('data-tone')).toBe('error')
+    const errorGlyph = errorBanner.querySelector('[aria-hidden]')
+    expect(errorGlyph?.className).toContain('error')
+    expect(errorGlyph?.querySelector('svg')).toBeTruthy()
+    first.unmount()
+
+    const second = render(<Toast text="目录已降级" tone="warning" onDone={vi.fn()} />)
+    await settle()
+    const warnBanner = second.getByRole('alert')
+    expect(warnBanner.getAttribute('data-tone')).toBe('warning')
+    const warnGlyph = warnBanner.querySelector('[aria-hidden]')
+    expect(warnGlyph?.className).toContain('warning')
+    expect(warnGlyph?.querySelector('svg')).toBeTruthy()
+  })
+
   it('shares a body stack across owners and releases it after the final notice unmounts', async () => {
     const first = render(<section style={{ transform: 'translateX(10px)' }}><Toast text="First" holdMs={null} onDone={vi.fn()} /></section>)
     const second = render(<Toast text="Second" holdMs={null} onDone={vi.fn()} />)
