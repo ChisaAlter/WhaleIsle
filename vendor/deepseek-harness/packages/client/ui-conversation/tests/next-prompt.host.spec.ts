@@ -182,7 +182,7 @@ describe('next-message suggestions through the Connection Fetch route', () => {
         JSON.stringify({ latestUserMessage: 'Fix the failing route', assistantReply: 'The route is fixed.' }),
         'The assistant has already answered. Do not repeat or summarize that answer.',
         'Now write only the USER\'S NEXT message, in their voice and language, requesting the natural next step.',
-        'If there is no clear continuation, return nothing.',
+        'If there is no clear continuation, reply with exactly NO_SUGGESTION.',
       ].join('\n') }])
     expect(host.session.seq).toBe(before + 1)
     expect(appended).toHaveLength(1)
@@ -456,6 +456,12 @@ describe('next-message suggestions through the Connection Fetch route', () => {
 
   it.each([
     ['empty', '', true],
+    ['explicit sentinel', 'NO_SUGGESTION', true],
+    ['quoted sentinel with period', '"NO_SUGGESTION."', true],
+    ['leaked special-token tool markup', '<|open|>tools<|sep|><|open|>call tool="functions.</|close|>argument<|sep|><|close|>call<|sep|></|close|>tools', true],
+    ['leaked fullwidth special token', '<｜DSML｜function_calls><｜DSML｜invoke name="read">', true],
+    ['leaked XML tool tag', '<tool_call>{"name":"read"}</tool_call>', true],
+    ['leaked think wrapper', '<think>no continuation</think> 继续', true],
     ['overlong suggestion', 'x'.repeat(161), true],
     ['oversized model chunk', 'x'.repeat(8193), false],
   ] as const)('drops %s without issuing another model call', async (_label, text, ok) => {
@@ -466,6 +472,17 @@ describe('next-message suggestions through the Connection Fetch route', () => {
     expect(await host.request()).toMatchObject({ ok })
     expect(await host.request()).toEqual({ ok: true, value: { turn: 1, seq: end.seq, text: null } })
     expect(host.adapter.calls).toHaveLength(1)
+  })
+
+  it('keeps normal suggestions containing comparison operators or generic type brackets', async () => {
+    const host = await mounted()
+    host.adapter.generate = () => textStream('Check why Array<string> fails when a < b && c > d')
+    startTurn(host.session)
+    const end = finishTurn(host.session)
+    expect(await host.request()).toEqual({
+      ok: true,
+      value: { turn: 1, seq: end.seq, text: 'Check why Array<string> fails when a < b && c > d' },
+    })
   })
 
   it('rejects model tool output instead of displaying or executing it', async () => {
