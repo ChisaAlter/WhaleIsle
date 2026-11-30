@@ -205,11 +205,11 @@ body[data-state="error"] .horizon {
 .brand {
   margin: 0;
   font-family: 'Didot', 'Bodoni MT', 'Playfair Display', Georgia, 'Times New Roman', serif;
-  font-size: 44px;
-  line-height: 54px;
+  font-size: 76px;
+  line-height: 88px;
   font-weight: 400;
-  letter-spacing: 0.08em;
-  text-indent: 0.08em;
+  letter-spacing: 0.1em;
+  text-indent: 0.1em;
   background: linear-gradient(105deg,
     var(--boot-brand-base) 45.5%, var(--boot-shine) 50%, var(--boot-brand-base) 54.5%);
   background-size: 240% 100%;
@@ -542,8 +542,8 @@ body[data-state="error"] .ticker-dot {
 /* 短窗压缩 */
 @media (max-height: 700px) {
   .brand {
-    font-size: 34px;
-    line-height: 42px;
+    font-size: 64px;
+    line-height: 76px;
   }
 
   .core {
