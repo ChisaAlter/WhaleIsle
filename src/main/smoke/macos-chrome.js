@@ -70,13 +70,12 @@ function cocoaButtons() {
   };
 }
 
-async function captureWindow(win, native, dir, name) {
-  const file = path.join(dir, `${name}.png`);
-  const snapshot = native.snapshot(win);
-  // Let AppKit and Chromium present the resized frame while the OS captures it.
-  await execFileAsync('/usr/sbin/screencapture', ['-x', '-o', '-l', String(snapshot.windowNumber), file], { timeout: 10_000 });
-  const image = nativeImage.createFromPath(file);
-  assert.equal(image.isEmpty(), false, `${name}: OS capture must be readable`);
+/**
+ * @param {{ isEmpty: () => boolean, getSize: () => { width: number, height: number }, toBitmap: () => Buffer }} image
+ * @returns {boolean}
+ */
+function isNonFlatImage(image) {
+  if (!image || image.isEmpty()) return false;
   const size = image.getSize();
   const pixels = image.toBitmap();
   const colors = new Set();
@@ -87,8 +86,56 @@ async function captureWindow(win, native, dir, name) {
     if (Math.max(pixels[offset], pixels[offset + 1], pixels[offset + 2]) > 16) lit += 1;
     if (colors.size < 32) colors.add(pixels.subarray(offset, offset + 3).toString('hex'));
   }
-  assert.ok(size.width > 200 && size.height > 200 && lit / sampled > 0.02 && colors.size > 12,
-    `${name}: OS screenshot is empty, black, or a flat surface`);
+  return size.width > 200 && size.height > 200 && sampled > 0 && lit / sampled > 0.02 && colors.size > 12;
+}
+
+/**
+ * Wait until an uncovered/resized WebContents commits two rAF ticks and a real
+ * non-flat Chromium frame before invoking macOS OS-level `screencapture`.
+ *
+ * @param {{ executeJavaScript: (code: string) => Promise<any>, capturePage: () => Promise<any>, invalidate?: () => void }} targetWc
+ * @param {string} label
+ * @param {number} [deadline]
+ * @param {{ waitForImpl?: typeof waitFor }} [deps]
+ */
+async function waitForPaintSurface(targetWc, label, deadline = Date.now() + 12_000, deps = {}) {
+  const waitForImpl = deps.waitForImpl || waitFor;
+  const remaining = Math.max(0, deadline - Date.now());
+  await targetWc.executeJavaScript(`new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(${JSON.stringify(`${label} rAF did not settle`)})), ${remaining});
+    requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(timer); resolve(); }));
+  })`);
+  /** @type {any} */
+  let painted = null;
+  await waitForImpl(async () => {
+    const left = Math.max(1, deadline - Date.now());
+    /** @type {ReturnType<typeof setTimeout> | undefined} */
+    let timer;
+    const frame = await Promise.race([
+      targetWc.capturePage(),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${label} capture did not settle`)), left);
+      }),
+    ]).finally(() => clearTimeout(timer));
+    if (isNonFlatImage(frame)) {
+      painted = frame;
+      return true;
+    }
+    if (typeof targetWc.invalidate === 'function') targetWc.invalidate();
+    return false;
+  }, label, deadline);
+  return painted;
+}
+
+async function captureWindow(win, native, dir, name) {
+  const file = path.join(dir, `${name}.png`);
+  const snapshot = native.snapshot(win);
+  // Let AppKit and Chromium present the resized frame while the OS captures it.
+  await execFileAsync('/usr/sbin/screencapture', ['-x', '-o', '-l', String(snapshot.windowNumber), file], { timeout: 10_000 });
+  const image = nativeImage.createFromPath(file);
+  assert.equal(image.isEmpty(), false, `${name}: OS capture must be readable`);
+  const size = image.getSize();
+  assert.ok(isNonFlatImage(image), `${name}: OS screenshot is empty, black, or a flat surface`);
   return { file: path.basename(file), size, native: snapshot };
 }
 
@@ -327,9 +374,14 @@ async function runMacosChromeQa(win, wc, helpers) {
       assert.ok(view && view.webContents === wc && win.getBrowserViews().includes(view));
       const bounds = view.getBounds();
       try {
+        const deadline = Date.now() + 12_000;
         win.removeBrowserView(view);
         setBootHarnessCovered(win, false);
-        await waitFor(() => win.webContents.executeJavaScript(`Boolean(document.body && !document.body.hasAttribute('data-harness-covered') && getComputedStyle(document.body).visibility === 'visible')`), 'real boot visibility');
+        await waitFor(() => win.webContents.executeJavaScript(`Boolean(document.body && !document.body.hasAttribute('data-harness-covered') && getComputedStyle(document.body).visibility === 'visible')`), 'real boot visibility', deadline);
+        // The underlying boot WebContents can be throttled while covered by the
+        // Harness BrowserView; wait for Chromium to commit a real non-flat frame
+        // before macOS `screencapture` reads the NSWindow backing store.
+        await waitForPaintSurface(win.webContents, 'boot paint surface', deadline);
         await sleep(250);
         result.screenshots.push(await captureWindow(win, native, dir, 'boot'));
         return 'existing boot document uncovered; live Harness view retained';
@@ -466,4 +518,11 @@ async function runMacosChromeQa(win, wc, helpers) {
   return result;
 }
 
-module.exports = { runMacosChromeQa, cocoaButtons, botsRpc, ensureSmokeBotSession };
+module.exports = {
+  runMacosChromeQa,
+  cocoaButtons,
+  botsRpc,
+  ensureSmokeBotSession,
+  isNonFlatImage,
+  waitForPaintSurface,
+};
