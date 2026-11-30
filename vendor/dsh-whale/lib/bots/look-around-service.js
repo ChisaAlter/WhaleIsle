@@ -32,9 +32,9 @@ export const LOOK_AROUND_MAX_CONSECUTIVE_FAILURES = 3;
 /** Explicit read-only + suggestion tool allowlist during Look Around sweeps. */
 export const LOOK_AROUND_ALLOWED_TOOLS = Object.freeze(new Set([
   // Native bot read-only & suggest tools
-  'bot_suggest', 'bot_list', 'bot_chats', 'bot_work_list', 'bot_item_list', 'bot_item_show',
+  'bot_suggest', 'bot_list', 'bot_chats', 'bot_work_list', 'bot_item_list', 'bot_item_show', 'bot_memory_search',
   // Standard read-only filesystem / code inspection tools
-  'read_file', 'view_file', 'view_file_outline', 'view_code_item', 'read',
+  'read_file', 'view_file', 'view_file_outline', 'view_code_item', 'read', 'read_image',
   'list_dir', 'list_directory', 'ls', 'glob', 'find_files', 'find_by_name',
   'grep', 'grep_search', 'ripgrep', 'search_files', 'file_search', 'stat_file',
   // Read-only git inspection tools
@@ -50,7 +50,9 @@ export const LOOK_AROUND_DISALLOWED_TOOLS = Object.freeze(new Set([
   'write_file', 'edit_file', 'replace_file_content', 'multi_replace_file_content',
   'apply_patch', 'patch_file', 'delete_file', 'remove_file', 'rename_file', 'move_file',
   'mkdir', 'write', 'edit', 'notebook_edit', 'notebookedit',
-  'bash', 'sh', 'shell', 'exec', 'run_command', 'execute_command', 'terminal', 'powershell', 'cmd', 'spawn',
+  'bash', 'pwsh', 'sh', 'shell', 'exec', 'run_command', 'execute_command', 'terminal', 'powershell', 'cmd', 'spawn',
+  'pad_test_source', 'pad_create', 'pad_update', 'pad_delete', 'pad_refresh', 'pad_submit_data', 'pad_report_failure',
+  'job_kill', 'schedule_create', 'schedule_edit',
   'web_fetch', 'fetch_url', 'http_request', 'subagent', 'invoke_subagent', 'task', 'agent',
 ]));
 
@@ -481,21 +483,25 @@ export function createLookAroundService(deps) {
       title: 'Look Around',
       kind: 'look-around',
       origin: 'automation',
+      permissionMode: 'read-only',
     });
     if (!started || started.ok === false || !started.sessionId) {
       return { ok: false, summary: String(started?.error ?? 'session_unavailable') };
     }
-    const res = await sessionRuntime.runSingleTurn(started.sessionId, prompt, {
-      timeoutMs: 90_000,
-      botId: bot.id,
-      isBackground: true,
-      sourceKind: 'dsh-bots:look-around',
-      source: { kind: 'dsh-bots:look-around', phase: 'sweep' },
-    });
-    if (!closed) {
-      botsStore.closeChat(started.sessionId, Date.now());
+    try {
+      const res = await sessionRuntime.runSingleTurn(started.sessionId, prompt, {
+        timeoutMs: 90_000, botId: bot.id, isBackground: true,
+        sourceKind: 'dsh-bots:look-around', source: { kind: 'dsh-bots:look-around', phase: 'sweep' },
+      });
+      return { ok: Boolean(res.ok), summary: res.error || 'completed' };
+    } finally {
+      if (!closed) {
+        const cleaned = typeof sessionRuntime.deleteChat === 'function'
+          ? await sessionRuntime.deleteChat(bot.id, started.sessionId).then(() => true, () => false)
+          : false;
+        if (!cleaned) botsStore.closeChat(started.sessionId, Date.now());
+      }
     }
-    return { ok: Boolean(res.ok), summary: res.error || 'completed' };
   }
 
   /** @param {string} botId @param {number} now @param {{ isBackground?: boolean }} options */

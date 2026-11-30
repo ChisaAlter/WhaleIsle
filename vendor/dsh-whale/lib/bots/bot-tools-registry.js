@@ -39,6 +39,9 @@ import { resolveBotForSession } from './prompt-engine.js';
 import { createToolWalManager } from './tool-wal.js';
 import { createWorktreeRunner } from './worktree-runner.js';
 import { executeWorkStart } from './bot-tools-work.js';
+import { evaluateBotToolGuard, installBotToolGuard } from './bot-tools-guard.js';
+
+export { evaluateBotToolGuard, installBotToolGuard };
 
 /** @type {any} */
 let activeBotsRuntimeSource = null;
@@ -189,9 +192,10 @@ function resolveItemUid(itemsStore, ref) {
   return raw;
 }
 
-/** @param {string} toolName @param {any} args */
-function isReadOnlyAllowedCall(toolName, args) {
+/** @param {string} toolName @param {any} args @param {boolean} [isLookAround] */
+function isReadOnlyAllowedCall(toolName, args, isLookAround = false) {
   if (READ_ONLY_TOOL_SET.has(toolName)) return true;
+  if (isLookAround && toolName === 'bot_suggest') return true;
   if (toolName === 'bot_tools_manage' && String(args?.action ?? '').trim() === 'list') return true;
   if (toolName === 'bot_crew_adopt' && String(args?.action ?? '').trim() === 'list') return true;
   return false;
@@ -615,6 +619,9 @@ function buildGuardedBotTools(getRuntime, options) {
       const caller = resolveCallerBot(runtime, exec);
       if (!caller) return errOut('Caller bot context unavailable.');
       const started = await runtime.sessionRuntime.startSideChat(caller.bot.id, { title: args.title });
+      if (!started || started.ok === false || !started.sessionId) {
+        return errOut(`Failed to start side chat: ${String(started?.error ?? 'session_unavailable')}`);
+      }
       if (args.prompt) {
         const turnPromise = Promise.resolve()
           .then(() => runtime.sessionRuntime.runSingleTurn(started.sessionId, String(args.prompt), {
@@ -698,7 +705,7 @@ export function buildBotToolDefinitions(getRuntime = getActiveBotsRuntime, optio
     async execute(args, exec) {
       const runtime = getRuntime();
       const caller = resolveCallerBot(runtime, exec);
-      if (caller?.bot?.permissionMode === 'read-only' && !isReadOnlyAllowedCall(def.name, args)) {
+      if (caller?.bot?.permissionMode === 'read-only' && !isReadOnlyAllowedCall(def.name, args, isLookAroundContext(caller, exec))) {
         return errOut(READ_ONLY_REFUSAL_TEXT);
       }
       return def.execute(args, exec);
@@ -713,13 +720,15 @@ export function buildBotToolDefinitions(getRuntime = getActiveBotsRuntime, optio
  */
 export function registerBotTools(ctx, options = {}) {
   const wrap = typeof options.defineTool === 'function' ? options.defineTool : (/** @type {any} */ spec) => spec;
-  const defs = buildBotToolDefinitions(options.getRuntime ?? getActiveBotsRuntime, options);
+  const getRuntime = options.getRuntime ?? getActiveBotsRuntime;
+  const defs = buildBotToolDefinitions(getRuntime, options);
   /** @type {Array<() => void>} */
   const disposers = [];
   for (const def of defs) {
     const off = ctx?.tools?.register?.(wrap(def));
     if (typeof off === 'function') disposers.push(off);
   }
+  disposers.push(installBotToolGuard(ctx, getRuntime, { presetScoped: true }));
   return () => {
     for (const off of disposers) {
       try { off(); } catch { /* Best-effort tool unregister. */ }
@@ -735,7 +744,8 @@ export function registerBotTools(ctx, options = {}) {
  */
 export function registerWorkerTools(ctx, options = {}) {
   const wrap = typeof options.defineTool === 'function' ? options.defineTool : (/** @type {any} */ spec) => spec;
-  const defs = buildBotToolDefinitions(options.getRuntime ?? getActiveBotsRuntime, options)
+  const getRuntime = options.getRuntime ?? getActiveBotsRuntime;
+  const defs = buildBotToolDefinitions(getRuntime, options)
     .filter((def) => WORKER_ALLOWED_SET.has(def.name));
   /** @type {Array<() => void>} */
   const disposers = [];
@@ -743,6 +753,7 @@ export function registerWorkerTools(ctx, options = {}) {
     const off = ctx?.tools?.register?.(wrap(def));
     if (typeof off === 'function') disposers.push(off);
   }
+  disposers.push(installBotToolGuard(ctx, getRuntime, { presetScoped: true }));
   return () => {
     for (const off of disposers) {
       try { off(); } catch { /* Best-effort tool unregister. */ }

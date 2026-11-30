@@ -1173,3 +1173,31 @@ it('opens sessions pushed through window.shell.onOpenSession and unsubscribes on
   await fiber.dispose()
   expect(unsubscribe).toHaveBeenCalledOnce()
 })
+
+it('delegates forkSession to a registered presentation owner fork handler and opens the forked child', async () => {
+  const b = await bench()
+  onTestFinished(() => b.ctx.fiber.dispose())
+  await b.ctx.plugin({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+  const botSid = sid('bot-home-1')
+  const childSid = sid('ordinary-child-1')
+  b.setSessions(sessionState([
+    { ...summary(botSid, 1), presentation: { owner: 'dsh-bots:home', title: 'Fish' }, retainedBy: { mainView: 1 } },
+    summary(childSid, 2),
+  ]))
+  const ownerFork = vi.fn(async () => childSid)
+  const unregister = b.ctx.uiWorkspace.registerSessionActions('dsh-bots:home', { fork: ownerFork })
+  const openSession = vi.spyOn(b.ctx.uiWorkspace, 'openSession')
+  const onCreated = vi.fn()
+  const resolved = await b.ctx.uiWorkspace.forkSession(botSid, onCreated, { allowMigration: false })
+  expect(resolved).toBe(childSid)
+  expect(ownerFork).toHaveBeenCalledExactlyOnceWith(botSid, {
+    increaseTitle: true,
+    allowMigration: false,
+    onCreated,
+    open: true,
+  })
+  expect(openSession).toHaveBeenCalledExactlyOnceWith(childSid)
+  expect(b.fork).not.toHaveBeenCalled()
+  unregister()
+  expect(b.ctx.uiWorkspace.resolveSessionFork(botSid)).toBeUndefined()
+})

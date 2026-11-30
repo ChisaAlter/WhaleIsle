@@ -15,7 +15,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionPersistenceRevision, SessionPersistenceSnapshot } from '@deepseek-ai/dsh-session-persistence'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import TokenMeter from '@deepseek-ai/dsh-token-meter'
-import type { Workspace } from '@deepseek-ai/dsh-workspace'
+import type { Workspace, WorkspaceId } from '@deepseek-ai/dsh-workspace'
 import {
   createSessionTestRemote, installSessionReadTestServices, testSessionPersistence,
 } from './test-remote.ts'
@@ -36,7 +36,11 @@ async function composed(workspaces: readonly Workspace[] = []): Promise<Context>
   await ctx.plugin(SystemPrompt, { personaPrefix: '' })
   await ctx.plugin(AgentRegistry)
   await installSessionReadTestServices(ctx)
-  ctx.provide('workspaceRegistry', { list: () => workspaces, archivedSessionIds: [] } as never)
+  ctx.provide('workspaceRegistry', {
+    list: () => workspaces,
+    get: (id: string) => workspaces.find(w => w.id === id),
+    archivedSessionIds: [],
+  } as never)
   ctx.agents.setFactory({
     createAgent: async (ownerCtx: Context, options: CreateAgentOptions): Promise<AgentHandle> => {
       const session = ctx.sessions.create(options.sessionId, {
@@ -763,5 +767,94 @@ describe('sessions.fork', () => {
       .resolves.toMatchObject({ ok: false, error: { code: 'gateway/bad-request' } })
     expect(ctx.sessions.list()).toEqual([])
     await ctx.fiber.dispose()
+  })
+
+  it('forks a bot-owned session into a target workspace with the default ordinary preset', async () => {
+    const attached: SessionId[] = []
+    const focusWorkspace = {
+      id: brandString('ws-focus'),
+      path: '/focus/repo',
+      sessionIds: [] as SessionId[],
+      attachSession: vi.fn(async (id: SessionId) => { attached.push(id) }),
+    } as unknown as Workspace
+    const ctx = await composed([focusWorkspace])
+    try {
+      const mountedPresets: Array<string | undefined> = []
+      const activePresetBySession = new Map<SessionId, string>()
+      ctx.provide('agentPresets', {
+        resolve: async (id?: string) => ({ id: id ?? 'standard' }),
+        mount: async (_agentCtx: Context, id?: string) => {
+          mountedPresets.push(id)
+          return { id: id ?? 'standard' }
+        },
+        presetForSession: (session: Session) => {
+          const last = session.snapshotEvents().findLast(e => e.type === 'agent-preset/selected')
+          if (last?.type === 'agent-preset/selected') return last.data.agentPreset
+          return activePresetBySession.get(session.id) ?? session.header.agentPreset ?? null
+        },
+      } as never)
+      const source = ctx.sessions.create(sid('bot-home-1'), {
+        meta: { cwd: '/dsh-home/data/bots/yuyu', agentPreset: 'dsh-bot' },
+      })
+      activePresetBySession.set(source.id, 'dsh-bot')
+      source.append('session/presentation', { owner: 'dsh-bots:home', title: '大肥鱼' })
+      source.append('agent-preset/selected', { agentPreset: 'dsh-bot' })
+      source.append('turn/start', { turn: 1 })
+      source.append('user/message', message('帮我看下 focus 仓库'), { surfaceOp: 'append' })
+      source.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+      await ctx.agents.register({ id: source.id, session: source, status: 'idle', ctx } as Agent)
+
+      const response = await (await remote(ctx)).fork(request({
+        sessionId: source.id,
+        workspaceId: focusWorkspace.id,
+        agentPreset: null,
+      }))
+      if (!response.ok) throw response.error
+      const child = ctx.sessions.get(response.value.sessionId)
+      expect(child?.header.cwd).toBe('/focus/repo')
+      expect(child?.header.agentPreset).toBe('standard')
+      expect(mountedPresets).toEqual(['standard'])
+      expect(attached).toEqual([response.value.sessionId])
+      expect(child?.snapshotEvents().findLast(e => e.type === 'session/presentation')?.data).toBeNull()
+      expect(child?.snapshotEvents().findLast(e => e.type === 'agent-preset/selected')?.data).toEqual({
+        agentPreset: 'standard',
+      })
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('matches an existing workspace by cwd override and rejects conflicting or unknown fork targets', async () => {
+    const attached: SessionId[] = []
+    const focusWorkspace = {
+      id: brandString('ws-by-cwd'),
+      path: '/focus/by-cwd',
+      sessionIds: [] as SessionId[],
+      attachSession: vi.fn(async (id: SessionId) => { attached.push(id) }),
+    } as unknown as Workspace
+    const ctx = await composed([focusWorkspace])
+    try {
+      const source = await liveAgent(ctx, 'bot-cwd-source', 1)
+      const proxy = await remote(ctx)
+      await expect(proxy.fork(request({
+        sessionId: source.id,
+        workspaceId: focusWorkspace.id,
+        cwd: '/focus/by-cwd',
+      }))).resolves.toMatchObject({ ok: false, error: { code: 'gateway/bad-request' } })
+      await expect(proxy.fork(request({
+        sessionId: source.id,
+        workspaceId: 'ws-missing' as WorkspaceId,
+      }))).resolves.toMatchObject({ ok: false, error: { code: 'workspace/not-found' } })
+
+      const byCwd = await proxy.fork(request({
+        sessionId: source.id,
+        cwd: '/focus/by-cwd',
+      }))
+      if (!byCwd.ok) throw byCwd.error
+      expect(ctx.sessions.get(byCwd.value.sessionId)?.header.cwd).toBe('/focus/by-cwd')
+      expect(attached).toEqual([byCwd.value.sessionId])
+    } finally {
+      await ctx.fiber.dispose()
+    }
   })
 })

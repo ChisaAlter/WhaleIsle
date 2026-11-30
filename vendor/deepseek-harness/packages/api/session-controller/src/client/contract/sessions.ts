@@ -166,6 +166,12 @@ export interface ISessions {
     onCreated?: (childId: SessionId) => void
     /** False refuses source migration; omission preserves the Host default. */
     allowMigration?: boolean
+    /** Optional target Workspace to place and attach the forked Session into. */
+    workspaceId?: WorkspaceId
+    /** Optional target working directory override. */
+    cwd?: string
+    /** Optional Agent preset override: a preset id, or `null` for the Host's default ordinary preset. */
+    agentPreset?: string | null
   }): Promise<SessionId>
   /**
    * Destroy one archived Session log. On resolution the deleted ids are gone

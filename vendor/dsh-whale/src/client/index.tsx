@@ -23,6 +23,14 @@ import { BotSettingsView } from './components/BotSettingsView';
 import { GlobalBotsSettings } from './components/GlobalBotsSettings';
 import { IconBot } from './components/Icons';
 import { SidebarBotsSection } from './components/SidebarBotsSection';
+import {
+  BOT_FORK_OWNERS,
+  forkBotSessionToFocusDirectory,
+  type BotForkInvokeOptions,
+  type FocusSessionEventEntry,
+  type FocusSessionSummary,
+  type FocusWorkspaceView,
+} from './store/bot-fork-focus';
 import { botsStore, type BotRightPanelTab, type HandToBotWorkspace } from './store/bots-store';
 import type { BotRecord } from './store/rpc';
 
@@ -86,7 +94,7 @@ export const inject = [
   'layout',
 ];
 
-interface SessionRowLike {
+interface SessionRowLike extends FocusSessionSummary {
   id?: string;
   retainedBy?: { mainView?: number };
 }
@@ -101,6 +109,33 @@ interface SessionsServiceLike {
     subscribe?: (listener: () => void) => () => void;
   };
   open?: (sessionId: string) => Promise<void> | void;
+  binding?: (sessionId: string) => {
+    eventSource?: {
+      getSnapshot?: () => { entries?: readonly FocusSessionEventEntry[] };
+    };
+  } | undefined;
+  fork?: (opts: {
+    sessionId: string;
+    atSeq?: number;
+    beforeSeq?: number;
+    increaseTitle?: boolean;
+    onCreated?: (childId: string) => void;
+    allowMigration?: boolean;
+    workspaceId?: string;
+    cwd?: string;
+    agentPreset?: string | null;
+  }) => Promise<string>;
+}
+
+interface WorkspacesServiceLike {
+  list?: {
+    getSnapshot?: () => {
+      items?: readonly FocusWorkspaceView[];
+      scratchCwd?: string;
+    };
+    subscribe?: (listener: () => void) => () => void;
+  };
+  create?: (input: { path: string }) => Promise<{ workspaceId: string; path: string }>;
 }
 
 interface SidebarRightTabsLike {
@@ -163,7 +198,16 @@ interface HarnessClientContext {
   slots: SlotsServiceLike;
   locale?: LocaleServiceLike;
   sessions?: SessionsServiceLike;
-  uiWorkspace?: { openSession?: (sessionId: string) => Promise<void> | void };
+  workspaces?: WorkspacesServiceLike;
+  uiWorkspace?: {
+    openSession?: (sessionId: string) => Promise<void> | void;
+    registerSessionActions?: (
+      owner: string,
+      actions: {
+        fork?: (sessionId: string, options?: BotForkInvokeOptions) => Promise<string>;
+      },
+    ) => () => void;
+  };
   layout?: {
     selectPanel?: (panelId: string | null) => void;
     panelInfo?: {
@@ -635,7 +679,9 @@ function markEnteredBotSessionSeen(
 
 export function apply(ctx: HarnessClientContext): void {
   const sessions = readOptionalService<SessionsServiceLike>(ctx, 'sessions');
+  const getWorkspaces = () => readOptionalService<WorkspacesServiceLike>(ctx, 'workspaces');
   let capturedRightbar: SidebarRightControllerLike | null = null;
+  let lastFocusedWorkspace: { workspaceId: string; path: string } | null = null;
 
   ctx.effect(() => ctx.locale?.register?.(NS, {
     zh: LOCALES['zh-CN'],
@@ -747,6 +793,16 @@ export function apply(ctx: HarnessClientContext): void {
       }
 
       const settingsBotId = currentState.settingsRoute?.host === 'page' ? currentState.settingsRoute.botId : null;
+      if (sid && panelId === null) {
+        const row = sessions?.list?.getSnapshot?.()?.byId?.[sid];
+        if (!row?.presentation) {
+          const wsItems = getWorkspaces()?.list?.getSnapshot?.()?.items ?? [];
+          const owningWs = wsItems.find((item) => item.sessionIds?.includes(sid));
+          if (owningWs?.workspaceId && owningWs.path) {
+            lastFocusedWorkspace = { workspaceId: owningWs.workspaceId, path: owningWs.path };
+          }
+        }
+      }
       const next = resolveActiveBotSelection({
         activePanelId: panelId,
         mainSessionId: sid,
@@ -783,6 +839,77 @@ export function apply(ctx: HarnessClientContext): void {
       unsubStore();
     };
   }, 'dsh-whale: active session sync');
+
+  ctx.effect(() => {
+    const uiWorkspace = readOptionalService<NonNullable<HarnessClientContext['uiWorkspace']>>(ctx, 'uiWorkspace');
+    if (typeof uiWorkspace?.registerSessionActions !== 'function') {
+      return undefined;
+    }
+    const handleBotFork = (sessionId: string, options?: BotForkInvokeOptions): Promise<string> => {
+      const liveSessions = readOptionalService<SessionsServiceLike>(ctx, 'sessions') ?? sessions;
+      if (typeof liveSessions?.fork !== 'function') {
+        const message = readLocaleActive(ctx.locale) === 'zh-CN'
+          ? '当前会话服务不可用，无法创建新对话。'
+          : 'Session service is unavailable; cannot branch into a new conversation.';
+        botsStore.pushToast({ message, tone: 'error' });
+        return Promise.reject(new Error(message));
+      }
+      const byId = liveSessions.list?.getSnapshot?.()?.byId ?? {};
+      const wsService = getWorkspaces();
+      const wsSnapshot = wsService?.list?.getSnapshot?.();
+      const events = liveSessions.binding?.(sessionId)?.eventSource?.getSnapshot?.()?.entries;
+      const state = botsStore.getState();
+      return forkBotSessionToFocusDirectory(
+        {
+          sessionId,
+          atSeq: options?.atSeq,
+          session: byId[sessionId],
+          sessionsById: byId,
+          events,
+          bots: state.bots,
+          chatsByBot: state.chatsByBot,
+          workspaces: wsSnapshot?.items ?? [],
+          scratchCwd: wsSnapshot?.scratchCwd,
+          lastFocusedWorkspaceId: lastFocusedWorkspace?.workspaceId ?? null,
+          lastFocusedWorkspacePath: lastFocusedWorkspace?.path ?? null,
+        },
+        options,
+        {
+          forkSession: (opts) => liveSessions.fork!(opts),
+          createWorkspace: typeof wsService?.create === 'function'
+            ? (input) => wsService.create!(input)
+            : undefined,
+          clearPanel: () => {
+            try {
+              ctx.layout?.selectPanel?.(null);
+            } catch (err) {
+              console.warn('[dsh-whale] Failed to clear active panel after bot fork', err);
+            }
+          },
+          notifyError: (message) => {
+            botsStore.pushToast({ message, tone: 'error' });
+          },
+        },
+      );
+    };
+
+    const disposers: Array<() => void> = [];
+    for (const owner of BOT_FORK_OWNERS) {
+      try {
+        const dispose = uiWorkspace.registerSessionActions(owner, { fork: handleBotFork });
+        if (typeof dispose === 'function') {
+          disposers.push(dispose);
+        }
+      } catch (err) {
+        console.warn(`[dsh-whale] Failed to register fork action for owner "${owner}"`, err);
+      }
+    }
+    return () => {
+      for (const dispose of disposers) {
+        dispose();
+      }
+    };
+  }, 'dsh-whale: bot session fork actions');
 
   // Sidebar Bots section above Workspaces; `html[data-sidebar-projects-first="true"]`
   // swaps order with Workspaces via CSS without unmounting either subtree.

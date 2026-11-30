@@ -73,6 +73,20 @@ function validateWorkStartInputs(runtime, worktreeRunner, args) {
 
 /**
  * @param {any} runtime
+ * @param {any} worktreeRunner
+ * @param {any} prepared
+ * @param {string} dispatchId
+ * @param {any} reportToolAsyncError
+ */
+async function rollbackPreparedWorktree(runtime, worktreeRunner, prepared, dispatchId, reportToolAsyncError) {
+  if (!prepared?.isolatedWorktree) return;
+  await worktreeRunner.cleanupWorktree(dispatchId).then(undefined, (/** @type {unknown} */ e) => {
+    reportToolAsyncError(runtime, 'bot_work_start:rollback', e, { dispatchId });
+  });
+}
+
+/**
+ * @param {any} runtime
  * @param {any} caller
  * @param {any} args
  * @param {any} worktreeRunner
@@ -84,21 +98,21 @@ function validateWorkStartInputs(runtime, worktreeRunner, args) {
 async function startWorkerSideSession(runtime, caller, args, worktreeRunner, prepared, workMeta, reportToolAsyncError) {
   const { workId, dispatchId, taskId } = workMeta;
   try {
-    return {
-      ok: true,
-      started: await runtime.sessionRuntime.startSideChat(caller.bot.id, {
-        title: args.title || `Worker · ${path.basename(args.cwd)}`,
-        kind: 'worker', origin: 'work', owner: BOT_OWNER_WORK,
-        preset: BOT_WORKER_PRESET_ID, cwd: prepared.cwd,
-        workId, dispatchId, taskId, parentSessionId: caller.sessionId,
-      }),
-    };
-  } catch (error) {
-    if (prepared.isolatedWorktree) {
-      await worktreeRunner.cleanupWorktree(dispatchId).then(undefined, (/** @type {unknown} */ e) => {
-        reportToolAsyncError(runtime, 'bot_work_start:rollback', e, { dispatchId });
-      });
+    const started = await runtime.sessionRuntime.startSideChat(caller.bot.id, {
+      title: args.title || `Worker · ${path.basename(args.cwd)}`,
+      kind: 'worker', origin: 'work', owner: BOT_OWNER_WORK,
+      preset: BOT_WORKER_PRESET_ID, cwd: prepared.cwd,
+      workId, dispatchId, taskId, parentSessionId: caller.sessionId,
+    });
+    const sessionId = typeof started?.sessionId === 'string' ? started.sessionId.trim() : '';
+    if (!started || started.ok === false || !sessionId) {
+      await rollbackPreparedWorktree(runtime, worktreeRunner, prepared, dispatchId, reportToolAsyncError);
+      const reason = String(started?.refusal?.reason || started?.error || started?.code || 'worker_session_unavailable');
+      return { ok: false, error: `Failed to start worker session: ${reason}` };
     }
+    return { ok: true, started: { ...started, sessionId } };
+  } catch (error) {
+    await rollbackPreparedWorktree(runtime, worktreeRunner, prepared, dispatchId, reportToolAsyncError);
     return { ok: false, error: `Failed to start worker session: ${String(/** @type {any} */ (error)?.message ?? error)}` };
   }
 }
@@ -145,21 +159,29 @@ export async function executeWorkStart(runtime, caller, args, deps) {
   const lifecycle = executeDispatchedWorker({
     runtime, caller, homeDir: botHomeDir(runtime, caller.bot), worktreeRunner, dispatchId,
     sessionId: started.sessionId, effectiveCwd: prepared.cwd, isolatedWorktree: prepared.isolatedWorktree,
-    itemUid, args, onError: (tag, err, meta) => reportToolAsyncError(runtime, tag, err, meta),
+    itemUid, args, onError: (/** @type {string} */ tag, /** @type {unknown} */ err, /** @type {Record<string, any>} */ meta) => reportToolAsyncError(runtime, tag, err, meta),
   });
 
   if (args.awaitCompletion === true) {
     const outcome = await lifecycle;
+    const wt = outcome.worktree ?? null;
     return okOut(JSON.stringify({
       work, sessionId: started.sessionId, dispatchId, preset: BOT_WORKER_PRESET_ID,
       cwd: prepared.cwd, isolatedWorktree: prepared.isolatedWorktree,
+      worktreeRetained: Boolean(wt?.retained),
+      worktreePath: wt?.retained ? wt.worktreePath : null,
+      worktree: wt,
       completed: true, passed: outcome.ok, exitCode: outcome.exitCode,
       verify: outcome.verify ?? null, decisionEntry: outcome.decisionEntry ?? null,
     }));
   }
   lifecycle.then(undefined, (/** @type {unknown} */ err) => reportToolAsyncError(runtime, 'bot_work_start:lifecycle', err, { dispatchId }));
+  const worktreeRetentionPolicy = args.keepWorktree === true
+    ? 'keep'
+    : (args.keepWorktree === false ? 'discard' : 'keep-if-changed');
   return okOut(JSON.stringify({
     work, sessionId: started.sessionId, dispatchId, preset: BOT_WORKER_PRESET_ID,
     cwd: prepared.cwd, isolatedWorktree: prepared.isolatedWorktree,
+    worktreeRetentionPolicy,
   }));
 }

@@ -10,11 +10,12 @@
  */
 
 import type { Context } from '@deepseek-ai/cordis'
-import { sep } from 'node:path'
+import { stat } from 'node:fs/promises'
+import { isAbsolute, join, resolve, sep } from 'node:path'
 import { ToolArgsError, defineTool } from '@deepseek-ai/dsh-tools'
 import type { GenericCallView, SearchResultView, ToolResult } from '@deepseek-ai/dsh-tools'
 import type { SpillRef } from '@deepseek-ai/dsh-spill'
-import { runRipgrep, toWorkdirRelative, trySaveFormattedResult } from './search-core.ts'
+import { SearchError, runRipgrep, toWorkdirRelative, trySaveFormattedResult } from './search-core.ts'
 import { globSearchMeta, searchViewFromMeta } from './presentation.ts'
 import { acceptedDirectCallValue } from './direct-call.ts'
 
@@ -80,6 +81,89 @@ export function parseGlobArgs(args: { pattern: string; path?: string; noIgnore?:
 }
 
 /**
+ * Derive a conservative `--max-depth` traversal bound for a fixed-depth relative
+ * glob pattern. Only patterns whose maximum match depth is unambiguous and exact
+ * receive a bound (e.g. `*\/package.json` → 2, `./*\/package.json` → 2, `a/b/*.ts` → 3).
+ * Basename-only patterns (no `/`), negated patterns (`!…`), recursive `**` patterns,
+ * trailing-slash directory patterns, parent traversal (`..`), absolute/drive paths,
+ * backslash-containing patterns, character classes (`[...]` — where negated classes
+ * like `[^x]`/`[!x]` or ASCII ranges spanning `/` such as `[.-0]` can match path
+ * separators in ripgrep), and patterns with `/` inside braces or unbalanced braces
+ * return `undefined` so traversal is never over-pruned.
+ *
+ * @param pattern - the model-supplied glob pattern.
+ * @returns the positive integer `--max-depth` bound, or `undefined` when unbounded.
+ */
+export function deriveGlobMaxDepth(pattern: string): number | undefined {
+  if (pattern.length === 0) return undefined
+  if (pattern.startsWith('!') || pattern.startsWith('/')) return undefined
+  if (pattern.includes('\\') || pattern.includes('**')) return undefined
+  if (pattern.includes('[') || pattern.includes(']')) return undefined
+  if (/^[A-Za-z]:/.test(pattern)) return undefined
+  if (!pattern.includes('/')) return undefined
+
+  let braceDepth = 0
+  for (let i = 0; i < pattern.length; i++) {
+    const ch = pattern[i]
+    if (ch === '{') {
+      braceDepth += 1
+    } else if (ch === '}') {
+      if (braceDepth === 0) return undefined
+      braceDepth -= 1
+    } else if (ch === '/' && braceDepth > 0) {
+      return undefined
+    }
+  }
+  if (braceDepth !== 0) return undefined
+
+  const rawSegments = pattern.split('/')
+  if (rawSegments.some(segment => segment.length === 0)) return undefined
+
+  let start = 0
+  while (start < rawSegments.length && rawSegments[start] === '.') start += 1
+  const segments = rawSegments.slice(start)
+  if (segments.length === 0) return undefined
+  if (segments.some(segment => segment === '.' || segment === '..')) return undefined
+
+  return segments.length
+}
+
+/** Whether any lexical segment of `targetPath` names an excluded VCS metadata directory. */
+function isInsideVcsExclude(targetPath: string): boolean {
+  return targetPath.split(/[\\/]+/).some(segment => GLOB_VCS_EXCLUDES.includes(segment))
+}
+
+/**
+ * Decide whether `rg` should run with the resolved `path` directory as its `cwd`
+ * (omitting `-- <path>` so relative multi-segment globs match against paths relative
+ * to `path`) or keep `workdir` as `cwd` with `-- <path>`.
+ *
+ * Keeps `-- <path>` for bare `.`, paths at or inside a VCS-excluded directory,
+ * single-file targets, and missing/inaccessible (or virtual test) paths so VCS
+ * exclusion and ripgrep's own `SEARCH_FAILED` diagnostics stay intact.
+ */
+async function resolveGlobSearchTarget(
+  inputPath: string | undefined,
+  workdir: string,
+): Promise<{ targetCwd?: string; argvPath?: string }> {
+  if (inputPath === undefined) return {}
+  if (inputPath === '.' || inputPath === './' || inputPath === '.\\') {
+    return { argvPath: inputPath }
+  }
+  const resolvedPath = resolve(workdir, inputPath)
+  if (isInsideVcsExclude(resolvedPath)) {
+    return { argvPath: inputPath }
+  }
+  try {
+    const info = await stat(resolvedPath)
+    if (info.isDirectory()) return { targetCwd: resolvedPath }
+    return { argvPath: inputPath }
+  } catch {
+    return { argvPath: inputPath }
+  }
+}
+
+/**
  * Build the fixed `rg --files` argv for one `glob` call. Every
  * model-controlled value ({@link GlobInput.pattern}, {@link GlobInput.path})
  * is a plain argv element — no shell layer exists, so no quoting applies; the
@@ -87,11 +171,13 @@ export function parseGlobArgs(args: { pattern: string; path?: string; noIgnore?:
  * a flag. `--sort=modified` orders by modification time, `--hidden` searches
  * hidden files while `.gitignore`/`.ignore` rules are respected by default
  * unless `noIgnore` is true (`--no-ignore`), and {@link GLOB_VCS_EXCLUDES} keeps
- * VCS metadata out. Simple directory prefixes prune unrelated subtrees through
- * directory-name globs without changing the search root, path separators, or
- * symlink handling. The last matching glob wins. A fixed 8 KiB budget bounds
- * added argv bytes; larger additions retain the original traversal, since even
- * linear growth can exceed command-line limits.
+ * VCS metadata out. Fixed-depth relative patterns also receive a conservative
+ * `--max-depth=<N>` bound via {@link deriveGlobMaxDepth} so ripgrep stops
+ * descending past the pattern's maximum depth. Simple directory prefixes prune
+ * unrelated subtrees through directory-name globs without changing the search
+ * root, path separators, or symlink handling. The last matching glob wins. A
+ * fixed 8 KiB budget bounds added argv bytes; larger additions retain the
+ * original traversal, since even linear growth can exceed command-line limits.
  *
  * @param input - the validated arguments.
  * @returns the complete ripgrep argument vector (excluding the binary itself).
@@ -112,10 +198,12 @@ export function buildGlobCommand(input: GlobInput): string[] {
   // Skip a catch-all positive --glob=**/* or --glob=** when ignoring is enabled: in ripgrep,
   // an explicit positive glob overrides directory .gitignore rules and surfaces ignored subtrees.
   const omitCatchAllGlob = input.noIgnore !== true && (input.pattern === '**/*' || input.pattern === '**')
+  const maxDepth = deriveGlobMaxDepth(input.pattern)
   const parts = [
     '--files',
     ...pruning,
     ...omitCatchAllGlob ? [] : [`--glob=${input.pattern}`],
+    ...maxDepth !== undefined ? [`--max-depth=${maxDepth}`] : [],
     '--sort=modified',
     // Honor .gitignore even when the workspace is a bare directory with no .git/ root.
     ...input.noIgnore === true ? ['--no-ignore'] : ['--no-require-git'],
@@ -378,14 +466,40 @@ export function applyGlobTool(ctx: Context, caps: GlobToolCaps): void {
     },
     async execute(args, exec) {
       const input = parseGlobArgs(args)
-      const run = await runRipgrep(ctx, exec, 'glob', buildGlobCommand(input), caps.rawOutputMaxBytes, caps.graceMs, caps.stderrMaxBytes)
-      const root = input.path === undefined ? '.' : toWorkdirRelative(input.path, run.workdir)
+      if (exec.signal.aborted) {
+        throw new SearchError('glob was aborted before completion (tool timeout or caller cancellation)', 'SEARCH_ABORTED')
+      }
+      const workdir = exec.agent === undefined
+        ? process.cwd()
+        : await ctx.workingDirectory.ensure(exec.agent, exec.signal)
+      const target = await resolveGlobSearchTarget(input.path, workdir)
+      const argv = buildGlobCommand({
+        pattern: input.pattern,
+        ...target.argvPath !== undefined ? { path: target.argvPath } : {},
+        ...input.noIgnore !== undefined ? { noIgnore: input.noIgnore } : {},
+      })
+      const run = await runRipgrep(
+        ctx,
+        exec,
+        'glob',
+        argv,
+        caps.rawOutputMaxBytes,
+        caps.graceMs,
+        caps.stderrMaxBytes,
+        { workdir, ...target.targetCwd !== undefined ? { cwd: target.targetCwd } : {} },
+      )
+      const root = input.path === undefined
+        ? '.'
+        : toWorkdirRelative(target.targetCwd ?? input.path, run.workdir)
       if (run.noMatches) return { root, paths: [] }
 
       const all: string[] = []
       for (const line of run.stdout.split('\n')) {
         if (line.length === 0) continue
-        const displayPath = toWorkdirRelative(line, run.workdir)
+        const candidate = target.targetCwd !== undefined && !isAbsolute(line)
+          ? join(target.targetCwd, line)
+          : line
+        const displayPath = toWorkdirRelative(candidate, run.workdir)
         all.push(displayPath)
       }
       return { root, paths: all, ...run.rawTruncated ? { rawTruncated: true } : {} }

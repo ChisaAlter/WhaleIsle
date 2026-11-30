@@ -10,6 +10,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type {
   ArchiveSessionInjected, ForkSessionInjected, PinSessionInjected, RenameSessionInjected, SessionIdInjected,
 } from '../contract/slots.ts'
+import type { UiWorkspace } from '../navigation.ts'
 
 type Actions = Omit<PinSessionInjected & ArchiveSessionInjected, 'hooks'>
   & ForkSessionInjected & RenameSessionInjected & SessionIdInjected
@@ -23,8 +24,14 @@ type Actions = Omit<PinSessionInjected & ArchiveSessionInjected, 'hooks'>
 export function registerSessionMenus(ctx: Context, actions: Actions): void {
   const t = ctx.locale.bind('workspace')
   const sessions = ctx.get('sessions') as ISessions
+  const uiWorkspace = ctx.get('uiWorkspace') as Pick<UiWorkspace, 'resolveSessionAction' | 'sessionNavigation'> | undefined
   // Project-owned Sessions are driven by their Project; forking one from the sidebar is not offered.
-  const projectOwned = (sessionId: ContextMenuTargetMap['session']['sessionId']): boolean => sessions.list.getSnapshot().byId[sessionId]?.presentation?.owner === 'project'
+  const presentationOf = (sessionId: ContextMenuTargetMap['session']['sessionId']) =>
+    sessions.list.getSnapshot().byId[sessionId]?.presentation
+  const projectOwned = (sessionId: ContextMenuTargetMap['session']['sessionId']): boolean =>
+    presentationOf(sessionId)?.owner === 'project'
+  const isNavigationOwned = (sessionId: ContextMenuTargetMap['session']['sessionId']): boolean =>
+    uiWorkspace?.sessionNavigation.getSnapshot().some(entry => entry.sessionId === sessionId) === true
   const register = (
     id: string,
     order: number,
@@ -35,7 +42,9 @@ export function registerSessionMenus(ctx: Context, actions: Actions): void {
     ctx.effect(() => ctx.contextMenus.register({
       id: `session.${id}`, target: 'session', order,
       observe: ({ sessionId }) => [
-        ctx.workspaces.list, ctx.locale, sessions.list, ...sources,
+        ctx.workspaces.list, ctx.locale, sessions.list,
+        ...(uiWorkspace === undefined ? [] : [uiWorkspace.sessionNavigation]),
+        ...sources,
         ...endpoints.map(action => ctx.remoteAccess.source('session', sessionId, action)),
       ],
       resolve,
@@ -46,6 +55,7 @@ export function registerSessionMenus(ctx: Context, actions: Actions): void {
   const archived = (target: ContextMenuTargetMap['session']): boolean =>
     ctx.workspaces.list.getSnapshot().archivedSessionIds.includes(target.sessionId)
   register('pin', 100, ['workspace/pinSession', 'workspace/unpinSession'], (target) => {
+    if (presentationOf(target.sessionId) !== undefined && uiWorkspace !== undefined && !isNavigationOwned(target.sessionId)) return []
     const pinned = ctx.workspaces.list.getSnapshot().pinnedSessionIds.includes(target.sessionId)
     if (archived(target) || !allowed(target, pinned ? 'workspace/unpinSession' : 'workspace/pinSession')) return []
     return [{
@@ -53,10 +63,15 @@ export function registerSessionMenus(ctx: Context, actions: Actions): void {
       run: () => { (pinned ? actions.unpinSession : actions.pinSession)(target.sessionId) },
     }]
   })
-  register('rename', 200, ['session/rename'], target => allowed(target, 'session/rename') ? [{
-    id: 'rename', label: t('rename'), icon: { key: 'workspace.rename' }, commandId: 'session.rename' as ShortcutCommandId,
-    run: () => { actions.requestSessionRename(target.sessionId, target.displayTitle) },
-  }] : [])
+  register('rename', 200, ['session/rename'], (target) => {
+    if (!allowed(target, 'session/rename')) return []
+    if (presentationOf(target.sessionId) !== undefined && uiWorkspace !== undefined
+      && uiWorkspace.resolveSessionAction(target.sessionId, 'rename') === undefined) return []
+    return [{
+      id: 'rename', label: t('rename'), icon: { key: 'workspace.rename' }, commandId: 'session.rename' as ShortcutCommandId,
+      run: () => { actions.requestSessionRename(target.sessionId, target.displayTitle) },
+    }]
+  })
   register('read-state', 250, ['sessionStatus/mark'], (target) => {
     // Archived rows hide reminders and read as read, so they offer no reading mark.
     if (archived(target) || !allowed(target, 'sessionStatus/mark')) return []
@@ -80,6 +95,8 @@ export function registerSessionMenus(ctx: Context, actions: Actions): void {
   register('archive', 600, ['workspace/archiveSession', 'workspace/unarchiveSession'], (target) => {
     const restoring = archived(target)
     if (!allowed(target, restoring ? 'workspace/unarchiveSession' : 'workspace/archiveSession')) return []
+    if (presentationOf(target.sessionId) !== undefined && uiWorkspace !== undefined
+      && uiWorkspace.resolveSessionAction(target.sessionId, restoring ? 'restore' : 'archive') === undefined) return []
     return [{
       id: 'archive', label: t(restoring ? 'menu.unarchiveSession' : 'menu.archiveSession'),
       icon: { key: restoring ? 'workspace.unarchive' : 'workspace.archive' }, separatorBefore: true, afterContent: true,

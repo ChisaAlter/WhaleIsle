@@ -34,11 +34,23 @@ interface MainSelection {
   readonly subagentAddress?: SubagentAddress
 }
 
-interface OwnedSessionActions {
-  readonly rename: (sessionId: SessionId) => void | Promise<void>
-  readonly archive: (sessionId: SessionId) => void | Promise<void>
-  readonly restore?: (sessionId: SessionId) => void | Promise<void>
+export interface OwnedSessionForkOptions {
+  readonly atSeq?: number
+  readonly beforeSeq?: number
+  readonly increaseTitle?: boolean
+  readonly onCreated?: (childId: SessionId) => void
+  readonly allowMigration?: boolean
+  readonly open?: boolean
 }
+
+interface OwnedSessionActions {
+  readonly rename?: (sessionId: SessionId) => void | Promise<void>
+  readonly archive?: (sessionId: SessionId) => void | Promise<void>
+  readonly restore?: (sessionId: SessionId) => void | Promise<void>
+  readonly fork?: (sessionId: SessionId, options?: OwnedSessionForkOptions) => Promise<SessionId>
+}
+
+type OwnedSessionActionName = 'rename' | 'archive' | 'restore'
 
 /** Display membership supplied by a Session's presentation owner, never a Workspace account. */
 export interface OwnedSessionNavigationEntry {
@@ -92,7 +104,13 @@ export interface UiWorkspace {
    * @param action - owner operation to resolve.
    * @returns the bound operation, or undefined when its owner or operation is not registered.
    */
-  resolveSessionAction(sessionId: SessionId, action: keyof OwnedSessionActions): (() => void | Promise<void>) | undefined
+  resolveSessionAction(sessionId: SessionId, action: OwnedSessionActionName): (() => void | Promise<void>) | undefined
+  /**
+   * Resolve a presentation owner's fork handler for the given Session, with its identity bound.
+   * @param sessionId - Session whose current presentation owner supplies the fork flow.
+   * @returns the bound fork handler, or undefined when no owner override is registered.
+   */
+  resolveSessionFork(sessionId: SessionId): ((options?: OwnedSessionForkOptions) => Promise<SessionId>) | undefined
   readonly sessionNavigation: HostObservable<readonly OwnedSessionNavigation[]>
   /**
    * Publish a presentation owner's observable Session navigation entries.
@@ -352,11 +370,17 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     }
   }
 
-  resolveSessionAction(sessionId: SessionId, action: keyof OwnedSessionActions): (() => void | Promise<void>) | undefined {
+  resolveSessionAction(sessionId: SessionId, action: OwnedSessionActionName): (() => void | Promise<void>) | undefined {
     const owner = this.sessions.list.getSnapshot().byId[sessionId]?.presentation?.owner
     const actions = owner === undefined ? undefined : this.sessionActions.get(owner)
     const execute = actions?.[action]
     return execute === undefined ? undefined : () => execute(sessionId)
+  }
+
+  resolveSessionFork(sessionId: SessionId): ((options?: OwnedSessionForkOptions) => Promise<SessionId>) | undefined {
+    const owner = this.sessions.list.getSnapshot().byId[sessionId]?.presentation?.owner
+    const fork = owner === undefined ? undefined : this.sessionActions.get(owner)?.fork
+    return fork === undefined ? undefined : options => fork(sessionId, options)
   }
 
   registerSessionNavigation(owner: string, entries: HostObservable<readonly OwnedSessionNavigationEntry[]>): () => void {
@@ -516,6 +540,17 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     onCreated?: (childId: SessionId) => void,
     options?: Pick<Parameters<ISessions['fork']>[0], 'allowMigration'>,
   ): Promise<SessionId> {
+    const ownerFork = this.resolveSessionFork(sessionId)
+    if (ownerFork !== undefined) {
+      const childId = await ownerFork({
+        increaseTitle: true,
+        ...onCreated === undefined ? {} : { onCreated },
+        ...options?.allowMigration === undefined ? {} : { allowMigration: options.allowMigration },
+        open: true,
+      })
+      this.openSession(childId)
+      return childId
+    }
     return this.sessions.fork({
       sessionId,
       increaseTitle: true,

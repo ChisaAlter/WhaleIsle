@@ -5,6 +5,7 @@ import { continuationProjectionDefinition, type ContinuationState } from './cont
 
 import { modelAvailable } from './catalog.ts'
 import { randomUUID } from 'node:crypto'
+import { resolve as resolvePath } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Agent, ModelSelection as AgentModelSelection } from '@deepseek-ai/dsh-agent'
@@ -287,6 +288,12 @@ export class SessionCommandController {
     if (request.atSeq !== undefined && request.beforeSeq !== undefined) {
       throw new RemoteError('gateway/bad-request', 'fork accepts atSeq or beforeSeq, not both', {})
     }
+    if (request.workspaceId !== undefined && request.cwd !== undefined) {
+      throw new RemoteError('gateway/bad-request', 'session.fork accepts workspaceId or cwd, not both', {})
+    }
+    if (request.cwd !== undefined && (!request.cwd.trim() || request.cwd.includes('\0'))) {
+      throw new RemoteError('gateway/bad-request', 'session.fork cwd must be a non-empty path', {})
+    }
     let atSeq: SessionSeq | undefined
     try {
       atSeq = request.atSeq === undefined ? undefined : SessionSeq(request.atSeq)
@@ -350,9 +357,13 @@ export class SessionCommandController {
       endSeq = SessionLogOffset(Math.min(boundary + 1, source.persistedEventCount ?? boundary + 1))
     }
     let workspace: Workspace | undefined
+    let targetCwd: string | undefined
     try {
-      workspace = await this.forkWorkspace(source.header)
+      const target = await this.resolveForkTarget(source.header, request)
+      workspace = target.workspace
+      targetCwd = target.cwd
     } catch (error) {
+      if (remoteErrorOf(error) !== undefined) throw error
       throw new RemoteError(
         'gateway/internal',
         `failed to resolve fork workspace for session "${request.sessionId}": ${String(error)}`,
@@ -360,7 +371,10 @@ export class SessionCommandController {
       )
     }
     const childId = brandString<SessionId>(`session-${randomUUID()}`)
-    const composition = await this.agents.composeAgent(this.agents.presetForObservation(source))
+    const requestedPreset = request.agentPreset === null
+      ? undefined
+      : (request.agentPreset ?? this.agents.presetForObservation(source))
+    const composition = await this.agents.composeAgent(requestedPreset)
     try {
       const { provider, model } = this.ctx.agentDefaultModel.currentSelection()
       const forked = await this.ctx.agents.create({
@@ -369,7 +383,7 @@ export class SessionCommandController {
         parentSource: { sessionId: request.sessionId, endSeq },
         inheritedEventCount,
         meta: {
-          ...(source.header.cwd === undefined ? {} : { cwd: source.header.cwd }),
+          ...(targetCwd === undefined ? {} : { cwd: targetCwd }),
           isSeeded: true,
           ...(composition.agentPreset === undefined
             ? {}
@@ -381,6 +395,11 @@ export class SessionCommandController {
       const inheritedPresentation = seed.findLast(event => event.type === 'session/presentation')
       if (inheritedPresentation?.type === 'session/presentation' && inheritedPresentation.data !== null) {
         this.writePresentation(forked.agent.session, null)
+      }
+      if (request.agentPreset !== undefined
+        && composition.agentPreset !== undefined
+        && this.agents.presetForSession(forked.agent.session) !== composition.agentPreset) {
+        forked.agent.session.append('agent-preset/selected', { agentPreset: composition.agentPreset })
       }
     } catch (error) {
       throw new RemoteError(
@@ -760,6 +779,29 @@ export class SessionCommandController {
     return { id: inspected.meta.id, header: inspected.meta, events: inspected.events }
   }
 
+  private async resolveForkTarget(
+    source: SessionHeader,
+    request: Pick<SessionForkRequest, 'workspaceId' | 'cwd'>,
+  ): Promise<{ readonly workspace: Workspace | undefined; readonly cwd: string | undefined }> {
+    if (request.workspaceId !== undefined) {
+      const workspace = this.ctx.workspaceRegistry.get(request.workspaceId)
+      if (workspace === undefined) {
+        throw new RemoteError('workspace/not-found', `workspace "${request.workspaceId}" not found`, {
+          workspaceId: request.workspaceId,
+        })
+      }
+      return { workspace, cwd: workspace.path }
+    }
+    if (request.cwd !== undefined) {
+      const normalized = normalizeComparablePath(request.cwd)
+      const matched = this.ctx.workspaceRegistry.list().find(
+        candidate => normalizeComparablePath(candidate.path) === normalized,
+      )
+      return { workspace: matched, cwd: matched?.path ?? request.cwd }
+    }
+    return { workspace: await this.forkWorkspace(source), cwd: source.cwd }
+  }
+
   private async forkWorkspace(source: SessionHeader): Promise<Workspace | undefined> {
     const workspaces = this.ctx.workspaceRegistry.list()
     const direct = workspaces.find(workspace => workspace.sessionIds.includes(source.id))
@@ -771,6 +813,12 @@ export class SessionCommandController {
     }
     return undefined
   }
+}
+
+/** Normalize a directory path for workspace equality comparison across platforms. */
+function normalizeComparablePath(value: string): string {
+  const resolved = resolvePath(value)
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved
 }
 
 /** Replace each file part with the file or image its staged receipt names. */

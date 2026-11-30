@@ -146,3 +146,24 @@ it('updates reading labels and availability while retaining the captured Session
   expect(b.actions.markSession).toHaveBeenCalledOnce()
   restricted.dispose()
 })
+
+it('hides dead pin/rename/archive menu entries on presentation-owned bot sessions while keeping fork', async () => {
+  const b = bench()
+  const sessionNavigation = createSnapshotStore<readonly { sessionId: SessionId }[]>([])
+  b.ctx.provide('uiWorkspace', {
+    resolveSessionAction: () => undefined,
+    sessionNavigation,
+  } as never)
+  await b.fiber.await()
+  b.sessionList.set({ byId: { background: { presentation: { owner: 'dsh-bots:home' } } } })
+  const menu = b.open()
+  const ids = menu.source.getSnapshot().map(item => item.id)
+  expect(ids).not.toContain('session.pin/pin')
+  expect(ids).not.toContain('session.rename/rename')
+  expect(ids).not.toContain('session.archive/archive')
+  expect(ids).toContain('session.fork/fork')
+  expect(ids).toContain('session.id/copy')
+  menu.select('session.fork/fork')
+  expect(b.actions.forkSession).toHaveBeenCalledWith('background')
+  menu.dispose()
+})

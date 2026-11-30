@@ -6,7 +6,6 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import {
   BOT_CREATED_KICKOFF,
-  BOT_PERMISSION_MODES,
   botTemplateKickoff,
   isBotCreatedKickoff,
   resolveBotRowActivityLine,
@@ -23,6 +22,7 @@ import {
 } from '../shared.js';
 import { botsRootDir, readSoul } from './fs-home.js';
 import { resolveBotLaunchRoute } from './launch-route.js';
+import { applySessionPermissionPreset, installAgentPermissionSync, resolveHarnessPermissionPreset, syncBotSessionsPermissionMode, syncHomeChatPresentation } from './permission-sync.js';
 import { BOT_PRESET_ID } from './prompt-engine.js';
 import { createOwedMailDrainer } from './session-mail.js';
 import {
@@ -90,13 +90,6 @@ function isRealOwnerMessageEvent(event, chat) {
 /** @param {any} launch */
 export function parseLaunchModel(launch) {
   return resolveBotLaunchRoute(launch, null);
-}
-
-/** @param {unknown} mode */
-function normalizePermissionMode(mode) {
-  if (typeof mode !== 'string') return null;
-  const clean = mode.trim();
-  return BOT_PERMISSION_MODES.includes(clean) ? clean : null;
 }
 
 /** @param {any} catalog */
@@ -179,7 +172,7 @@ function formatKickoffView(entry) {
  *   getBudgetService?: () => any,
  *   getLookAroundUpNext?: (botId: string) => any[],
  *   getAutomations?: (botId: string) => any[],
- *   onFirstOwnerChat?: (botId: string) => any,
+ *   onFirstOwnerChat?: (botId: string) => any, installAgentPermissionSync?: boolean,
  * }} deps
  */
 export function createSessionRuntime(deps) {
@@ -296,7 +289,7 @@ export function createSessionRuntime(deps) {
       const rows = sessionRowsFrom(await controller.list({}, freshSignal()));
       existing = rows.some((row) => sessionIdFromRow(row) === sessionId);
     }
-    const validPerm = normalizePermissionMode(permissionMode);
+    const harnessPerm = resolveHarnessPermissionPreset(permissionMode, ctx);
     if (!existing) {
       startingSessions.add(sessionId);
       let createdResult = null;
@@ -305,7 +298,7 @@ export function createSessionRuntime(deps) {
           sessionId,
           cwd,
           agentPreset: preset,
-          ...(validPerm ? { permissionMode: validPerm } : {}),
+          ...(harnessPerm ? { permissionMode: harnessPerm } : {}),
           presentation: { owner, title },
         }, freshSignal());
       } finally {
@@ -314,12 +307,14 @@ export function createSessionRuntime(deps) {
       const actualSessionId = sessionIdFromRow(createdResult)
         || sessionIdFromRow(createdResult?.session)
         || sessionId;
+      applySessionPermissionPreset({ ctx, sessionId: actualSessionId, mode: permissionMode });
       await applyLaunchModel(controller, actualSessionId, launch);
       return { ok: true, sessionId: actualSessionId, created: true };
     }
     if (typeof controller.setPresentation === 'function') {
       await controller.setPresentation({ sessionId, presentation: { owner, title } }, freshSignal()).catch(() => null);
     }
+    applySessionPermissionPreset({ ctx, sessionId, mode: permissionMode });
     return { ok: true, sessionId, created: false };
   }
 
@@ -589,7 +584,7 @@ export function createSessionRuntime(deps) {
    * @param {string} promptText
    * @param {{ timeoutMs?: number, botId?: string | null, isBackground?: boolean, images?: any[], sourceKind?: string | null, source?: Record<string, any> | null }} [opts]
    */
-  function runSingleTurn(sessionId, promptText, { timeoutMs = TURN_TIMEOUT_DEFAULT_MS, botId = null, isBackground = false, sourceKind = null, source = null } = {}) {
+  function runSingleTurn(sessionId, promptText, { timeoutMs = TURN_TIMEOUT_DEFAULT_MS, botId = null, isBackground = false, images = undefined, sourceKind = null, source = null } = {}) {
     const resolvedBotId = botId || botsStore.getChat(String(sessionId))?.botId || null;
     if (resolvedBotId) {
       const gate = checkBudgetGate(resolvedBotId, { isBackground });
@@ -611,7 +606,7 @@ export function createSessionRuntime(deps) {
     const requestId = `bot-turn-${crypto.randomUUID()}`;
     const effectiveSource = resolveTurnSource(source, sourceKind, requestId);
     return executeControllerTurn({
-      ctx, controller, sessionId, promptText, timeoutMs, requestId, effectiveSource, registerInFlight, eventText,
+      ctx, controller, sessionId, promptText, images, timeoutMs, requestId, effectiveSource, registerInFlight, eventText,
     });
   }
 
@@ -749,8 +744,13 @@ export function createSessionRuntime(deps) {
     }, { global: true })
     : null;
 
+  const offAgentPermissionSync = deps.installAgentPermissionSync === false
+    ? () => {}
+    : installAgentPermissionSync({ ctx, botsStore, dshHome });
+
   function close() {
     try { offEvents?.(); } catch { /* Ignore cleanup error. */ }
+    offAgentPermissionSync();
     staleInboxPruner.dispose();
     try { offItemClosed?.(); } catch { /* Ignore item close listener cleanup error. */ }
     customMailReconciler = null;
@@ -783,6 +783,9 @@ export function createSessionRuntime(deps) {
     deleteChat,
     stopWork,
     applyLaunchModel,
+    applyPermissionMode: (/** @type {string} */ sessionId, /** @type {unknown} */ mode, opts = {}) => applySessionPermissionPreset({ ctx, sessionId, mode, ...opts }),
+    syncBotPermissionMode: (/** @type {string} */ botId, /** @type {unknown} */ mode) => syncBotSessionsPermissionMode({ ctx, botsStore, botId, mode }),
+    syncHomeChatTitle: (/** @type {string} */ sessionId, /** @type {string} */ title) => syncHomeChatPresentation({ controller: controllerOf(), sessionId, owner: BOT_OWNER_HOME, title, signal: freshSignal() }),
     listChats,
     searchChats,
     markSeen,

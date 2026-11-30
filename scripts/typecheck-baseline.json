@@ -10541,9 +10541,6 @@
       }
     },
     "vendor/dsh-whale/lib/bots/runtime.js": {
-      "TS2339": {
-        "Property 'forceForBotPreset' does not exist on type 'never'.": 1
-      },
       "TS7005": {
         "Variable 'instance' implicitly has an 'any' type.": 4
       },
@@ -10741,13 +10738,9 @@
     "vendor/dsh-whale/lib/index.js": {
       "TS2339": {
         "Property 'composer' does not exist on type '{ owner: string; title: string; }'.": 1,
-        "Property 'getRuntimeIfReady' does not exist on type 'never'.": 2,
         "Property 'message' does not exist on type '{}'.": 5,
         "Property 'status' does not exist on type 'Error'.": 3,
         "Property 'status' does not exist on type '{}'.": 1
-      },
-      "TS2345": {
-        "Argument of type '{ ensureRuntime: () => any; getRuntimeIfReady: (hint?: null) => any; close: () => void; readonly instance: any; } | null' is not assignable to parameter of type 'null | undefined'.": 1
       },
       "TS7005": {
         "Variable 'off' implicitly has an 'any' type.": 1,
@@ -10915,7 +10908,7 @@
         "Parameter 'dir' implicitly has an 'any' type.": 1,
         "Parameter 'enabled' implicitly has an 'any' type.": 2,
         "Parameter 'extra' implicitly has an 'any' type.": 1,
-        "Parameter 'homeDir' implicitly has an 'any' type.": 13,
+        "Parameter 'homeDir' implicitly has an 'any' type.": 12,
         "Parameter 'kind' implicitly has an 'any' type.": 1,
         "Parameter 'skillName' implicitly has an 'any' type.": 1,
         "Parameter 'text' implicitly has an 'any' type.": 1
