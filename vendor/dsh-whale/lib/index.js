@@ -648,7 +648,7 @@ async function logLookNote(ctx, scope, reply) {
   }
 }
 
-function registerRpc(ctx, scope, sseHub, botsRuntime = null) {
+function registerRpc(ctx, scope, sseHub, /** @type {any} */ botsRuntime = null) {
   const ensureTargetSession = (c, s, ctrl) => {
     const rt = typeof botsRuntime?.getRuntimeIfReady === 'function' ? botsRuntime.getRuntimeIfReady() : botsRuntime;
     return rt?.legacyCompat?.resolvePetBot?.() ? rt.legacyCompat.ensurePetSession() : ensureAssistantSession(c, s, ctrl);

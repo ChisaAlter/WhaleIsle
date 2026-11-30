@@ -24,7 +24,6 @@ import {
   HANDOFF_EXCERPT_LIMIT,
   buildGroupTurnPrompt,
   buildHandoffTurnAndPlan,
-  createGroupOpQueue,
   enrichGroupRecord,
   excerptAroundMention,
   extractHandoffMentions,
@@ -65,6 +64,46 @@ export {
   validatePlanSteps,
 };
 
+/** @param {any} bot @param {any} started */
+function buildMemberSessionStartError(bot, started) {
+  const code = String(started?.code || started?.error || 'session_unavailable');
+  const reason = String(started?.refusal?.reason || code);
+  return Object.assign(new Error(`Failed to start group member session for ${bot.name}: ${reason}`), {
+    code,
+    ...(started?.refusal ? { refusal: started.refusal } : {}),
+    ...(started?.blocked ? { blocked: true } : {}),
+  });
+}
+
+/** @param {any} rawImages */
+function normalizeInputImages(rawImages) {
+  if (!Array.isArray(rawImages)) return [];
+  const coerced = rawImages.map((img) => {
+    if (!img || typeof img !== 'object' || img.dataUrl || img.path || img.url) return img;
+    const data = typeof img.data === 'string' ? img.data.replace(/\s+/gu, '') : '';
+    const mt = cleanStr(img.mediaType ?? img.mimeType);
+    return data && mt ? { ...img, mimeType: mt, dataUrl: `data:${mt};base64,${data}` } : img;
+  });
+  return normalizeGroupImages(coerced);
+}
+
+/** Create a per-group serialized queue that never leaks unhandled rejections on `finally`. */
+function createSafeGroupOpQueue() {
+  /** @type {Map<string, Promise<void>>} */
+  const queues = new Map();
+  /** @template T @param {string} groupId @param {() => T | Promise<T>} fn @returns {Promise<T>} */
+  return (groupId, fn) => {
+    const key = String(groupId);
+    const prev = queues.get(key) ?? Promise.resolve();
+    const next = prev.then(fn, fn);
+    const settled = next.then(() => undefined, () => undefined).finally(() => {
+      if (queues.get(key) === settled) queues.delete(key);
+    });
+    queues.set(key, settled);
+    return next;
+  };
+}
+
 /**
  * Create the multi-bot groups runtime service.
  * @param {{ botsStore: any, groupsStore: any, sessionRuntime: any, eventBus: any, logger?: any }} deps
@@ -72,7 +111,7 @@ export {
 export function createGroupsService(deps) {
   const { botsStore, groupsStore, sessionRuntime, eventBus, logger = console } = deps;
 
-  const enqueueGroupOp = createGroupOpQueue();
+  const enqueueGroupOp = createSafeGroupOpQueue();
   /** @type {Map<string, { operationId: string, groupId: string, botId: string, sessionId: string, messageId: string, rootSequence: number }>} */
   const activeTurns = new Map();
 
@@ -207,16 +246,16 @@ export function createGroupsService(deps) {
   /** @param {any} group @param {any} bot @param {string} threadId */
   async function ensureMemberSession(group, bot, threadId) {
     const key = memberSessionKey(bot.id, threadId);
-    let sessionId = group.memberSessionIds?.[key];
-    if (!sessionId) {
-      sessionId = `${BOT_GROUP_MEMBER_SESSION_PREFIX}${crypto.randomUUID()}`;
-      const started = await sessionRuntime.startSideChat(bot.id, {
-        sessionId, title: `${group.name} · ${bot.name}`, kind: 'group-member', origin: 'group', owner: BOT_OWNER_GROUP_MEMBER,
-      });
-      sessionId = started.sessionId;
-      groupsStore.updateGroup(group.id, { memberSessionIds: { [key]: sessionId } });
-    }
-    return sessionId;
+    const existing = group.memberSessionIds?.[key];
+    if (typeof existing === 'string' && existing.trim()) return existing.trim();
+    const requestedSessionId = `${BOT_GROUP_MEMBER_SESSION_PREFIX}${crypto.randomUUID()}`;
+    const started = await sessionRuntime.startSideChat(bot.id, {
+      sessionId: requestedSessionId, title: `${group.name} · ${bot.name}`, kind: 'group-member', origin: 'group', owner: BOT_OWNER_GROUP_MEMBER,
+    });
+    const startedId = typeof started?.sessionId === 'string' ? started.sessionId.trim() : '';
+    if (!started || started.ok === false || !startedId) throw buildMemberSessionStartError(bot, started);
+    groupsStore.updateGroup(group.id, { memberSessionIds: { [key]: startedId } });
+    return startedId;
   }
 
   /** @param {string} groupId @param {string} threadId @param {string} messageId */
@@ -322,7 +361,9 @@ export function createGroupsService(deps) {
         if (existingOpIds.has(handoffOpId)) continue;
         if (alreadyTargetedBotIds.has(targetBotId)) continue;
 
-        const sessionId = await ensureMemberSession(groupsStore.getGroup(groupId), targetBot, threadId);
+        let sessionId;
+        try { sessionId = await ensureMemberSession(groupsStore.getGroup(groupId), targetBot, threadId); }
+        catch (err) { logger?.warn?.(`[dsh-bots:groups] handoff session failed for ${targetBot.id}:`, err); continue; }
         const excerpt = excerptAroundMention(cleanReply, hit.start, hit.end);
         const quotedHistory = buildQuotedRoomHistory(historyNow, null, { botId: targetBot.id, sessionId });
         const built = buildHandoffTurnAndPlan({
@@ -430,7 +471,7 @@ export function createGroupsService(deps) {
       .filter((/** @type {string} */ id) => id !== bot.id)
       .map((/** @type {string} */ id) => botsStore.getBot(id)?.name)
       .filter(Boolean);
-    const images = normalizeGroupImages(ownerMessage.images);
+    const images = normalizeInputImages(ownerMessage.images);
     if (customPrompt) return { prompt: customPrompt, images };
     const basePrompt = buildGroupTurnPrompt({
       groupName: groupNow.name ?? groupNow.id,
@@ -495,7 +536,7 @@ export function createGroupsService(deps) {
     const groupId = firstText(params, ['groupId', 'id']);
     const threadId = String(params.threadId ?? '').trim();
     const text = String(params.text ?? '').trim();
-    const images = normalizeGroupImages(params.images);
+    const images = normalizeInputImages(params.images);
     if (!text && images.length === 0) {
       throw Object.assign(new Error('Message text or images are required'), { code: 'invalid_argument' });
     }
@@ -664,8 +705,11 @@ export function createGroupsService(deps) {
     }
     if (activeTurns.has(pending.operationId)) return { kind: 'active' };
 
-    const sessionId = parsed.sessionId
-      || await enqueueGroupOp(group.id, () => ensureMemberSession(groupsStore.getGroup(group.id), bot, parsed.threadId));
+    let sessionId = parsed.sessionId;
+    if (!sessionId) {
+      try { sessionId = await enqueueGroupOp(group.id, () => ensureMemberSession(groupsStore.getGroup(group.id), bot, parsed.threadId)); }
+      catch (err) { logger?.warn?.(`[dsh-bots:groups] resume session failed for ${bot.id}:`, err); return { kind: 'failed' }; }
+    }
     const quotedHistory = parsed.quotedHistory
       ?? buildQuotedRoomHistory(groupsStore.readMessages(group.id, { threadId: parsed.threadId, limit: 40 }).messages, null, { botId: bot.id, sessionId });
 
@@ -714,19 +758,9 @@ export function createGroupsService(deps) {
       }
     }
 
-    if (cleanedDeadCount > 0 || discardedCount > 0 || resumedOperations.length > 0) {
-      eventBus.emit({ kinds: ['groups'] });
-    }
-    if (waitForReplies && jobs.length > 0) {
-      await Promise.all(jobs);
-    }
-
-    return {
-      resumedCount: resumedOperations.length,
-      cleanedDeadCount,
-      discardedCount,
-      operations: resumedOperations,
-    };
+    if (cleanedDeadCount > 0 || discardedCount > 0 || resumedOperations.length > 0) eventBus.emit({ kinds: ['groups'] });
+    if (waitForReplies && jobs.length > 0) await Promise.all(jobs);
+    return { resumedCount: resumedOperations.length, cleanedDeadCount, discardedCount, operations: resumedOperations };
   }
 
   /** @param {string | Record<string, any>} [params] */
@@ -736,16 +770,12 @@ export function createGroupsService(deps) {
     if (!groupId) throw Object.assign(new Error('groupId is required'), { code: 'invalid_argument' });
     const botId = rawParams.botId ? String(rawParams.botId).trim() : null;
     const threadId = rawParams.threadId ?? '';
-
     return enqueueGroupOp(groupId, async () => {
       const latestMsgs = groupsStore.readMessages(groupId, { threadId, limit: 1 }).messages;
       const seq = Number.isInteger(rawParams.sequence) ? rawParams.sequence : (latestMsgs.at(-1)?.sequence ?? 0);
       const updated = groupsStore.setStoppedThrough(groupId, { botId, sequence: seq });
-      if (botId) {
-        groupsStore.clearPendingForBot(groupId, botId);
-      } else {
-        for (const p of groupsStore.listPending(groupId)) groupsStore.deletePending(p.operationId);
-      }
+      if (botId) groupsStore.clearPendingForBot(groupId, botId);
+      else for (const p of groupsStore.listPending(groupId)) groupsStore.deletePending(p.operationId);
       const cancelledSessionIds = await cancelActiveTurnsForGroup(groupId, botId);
       eventBus.emit({ kinds: ['groups'] });
       return { ok: true, group: enrichGroup(updated), stoppedThrough: seq, cancelledSessionIds };
@@ -753,19 +783,8 @@ export function createGroupsService(deps) {
   }
 
   return {
-    list,
-    create,
-    update,
-    delete: remove,
-    reorder,
-    read,
-    newThread,
-    send,
-    approveGroupPlan,
-    approvePlan: approveGroupPlan,
-    stop,
-    resumePending,
-    postAutomationResult,
-    runAutomationInGroup,
+    list, create, update, delete: remove, reorder, read, newThread, send,
+    approveGroupPlan, approvePlan: approveGroupPlan, stop, resumePending,
+    postAutomationResult, runAutomationInGroup,
   };
 }

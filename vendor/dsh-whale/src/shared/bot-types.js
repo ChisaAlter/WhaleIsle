@@ -102,6 +102,34 @@ export const BOT_PERMISSION_MODES = Object.freeze([
   'full-access',
 ]);
 
+export const HARNESS_PERMISSION_PRESETS = Object.freeze([
+  'read-only',
+  'workspace-write',
+  'danger-full-access',
+]);
+
+/**
+ * Map a Wisle Bot `permissionMode` to a DeepSeek Harness permission preset name.
+ * `auto-review` maps to `'auto'` only when Harness exposes `'auto'` in `availablePresets`;
+ * otherwise it remains safely confined to `'workspace-write'`.
+ * @param {unknown} mode
+ * @param {Iterable<string> | null} [availablePresets]
+ * @returns {string | null}
+ */
+export function mapBotPermissionModeToHarnessPreset(mode, availablePresets = null) {
+  if (typeof mode !== 'string') return null;
+  const clean = mode.trim();
+  if (!clean) return null;
+  if (clean === 'read-only') return 'read-only';
+  if (clean === 'workspace-write') return 'workspace-write';
+  if (clean === 'full-access' || clean === 'danger-full-access') return 'danger-full-access';
+  if (clean === 'auto-review' || clean === 'auto') {
+    const presets = availablePresets ? new Set(availablePresets) : null;
+    return presets?.has('auto') ? 'auto' : 'workspace-write';
+  }
+  return null;
+}
+
 export const BOT_IM_CHANNELS = Object.freeze([
   'feishu',
   'wecom',

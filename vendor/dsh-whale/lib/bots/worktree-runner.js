@@ -422,52 +422,147 @@ function formatWorkerPrompt(args, effectiveCwd) {
   return sections.join('\n\n');
 }
 
+const MAX_REPORTED_DIRTY_FILES = 30;
+
+/**
+ * Format a compact human-readable summary of unmerged commits and dirty files in a worktree.
+ * @param {{ commitCount: number, hasNewCommits: boolean, dirtyFiles: string[], branch: string | null }} info
+ */
+function formatWorktreeChangeSummary({ commitCount, hasNewCommits, dirtyFiles, branch }) {
+  const parts = [];
+  if (branch) parts.push(`branch=${branch}`);
+  if (hasNewCommits) {
+    parts.push(commitCount > 0 ? `${commitCount} new commit(s)` : 'HEAD moved from base');
+  }
+  if (dirtyFiles.length > 0) {
+    const preview = dirtyFiles.slice(0, 8).join(', ');
+    const more = dirtyFiles.length > 8 ? ` (+${dirtyFiles.length - 8} more)` : '';
+    parts.push(`${dirtyFiles.length} uncommitted file(s): ${preview}${more}`);
+  }
+  return parts.length > 0 ? parts.join('; ') : 'clean (no commits or file edits)';
+}
+
+/** @param {{ worktreePath: string, baseSha: string | null, exists: boolean, summary: string, inspectionError: string | null }} base */
+function emptyWorktreeInspection({ worktreePath, baseSha, exists, summary, inspectionError }) {
+  return {
+    exists, worktreePath, baseSha, headSha: null, branch: null, commitCount: 0,
+    dirtyFiles: [], hasUncommittedChanges: false, hasNewCommits: false, hasChanges: false, summary, inspectionError,
+  };
+}
+
+/** @param {typeof defaultExecGit} execGit @param {string} worktreePath @param {string | null} baseSha */
+async function readWorktreeHeadState(execGit, worktreePath, baseSha) {
+  const headRes = await execGit(['rev-parse', 'HEAD'], { cwd: worktreePath });
+  const headSha = headRes.stdout.trim() || null;
+  let branch = null;
+  try {
+    const rawBr = (await execGit(['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: worktreePath })).stdout.trim();
+    branch = rawBr && rawBr !== 'HEAD' ? rawBr : null;
+  } catch {
+    // Detached HEAD or unborn branch has no symbolic branch name.
+    branch = null;
+  }
+  const hasNewCommits = Boolean(baseSha && headSha && headSha !== baseSha);
+  let commitCount = 0;
+  if (hasNewCommits && baseSha && headSha) {
+    try {
+      const parsed = Number.parseInt((await execGit(['rev-list', '--count', `${baseSha}..${headSha}`], { cwd: worktreePath })).stdout.trim(), 10);
+      commitCount = Number.isFinite(parsed) && parsed >= 0 ? parsed : 1;
+    } catch {
+      // Fallback when baseSha is not an ancestor (e.g. worker amended/rebased commits).
+      commitCount = 1;
+    }
+  }
+  return { headSha, branch, hasNewCommits, commitCount };
+}
+
+/** @param {{ worktreePath: string, baseSha?: string | null, execGit?: typeof defaultExecGit }} params */
+export async function inspectWorktreeDirectory(params) {
+  const worktreePath = path.resolve(String(params.worktreePath ?? ''));
+  const baseSha = params.baseSha ? String(params.baseSha).trim() : null;
+  const execGit = typeof params.execGit === 'function' ? params.execGit : defaultExecGit;
+  if (!worktreePath || !fs.existsSync(worktreePath)) {
+    return emptyWorktreeInspection({ worktreePath, baseSha, exists: false, summary: 'worktree directory not found', inspectionError: null });
+  }
+  try {
+    const statusOut = await execGit(['status', '--porcelain'], { cwd: worktreePath });
+    const dirtyFiles = statusOut.stdout.split(/\r?\n/u).map((line) => line.trimEnd()).filter(Boolean);
+    const { headSha, branch, hasNewCommits, commitCount } = await readWorktreeHeadState(execGit, worktreePath, baseSha);
+    const hasUncommittedChanges = dirtyFiles.length > 0;
+    const hasChanges = hasUncommittedChanges || hasNewCommits;
+    return {
+      exists: true, worktreePath, baseSha, headSha, branch, commitCount,
+      dirtyFiles: dirtyFiles.slice(0, MAX_REPORTED_DIRTY_FILES),
+      hasUncommittedChanges, hasNewCommits, hasChanges,
+      summary: formatWorktreeChangeSummary({ commitCount, hasNewCommits, dirtyFiles, branch }),
+      inspectionError: null,
+    };
+  } catch (error) {
+    const msg = String(/** @type {any} */ (error)?.message ?? error);
+    return emptyWorktreeInspection({ worktreePath, baseSha, exists: true, summary: `git inspection failed: ${msg}`, inspectionError: msg });
+  }
+}
+
+/** @param {any} worktree */
+function formatRetainedWorktreeNote(worktree) {
+  if (!worktree?.retained || !worktree.worktreePath) return '';
+  return `\n已保留隔离 Worktree：\`${worktree.worktreePath}\`${worktree.summary ? `（${worktree.summary}）` : ''}`;
+}
+
+/** @param {{ passed: boolean, verify: any, verifyCmd: string, turn: any, dispatchId: string, worktree: any }} info */
+function formatWorkerOutcomeComment({ passed, verify, verifyCmd, turn, dispatchId, worktree }) {
+  const worktreeNote = formatRetainedWorktreeNote(worktree);
+  if (!passed) {
+    const base = verify
+      ? `Worker 实证校验失败（exitCode=${verify.exitCode}，命令：\`${verifyCmd}\`）：\n${verify.tail || '(无输出)'}`
+      : `Worker 执行失败：${turn?.error || 'worker_turn_failed'}`;
+    return `${base}${worktreeNote}`;
+  }
+  const base = verify
+    ? `Worker 实证校验通过（exitCode=0，命令：\`${verifyCmd}\`）。`
+    : `Worker 已完成执行（dispatchId=${dispatchId}）。`;
+  return `${base}${worktreeNote}`;
+}
+
 /** @param {any} params */
 function recordWorkerItemOutcome(params) {
-  const { runtime, caller, homeDir, itemUid, dispatchId, verifyCmd, verify, turn, passed, doneMeans } = params;
+  const { runtime, caller, homeDir, itemUid, dispatchId, verifyCmd, verify, turn, passed, doneMeans, worktree } = params;
   if (!itemUid) return null;
   const turnOk = turn?.ok !== false;
   const evidence = verify
     ? `cmd=${verifyCmd} exit=${verify.exitCode} ${verify.tail || '(no output)'}`
     : (turnOk ? String(turn?.reply || 'worker turn completed').slice(0, 400) : `turn_error=${turn?.error || 'worker_turn_failed'}`);
+  const notesParts = [doneMeans ? String(doneMeans).slice(0, 220) : ''];
+  if (worktree?.retained && worktree.worktreePath) notesParts.push(`worktree=${worktree.worktreePath}`);
   const entry = appendDecisionTsv(homeDir, itemUid, {
-    actor: `worker:${dispatchId}`,
-    phase: verifyCmd ? 'verify' : 'execute',
-    decision: passed ? 'verified' : 'failed',
-    evidence: evidence.slice(0, 500),
-    notes: doneMeans ? String(doneMeans).slice(0, 300) : '',
+    actor: `worker:${dispatchId}`, phase: verifyCmd ? 'verify' : 'execute',
+    decision: passed ? 'verified' : 'failed', evidence: evidence.slice(0, 500),
+    notes: notesParts.filter(Boolean).join(' | ').slice(0, 300),
   }, { botId: caller.bot.id }).entry;
 
   const actor = { kind: 'bot', botId: caller.bot.id, chatId: caller.sessionId };
-  if (!passed) {
-    const comment = verify
-      ? `Worker 实证校验失败（exitCode=${verify.exitCode}，命令：\`${verifyCmd}\`）：\n${verify.tail || '(无输出)'}`
-      : `Worker 执行失败：${turn?.error || 'worker_turn_failed'}`;
-    runtime.itemsStore.set(itemUid, { status: 'needs_you', comment }, actor);
-  } else {
-    const comment = verify
-      ? `Worker 实证校验通过（exitCode=0，命令：\`${verifyCmd}\`）。`
-      : `Worker 已完成执行（dispatchId=${dispatchId}）。`;
-    runtime.itemsStore.comment(itemUid, { text: comment }, actor);
-  }
+  const comment = formatWorkerOutcomeComment({ passed, verify, verifyCmd, turn, dispatchId, worktree });
+  if (!passed) runtime.itemsStore.set(itemUid, { status: 'needs_you', comment }, actor);
+  else runtime.itemsStore.comment(itemUid, { text: comment }, actor);
   return entry;
 }
 
 /** @param {any} params @param {string} msg */
 function escalateWorkerException(params, msg) {
-  const { runtime, caller, homeDir, itemUid, dispatchId, verifyCmd, onError } = params;
+  const { runtime, caller, homeDir, itemUid, dispatchId, verifyCmd, worktree, onError } = params;
   if (!itemUid) return;
   try {
+    const worktreeNote = formatRetainedWorktreeNote(worktree);
     appendDecisionTsv(homeDir, itemUid, {
       actor: `worker:${dispatchId}`,
       phase: verifyCmd ? 'verify' : 'execute',
       decision: 'failed',
       evidence: `exception=${msg.slice(0, 400)}`,
-      notes: '',
+      notes: worktree?.retained && worktree.worktreePath ? `worktree=${worktree.worktreePath}` : '',
     }, { botId: caller.bot.id });
     runtime.itemsStore.set(itemUid, {
       status: 'needs_you',
-      comment: `Worker 异常中止（dispatchId=${dispatchId}）：${msg}`,
+      comment: `Worker 异常中止（dispatchId=${dispatchId}）：${msg}${worktreeNote}`,
     }, { kind: 'bot', botId: caller.bot.id, chatId: caller.sessionId });
   } catch (innerErr) {
     onError?.('bot_work_start:escalate', innerErr, { dispatchId, itemUid });
@@ -475,58 +570,105 @@ function escalateWorkerException(params, msg) {
 }
 
 /**
- * Run a dispatched coding worker turn, empirically verify with `verifyCmd` when set,
- * append `decisions/<itemUid>.tsv`, escalate linked Work Item to `needs_you` on failure,
- * and reclaim any isolated worktree in `finally`.
+ * Decide whether to keep or reclaim an isolated worktree after worker completion.
+ * By default (`keepWorktree` omitted), retains any worktree with unmerged edits or
+ * commits so worker output is never silently destroyed, while reclaiming clean ones.
  * @param {{
- *   runtime: any,
- *   caller: { bot: any, sessionId: string },
- *   homeDir: string,
- *   worktreeRunner: ReturnType<typeof createWorktreeRunner>,
- *   dispatchId: string,
- *   sessionId: string,
- *   effectiveCwd: string,
  *   isolatedWorktree: boolean,
- *   itemUid: string | null,
- *   args: any,
+ *   keepWorktree: unknown,
+ *   worktreeRunner: any,
+ *   dispatchId: string,
+ *   effectiveCwd: string,
  *   onError?: (tag: string, err: unknown, meta?: Record<string, any>) => void,
  * }} params
  */
+async function settleWorkerWorktree({ isolatedWorktree, keepWorktree, worktreeRunner, dispatchId, effectiveCwd, onError }) {
+  if (!isolatedWorktree) {
+    return { isolated: false, retained: false, cleaned: false, reason: 'direct_cwd', worktreePath: effectiveCwd };
+  }
+  const inspection = typeof worktreeRunner.inspectWorktreeChanges === 'function'
+    ? await worktreeRunner.inspectWorktreeChanges(dispatchId)
+    : await inspectWorktreeDirectory({ worktreePath: effectiveCwd });
+
+  let retain = false;
+  let reason = 'clean_worktree';
+  if (keepWorktree === true) {
+    retain = true;
+    reason = 'explicit_keep';
+  } else if (keepWorktree === false) {
+    retain = false;
+    reason = 'explicit_discard';
+  } else if (inspection.hasChanges) {
+    retain = true;
+    reason = 'unmerged_changes';
+  } else if (inspection.inspectionError && inspection.exists) {
+    retain = true;
+    reason = 'inspection_failed_safe_keep';
+  }
+
+  let cleaned = false;
+  if (!retain) {
+    try {
+      const cleanRes = await worktreeRunner.cleanupWorktree(dispatchId);
+      cleaned = Boolean(cleanRes?.removed);
+    } catch (cleanupErr) {
+      onError?.('bot_work_start:cleanup', cleanupErr, { dispatchId });
+    }
+  } else {
+    worktreeRunner.markWorktreeRetained?.(dispatchId);
+  }
+
+  return {
+    isolated: true, retained: retain || !cleaned, cleaned, reason,
+    worktreePath: inspection.worktreePath || effectiveCwd,
+    branch: inspection.branch, baseSha: inspection.baseSha, headSha: inspection.headSha,
+    commitCount: inspection.commitCount, dirtyFiles: inspection.dirtyFiles,
+    hasUncommittedChanges: inspection.hasUncommittedChanges, hasNewCommits: inspection.hasNewCommits,
+    hasChanges: inspection.hasChanges, summary: inspection.summary,
+  };
+}
+
+/** @param {any} params */
 export async function executeDispatchedWorker(params) {
   const { runtime, caller, homeDir, worktreeRunner, dispatchId, sessionId, effectiveCwd, isolatedWorktree, itemUid, args, onError } = params;
   const verifyCmd = args.verifyCmd ? String(args.verifyCmd).trim() : '';
   const workerPrompt = formatWorkerPrompt(args, effectiveCwd);
+  /** @type {any} */ let worktree = null;
+  let worktreeSettled = false;
+
+  const settleOnce = async () => {
+    if (worktreeSettled) return worktree;
+    worktreeSettled = true;
+    worktree = await settleWorkerWorktree({
+      isolatedWorktree, keepWorktree: args.keepWorktree, worktreeRunner, dispatchId, effectiveCwd, onError,
+    });
+    return worktree;
+  };
 
   try {
     const turn = await runtime.sessionRuntime.runSingleTurn(sessionId, workerPrompt, {
-      botId: caller.bot.id,
-      sourceKind: 'dsh-bots:worker',
-      source: { kind: 'dsh-bots:worker', dispatchId },
+      botId: caller.bot.id, sourceKind: 'dsh-bots:worker', source: { kind: 'dsh-bots:worker', dispatchId },
     });
     const turnOk = turn?.ok !== false;
-    const verify = turnOk && verifyCmd
-      ? await worktreeRunner.verifyWorkerResult(verifyCmd, { cwd: effectiveCwd })
-      : null;
+    const verify = turnOk && verifyCmd ? await worktreeRunner.verifyWorkerResult(verifyCmd, { cwd: effectiveCwd }) : null;
     const passed = turnOk && (!verify || verify.ok);
     const exitCode = verify ? verify.exitCode : (turnOk ? 0 : 1);
+    const settledWorktree = await settleOnce();
     const decisionEntry = recordWorkerItemOutcome({
-      runtime, caller, homeDir, itemUid, dispatchId, verifyCmd, verify, turn, passed, doneMeans: args.doneMeans,
+      runtime, caller, homeDir, itemUid, dispatchId, verifyCmd, verify, turn, passed, doneMeans: args.doneMeans, worktree: settledWorktree,
     });
     runtime.workStore.closeWorkByDispatch?.(dispatchId, { reason: passed ? 'task_gone' : 'start_failed' });
-    return { ok: passed, exitCode, turn, verify, decisionEntry, dispatchId, sessionId };
+    return { ok: passed, exitCode, turn, verify, decisionEntry, worktree: settledWorktree, dispatchId, sessionId };
   } catch (error) {
     const msg = String(/** @type {any} */ (error)?.message ?? error);
     onError?.('bot_work_start', error, { dispatchId, sessionId, itemUid });
+    const settledWorktree = await settleOnce();
     runtime.workStore.closeWorkByDispatch?.(dispatchId, { reason: 'start_failed' });
-    escalateWorkerException({ runtime, caller, homeDir, itemUid, dispatchId, verifyCmd, onError }, msg);
-    return { ok: false, exitCode: 1, error: msg, dispatchId, sessionId };
+    escalateWorkerException({ runtime, caller, homeDir, itemUid, dispatchId, verifyCmd, worktree: settledWorktree, onError }, msg);
+    return { ok: false, exitCode: 1, error: msg, worktree: settledWorktree, dispatchId, sessionId };
   } finally {
-    if (isolatedWorktree && args.keepWorktree !== true) {
-      try {
-        await worktreeRunner.cleanupWorktree(dispatchId);
-      } catch (cleanupErr) {
-        onError?.('bot_work_start:cleanup', cleanupErr, { dispatchId });
-      }
+    if (!worktreeSettled && isolatedWorktree) {
+      await settleOnce().catch((cleanupErr) => { onError?.('bot_work_start:cleanup', cleanupErr, { dispatchId }); });
     }
     runtime.eventBus.emit({ botIds: [caller.bot.id], kinds: ['workers', 'items', 'chats'] });
   }
@@ -534,29 +676,17 @@ export async function executeDispatchedWorker(params) {
 
 /**
  * Create a stateful worktree & verification runner bound to `_meta` and `workStore`.
- * @param {{
- *   metaRoot: string,
- *   workStore?: any,
- *   maxConcurrency?: number,
- *   execGit?: typeof defaultExecGit,
- *   execCommand?: (cmd: string, opts: { cwd: string, timeoutMs: number }) => Promise<any>,
- * }} deps
+ * @param {{ metaRoot: string, workStore?: any, maxConcurrency?: number, execGit?: typeof defaultExecGit, execCommand?: (cmd: string, opts: { cwd: string, timeoutMs: number }) => Promise<any> }} deps
  */
 export function createWorktreeRunner(deps) {
   const { metaRoot, workStore = null, maxConcurrency = BOT_WORKER_MAX_CONCURRENCY, execGit, execCommand } = deps ?? {};
   if (!metaRoot) throw new Error('createWorktreeRunner requires metaRoot');
-  /** @type {Map<string, { repoRoot: string | null, worktreePath: string }>} */
+  /** @type {Map<string, { repoRoot: string | null, worktreePath: string, baseSha: string | null, retained?: boolean }>} */
   const activeWorktrees = new Map();
-
   /** @param {string} botId */
-  function checkConcurrency(botId) {
-    return checkWorkerConcurrency(workStore, botId, { maxConcurrency });
-  }
+  const checkConcurrency = (botId) => checkWorkerConcurrency(workStore, botId, { maxConcurrency });
 
-  /**
-   * Enforce concurrency and prepare either an isolated Git worktree or direct project `cwd`.
-   * @param {{ botId: string, cwd: string, dispatchId: string, useWorktree?: boolean }} params
-   */
+  /** @param {{ botId: string, cwd: string, dispatchId: string, useWorktree?: boolean }} params */
   async function prepareWorkerCwd({ botId, cwd, dispatchId, useWorktree = true }) {
     const quota = checkConcurrency(botId);
     if (!quota.allowed) {
@@ -570,30 +700,34 @@ export function createWorktreeRunner(deps) {
     const shouldIsolate = useWorktree !== false && repo.isGitRepo && Boolean(repo.repoRoot) && Boolean(repo.headSha);
     if (!shouldIsolate || !repo.repoRoot || !repo.headSha) {
       return {
-        cwd: resolvedCwd,
-        originalCwd: resolvedCwd,
-        isolatedWorktree: false,
-        isGitRepo: repo.isGitRepo,
-        repoRoot: repo.repoRoot,
-        worktreePath: null,
+        cwd: resolvedCwd, originalCwd: resolvedCwd, isolatedWorktree: false,
+        isGitRepo: repo.isGitRepo, repoRoot: repo.repoRoot, worktreePath: null, baseSha: repo.headSha ?? null,
       };
     }
     const created = await createIsolatedWorktree({
-      repoRoot: repo.repoRoot,
-      metaRoot,
-      dispatchId,
-      baseRef: repo.headSha,
+      repoRoot: repo.repoRoot, metaRoot, dispatchId, baseRef: repo.headSha, execGit,
+    });
+    activeWorktrees.set(dispatchId, { repoRoot: repo.repoRoot, worktreePath: created.worktreePath, baseSha: repo.headSha });
+    return {
+      cwd: created.worktreePath, originalCwd: resolvedCwd, isolatedWorktree: true,
+      isGitRepo: true, repoRoot: repo.repoRoot, worktreePath: created.worktreePath, baseSha: repo.headSha,
+    };
+  }
+
+  /** @param {string} dispatchId */
+  function inspectWorktreeChanges(dispatchId) {
+    const tracked = activeWorktrees.get(dispatchId);
+    return inspectWorktreeDirectory({
+      worktreePath: tracked?.worktreePath ?? resolveWorktreePath(metaRoot, dispatchId),
+      baseSha: tracked?.baseSha ?? null,
       execGit,
     });
-    activeWorktrees.set(dispatchId, { repoRoot: repo.repoRoot, worktreePath: created.worktreePath });
-    return {
-      cwd: created.worktreePath,
-      originalCwd: resolvedCwd,
-      isolatedWorktree: true,
-      isGitRepo: true,
-      repoRoot: repo.repoRoot,
-      worktreePath: created.worktreePath,
-    };
+  }
+
+  /** @param {string} dispatchId */
+  function markWorktreeRetained(dispatchId) {
+    const tracked = activeWorktrees.get(dispatchId);
+    if (tracked) activeWorktrees.set(dispatchId, { ...tracked, retained: true });
   }
 
   /** @param {string} dispatchId */
@@ -601,39 +735,29 @@ export function createWorktreeRunner(deps) {
     const tracked = activeWorktrees.get(dispatchId);
     activeWorktrees.delete(dispatchId);
     if (!tracked) return { removed: false, reason: 'not_tracked' };
-    return removeIsolatedWorktree({
-      repoRoot: tracked.repoRoot,
-      metaRoot,
-      dispatchId,
-      worktreePath: tracked.worktreePath,
-      execGit,
-    });
+    return removeIsolatedWorktree({ repoRoot: tracked.repoRoot, metaRoot, dispatchId, worktreePath: tracked.worktreePath, execGit });
   }
 
-  async function cleanupAll() {
-    const ids = [...activeWorktrees.keys()];
+  /** @param {{ includeRetained?: boolean }} [options] */
+  async function cleanupAll({ includeRetained = false } = {}) {
     const results = [];
-    for (const id of ids) {
+    for (const [id, tracked] of [...activeWorktrees.entries()]) {
+      if (!includeRetained && tracked?.retained === true) continue;
       results.push({ dispatchId: id, ...(await cleanupWorktree(id)) });
     }
     return results;
   }
 
   /** @param {string} verifyCmd @param {{ cwd: string, timeoutMs?: number }} opts */
-  function verifyWorkerResult(verifyCmd, opts) {
-    return runVerifyCommand(verifyCmd, { ...opts, execCommand });
-  }
+  const verifyWorkerResult = (verifyCmd, opts) => runVerifyCommand(verifyCmd, { ...opts, execCommand });
 
   return {
     /** @param {string} cwd */
     detectGitRepository: (cwd) => detectGitRepository(cwd, { execGit }),
     /** @param {string} cwd */
     validateWorkerCwd: (cwd) => validateWorkerCwd(cwd, { metaRoot }),
-    checkConcurrency,
-    prepareWorkerCwd,
-    verifyWorkerResult,
-    cleanupWorktree,
-    cleanupAll,
+    checkConcurrency, prepareWorkerCwd, inspectWorktreeChanges, markWorktreeRetained,
+    verifyWorkerResult, cleanupWorktree, cleanupAll,
     listActiveWorktrees: () => [...activeWorktrees.entries()].map(([dispatchId, info]) => ({ dispatchId, ...info })),
   };
 }

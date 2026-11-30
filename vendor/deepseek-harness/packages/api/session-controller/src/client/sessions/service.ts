@@ -521,6 +521,9 @@ export class ClientSessions implements ISessions {
     increaseTitle?: boolean
     onCreated?: (childId: SessionId) => void
     allowMigration?: boolean
+    workspaceId?: WorkspaceId
+    cwd?: string
+    agentPreset?: string | null
   }): Promise<SessionId> {
     const sourceTitle = opts.increaseTitle
       ? this.list.getSnapshot().byId[opts.sessionId]?.title
@@ -528,7 +531,11 @@ export class ClientSessions implements ISessions {
     const result = await this.manager.fork({
       sessionId: opts.sessionId,
       ...(opts.atSeq === undefined ? {} : { atSeq: SessionSeq(opts.atSeq) }),
+      ...(opts.beforeSeq === undefined ? {} : { beforeSeq: SessionSeq(opts.beforeSeq) }),
       ...(opts.allowMigration === undefined ? {} : { allowMigration: opts.allowMigration }),
+      ...(opts.workspaceId === undefined ? {} : { workspaceId: opts.workspaceId }),
+      ...(opts.cwd === undefined ? {} : { cwd: opts.cwd }),
+      ...(opts.agentPreset === undefined ? {} : { agentPreset: opts.agentPreset }),
     })
     if (!result.ok) throw new SessionForkError(result.error, opts.sessionId)
     this.projectList()

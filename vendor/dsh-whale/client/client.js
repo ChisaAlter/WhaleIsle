@@ -5154,6 +5154,11 @@ var BOT_PERMISSION_MODES = Object.freeze([
   "auto-review",
   "full-access"
 ]);
+var HARNESS_PERMISSION_PRESETS = Object.freeze([
+  "read-only",
+  "workspace-write",
+  "danger-full-access"
+]);
 var BOT_IM_CHANNELS = Object.freeze([
   "feishu",
   "wecom",
@@ -24451,6 +24456,334 @@ function SidebarBotsSection({ wide = true, expandSidebar }) {
   );
 }
 
+// vendor/dsh-whale/src/client/store/bot-fork-focus.ts
+var BOT_FORK_OWNERS = Object.freeze([
+  "dsh-bots:home",
+  "dsh-bots:chat",
+  "dsh-bots:group-member",
+  "dsh-bots:work",
+  "dsh-bots:automation",
+  "dsh-whale:assistant"
+]);
+var EXPLICIT_DIR_KEYS = ["cwd", "repoPath", "workingDirectory", "directory", "root", "worktreePath"];
+var ANY_PATH_KEYS = [...EXPLICIT_DIR_KEYS, "path", "filePath", "target"];
+function normalizeFocusPath(raw) {
+  if (typeof raw !== "string") {
+    return "";
+  }
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.includes("\0")) {
+    return "";
+  }
+  const unified = trimmed.replace(/\\/g, "/");
+  if (/^[A-Za-z]:\/+$/.test(unified)) {
+    return `${unified[0].toLowerCase()}:/`;
+  }
+  const stripped = unified.length > 1 ? unified.replace(/\/+$/, "") : unified;
+  return /^[A-Za-z]:\//.test(stripped) ? stripped.toLowerCase() : stripped;
+}
+function isAbsoluteFocusPath(raw) {
+  return /^[A-Za-z]:[\\/]/.test(raw) || raw.startsWith("/") || raw.startsWith("\\\\");
+}
+function isSameOrInsidePath(candidateNorm, rootNorm) {
+  if (!candidateNorm || !rootNorm) {
+    return false;
+  }
+  if (candidateNorm === rootNorm) {
+    return true;
+  }
+  const prefix = rootNorm.endsWith("/") ? rootNorm : `${rootNorm}/`;
+  return candidateNorm.startsWith(prefix);
+}
+function isInternalBotPath(rawPath, botHomeNorms) {
+  const norm = normalizeFocusPath(rawPath);
+  if (!norm) {
+    return true;
+  }
+  if (botHomeNorms.some((home) => isSameOrInsidePath(norm, home))) {
+    return true;
+  }
+  const lower = norm.toLowerCase();
+  return /\/data\/bots(?:\/|$)/.test(lower) || /\/data\/whale(?:\/|$)/.test(lower);
+}
+function findWorkspaceByPath(workspaces, rawPath) {
+  const norm = normalizeFocusPath(rawPath);
+  if (!norm) {
+    return void 0;
+  }
+  return workspaces.find((ws) => normalizeFocusPath(ws.path) === norm);
+}
+function findLongestWorkspaceContaining(workspaces, rawPath) {
+  const norm = normalizeFocusPath(rawPath);
+  if (!norm) {
+    return void 0;
+  }
+  let best;
+  let bestLen = -1;
+  for (const ws of workspaces) {
+    const wsNorm = normalizeFocusPath(ws.path);
+    if (wsNorm && isSameOrInsidePath(norm, wsNorm) && wsNorm.length > bestLen) {
+      best = ws;
+      bestLen = wsNorm.length;
+    }
+  }
+  return best;
+}
+function parseToolCallArgs(data) {
+  if (!data) {
+    return null;
+  }
+  const raw = data.arguments ?? data.args ?? data.input;
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    return raw;
+  }
+  if (typeof raw !== "string" || !raw.trim()) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+function collectToolEventCandidates(events, atSeq, workspaces, pushPath, pushWorkspace) {
+  if (!Array.isArray(events) || events.length === 0) {
+    return;
+  }
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const ev = events[index]?.event;
+    if (!ev || ev.type !== "tool/call") {
+      continue;
+    }
+    if (atSeq !== void 0 && typeof ev.seq === "number" && ev.seq > atSeq) {
+      continue;
+    }
+    const args = parseToolCallArgs(ev.data);
+    if (!args) {
+      continue;
+    }
+    for (const key of ANY_PATH_KEYS) {
+      const value = args[key];
+      if (typeof value !== "string" || !isAbsoluteFocusPath(value.trim())) {
+        continue;
+      }
+      const matchedWs = findLongestWorkspaceContaining(workspaces, value);
+      if (matchedWs) {
+        pushWorkspace(matchedWs, "tool-call-workspace");
+      }
+    }
+    for (const key of EXPLICIT_DIR_KEYS) {
+      const value = args[key];
+      if (typeof value === "string" && isAbsoluteFocusPath(value.trim())) {
+        pushPath(value, "tool-call-dir");
+      }
+    }
+  }
+}
+function sortWorkersNewestFirst(workers) {
+  if (!Array.isArray(workers)) {
+    return [];
+  }
+  return [...workers].sort((a, b) => {
+    const ta = Number(a.updatedAt ?? a.settledAt ?? a.startedAt ?? 0);
+    const tb = Number(b.updatedAt ?? b.settledAt ?? b.startedAt ?? 0);
+    return tb - ta;
+  });
+}
+function collectBotWorkerTargets(tree, sessionId, workspaces, pushPath, pushWorkspace) {
+  const chats = Array.isArray(tree?.chats) ? tree.chats : [];
+  const activeChat = chats.find((c) => c.sessionId === sessionId || c.chatId === sessionId);
+  const orderedChats = activeChat ? [activeChat, ...chats.filter((c) => c !== activeChat)] : chats;
+  for (const chat of orderedChats) {
+    const workers = [
+      ...sortWorkersNewestFirst(chat.running),
+      ...sortWorkersNewestFirst(chat.finished)
+    ];
+    for (const worker of workers) {
+      const workerWsId = typeof worker.workspaceId === "string" ? worker.workspaceId : "";
+      if (workerWsId) {
+        pushWorkspace(workspaces.find((ws) => ws.workspaceId === workerWsId), "bot-worker");
+      }
+      pushPath(worker.cwd ?? worker.workspacePath, "bot-worker");
+    }
+  }
+  if (tree?.workspaceChats && typeof tree.workspaceChats === "object") {
+    for (const [wsKey, mappedChatId] of Object.entries(tree.workspaceChats)) {
+      if (mappedChatId !== sessionId && mappedChatId !== activeChat?.chatId) {
+        continue;
+      }
+      const byId = workspaces.find((ws) => ws.workspaceId === wsKey);
+      if (byId) {
+        pushWorkspace(byId, "bot-workspace-chat");
+      } else if (isAbsoluteFocusPath(wsKey)) {
+        pushPath(wsKey, "bot-workspace-chat");
+      }
+    }
+  }
+}
+function collectBotRecordTargets(bot, workspaces, pushPath, pushWorkspace) {
+  if (!bot) {
+    return;
+  }
+  const extended = bot;
+  const handed = Array.isArray(extended.handedPairedWorkspaces) ? extended.handedPairedWorkspaces : [];
+  for (let index = handed.length - 1; index >= 0; index -= 1) {
+    const entry = handed[index];
+    pushPath(entry?.worktreeId ?? entry?.cwd, "bot-handed-workspace");
+  }
+  const skillProjects = Array.isArray(extended.skillProjects) ? extended.skillProjects : [];
+  for (const dir of skillProjects) {
+    const matched = findWorkspaceByPath(workspaces, dir);
+    if (matched) {
+      pushWorkspace(matched, "bot-skill-project");
+    }
+  }
+  for (const dir of skillProjects) {
+    pushPath(dir, "bot-skill-project");
+  }
+}
+function pickRecentWorkspace(workspaces, sessionsById) {
+  let selected;
+  let selectedTime = Number.NEGATIVE_INFINITY;
+  for (const ws of workspaces) {
+    let latest = Number.NEGATIVE_INFINITY;
+    for (const sid of ws.sessionIds ?? []) {
+      const session = sessionsById?.[sid];
+      if (session && session.presentation === void 0 && typeof session.updatedAt === "number") {
+        latest = Math.max(latest, session.updatedAt);
+      }
+    }
+    if (latest === Number.NEGATIVE_INFINITY && ws.createdAt) {
+      const parsed = Date.parse(ws.createdAt);
+      if (Number.isFinite(parsed)) {
+        latest = parsed;
+      }
+    }
+    if (selected === void 0 || latest > selectedTime) {
+      selected = ws;
+      selectedTime = latest;
+    }
+  }
+  return selected;
+}
+function resolveBotFocusTargets(input) {
+  const workspaces = Array.isArray(input.workspaces) ? input.workspaces : [];
+  const scratchNorm = normalizeFocusPath(input.scratchCwd);
+  const botHomeNorms = input.bots.map((entry) => normalizeFocusPath(entry.homePath)).filter(Boolean);
+  const bot = findBotBySessionId(
+    input.bots,
+    input.chatsByBot,
+    input.sessionId
+  );
+  const targets = [];
+  const seenKeys = /* @__PURE__ */ new Set();
+  const pushWorkspace = (ws, source) => {
+    if (!ws || !ws.workspaceId || !ws.path || isInternalBotPath(ws.path, botHomeNorms)) {
+      return;
+    }
+    const key = `ws:${ws.workspaceId}`;
+    if (seenKeys.has(key)) {
+      return;
+    }
+    seenKeys.add(key);
+    seenKeys.add(`dir:${normalizeFocusPath(ws.path)}`);
+    targets.push({ kind: "workspace", workspaceId: ws.workspaceId, cwd: ws.path, source });
+  };
+  const pushPath = (raw, source) => {
+    if (typeof raw !== "string") {
+      return;
+    }
+    const trimmed = raw.trim();
+    if (!trimmed || !isAbsoluteFocusPath(trimmed) || isInternalBotPath(trimmed, botHomeNorms)) {
+      return;
+    }
+    const norm = normalizeFocusPath(trimmed);
+    if (!norm || scratchNorm && norm === scratchNorm) {
+      return;
+    }
+    const matched = findWorkspaceByPath(workspaces, trimmed);
+    if (matched) {
+      pushWorkspace(matched, source);
+      return;
+    }
+    const key = `dir:${norm}`;
+    if (seenKeys.has(key)) {
+      return;
+    }
+    seenKeys.add(key);
+    targets.push({ kind: "directory", cwd: trimmed, source });
+  };
+  pushPath(input.session?.presentation?.workingDirectory, "session-working-dir");
+  pushPath(input.session?.cwd, "session-cwd");
+  collectToolEventCandidates(input.events, input.atSeq, workspaces, pushPath, pushWorkspace);
+  if (bot) {
+    collectBotWorkerTargets(input.chatsByBot[bot.id], input.sessionId, workspaces, pushPath, pushWorkspace);
+  }
+  collectBotRecordTargets(bot, workspaces, pushPath, pushWorkspace);
+  if (input.lastFocusedWorkspaceId) {
+    pushWorkspace(workspaces.find((ws) => ws.workspaceId === input.lastFocusedWorkspaceId), "last-focused-workspace");
+  }
+  pushWorkspace(pickRecentWorkspace(workspaces, input.sessionsById), "recent-workspace");
+  if (workspaces.length > 0) {
+    pushWorkspace(workspaces[0], "first-workspace");
+  }
+  if (typeof input.scratchCwd === "string" && input.scratchCwd.trim()) {
+    targets.push({ kind: "no-directory", cwd: input.scratchCwd.trim(), source: "scratch-cwd" });
+  }
+  return targets;
+}
+async function resolveForkPlacement(targets, createWorkspace) {
+  for (const target of targets) {
+    if (target.kind === "workspace") {
+      return { workspaceId: target.workspaceId };
+    }
+    if (target.kind === "no-directory") {
+      return { cwd: target.cwd };
+    }
+    if (typeof createWorkspace === "function") {
+      try {
+        const created = await createWorkspace({ path: target.cwd });
+        if (created?.workspaceId) {
+          return { workspaceId: created.workspaceId };
+        }
+      } catch {
+        continue;
+      }
+    } else {
+      return { cwd: target.cwd };
+    }
+  }
+  return null;
+}
+async function forkBotSessionToFocusDirectory(focusInput, options, deps) {
+  const targets = resolveBotFocusTargets(focusInput);
+  const placement = await resolveForkPlacement(targets, deps.createWorkspace);
+  if (!placement) {
+    const message = "\u672A\u627E\u5230\u53EF\u521B\u5EFA\u65B0\u5BF9\u8BDD\u7684\u76EE\u6807\u76EE\u5F55\uFF0C\u8BF7\u5148\u6DFB\u52A0\u4E00\u4E2A\u5DE5\u4F5C\u533A\u3002";
+    deps.notifyError?.(message);
+    throw new Error(message);
+  }
+  try {
+    const childId = await deps.forkSession({
+      sessionId: focusInput.sessionId,
+      ...options?.atSeq === void 0 ? {} : { atSeq: options.atSeq },
+      ...options?.beforeSeq === void 0 ? {} : { beforeSeq: options.beforeSeq },
+      increaseTitle: options?.increaseTitle ?? true,
+      ...options?.allowMigration === void 0 ? {} : { allowMigration: options.allowMigration },
+      ...options?.onCreated === void 0 ? {} : { onCreated: options.onCreated },
+      ...placement,
+      agentPreset: null
+    });
+    deps.clearPanel?.();
+    return childId;
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    deps.notifyError?.(message);
+    throw err;
+  }
+}
+
 // vendor/dsh-whale/src/client/index.tsx
 var import_jsx_runtime38 = require("react/jsx-runtime");
 var NS = "dsh-whale";
@@ -24885,7 +25218,9 @@ function markEnteredBotSessionSeen(state, prevSid, sid, next) {
 }
 function apply(ctx) {
   const sessions = readOptionalService(ctx, "sessions");
+  const getWorkspaces = () => readOptionalService(ctx, "workspaces");
   let capturedRightbar = null;
+  let lastFocusedWorkspace = null;
   ctx.effect(() => ctx.locale?.register?.(NS, {
     zh: LOCALES["zh-CN"],
     en: LOCALES["en-US"]
@@ -24983,6 +25318,16 @@ function apply(ctx) {
         return;
       }
       const settingsBotId = currentState.settingsRoute?.host === "page" ? currentState.settingsRoute.botId : null;
+      if (sid && panelId === null) {
+        const row = sessions?.list?.getSnapshot?.()?.byId?.[sid];
+        if (!row?.presentation) {
+          const wsItems = getWorkspaces()?.list?.getSnapshot?.()?.items ?? [];
+          const owningWs = wsItems.find((item) => item.sessionIds?.includes(sid));
+          if (owningWs?.workspaceId && owningWs.path) {
+            lastFocusedWorkspace = { workspaceId: owningWs.workspaceId, path: owningWs.path };
+          }
+        }
+      }
       const next = resolveActiveBotSelection({
         activePanelId: panelId,
         mainSessionId: sid,
@@ -25012,6 +25357,71 @@ function apply(ctx) {
       unsubStore();
     };
   }, "dsh-whale: active session sync");
+  ctx.effect(() => {
+    const uiWorkspace = readOptionalService(ctx, "uiWorkspace");
+    if (typeof uiWorkspace?.registerSessionActions !== "function") {
+      return void 0;
+    }
+    const handleBotFork = (sessionId, options) => {
+      const liveSessions = readOptionalService(ctx, "sessions") ?? sessions;
+      if (typeof liveSessions?.fork !== "function") {
+        const message = readLocaleActive(ctx.locale) === "zh-CN" ? "\u5F53\u524D\u4F1A\u8BDD\u670D\u52A1\u4E0D\u53EF\u7528\uFF0C\u65E0\u6CD5\u521B\u5EFA\u65B0\u5BF9\u8BDD\u3002" : "Session service is unavailable; cannot branch into a new conversation.";
+        botsStore.pushToast({ message, tone: "error" });
+        return Promise.reject(new Error(message));
+      }
+      const byId = liveSessions.list?.getSnapshot?.()?.byId ?? {};
+      const wsService = getWorkspaces();
+      const wsSnapshot = wsService?.list?.getSnapshot?.();
+      const events = liveSessions.binding?.(sessionId)?.eventSource?.getSnapshot?.()?.entries;
+      const state = botsStore.getState();
+      return forkBotSessionToFocusDirectory(
+        {
+          sessionId,
+          atSeq: options?.atSeq,
+          session: byId[sessionId],
+          sessionsById: byId,
+          events,
+          bots: state.bots,
+          chatsByBot: state.chatsByBot,
+          workspaces: wsSnapshot?.items ?? [],
+          scratchCwd: wsSnapshot?.scratchCwd,
+          lastFocusedWorkspaceId: lastFocusedWorkspace?.workspaceId ?? null,
+          lastFocusedWorkspacePath: lastFocusedWorkspace?.path ?? null
+        },
+        options,
+        {
+          forkSession: (opts) => liveSessions.fork(opts),
+          createWorkspace: typeof wsService?.create === "function" ? (input) => wsService.create(input) : void 0,
+          clearPanel: () => {
+            try {
+              ctx.layout?.selectPanel?.(null);
+            } catch (err) {
+              console.warn("[dsh-whale] Failed to clear active panel after bot fork", err);
+            }
+          },
+          notifyError: (message) => {
+            botsStore.pushToast({ message, tone: "error" });
+          }
+        }
+      );
+    };
+    const disposers = [];
+    for (const owner of BOT_FORK_OWNERS) {
+      try {
+        const dispose = uiWorkspace.registerSessionActions(owner, { fork: handleBotFork });
+        if (typeof dispose === "function") {
+          disposers.push(dispose);
+        }
+      } catch (err) {
+        console.warn(`[dsh-whale] Failed to register fork action for owner "${owner}"`, err);
+      }
+    }
+    return () => {
+      for (const dispose of disposers) {
+        dispose();
+      }
+    };
+  }, "dsh-whale: bot session fork actions");
   registerSlotWhenDeclared(
     ctx,
     "sidebar.sections.before",

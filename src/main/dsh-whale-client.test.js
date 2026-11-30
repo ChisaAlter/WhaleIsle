@@ -2711,3 +2711,127 @@ domTest('BotSidebarCard clears failed dot and upNext pill on active-card click, 
   assert.deepEqual(openTabInCalls, [], 'switching session away before openBotHome settles must not open target bot right panel');
   assert.equal(pillCancelCard.getAttribute('data-active'), 'false', 'cancelled pill open leaves card inactive');
 });
+
+nodeTest('compiled client.js registers bot session fork actions and forks into the bot focus directory as an ordinary conversation', async (t) => {
+  const loaded = loadBotsPluginVm(t);
+  const registeredActions = new Map();
+  let disposedCount = 0;
+  const forkCalls = [];
+  const selectPanelCalls = [];
+  const sessionListeners = new Set();
+  let sessionsById = {
+    'ord-alpha': { id: 'ord-alpha', cwd: 'C:\\AI\\Alpha', updatedAt: 100, retainedBy: { mainView: 1 } },
+    'sess-whale-home': {
+      id: 'sess-whale-home',
+      cwd: 'C:\\Users\\demo\\.whaleisle\\data\\bots\\bot-whale',
+      presentation: { owner: 'dsh-bots:home', title: '鲸鱼娘' },
+      retainedBy: { mainView: 0 },
+    },
+  };
+  let sessionEvents = [];
+  let workspacesState = {
+    items: [
+      { workspaceId: 'ws-alpha', path: 'C:\\AI\\Alpha', sessionIds: ['ord-alpha'], createdAt: '2026-01-01T00:00:00Z' },
+      { workspaceId: 'ws-beta', path: 'C:\\AI\\Beta', sessionIds: [], createdAt: '2026-01-02T00:00:00Z' },
+    ],
+    scratchCwd: 'C:\\Users\\demo\\.whaleisle\\_no-cwd',
+  };
+
+  const sessions = {
+    list: {
+      getSnapshot: () => ({ byId: sessionsById }),
+      subscribe: (fn) => { sessionListeners.add(fn); return () => sessionListeners.delete(fn); },
+    },
+    binding: () => ({ eventSource: { getSnapshot: () => ({ entries: sessionEvents }) } }),
+    fork: async (opts) => {
+      forkCalls.push(opts);
+      const childId = `ordinary-fork-${forkCalls.length}`;
+      opts.onCreated?.(childId);
+      return childId;
+    },
+  };
+  const workspaces = {
+    list: { getSnapshot: () => workspacesState, subscribe: () => () => {} },
+    create: async ({ path: p }) => ({ workspaceId: `ws-created:${p}`, path: p }),
+  };
+  const uiWorkspace = {
+    openSession: async () => {},
+    registerSessionActions: (owner, actions) => {
+      registeredActions.set(owner, actions);
+      return () => {
+        disposedCount += 1;
+        registeredActions.delete(owner);
+      };
+    },
+  };
+  const layout = {
+    selectPanel: (id) => { selectPanelCalls.push(id); },
+    panelInfo: { getSnapshot: () => ({ activePanelId: null }), subscribe: () => () => {} },
+  };
+  const services = { sessions, workspaces, uiWorkspace, layout };
+  const effects = [];
+  const ctx = {
+    ...services,
+    slots: { spec: () => false, subscribe: () => () => {}, inject: () => () => {}, register: () => () => {} },
+    locale: { register: () => () => {}, getLocale: () => ({ active: 'zh-CN' }), subscribe: () => () => {} },
+    settingsNavigation: { open: () => {}, close: () => {} },
+    get: (key) => services[key],
+    effect: (fn) => {
+      const dispose = fn();
+      if (typeof dispose === 'function') effects.push(dispose);
+      return () => {};
+    },
+  };
+
+  loaded.exports.apply(ctx);
+  await settle();
+
+  for (const owner of ['dsh-bots:home', 'dsh-bots:chat', 'dsh-bots:group-member', 'dsh-bots:work', 'dsh-bots:automation', 'dsh-whale:assistant']) {
+    assert.equal(typeof registeredActions.get(owner)?.fork, 'function', `must register fork action for ${owner}`);
+  }
+
+  // Switch from ordinary ws-alpha session into bot home chat -> lastFocusedWorkspace is ws-alpha.
+  sessionsById = {
+    'ord-alpha': { id: 'ord-alpha', cwd: 'C:\\AI\\Alpha', updatedAt: 100, retainedBy: { mainView: 0 } },
+    'sess-whale-home': {
+      id: 'sess-whale-home',
+      cwd: 'C:\\Users\\demo\\.whaleisle\\data\\bots\\bot-whale',
+      presentation: { owner: 'dsh-bots:home', title: '鲸鱼娘' },
+      retainedBy: { mainView: 1 },
+    },
+  };
+  for (const fn of sessionListeners) fn();
+
+  const homeFork = registeredActions.get('dsh-bots:home').fork;
+  const childA = await homeFork('sess-whale-home', { atSeq: 12, increaseTitle: true });
+  assert.equal(childA, 'ordinary-fork-1');
+  assert.deepEqual({ ...forkCalls[0] }, {
+    sessionId: 'sess-whale-home',
+    atSeq: 12,
+    increaseTitle: true,
+    workspaceId: 'ws-alpha',
+    agentPreset: null,
+  });
+  assert.deepEqual(selectPanelCalls, [null]);
+
+  // When bot conversation tool calls touched ws-beta before atSeq, ws-beta takes focus precedence over ws-alpha.
+  sessionEvents = [
+    { event: { type: 'tool/call', seq: 8, data: { name: 'read', arguments: JSON.stringify({ path: 'C:\\AI\\Beta\\package.json' }) } } },
+  ];
+  const childB = await homeFork('sess-whale-home', { atSeq: 12, increaseTitle: true });
+  assert.equal(childB, 'ordinary-fork-2');
+  assert.equal(forkCalls[1].workspaceId, 'ws-beta');
+  assert.equal(forkCalls[1].agentPreset, null);
+
+  // When no workspaces exist and no tool paths exist, falls back cleanly to scratchCwd (never bot home).
+  sessionEvents = [];
+  workspacesState = { items: [], scratchCwd: 'C:\\Users\\demo\\.whaleisle\\_no-cwd' };
+  const childC = await homeFork('sess-whale-home', { increaseTitle: true });
+  assert.equal(childC, 'ordinary-fork-3');
+  assert.equal(forkCalls[2].workspaceId, undefined);
+  assert.equal(forkCalls[2].cwd, 'C:\\Users\\demo\\.whaleisle\\_no-cwd');
+  assert.equal(forkCalls[2].agentPreset, null);
+
+  for (const dispose of effects.reverse()) dispose();
+  assert.equal(disposedCount, 6, 'all 6 bot fork action registrations must clean up on dispose');
+});
