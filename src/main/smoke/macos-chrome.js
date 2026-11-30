@@ -151,6 +151,72 @@ async function setSidebar(wc, collapsed) {
   await sleep(300);
 }
 
+/**
+ * @param {string} baseUrl
+ * @param {string} method
+ * @param {Record<string, unknown>} [params]
+ * @param {typeof fetch} [fetchImpl]
+ * @param {{ cookie?: string }} [options]
+ */
+async function botsRpc(baseUrl, method, params = {}, fetchImpl = fetch, options = {}) {
+  const endpoint = new URL('/dsh-bots/rpc', baseUrl).toString();
+  /** @type {Record<string, string>} */
+  const headers = { 'content-type': 'application/json' };
+  if (options.cookie) headers.Cookie = options.cookie;
+  const response = await fetchImpl(endpoint, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ method, params }),
+  });
+  const body = await response.text();
+  /** @type {{ ok?: boolean, result?: any, error?: { code?: string, message?: string } }} */
+  let parsed;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    throw new Error(`bots RPC ${method} returned non-JSON (HTTP ${response.status})`);
+  }
+  if (!response.ok || !parsed || parsed.ok !== true) {
+    const message = parsed?.error?.message || parsed?.error?.code || `HTTP ${response.status}`;
+    throw new Error(`bots RPC ${method} failed: ${message}`);
+  }
+  return parsed.result;
+}
+
+/**
+ * Orca Bots starts with zero bots on a fresh throwaway profile, where
+ * `window.__dshWhaleOpen()` intentionally opens the New Bot modal and returns
+ * `null`. Seed one silent bot (`skipKickoff: true`, zero model calls) when the
+ * roster is empty, wait for the sidebar store to hydrate via SSE, then open
+ * its real persistent home Session through `window.__dshWhaleOpen()`.
+ *
+ * @param {{ executeJavaScript: (code: string) => Promise<any> }} wc
+ * @param {string} baseUrl
+ * @param {{ cookie?: string }} auth
+ * @param {{ fetchImpl?: typeof fetch, waitForImpl?: typeof waitFor, botName?: string }} [deps]
+ */
+async function ensureSmokeBotSession(wc, baseUrl, auth, deps = {}) {
+  const fetchImpl = deps.fetchImpl || fetch;
+  const waitForImpl = deps.waitForImpl || waitFor;
+  const botName = deps.botName || 'mac-caption-qa';
+  await waitForImpl(
+    () => wc.executeJavaScript(`typeof window.__dshWhaleOpen === 'function' && Boolean(document.querySelector('.dsh-bots-section'))`),
+    'built-in Session navigation',
+  );
+  const listed = await botsRpc(baseUrl, 'bots.list', {}, fetchImpl, auth);
+  let seededBot = false;
+  if (!Array.isArray(listed?.bots) || listed.bots.length === 0) {
+    const created = await botsRpc(baseUrl, 'bots.create', { name: botName, skipKickoff: true }, fetchImpl, auth);
+    assert.equal(typeof created?.sessionId, 'string', 'bots.create must provision a real home Session');
+    seededBot = true;
+  }
+  await waitForImpl(() => wc.executeJavaScript(`Boolean(document.querySelector('.dsh-bots-card'))`), 'built-in Bot sidebar card');
+  const sessionId = await wc.executeJavaScript('window.__dshWhaleOpen()');
+  assert.equal(typeof sessionId, 'string', 'the product entry must open a real Session');
+  assert.ok(sessionId.length > 0, 'the product entry must return a non-empty Session id');
+  return { sessionId, seededBot };
+}
+
 async function runMacosChromeQa(win, wc, helpers) {
   const dir = process.env.DSH_MACOS_CHROME_EVIDENCE_DIR || path.join(app.getPath('userData'), 'macos-chrome');
   fs.mkdirSync(dir, { recursive: true });
@@ -234,34 +300,20 @@ async function runMacosChromeQa(win, wc, helpers) {
       const title = '验证 macOS 原生窗口按钮、标题栏留白与侧栏折叠后的完整长会话标题 / Reviewing native window controls, narrow layouts and sidebar reopening';
       const auth = { cookie: helpers.dsh.sessionCookie };
       // The built-in assistant's product entry opens a real persistent Session
-      // without a prompt. Use its existing window reference: blank/owned
+      // without a prompt once a bot exists in the throwaway profile. Blank/owned
       // Sessions are intentionally absent from the ordinary sidebar.
-      await waitFor(() => wc.executeJavaScript(`typeof window.__dshWhaleOpen === 'function'`), 'built-in Session navigation');
-      const sessionId = await wc.executeJavaScript('window.__dshWhaleOpen()');
-      assert.equal(typeof sessionId, 'string', 'the product entry must open a real Session');
-      // First-time open of the Whale assistant prompts to enter Big Fish mode;
-      // decline it so its modal backdrop does not intercept hit-testing below.
-      const dismissedBigFish = await wc.executeJavaScript(`new Promise((resolve) => {
-        const deadline = Date.now() + 3000;
-        const findDecline = () => Array.from(document.querySelectorAll('[role="dialog"] button'))
-          .find((el) => /^(暂不进入|Not now)$/.test((el.textContent || '').trim()));
-        const poll = () => {
-          const btn = findDecline();
-          if (btn) { btn.click(); return resolve(true); }
-          if (Date.now() >= deadline) return resolve(false);
-          setTimeout(poll, 50);
-        };
-        poll();
-      })`);
-      if (dismissedBigFish) {
-        await waitFor(() => wc.executeJavaScript(`!document.querySelector('[role="dialog"]')`), 'Big Fish mode prompt dismissal');
-      }
+      const { sessionId, seededBot } = await ensureSmokeBotSession(wc, helpers.dsh.baseUrl, auth);
+      assert.equal(
+        await wc.executeJavaScript(`Boolean(document.querySelector('[role="dialog"]'))`),
+        false,
+        'opening the seeded Bot Session must not leave a blocking modal dialog',
+      );
       await rpc(helpers.dsh.baseUrl, 'session/rename', { request: { sessionId, title } }, fetch, auth);
       await rpc(helpers.dsh.baseUrl, 'session/setPresentation', { request: {
         sessionId, presentation: { owner: 'mac-caption-qa', title },
       } }, fetch, auth);
       await waitFor(() => wc.executeJavaScript(`Boolean(document.querySelector('[data-dshd-caption="title"]')?.textContent.includes(${JSON.stringify(title)}))`), 'persisted long caption');
-      return { sessionId, title, entry: 'window.__dshWhaleOpen', dismissedBigFish, presentationOwner: 'mac-caption-qa', modelCalls: 0 };
+      return { sessionId, title, entry: 'window.__dshWhaleOpen', seededBot, presentationOwner: 'mac-caption-qa', modelCalls: 0 };
     });
     await record('main.native-buttons', async () => {
       const snapshot = native.snapshot(win);
@@ -414,4 +466,4 @@ async function runMacosChromeQa(win, wc, helpers) {
   return result;
 }
 
-module.exports = { runMacosChromeQa, cocoaButtons };
+module.exports = { runMacosChromeQa, cocoaButtons, botsRpc, ensureSmokeBotSession };
