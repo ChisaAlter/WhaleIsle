@@ -223,14 +223,26 @@ test('existing-workspace mode keeps the historical mutating helper out of its pa
   assert.doesNotMatch(source, /git\(/, 'prepareSmokeWorkspace must not shell out to Git itself')
 })
 
-test('smoke config enables the whale assistant for new and existing QA profiles', (t) => {
+test('smoke config enables the whale assistant and suppresses the idle star prompt for QA profiles', (t) => {
   const root = makeTempRoot(t)
   const userData = path.join(root, 'user-data')
   mkdirSync(userData)
   const file = path.join(userData, 'config.json')
   writeSmokeConfig(userData, path.join(root, 'workspace'), 12345)
-  assert.equal(JSON.parse(readFileSync(file, 'utf8')).whaleAssistantEnabled, true)
-  writeFileSync(file, JSON.stringify({ whaleAssistantEnabled: false }))
+  const initial = JSON.parse(readFileSync(file, 'utf8'))
+  assert.equal(initial.whaleAssistantEnabled, true)
+  assert.deepEqual(initial.starPrompt, {
+    starredAt: '',
+    dismissedForever: true,
+    snoozedUntil: '',
+  })
+  writeFileSync(file, JSON.stringify({ whaleAssistantEnabled: false, starPrompt: { dismissedForever: false } }))
   writeSmokeConfig(userData, path.join(root, 'workspace'), 12345)
-  assert.equal(JSON.parse(readFileSync(file, 'utf8')).whaleAssistantEnabled, true)
+  const rewritten = JSON.parse(readFileSync(file, 'utf8'))
+  assert.equal(rewritten.whaleAssistantEnabled, true)
+  assert.deepEqual(rewritten.starPrompt, {
+    starredAt: '',
+    dismissedForever: true,
+    snoozedUntil: '',
+  })
 })
