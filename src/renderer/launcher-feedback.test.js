@@ -194,3 +194,9 @@ test('real Electron: boot controls keep async feedback in place and preserve can
   assert.equal(boot.openSucceeded.after.disabled, false);
   assert.equal(boot.openSucceeded.toasts, 0);
 });
+
+test('feedback.css uses theme-adaptive foregrounds on frosted feedback panes and button overlays', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'feedback.css'), 'utf8');
+  assert.doesNotMatch(css, /--dsw-alias-toast-label/, 'frosted shell feedback panes must not paint white-only toast ink over light surfaces');
+  assert.match(css, /\.shell-feedback-pane button:not\(\.primary\):not\(\.danger\) > \.shell-button-overlay\s*\{\s*color:\s*var\(--dsw-alias-state-business-primary\);/);
+});

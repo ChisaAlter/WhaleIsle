@@ -93,7 +93,7 @@
   height: 20px;
   border-radius: var(--dsw-radius-xs);
   color: var(--dsw-alias-state-warn-label);
-  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 14%, transparent);
+  background: transparent;
 }
 
 .icon.success {

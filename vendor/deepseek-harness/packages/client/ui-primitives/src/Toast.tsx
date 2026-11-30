@@ -30,9 +30,10 @@ const ACTION_HOLD_MS = 6000
  * the banner unmounting mid-fade.
  * @param props.text - resolved banner copy; the owner passes localized text.
  * @param props.icon - optional leading glyph (e.g. a warning icon); ignored
- * under `tone="success"`, which brings its own glyph.
- * @param props.tone - 'success' renders the design's circled green check as
- * the leading glyph; omitted, the icon seat keeps its warning tint.
+ * when `tone` supplies its own semantic glyph.
+ * @param props.tone - 'success' renders a circled green check, 'error' and
+ * 'warning' render a semantic warning glyph with matching surface tinting;
+ * omitted, an explicit icon keeps the default tint without a badge wash.
  * @param props.actions - optional inline actions continuing the sentence:
  * each renders its plain-text `prefix` (a connective like 或) followed by its
  * localized `label` as blue clickable text, flowing after `text` as one

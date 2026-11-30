@@ -952,11 +952,15 @@ ${DISPATCH_SHARED_CSS}
     function formatProjectError(error, t) {
       const errObj = /** @type {{ code?: unknown } | null} */ (error && typeof error === 'object' ? error : null)
       const raw = String(messageOf(error) || '').trim()
-      const code = typeof errObj?.code === 'string' && errObj.code.trim() ? errObj.code.trim() : raw
-      const mappedKey = ERROR_CODE_KEYS[code] || ERROR_CODE_KEYS[raw]
-      if (mappedKey) return t(mappedKey)
-      if (!raw) return t('errRequestFailed')
-      if (/^[a-z][a-z0-9_]*$/.test(raw)) return t('errRequestFailed')
+      if (!raw) {
+        const code = typeof errObj?.code === 'string' ? errObj.code.trim() : ''
+        return (code && ERROR_CODE_KEYS[code] && t(ERROR_CODE_KEYS[code])) || t('errRequestFailed')
+      }
+      if (/^[a-z][a-z0-9_]*$/.test(raw)) {
+        const code = typeof errObj?.code === 'string' && errObj.code.trim() ? errObj.code.trim() : raw
+        const mappedKey = ERROR_CODE_KEYS[raw] || ERROR_CODE_KEYS[code]
+        return mappedKey ? t(mappedKey) : t('errRequestFailed')
+      }
       return `${t('errorPrefix')}${raw}`
     }
 
@@ -5351,7 +5355,7 @@ ${DISPATCH_SHARED_CSS}
             const errObj = /** @type {{ code?: unknown, status?: unknown } | null} */ (err && typeof err === 'object' ? err : null)
             const raw = String(messageOf(err) || '').trim()
             const code = typeof errObj?.code === 'string' && errObj.code.trim() ? errObj.code.trim() : raw
-            if (code === 'path_not_found' || errObj?.status === 404) {
+            if (code === 'path_not_found' || raw === 'path_not_found') {
               showToast(formatCopy(t('workspaceNotFound'), { path: proj.workspace }), {
                 tone: 'error',
                 holdMs: 6000,

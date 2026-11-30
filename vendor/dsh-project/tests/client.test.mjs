@@ -1353,6 +1353,8 @@ test('missing workspace open-path shows localized error toast with settings reco
     onApi({ method, pathname }) {
       if (method === 'POST' && pathname === '/open-path') {
         if (openMode === 'missing') return { status: 404, body: { error: 'path_not_found' } }
+        if (openMode === 'missing_project') return { status: 404, body: { error: 'project_not_found' } }
+        if (openMode === 'descriptive') return { status: 404, body: { error: '找不到参考文件：docs/spec.md', code: 'reference_not_found' } }
         return { status: 403, body: { error: 'path_outside_project_scope' } }
       }
       return null
@@ -1395,6 +1397,25 @@ test('missing workspace open-path shows localized error toast with settings reco
     assert.ok(scopeToast)
     assert.match(scopeToast.textContent, /不在当前项目允许访问的目录范围内/)
     assert.doesNotMatch(scopeToast.textContent, /path_outside_project_scope/)
+
+    openMode = 'missing_project'
+    await act(async () => {
+      wsPill.click()
+      await new Promise((r) => setTimeout(r, 20))
+    })
+    const missingProjToast = b.container.querySelector('[data-toast]')
+    assert.ok(missingProjToast)
+    assert.match(missingProjToast.textContent, /该项目已不存在或已被删除/)
+    assert.doesNotMatch(missingProjToast.textContent, /工作目录不存在/)
+
+    openMode = 'descriptive'
+    await act(async () => {
+      wsPill.click()
+      await new Promise((r) => setTimeout(r, 20))
+    })
+    const descriptiveToast = b.container.querySelector('[data-toast]')
+    assert.ok(descriptiveToast)
+    assert.match(descriptiveToast.textContent, /找不到参考文件：docs\/spec\.md/)
   } finally {
     await b.cleanup()
   }

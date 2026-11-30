@@ -48,7 +48,8 @@ button[data-button-label] > :not(.shell-button-overlay) { visibility: hidden; }
 }
 button.primary > .shell-button-overlay { color: var(--dsw-alias-label-primary-foreground); }
 button.danger > .shell-button-overlay { color: var(--dsw-alias-state-error-primary); }
-.shell-feedback-pane button > .shell-button-overlay { color: var(--dsw-alias-toast-label); }
+.shell-feedback-pane button:not(.primary):not(.danger) > .shell-button-overlay { color: var(--dsw-alias-state-business-primary); }
+.shell-feedback-pane.home-update button:not(.primary):not(.danger) > .shell-button-overlay { color: var(--dsw-alias-label-primary); }
 .shell-button-label { display: block; min-width: 0; overflow: hidden; }
 .shell-button-label-text { display: inline-block; white-space: nowrap; }
 .shell-button-label.is-scrolling .shell-button-label-text {
