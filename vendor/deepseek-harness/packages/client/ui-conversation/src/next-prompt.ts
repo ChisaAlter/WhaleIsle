@@ -49,6 +49,9 @@ const MAX_OUTPUT_BYTES = 8 * 1024
 const MAX_OUTPUT_TOKENS = 2048
 const MAX_SUGGESTION_CHARACTERS = 160
 const REQUEST_TIMEOUT_MS = 30_000
+const NO_SUGGESTION_SENTINEL = 'NO_SUGGESTION'
+const MODEL_MARKUP_PATTERN = /<\/?\|[^|<>\s]{1,64}\|[^<>]*>|<\/?｜[^｜<>\s]{1,64}｜[^<>]*>|<\/?(?:tool_call|function_calls|invoke|think|thought|system-reminder)(?:\s[^>]*)?>/i
+const NO_SUGGESTION_PATTERN = /^(?:\(?no[\s_-]*suggestion\)?|nothing to suggest|no follow-up|stay silent|silence)[.。!?]?$/i
 
 const requestPayloadSchema = z.object({ sessionId: z.string().min(1).max(256) }).strict()
 
@@ -165,9 +168,13 @@ function suggestionInstruction(): string {
     'Suggest only a clear continuation of the user\'s stated goal; do not invent a new task or select an unchosen option.',
     'Do not suggest committing, pushing, publishing, deploying or destructive actions unless the user already requested them.',
     'Return only the proposed user message on one line, without labels, quotes, Markdown or explanations.',
-    'If the conversation is finished or no clear next message follows, return nothing.',
+    `If the conversation is finished or no clear next message follows, reply with exactly ${NO_SUGGESTION_SENTINEL}.`,
     `Keep the message under ${MAX_SUGGESTION_CHARACTERS} characters.`,
   ].join('\n')
+}
+
+function containsModelMarkup(text: string): boolean {
+  return MODEL_MARKUP_PATTERN.test(text)
 }
 
 function normalizeSuggestion(text: string): string | null {
@@ -181,7 +188,7 @@ function normalizeSuggestion(text: string): string | null {
     .replace(/\s+/g, ' ')
     .trim()
   if (cleaned === '' || cleaned.length > MAX_SUGGESTION_CHARACTERS
-    || /^(?:\(?no suggestion\)?|nothing to suggest|no follow-up|stay silent|silence)$/i.test(cleaned)) return null
+    || containsModelMarkup(cleaned) || NO_SUGGESTION_PATTERN.test(cleaned)) return null
   return cleaned
 }
 
@@ -199,7 +206,7 @@ async function generateSuggestion(
     JSON.stringify({ latestUserMessage: context.user, assistantReply: context.assistant }),
     'The assistant has already answered. Do not repeat or summarize that answer.',
     'Now write only the USER\'S NEXT message, in their voice and language, requesting the natural next step.',
-    'If there is no clear continuation, return nothing.',
+    `If there is no clear continuation, reply with exactly ${NO_SUGGESTION_SENTINEL}.`,
   ].join('\n')
   if (Buffer.byteLength(system + text, 'utf8') > MAX_INPUT_BYTES) return null
   using call = deadline(signal, REQUEST_TIMEOUT_MS, 'NEXT_PROMPT_TIMEOUT')

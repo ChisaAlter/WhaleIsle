@@ -496,7 +496,8 @@ const FORK_FILE_MARKERS = [
   { file: 'packages/client/ui-conversation/src/submission-settings.ts', includes: ['TYPING_FX_FIELD', 'TYPING_FX_EFFECTS', 'TYPING_FX_COLOR_SCHEMES', 'normalizeTypingFxStyle', 'NEXT_PROMPT_FIELD'] },
   { file: 'packages/client/ui-conversation/src/index.ts', includes: ['TYPING_FX_FIELD', 'DEFAULT_TYPING_FX_STYLE', 'applyNextPrompt'] },
   // Built-in follow-up suggestions share the ordinary composer and preferences.
-  { file: 'packages/client/ui-conversation/src/next-prompt.ts', includes: ['applyNextPrompt', 'MAX_OUTPUT_TOKENS'] },
+  { file: 'packages/client/ui-conversation/src/next-prompt.ts', includes: ['applyNextPrompt', 'MAX_OUTPUT_TOKENS', 'NO_SUGGESTION_SENTINEL', 'containsModelMarkup'] },
+  { file: 'packages/client/ui-conversation/tests/next-prompt.host.spec.ts', includes: ['leaked special-token tool markup', 'explicit sentinel'] },
   { file: 'packages/client/ui-conversation/src/next-prompt-contract.ts', includes: ['NEXT_PROMPT_ENDPOINT'] },
   { file: 'packages/client/ui-conversation/src/client/settings/NextPromptRow.tsx', includes: ['setNextPrompt'] },
   { file: 'packages/client/ui-conversation/src/client/input/submission-policy.ts', includes: ['typingFxStyle', 'setTypingFxConfiguration'] },
