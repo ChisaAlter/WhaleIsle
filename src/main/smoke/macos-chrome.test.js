@@ -2,7 +2,12 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { botsRpc, ensureSmokeBotSession } = require('./macos-chrome');
+const {
+  botsRpc,
+  ensureSmokeBotSession,
+  isNonFlatImage,
+  waitForPaintSurface,
+} = require('./macos-chrome');
 
 function jsonResponse(payload, status = 200) {
   return {
@@ -125,3 +130,68 @@ test('ensureSmokeBotSession fails loudly if __dshWhaleOpen returns null', async 
     /the product entry must open a real Session/,
   );
 });
+
+function makeBitmapImage({ width = 400, height = 300, fill, gradient = false, empty = false }) {
+  const buf = Buffer.alloc(64 * 40);
+  if (gradient) {
+    for (let i = 0; i < 40; i += 1) {
+      const offset = i * 64;
+      buf[offset] = 30 + i * 4;
+      buf[offset + 1] = 80 + i * 3;
+      buf[offset + 2] = 120 + i * 2;
+      buf[offset + 3] = 255;
+    }
+  } else if (fill) {
+    for (let offset = 0; offset + 3 < buf.length; offset += 4) {
+      buf[offset] = fill[0];
+      buf[offset + 1] = fill[1];
+      buf[offset + 2] = fill[2];
+      buf[offset + 3] = 255;
+    }
+  }
+  return {
+    isEmpty: () => empty,
+    getSize: () => ({ width, height }),
+    toBitmap: () => buf,
+  };
+}
+
+test('isNonFlatImage rejects empty, tiny, black, and flat white captures and accepts gradients', () => {
+  assert.equal(isNonFlatImage(makeBitmapImage({ empty: true, gradient: true })), false);
+  assert.equal(isNonFlatImage(makeBitmapImage({ width: 100, height: 300, gradient: true })), false);
+  assert.equal(isNonFlatImage(makeBitmapImage({ fill: [0, 0, 0] })), false);
+  assert.equal(isNonFlatImage(makeBitmapImage({ fill: [255, 255, 255] })), false);
+  assert.equal(isNonFlatImage(makeBitmapImage({ gradient: true })), true);
+});
+
+test('waitForPaintSurface invalidates flat frames and resolves once Chromium commits a non-flat frame', async () => {
+  const flatWhite = makeBitmapImage({ fill: [255, 255, 255] });
+  const painted = makeBitmapImage({ gradient: true });
+  const frames = [flatWhite, flatWhite, painted];
+  let invalidated = 0;
+  let rafWaited = 0;
+  const targetWc = {
+    async executeJavaScript(code) {
+      assert.match(code, /requestAnimationFrame/);
+      rafWaited += 1;
+    },
+    async capturePage() {
+      return frames.shift() || painted;
+    },
+    invalidate() {
+      invalidated += 1;
+    },
+  };
+  const waitForImpl = async (probe, label) => {
+    for (let i = 0; i < 5; i += 1) {
+      if (await probe()) return;
+    }
+    throw new Error(`${label} did not settle`);
+  };
+
+  const result = await waitForPaintSurface(targetWc, 'boot paint surface', Date.now() + 5000, { waitForImpl });
+  assert.equal(result, painted);
+  assert.equal(rafWaited, 1);
+  assert.equal(invalidated, 2);
+});
+
