@@ -7,7 +7,7 @@ import {
   IconCheckOutlineRegular,
   IconSettingsOutline16,
 } from './primitives.js';
-import { MEASURE_STYLE, isMacPlatform, parseModelDisplay, shortEffortLabel } from './utils.js';
+import { MEASURE_STYLE, isMacPlatform, parseModelDisplay, shortEffortLabel, shouldShowModelSubId } from './utils.js';
 
 function buildModelSelection(catId, model, selected, current) {
   const defaultEffort = model.reasoning?.defaultEffort;
@@ -78,7 +78,9 @@ function resolveCurrentEffortLabel(selected, rowEfforts, current, model) {
 
 function renderRowRouteBadge(parsed, model) {
   if (parsed.route) return h('span', { className: 'dsh-acp-ms-route-pill' }, parsed.route);
-  if (model.id !== model.name) return h('span', { className: 'dsh-acp-ms-option-sub' }, model.id);
+  if (shouldShowModelSubId(parsed.title, model.id)) {
+    return h('span', { className: 'dsh-acp-ms-option-sub' }, model.id);
+  }
   return null;
 }
 
@@ -145,7 +147,7 @@ function renderPickerModelRow({
         tabIndex: -1,
         disabled: busy,
         className: 'dsh-acp-ms-option-main',
-        title: model.name,
+        title: shouldShowModelSubId(parsed.full, model.id) ? `${parsed.full} (${model.id})` : parsed.full,
         onFocus: () => setHighlightedIndex(idx),
         onClick: () => void chooseModel(selection, cat),
       },

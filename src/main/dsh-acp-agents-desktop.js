@@ -37,10 +37,34 @@ function linkIntoProfileModules(sourceDir, profileDir) {
   ensureDirectoryLink(sourceDir, linked);
 }
 
-/** @param {{ sourceDir?: string, profileDir?: string }} [options] */
+/** @param {{ sourceDir?: string, profileDir?: string, enabled?: boolean }} [options] */
 function ensureDesktopAcpAgents(options = {}) {
   const sourceDir = options.sourceDir || defaultSourceDir();
   const profileDir = options.profileDir || webProfileDir();
+  const destDir = path.join(profileDir, 'desktop-plugins', DSH_ACP_AGENTS_PACKAGE);
+  const overlayFile = path.join(destDir, DSH_ACP_AGENTS_OVERLAY_FILENAME);
+
+  if (options.enabled === false) {
+    // Toggled off in 内置功能: drop the overlay so the next start keeps
+    // WhaleIsle's native model selector; existing profile links and user ACP
+    // agent configurations remain untouched.
+    for (const folder of [path.join(profileDir, 'desktop-plugins'), destDir]) {
+      try {
+        if (fs.lstatSync(folder).isSymbolicLink()) {
+          throw new Error(`ACP agents overlay directory was replaced: ${folder}`);
+        }
+      } catch (error) {
+        if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'ENOENT') throw error;
+      }
+    }
+    try {
+      fs.unlinkSync(overlayFile);
+    } catch (error) {
+      if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'ENOENT') throw error;
+    }
+    return { ok: true, added: false, disabled: true, sourceDir };
+  }
+
   const pkgFile = path.join(sourceDir, 'package.json');
   if (!fs.existsSync(pkgFile)) {
     return { ok: false, added: false, sourceDir: null, error: 'missing-source:package.json' };
@@ -62,8 +86,6 @@ function ensureDesktopAcpAgents(options = {}) {
     };
   }
 
-  const destDir = path.join(profileDir, 'desktop-plugins', DSH_ACP_AGENTS_PACKAGE);
-  const overlayFile = path.join(destDir, DSH_ACP_AGENTS_OVERLAY_FILENAME);
   const existed = fs.existsSync(overlayFile);
 
   linkIntoProfileModules(sourceDir, profileDir);
@@ -94,10 +116,37 @@ function withoutAcpAgentsAliases(list) {
   return (Array.isArray(list) ? list : []).filter((name) => !blocked.has(String(name || '').trim()));
 }
 
+/**
+ * Prepare external ACP agents step using the start config snapshot.
+ * @param {import('./harness-controller').HarnessController} controller
+ * @param {{ acpAgentsEnabled?: boolean }} startConfig
+ */
+function prepareAcpAgentsStep(controller, startConfig) {
+  if (typeof controller.ensureDesktopAcpAgents !== 'function') return null;
+  return controller.ensureDesktopAcpAgents({ enabled: startConfig.acpAgentsEnabled === true });
+}
+
+/**
+ * Record the external ACP agents outcome into patchFiles and Harness logs.
+ * @param {import('./harness-controller').HarnessController} controller
+ * @param {{ ok?: boolean, added?: boolean, disabled?: boolean, overlayFile?: string } | null | undefined} acpAgents
+ * @param {string[]} patchFiles
+ */
+function recordAcpAgentsResult(controller, acpAgents, patchFiles) {
+  if (acpAgents?.overlayFile) patchFiles.push(acpAgents.overlayFile);
+  if (acpAgents?.ok && acpAgents.disabled) {
+    controller.dsh.log('外部 ACP 智能体插件已按设置关闭', 'app');
+  } else if (acpAgents?.ok) {
+    controller.dsh.log(acpAgents.added ? '已接入外部 ACP 智能体插件' : '外部 ACP 智能体插件已就绪', 'app');
+  }
+}
+
 module.exports = {
   DSH_ACP_AGENTS_PACKAGE,
   DSH_ACP_AGENTS_ALIASES,
   DSH_ACP_AGENTS_OVERLAY_FILENAME,
   withoutAcpAgentsAliases,
   ensureDesktopAcpAgents,
+  prepareAcpAgentsStep,
+  recordAcpAgentsResult,
 };

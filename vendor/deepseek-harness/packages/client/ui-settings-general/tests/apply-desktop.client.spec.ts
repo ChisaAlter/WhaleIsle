@@ -12,6 +12,7 @@ import { ApprovalPopupRow } from '../src/client/ApprovalPopupRow.tsx'
 import { ProjectRow } from '../src/client/ProjectRow.tsx'
 import { RemoteWorkspaceRow } from '../src/client/RemoteWorkspaceRow.tsx'
 import { DshImRow } from '../src/client/DshImRow.tsx'
+import { AcpAgentsRow } from '../src/client/AcpAgentsRow.tsx'
 import { WhaleAssistantRow } from '../src/client/WhaleAssistantRow.tsx'
 import { PetSection } from '../src/client/PetSection.tsx'
 import type { PetSectionInjected } from '../src/client/PetSection.tsx'
@@ -94,11 +95,15 @@ describe('ui-settings-general desktop close-behavior row', () => {
     expect(remoteWorkspaceRow.component).toBe(RemoteWorkspaceRow)
     expect(remoteWorkspaceRow.options).toMatchObject({ id: 'remote-workspace', order: 81 })
     expect(remoteWorkspaceRow.locale).toBe('settings')
+    const acpAgentsRow = featureRows.find(row => row.options.id === 'acp-agents')!
+    expect(acpAgentsRow.component).toBe(AcpAgentsRow)
+    expect(acpAgentsRow.options).toMatchObject({ id: 'acp-agents', order: 82 })
+    expect(acpAgentsRow.locale).toBe('settings')
     const whaleRow = b.slots.entries('settings.features.item')
       .find(row => row.options.id === 'whale-assistant')!
     expect(whaleRow.component).toBe(WhaleAssistantRow)
     expect(b.slots.entries('settings.features.item').map(row => row.options.id))
-      .toEqual(['whale-assistant', 'project', 'dsh-im', 'remote-workspace'])
+      .toEqual(['whale-assistant', 'project', 'dsh-im', 'remote-workspace', 'acp-agents'])
     await fiber.dispose()
     expect(b.slots.entries('settings.general.item')).toEqual([])
     expect(b.slots.entries('settings.interface.item')).toEqual([])

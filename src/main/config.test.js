@@ -154,6 +154,7 @@ test('renderer config patch only accepts safe typed fields', () => {
     projectEnabled: true,
     remoteWorkspaceEnabled: false,
     dshImEnabled: false,
+    acpAgentsEnabled: true,
   }), {
     closeToTray: false,
     autoStartDesktop: true,
@@ -163,6 +164,7 @@ test('renderer config patch only accepts safe typed fields', () => {
     projectEnabled: true,
     remoteWorkspaceEnabled: false,
     dshImEnabled: false,
+    acpAgentsEnabled: true,
   });
   for (const patch of [
     { dshBin: 'C:\\malware.cmd' },
@@ -174,6 +176,7 @@ test('renderer config patch only accepts safe typed fields', () => {
     { projectEnabled: 'yes' },
     { remoteWorkspaceEnabled: 'yes' },
     { dshImEnabled: 'yes' },
+    { acpAgentsEnabled: 'yes' },
     { harnessRestartMaxAttempts: 99 },
   ]) {
     assert.throws(() => normalizeRendererConfigPatch(patch));
@@ -507,6 +510,23 @@ test('dsh-im is enabled by default and its boolean setting persists to public co
     });
   } finally {
     saveConfig({ dshImEnabled: before.dshImEnabled });
+  }
+});
+
+test('external ACP agents toggle is disabled by default and persists to public config', () => {
+  const before = loadConfig();
+  try {
+    assert.equal(DEFAULTS.acpAgentsEnabled, false);
+    assert.equal(before.acpAgentsEnabled, false);
+    const saved = saveConfig({ acpAgentsEnabled: true });
+    assert.equal(saved.acpAgentsEnabled, true);
+    assert.equal(loadConfig().acpAgentsEnabled, true);
+    assert.equal(publicConfig(saved).acpAgentsEnabled, true);
+    assert.deepEqual(normalizeRendererConfigPatch({ acpAgentsEnabled: false }), {
+      acpAgentsEnabled: false,
+    });
+  } finally {
+    saveConfig({ acpAgentsEnabled: before.acpAgentsEnabled });
   }
 });
 

@@ -147,6 +147,13 @@ const FORK_FILE_MARKERS = [
   { file: 'packages/client/ui-settings-general/src/client/index.ts', includes: ['DshImRow'] },
   { file: 'packages/client/ui-settings-general/src/client/locales.ts', includes: ['dshIm.title'] },
   { file: 'packages/client/ui-settings-general/src/client/desktop-shell.ts', includes: ['dshImEnabled'] },
+  // External ACP agents (dsh-acp-agents) master switch (default off): same
+  // desktop-only built-in row family in settings.features.item.
+  { file: 'packages/client/ui-settings-general/src/client/AcpAgentsRow.tsx', includes: ['acpAgentsEnabled'] },
+  { file: 'packages/client/ui-settings-general/src/client/AcpAgentsRow.module.css', includes: [] },
+  { file: 'packages/client/ui-settings-general/src/client/index.ts', includes: ['AcpAgentsRow'] },
+  { file: 'packages/client/ui-settings-general/src/client/locales.ts', includes: ['acpAgents.title'] },
+  { file: 'packages/client/ui-settings-general/src/client/desktop-shell.ts', includes: ['acpAgentsEnabled'] },
   // Project toggle (default off) with its help tip, in the same Interface section.
   { file: 'packages/client/ui-settings-general/src/client/ProjectRow.tsx', includes: ['projectEnabled', "t('project.help')"] },
   { file: 'packages/client/ui-settings-general/src/client/ProjectRow.module.css', includes: [] },

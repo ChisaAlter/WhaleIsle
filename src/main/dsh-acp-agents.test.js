@@ -243,6 +243,13 @@ test('ensureDesktopAcpAgents writes overlay and links dsh-acp package into profi
     assert.equal(second.ok, true);
     assert.equal(second.added, false);
 
+    const disabled = ensureDesktopAcpAgents({ profileDir: tmpDir, enabled: false });
+    assert.equal(disabled.ok, true);
+    assert.equal(disabled.added, false);
+    assert.equal(disabled.disabled, true);
+    assert.equal(fs.existsSync(result.overlayFile), false, 'disabling must remove desktop ACP overlay');
+    assert.equal(fs.existsSync(linkedPkg), true, 'disabling must preserve profile node_modules link');
+
     assert.deepEqual(
       withoutAcpAgentsAliases(['foo', 'dsh-acp-agents', 'bar']),
       ['foo', 'bar'],

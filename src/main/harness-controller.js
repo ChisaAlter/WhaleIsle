@@ -4,6 +4,7 @@ const path = require('node:path');
 const { isPluginTreeFailure } = require('./plugin-tree-failure');
 const { stickySkipActive, kernelLogTail } = require('./launcher-gate');
 const { prepareDshImForStart } = require('./dsh-im-desktop');
+const { prepareAcpAgentsStep, recordAcpAgentsResult } = require('./dsh-acp-agents-desktop');
 const importGuard = require('./import-guard');
 const { invalidateWorkspaceAuthorities } = require('./workspace-authority');
 
@@ -664,13 +665,12 @@ class HarnessController extends EventEmitter {
     // Independent overlays (no shared cordis.patch.yml mutation) yield between sync FS probes.
     const [platformSession, acpAgents, office] = await this.runYieldedPrepBatch([
       () => this.prepareLoggedStep('平台文档会话路由未接入', () => (typeof this.ensureDesktopPlatformSession === 'function' ? this.ensureDesktopPlatformSession() : null), checkCurrent),
-      () => this.prepareLoggedStep('外部 ACP 智能体插件未接入', () => (typeof this.ensureDesktopAcpAgents === 'function' ? this.ensureDesktopAcpAgents() : null), checkCurrent),
+      () => this.prepareLoggedStep('外部 ACP 智能体插件未接入', () => prepareAcpAgentsStep(this, startConfig), checkCurrent),
       () => this.prepareOptionalBuiltin('Office 运行时', () => this.ensureDesktopOfficeRuntime(), checkCurrent),
     ], checkCurrent);
     checkCurrent();
     if (platformSession?.overlayFile) patchFiles.push(platformSession.overlayFile);
-    if (acpAgents?.overlayFile) patchFiles.push(acpAgents.overlayFile);
-    if (acpAgents?.ok) this.dsh.log(acpAgents.added ? '已接入外部 ACP 智能体插件' : '外部 ACP 智能体插件已就绪', 'app');
+    recordAcpAgentsResult(this, acpAgents, patchFiles);
     if (desktopInstall?.overlayFile) patchFiles.push(desktopInstall.overlayFile);
     if (office?.overlayFile) patchFiles.push(office.overlayFile);
     if (office && office.ok && office.disabled) {

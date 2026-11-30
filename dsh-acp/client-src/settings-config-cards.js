@@ -10,7 +10,7 @@ import {
   IconTrashOutline16,
 } from './primitives.js';
 import { createEnvRow } from './settings-actions.js';
-import { joinArgsText, unwrapSwitchChecked } from './utils.js';
+import { joinArgsText, shouldShowModelSubId, unwrapSwitchChecked } from './utils.js';
 
 function resolveAgentStatusBadge(selectedAgent, account, t) {
   if (!selectedAgent.binaryFound) return t('status.missing');
@@ -161,7 +161,7 @@ function renderModelRow({ model, onToggleFavorite, onToggleVisible, t }) {
         model.favorite ? '★' : '☆',
       ),
       h('span', { className: 'dsh-acp-model-name' }, model.name || model.id),
-      model.name && model.name !== model.id ? h('span', { className: 'dsh-acp-model-id' }, model.id) : null,
+      shouldShowModelSubId(model.name, model.id) ? h('span', { className: 'dsh-acp-model-id' }, model.id) : null,
       model.discovered ? h('span', { className: 'dsh-acp-badge' }, t('models.discovered')) : null,
     ),
     h(

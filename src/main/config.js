@@ -74,6 +74,8 @@ const DEFAULTS = {
   // next start. A skip-user-plugins recovery start drops it too when the
   // recorded failure evidence names dsh-im.
   dshImEnabled: true,
+  // External ACP agents (dsh-acp-agents, Settings → 内置功能) — off by default; toggling restarts Harness.
+  acpAgentsEnabled: false,
   starPrompt: {
     starredAt: '',
     dismissedForever: false,
@@ -172,7 +174,7 @@ function normalizeRendererConfigPatch(patch) {
   }
   const next = {};
   for (const [key, value] of Object.entries(patch)) {
-    if (['closeToTray', 'approvalPopupEnabled', 'openAtLogin', 'openDevTools', 'harnessAutoRestart', 'autoStartDesktop', 'projectEnabled', 'whaleAssistantEnabled', 'remoteWorkspaceEnabled', 'dshImEnabled'].includes(key)) {
+    if (['closeToTray', 'approvalPopupEnabled', 'openAtLogin', 'openDevTools', 'harnessAutoRestart', 'autoStartDesktop', 'projectEnabled', 'whaleAssistantEnabled', 'remoteWorkspaceEnabled', 'dshImEnabled', 'acpAgentsEnabled'].includes(key)) {
       if (typeof value !== 'boolean') {
         throw new TypeError(`${key} must be a boolean`);
       }
@@ -320,16 +322,17 @@ function normalizePluginRecovery(config) {
 }
 
 function normalizeDisabledPlugins(list) {
+  const { withoutAcpAgentsAliases } = require('./dsh-acp-agents-desktop');
   const { withoutDshImAliases } = require('./dsh-im-desktop');
   const { withoutDshWhaleAliases } = require('./dsh-whale-desktop');
   const { withoutDshRemoteAliases } = require('./dsh-remote-desktop');
   const { withoutUsagePanelAliases } = require('./usage-panel-preset');
   const { withoutTaskControlAliases } = require('./task-control-overlay');
-  return [...new Set(withoutTaskControlAliases(withoutDshWhaleAliases(withoutDshRemoteAliases(withoutUsagePanelAliases(withoutDshImAliases(
+  return [...new Set(withoutTaskControlAliases(withoutDshWhaleAliases(withoutDshRemoteAliases(withoutUsagePanelAliases(withoutDshImAliases(withoutAcpAgentsAliases(
     (Array.isArray(list) ? list : [])
       .map((name) => String(name || '').trim())
       .filter(Boolean),
-  ))))))];
+  )))))))];
 }
 
 /** A stored proxy that no longer parses is dropped rather than breaking every update check.
@@ -342,6 +345,7 @@ function validUpdateProxy(value) {
 function normalizeLauncherSettings(config) {
   return {
     ...config,
+    acpAgentsEnabled: config.acpAgentsEnabled === true,
     approvalPopupEnabled: config.approvalPopupEnabled !== false,
     quitAfterStart: config.quitAfterStart !== false,
     autoStartDesktop: config.autoStartDesktop !== false,

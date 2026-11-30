@@ -51,6 +51,7 @@ import { ApprovalPopupRow } from './ApprovalPopupRow.tsx'
 import { ProjectRow, type ProjectRowInjected } from './ProjectRow.tsx'
 import { RemoteWorkspaceRow } from './RemoteWorkspaceRow.tsx'
 import { DshImRow } from './DshImRow.tsx'
+import { AcpAgentsRow } from './AcpAgentsRow.tsx'
 import { PetSection, type PetSectionInjected } from './PetSection.tsx'
 import { AboutSection, type AboutSectionInjected } from './AboutSection.tsx'
 import { HarnessRestartRow } from './HarnessRestartRow.tsx'
@@ -465,6 +466,12 @@ export function apply(ctx: ClientContext): void {
       order: 81,
       locale: NS,
     }, RemoteWorkspaceRow))
+    ctx.slots.inject('settings.features.item', () => ctx.slots.register({
+      name: 'settings.features.item',
+      id: 'acp-agents',
+      order: 82,
+      locale: NS,
+    }, AcpAgentsRow))
     ctx.slots.inject('settings.features.item', () => ctx.slots.register({
       name: 'settings.features.item',
       id: 'whale-assistant',

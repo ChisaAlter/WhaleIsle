@@ -86,3 +86,23 @@ for (const refused of [false, true]) {
     assert.equal(importGuard.isMaintenanceHeld(), false);
   });
 }
+
+for (const refused of [false, true]) {
+  test(`the ACP agents toggle restarts Harness and ${refused ? 'restores its value on refusal' : 'keeps the new value on success'}`, async () => {
+    const config = store({ acpAgentsEnabled: false });
+    let restarts = 0;
+    const saved = await applyRendererConfigPatch({ acpAgentsEnabled: true }, {
+      harness: {}, configIO: config.io, waitForRestart: true,
+      startHarness: async () => {
+        restarts++;
+        assert.equal(config.read().acpAgentsEnabled, true);
+        return refused ? { proceeded: false, code: 'cancelled' } : undefined;
+      },
+    });
+    assert.equal(restarts, 1);
+    assert.equal(saved.acpAgentsEnabled, !refused);
+    assert.equal(config.read().acpAgentsEnabled, !refused);
+    assert.equal(saved.restartCancelled, refused ? true : undefined);
+    assert.equal(importGuard.isMaintenanceHeld(), false);
+  });
+}

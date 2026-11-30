@@ -280,6 +280,18 @@ function acpModelReasoning(model, configuredModel = model) {
     efforts
   };
 }
+function normalizeModelIdentity(value) {
+  return String(value || "").toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, "");
+}
+function shouldShowModelSubId(name2, id) {
+  const cleanId = String(id || "").trim();
+  const cleanName = String(name2 || "").trim();
+  if (!cleanId || !cleanName || cleanId === cleanName) return false;
+  const normId = normalizeModelIdentity(cleanId);
+  const normName = normalizeModelIdentity(cleanName);
+  if (!normId || !normName) return true;
+  return normId !== normName;
+}
 function parseModelDisplay(name2, id = name2) {
   const full = String(name2 || id || "");
   const slash = full.indexOf("/");
@@ -3004,7 +3016,7 @@ function renderModelRow({ model, onToggleFavorite, onToggleVisible, t }) {
         model.favorite ? "\u2605" : "\u2606"
       ),
       h("span", { className: "dsh-acp-model-name" }, model.name || model.id),
-      model.name && model.name !== model.id ? h("span", { className: "dsh-acp-model-id" }, model.id) : null,
+      shouldShowModelSubId(model.name, model.id) ? h("span", { className: "dsh-acp-model-id" }, model.id) : null,
       model.discovered ? h("span", { className: "dsh-acp-badge" }, t("models.discovered")) : null
     ),
     h(
@@ -4270,17 +4282,28 @@ function computeMenuPos(triggerEl, menuEl, current) {
   const rect = triggerEl?.getBoundingClientRect();
   if (!rect) return current;
   const MARGIN = 12;
+  const GAP = 8;
+  const MAX_HEIGHT = 480;
+  const MIN_ABOVE_HEIGHT = 220;
   const topMargin = resolveOverlayTopMargin(MARGIN);
   const lw = menuEl?.offsetWidth ?? 0;
-  const lh = menuEl?.offsetHeight ?? 0;
   let x = rect.left;
-  let y = rect.top - 8 - lh;
   if (lw > 0) x = Math.max(MARGIN, Math.min(x, window.innerWidth - lw - MARGIN));
-  if (lh > 0) {
-    const maxTop = Math.max(topMargin, window.innerHeight - lh - MARGIN);
-    y = Math.max(topMargin, Math.min(y, maxTop));
+  x = Math.max(0, Math.round(x));
+  const availableAbove = Math.floor(rect.top - GAP - topMargin);
+  const availableBelow = Math.floor(window.innerHeight - rect.bottom - GAP - MARGIN);
+  const placeBelow = availableAbove < MIN_ABOVE_HEIGHT && availableBelow > availableAbove;
+  let next;
+  if (placeBelow) {
+    const top = Math.max(topMargin, Math.round(rect.bottom + GAP));
+    const maxHeight = Math.max(0, Math.min(MAX_HEIGHT, window.innerHeight - top - MARGIN));
+    next = { left: x, top, maxHeight };
+  } else {
+    const bottom = Math.max(MARGIN, Math.round(window.innerHeight - rect.top + GAP));
+    const maxHeight = Math.max(0, Math.min(MAX_HEIGHT, window.innerHeight - bottom - topMargin));
+    next = { left: x, bottom, maxHeight };
   }
-  return current?.left === x && current?.top === y ? current : { left: x, top: y };
+  return current?.left === next.left && current?.top === next.top && current?.bottom === next.bottom && current?.maxHeight === next.maxHeight ? current : next;
 }
 function buildTriggerAria({ waiting, current, isExternalAgent, agentDisplayName, rawModelLabel, effortLabel, t }) {
   if (waiting) return t("trigger.loading");
@@ -4520,7 +4543,9 @@ function resolveCurrentEffortLabel(selected, rowEfforts, current, model) {
 }
 function renderRowRouteBadge(parsed, model) {
   if (parsed.route) return h("span", { className: "dsh-acp-ms-route-pill" }, parsed.route);
-  if (model.id !== model.name) return h("span", { className: "dsh-acp-ms-option-sub" }, model.id);
+  if (shouldShowModelSubId(parsed.title, model.id)) {
+    return h("span", { className: "dsh-acp-ms-option-sub" }, model.id);
+  }
   return null;
 }
 function renderRowIdleMeta(currentEffortLabel, idx, shortcutPrefix, checkNode) {
@@ -4584,7 +4609,7 @@ function renderPickerModelRow({
         tabIndex: -1,
         disabled: busy,
         className: "dsh-acp-ms-option-main",
-        title: model.name,
+        title: shouldShowModelSubId(parsed.full, model.id) ? `${parsed.full} (${model.id})` : parsed.full,
         onFocus: () => setHighlightedIndex(idx),
         onClick: () => void chooseModel(selection, cat)
       },
@@ -4931,6 +4956,7 @@ function usePickerEffects({
   editableOptionsCount,
   activeModelIndex,
   effectiveActiveTab,
+  detailPane,
   query,
   rpc,
   loadRef,
@@ -5023,6 +5049,10 @@ function usePickerEffects({
       window.removeEventListener("resize", place);
     };
   }, [available, mounted, open]);
+  useLayoutEffect(() => {
+    if (!available || !mounted || !open) return;
+    setMenuPos((current) => computeMenuPos(triggerRef.current, menuRef.current, current));
+  }, [available, mounted, open, effectiveActiveTab, detailPane]);
 }
 function buildLoadToastText(state, t) {
   return [
@@ -5444,6 +5474,7 @@ function AgentModelSelect(props) {
     editableOptionsCount: preview.editableOptions.length,
     activeModelIndex: preview.activeModelIndex,
     effectiveActiveTab,
+    detailPane,
     query,
     rpc,
     loadRef,

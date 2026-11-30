@@ -737,6 +737,34 @@ test('remote workspace can be disabled without mounting its overlay', async () =
   assert.ok(f.dsh.logs.some((line) => /dsh-remote 已按设置关闭/.test(line)));
 });
 
+test('external ACP agents overlay stays off by default and mounts when acpAgentsEnabled is true', async () => {
+  const acpOverlay = 'C:/profiles/web/desktop-plugins/dsh-acp-agents/desktop-dsh-acp-agents.patch.yml';
+  const calls = [];
+  const offFixture = fixture({
+    ensureDesktopAcpAgents: (options) => {
+      calls.push(options);
+      return options?.enabled ? { ok: true, added: true, overlayFile: acpOverlay } : { ok: true, added: false, disabled: true };
+    },
+  });
+  await offFixture.controller.start();
+  assert.deepEqual(calls, [{ enabled: false }]);
+  assert.ok(!offFixture.dsh.startOptions[0].patchFiles.includes(acpOverlay));
+  assert.ok(offFixture.dsh.logs.some((line) => /外部 ACP 智能体插件已按设置关闭/.test(line)));
+
+  calls.length = 0;
+  const onFixture = fixture({
+    initialConfig: { acpAgentsEnabled: true },
+    ensureDesktopAcpAgents: (options) => {
+      calls.push(options);
+      return options?.enabled ? { ok: true, added: true, overlayFile: acpOverlay } : { ok: true, added: false, disabled: true };
+    },
+  });
+  await onFixture.controller.start();
+  assert.deepEqual(calls, [{ enabled: true }]);
+  assert.ok(onFixture.dsh.startOptions[0].patchFiles.includes(acpOverlay));
+  assert.ok(onFixture.dsh.logs.some((line) => /已接入外部 ACP 智能体插件/.test(line)));
+});
+
 test('remote workspace is ensured before disabled bundles and Harness spawn', async () => {
   const events = [];
   const remoteOverlay = 'C:/profiles/web/desktop-plugins/dsh-remote/desktop-dsh-remote.patch.yml';

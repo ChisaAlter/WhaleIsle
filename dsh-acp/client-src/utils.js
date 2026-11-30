@@ -197,6 +197,22 @@ export function railTabLabel(tab) {
   return String(tab.label || 'AI').slice(0, 2).toUpperCase();
 }
 
+function normalizeModelIdentity(value) {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\u4e00-\u9fff]+/g, '');
+}
+
+export function shouldShowModelSubId(name, id) {
+  const cleanId = String(id || '').trim();
+  const cleanName = String(name || '').trim();
+  if (!cleanId || !cleanName || cleanId === cleanName) return false;
+  const normId = normalizeModelIdentity(cleanId);
+  const normName = normalizeModelIdentity(cleanName);
+  if (!normId || !normName) return true;
+  return normId !== normName;
+}
+
 export function parseModelDisplay(name, id = name) {
   const full = String(name || id || '');
   const slash = full.indexOf('/');
