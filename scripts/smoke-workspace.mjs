@@ -144,6 +144,14 @@ export function writeSmokeConfig(userData, workspace, port) {
     remoteEnabled: false,
     // The product default is off; smoke steps drive the assistant entry point.
     whaleAssistantEnabled: true,
+    // Keep automated smoke/QA runs deterministic and offline: do not fire the
+    // 5s idle GitHub Star card, which probes GitHub and covers the composer
+    // send button at narrow viewports (e.g. macOS 960px chrome verification).
+    starPrompt: {
+      starredAt: '',
+      dismissedForever: true,
+      snoozedUntil: '',
+    },
   }, null, 2))
 }
 
