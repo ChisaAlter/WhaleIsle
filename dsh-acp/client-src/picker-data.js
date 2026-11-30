@@ -168,17 +168,36 @@ export function computeMenuPos(triggerEl, menuEl, current) {
   const rect = triggerEl?.getBoundingClientRect();
   if (!rect) return current;
   const MARGIN = 12;
+  const GAP = 8;
+  const MAX_HEIGHT = 480;
+  const MIN_ABOVE_HEIGHT = 220;
   const topMargin = resolveOverlayTopMargin(MARGIN);
   const lw = menuEl?.offsetWidth ?? 0;
-  const lh = menuEl?.offsetHeight ?? 0;
   let x = rect.left;
-  let y = rect.top - 8 - lh;
   if (lw > 0) x = Math.max(MARGIN, Math.min(x, window.innerWidth - lw - MARGIN));
-  if (lh > 0) {
-    const maxTop = Math.max(topMargin, window.innerHeight - lh - MARGIN);
-    y = Math.max(topMargin, Math.min(y, maxTop));
+  x = Math.max(0, Math.round(x));
+
+  const availableAbove = Math.floor(rect.top - GAP - topMargin);
+  const availableBelow = Math.floor(window.innerHeight - rect.bottom - GAP - MARGIN);
+  const placeBelow = availableAbove < MIN_ABOVE_HEIGHT && availableBelow > availableAbove;
+
+  let next;
+  if (placeBelow) {
+    const top = Math.max(topMargin, Math.round(rect.bottom + GAP));
+    const maxHeight = Math.max(0, Math.min(MAX_HEIGHT, window.innerHeight - top - MARGIN));
+    next = { left: x, top, maxHeight };
+  } else {
+    const bottom = Math.max(MARGIN, Math.round(window.innerHeight - rect.top + GAP));
+    const maxHeight = Math.max(0, Math.min(MAX_HEIGHT, window.innerHeight - bottom - topMargin));
+    next = { left: x, bottom, maxHeight };
   }
-  return current?.left === x && current?.top === y ? current : { left: x, top: y };
+
+  return current?.left === next.left
+    && current?.top === next.top
+    && current?.bottom === next.bottom
+    && current?.maxHeight === next.maxHeight
+    ? current
+    : next;
 }
 
 function buildTriggerAria({ waiting, current, isExternalAgent, agentDisplayName, rawModelLabel, effortLabel, t }) {

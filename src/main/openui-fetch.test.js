@@ -36,7 +36,7 @@ test('owned image-search uses Electron networking and retains JSON, successful c
   const route = loadResource(t, async (input, init) => {
     calls++;
     assert.ok(init.signal instanceof AbortSignal);
-    assert.match(init.headers['User-Agent'], /^WhaleIsle\/WhaleUI/);
+    assert.match(init.headers['User-Agent'], /^Wisle\/WhaleUI/);
     if (failed) return new Response('', { status: 503 });
     const url = new URL(input);
     assert.ok(['en.wikipedia.org', 'commons.wikimedia.org'].includes(url.hostname));

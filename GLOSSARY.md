@@ -1,4 +1,4 @@
-# WhaleIsle 产品领域
+# Wisle 产品领域
 
 这些术语区分用户目标、执行过程、账户身份与端云协同边界。Project 下一版目标见 [简化与 Super Agent 设计](docs/superpowers/specs/2026-11-13-project-superagent-redesign.md)（当前开发方向）；[旧设计归档](docs/superpowers/ARCHIVE.md#2026-10-08-project-product-redesign) 保留为历史参考。端云架构决策见 [路线 B 决策记录](docs/decisions/proposed/2026-11-29-whaleisle-cloud-route-b.md)。
 
@@ -34,8 +34,8 @@ _Avoid_: 把历史完成等同于当前有效
 
 ## 账户与端云协同（Account & Cloud）
 
-**鲸屿账号（WhaleIsle Account）**：
-用户在 WhaleIsle 官方云或自建 `WhaleIsle-Cloud` 服务器上的主身份，承载跨端会话、常驻 Bot、配对设备与云同步凭据归属；入口固定在侧栏底栏与 `设置 -> 账户`。未登录鲸屿账号时桌面端保持纯本地完整可用。
+**鲸屿账号（Wisle Account）**：
+用户在 Wisle 官方云或自建 `WhaleIsle-Cloud` 服务器上的主身份，承载跨端会话、常驻 Bot、配对设备与云同步凭据归属；入口固定在侧栏底栏与 `设置 -> 账户`。未登录鲸屿账号时桌面端保持纯本地完整可用。
 _Avoid_: 与模型推理供应商账号（如 DeepSeek 账号）混为一谈
 
 **模型连接与 DeepSeek 账号（Model Connection & DeepSeek Account）**：

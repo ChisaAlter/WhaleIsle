@@ -102,7 +102,7 @@ function summarizeMetrics(result) {
  * @returns {string}
  */
 export function formatScorecard(report) {
-  const headerParts = [`WhaleIsle Eval Harness (${report.mode})`];
+  const headerParts = [`Wisle Eval Harness (${report.mode})`];
   if (report.model) headerParts.push(`model=${report.model}`);
   const lines = [
     headerParts.join(' | '),

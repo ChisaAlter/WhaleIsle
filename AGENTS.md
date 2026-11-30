@@ -1,4 +1,4 @@
-# WhaleIsle
+# Wisle
 
 Electron desktop shell around DeepSeek Harness (`vendor/deepseek-harness`).
 

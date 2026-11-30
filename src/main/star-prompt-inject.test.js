@@ -456,7 +456,7 @@ test('renders zh and en copy across visible, starring, error, browser fallback, 
   assert.ok(card);
   assert.equal(card.getAttribute('role'), 'region');
   assert.equal(card.getAttribute('aria-modal'), null);
-  assert.ok(card.textContent.includes('给 WhaleIsle 点颗 Star'));
+  assert.ok(card.textContent.includes('给 Wisle 点颗 Star'));
   assert.ok(card.textContent.includes('你的支持会帮助更多开发者发现这个项目。'));
   const avatar = card.querySelector('.dshd-sp-avatar');
   assert.ok(avatar);
@@ -508,7 +508,7 @@ test('renders zh and en copy across visible, starring, error, browser fallback, 
   assert.deepEqual(env.actionCalls.at(-1), { type: 'open-browser' });
 
   env.pushView({ visible: true, phase: 'error', mode: 'browser', locale: 'en', errorCode: 'request-failed' });
-  assert.ok(card.textContent.includes('Star WhaleIsle'));
+  assert.ok(card.textContent.includes('Star Wisle'));
   assert.ok(card.textContent.includes('Your star helps more developers discover the project.'));
   assert.equal(card.querySelector('.dshd-sp-error').textContent, 'Request failed. Open GitHub to star.');
   assert.equal(card.querySelector('.dshd-sp-primary').textContent, 'Open GitHub to Star');
@@ -591,7 +591,7 @@ test('late getStarPromptState resolution does not overwrite newer onStarPromptCh
   env.pushView({ visible: true, phase: 'visible', mode: 'direct', locale: 'en', errorCode: '' });
   let card = env.document.getElementById('dshd-star-prompt-card');
   assert.ok(card);
-  assert.ok(card.textContent.includes('Star WhaleIsle'));
+  assert.ok(card.textContent.includes('Star Wisle'));
 
   resolveInitial({ visible: false, phase: 'hidden', mode: 'direct', locale: 'zh', errorCode: '' });
   await env.flushMicrotasks();
@@ -599,5 +599,5 @@ test('late getStarPromptState resolution does not overwrite newer onStarPromptCh
   card = env.document.getElementById('dshd-star-prompt-card');
   assert.ok(card);
   assert.equal(card.getAttribute('data-state'), 'open');
-  assert.ok(card.textContent.includes('Star WhaleIsle'));
+  assert.ok(card.textContent.includes('Star Wisle'));
 });

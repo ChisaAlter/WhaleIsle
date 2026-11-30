@@ -1,4 +1,4 @@
-/** WhaleIsle's running mascot beside the live Turn status. */
+/** Wisle's running mascot beside the live Turn status. */
 import css from './ChatView.module.css'
 
 /**

@@ -35,9 +35,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -47,7 +50,7 @@ import androidx.core.view.WindowCompat
 
 @Composable
 internal fun WhaleAvatar(modifier: Modifier = Modifier) {
-    Image(painterResource(R.drawable.whale_head), "WhaleIsle", modifier)
+    Image(painterResource(R.drawable.whale_head), "Wisle", modifier)
 }
 
 @Composable
@@ -56,10 +59,15 @@ internal fun WhaleWordmark(modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         WhaleAvatar(Modifier.size(44.dp))
         Column {
-            Row {
-                Text("Whale", color = colors.labelPrimary, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold)
-                Text("Isle", color = colors.buttonInfoFill, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold)
-            }
+            Text(
+                text = buildAnnotatedString {
+                    withStyle(SpanStyle(color = colors.labelPrimary)) { append("W") }
+                    withStyle(SpanStyle(color = colors.buttonInfoFill)) { append("isle") }
+                },
+                fontSize = 20.sp,
+                lineHeight = 26.sp,
+                fontWeight = FontWeight.Bold,
+            )
             Text("BASED ON DEEPSEEK HARNESS", color = colors.labelTertiary, fontSize = 8.sp, lineHeight = 14.sp)
         }
     }

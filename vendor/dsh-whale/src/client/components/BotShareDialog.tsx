@@ -429,8 +429,8 @@ function tryParsePackageText(rawText: string, locale: 'zh-CN' | 'en-US'): {
       return {
         review: null,
         error: locale === 'zh-CN'
-          ? '该分享包版本较新，请升级 WhaleIsle 后再导入。'
-          : 'This bot package requires a newer version of WhaleIsle.',
+          ? '该分享包版本较新，请升级 Wisle 后再导入。'
+          : 'This bot package requires a newer version of Wisle.',
       };
     }
     return {

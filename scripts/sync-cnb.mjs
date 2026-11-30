@@ -71,7 +71,7 @@ export async function validateMirrorAssets(release, directory) {
     files.push({ file, name: asset.name, size: info.size, sha512: await fileHash(file) })
   }
   const version = tag.slice(1)
-  const setup = join(directory, 'Whale-Isle-Setup-' + version + '.exe')
+  const setup = join(directory, 'Wisle-Setup-' + version + '.exe')
   await validateReleaseAssets({ assetDir: directory, releaseTag: tag, packageVersion: version, expectedSetupSha256: await fileHash(setup, 'sha256') })
   const sums = await readFile(join(directory, 'SHA512SUMS.txt'), 'utf8')
   const expectedSums = new Map(sums.trim().split(/\r?\n/).map(line => {
@@ -143,11 +143,11 @@ export async function supplementMacosMirror({ release, directory, sha, request, 
       release.target_commitish !== sha) throw new Error('Mac supplement requires a stable release on the source commit')
   const tag = release.tag_name
   const version = tag.slice(1)
-  const macName = 'Whale-Isle-' + version + '-mac-arm64.dmg'
+  const macName = 'Wisle-' + version + '-mac-arm64.dmg'
   if (expectedMacos?.name !== macName || !Number.isSafeInteger(expectedMacos.size) || expectedMacos.size <= 0 ||
       !/^[a-f0-9]{128}$/.test(expectedMacos.sha512)) throw new Error('Verified source Mac artifact is required')
   const files = await validateMirrorAssets(release, directory)
-  const windowsNames = ['Whale-Isle-Setup-' + version + '.exe', 'Whale-Isle-Setup-' + version + '.exe.blockmap', 'latest.yml']
+  const windowsNames = ['Wisle-Setup-' + version + '.exe', 'Wisle-Setup-' + version + '.exe.blockmap', 'latest.yml']
   const names = [...windowsNames, 'SHA512SUMS.txt', macName]
   if (files.length !== names.length || files.some(file => !names.includes(file.name))) {
     throw new Error('Mac supplement has unexpected GitHub assets')

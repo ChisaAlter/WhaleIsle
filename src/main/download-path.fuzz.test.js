@@ -33,7 +33,7 @@ const nameArb = fc.oneof(
   fc.constantFrom(
     '..', '.', '...', 'a/b/c.txt', '..\\..\\evil.exe', 'C:\\win\\x.exe',
     'con', 'CON.txt', 'nul', 'lpt1.png', 'com2', 'file.', 'file ', ' . ',
-    'Whale-Isle-Setup.exe', 'release.tar.gz', 'a'.repeat(400), '', '  ',
+    'Wisle-Setup.exe', 'release.tar.gz', 'a'.repeat(400), '', '  ',
   ),
 );
 
@@ -91,7 +91,7 @@ test('fullInstallerPath keeps dot-only, empty and reserved asset names inside up
     assertCleanName(path.basename(result), assetName);
   }
   // A missing asset name still falls back to the default installer name.
-  assert.equal(fullInstallerPath({}, { userDataDir }), path.join(updatesDir, 'Whale-Isle-Setup.exe'));
+  assert.equal(fullInstallerPath({}, { userDataDir }), path.join(updatesDir, 'Wisle-Setup.exe'));
 });
 
 test('update-center paths() keeps hostile asset names inside updates/', async () => {
@@ -141,7 +141,7 @@ test('delta install writes the artifact inside the delta directory', async () =>
 
 test('fullInstallerPath stays inside the updates directory', () => {
   const assetArb = fc.oneof(nameArb, fc.constantFrom(
-    'Whale-Isle-Setup-1.2.3.exe', 'Whale-Isle-delta-1.0-2.0.zip', 'SHA512SUMS.txt',
+    'Wisle-Setup-1.2.3.exe', 'Wisle-delta-1.0-2.0.zip', 'SHA512SUMS.txt',
   ));
   fuzzAssert(fc.property(assetArb, fc.string({ unit: fc.constantFrom('u', '/', 'x', '.', '-'), minLength: 1, maxLength: 12 }),
     (assetName, ud) => {

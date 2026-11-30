@@ -144,7 +144,7 @@ test('development CI produces assets; release has no rebuild and no PR trigger',
   assert.deepEqual(ci.on.push.branches, ['main'])
   const commands = ci.jobs.windows.steps.map(s => s.run)
   assert.ok(commands.indexOf('npm run dist') < commands.indexOf('npm run smoke:packaged'))
-  const upload = ci.jobs.windows.steps.find(s => s.with?.name === 'Whale-Isle-windows-x64')
+  const upload = ci.jobs.windows.steps.find(s => s.with?.name === 'Wisle-windows-x64')
   assert.equal(upload.with['if-no-files-found'], 'error')
   assert.ok(release.on.workflow_run.workflows.includes(ci.name))
   assert.deepEqual(release.on.workflow_run.branches, ['main'])

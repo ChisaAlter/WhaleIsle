@@ -9,6 +9,7 @@ import {
   copyTextToClipboard,
   parseModelDisplay,
   shortEffortLabel,
+  shouldShowModelSubId,
 } from '../client-src/utils.js';
 import { handlePickerKeyDown, computeMenuPos, resolveOverlayTopMargin } from '../client-src/picker-data.js';
 import { PICKER_CSS } from '../client-src/styles-picker.js';
@@ -260,7 +261,7 @@ test('handlePickerKeyDown lets ArrowLeft/Home/End edit non-empty search text and
   assert.equal(closed, 0);
 });
 
-test('computeMenuPos clamps to non-negative coordinates on narrow viewports', () => {
+test('computeMenuPos anchors upward with dynamic maxHeight above trigger and falls back below when needed', () => {
   const prevWin = globalThis.window;
   globalThis.window = { innerWidth: 320, innerHeight: 400 };
   try {
@@ -269,14 +270,24 @@ test('computeMenuPos clamps to non-negative coordinates on narrow viewports', ()
       { offsetWidth: 640, offsetHeight: 500 },
     );
     assert.ok(pos.left >= 0, `left must not be negative: ${pos.left}`);
-    assert.ok(pos.top >= 0, `top must not be negative: ${pos.top}`);
+    assert.equal(pos.top, 68, 'narrow viewport near top flips below trigger');
+    assert.equal(pos.bottom, undefined);
+    assert.equal(pos.maxHeight, 320);
+
+    const posAboveSmall = computeMenuPos(
+      { getBoundingClientRect: () => ({ left: 20, right: 120, top: 320, bottom: 350 }) },
+      { offsetWidth: 280, offsetHeight: 200 },
+    );
+    assert.equal(posAboveSmall.bottom, 88);
+    assert.equal(posAboveSmall.top, undefined);
+    assert.equal(posAboveSmall.maxHeight, 300);
   } finally {
     if (prevWin === undefined) delete globalThis.window;
     else globalThis.window = prevWin;
   }
 });
 
-test('computeMenuPos and PICKER_CSS respect --dsh-frame-overlay-top and --dsh-frame-top-clearance titlebar safe margin', () => {
+test('computeMenuPos and PICKER_CSS respect --dsh-frame-overlay-top and never extend down over mid-viewport triggers', () => {
   const prevWin = globalThis.window;
   const prevDoc = globalThis.document;
   const prevGetComputedStyle = globalThis.getComputedStyle;
@@ -292,22 +303,35 @@ test('computeMenuPos and PICKER_CSS respect --dsh-frame-overlay-top and --dsh-fr
     getPropertyValue: (name) => cssVars[name] ?? '',
   });
   try {
-    // Reproduces 1441x912 where rect.top - 8 - 480 = 45 < 48px titlebar; must clamp to 68px.
+    // Mid-viewport trigger (e.g. New Session welcome screen): available above is 460 - 8 - 68 = 384px.
+    // Anchoring via bottom + maxHeight prevents a tall tab switch (e.g. Antigravity) from extending
+    // downward over the trigger button.
     const pos = computeMenuPos(
-      { getBoundingClientRect: () => ({ left: 809, right: 980, top: 533, bottom: 561 }) },
-      { offsetWidth: 620, offsetHeight: 480 },
+      { getBoundingClientRect: () => ({ left: 809, right: 980, top: 460, bottom: 488 }) },
+      { offsetWidth: 448, offsetHeight: 480 },
     );
-    assert.equal(pos.top, 68);
     assert.equal(pos.left, 809);
+    assert.equal(pos.top, undefined);
+    assert.equal(pos.bottom, 460); // innerHeight (912) - rect.top (460) + 8 = 460 -> menu bottom = 452
+    assert.equal(pos.maxHeight, 384); // keeps top >= 68px and bottom === rect.top - 8
+
+    // When trigger sits lower, full 480px height fits cleanly above trigger.
+    const posLower = computeMenuPos(
+      { getBoundingClientRect: () => ({ left: 809, right: 980, top: 820, bottom: 848 }) },
+      { offsetWidth: 448, offsetHeight: 480 },
+    );
+    assert.equal(posLower.bottom, 100);
+    assert.equal(posLower.maxHeight, 480);
 
     // Fallback when --dsh-frame-overlay-top is an unresolved calc() and --dsh-frame-top-clearance is 48px.
     cssVars = { '--dsh-frame-overlay-top': '', '--dsh-frame-top-clearance': '48px' };
     assert.equal(resolveOverlayTopMargin(12), 68);
     const posFallback = computeMenuPos(
       { getBoundingClientRect: () => ({ left: 640, right: 800, top: 500, bottom: 528 }) },
-      { offsetWidth: 620, offsetHeight: 480 },
+      { offsetWidth: 448, offsetHeight: 480 },
     );
-    assert.equal(posFallback.top, 68);
+    assert.equal(posFallback.bottom, 420);
+    assert.equal(posFallback.maxHeight, 424);
 
     // Fullscreen collapses titlebar clearance to 20px inset.
     fullscreen = true;
@@ -625,4 +649,61 @@ test('AgentModelSelect closes immediately when choosing a model, re-selecting cu
     assert.equal(submitted.length, 1);
     assert.equal(states[0], false, 'Ctrl+digit shortcut must auto-close');
   }
+});
+
+test('shouldShowModelSubId suppresses slugified duplicate IDs in picker rows while keeping distinct aliases/ids', () => {
+  assert.equal(shouldShowModelSubId('Gemini 4 Argon (High)', 'gemini-4-argon-high'), false);
+  assert.equal(shouldShowModelSubId('Gemini 3.8 Flash (High)', 'gemini-3.8-flash-high'), false);
+  assert.equal(shouldShowModelSubId('Claude Sonnet 4.6', 'claude-sonnet-4-6'), false);
+  assert.equal(shouldShowModelSubId('SWE-1.6', 'swe-1-6'), false);
+  assert.equal(shouldShowModelSubId('o3', 'o3'), false);
+
+  assert.equal(shouldShowModelSubId('GPT-5.4', 'gpt-5-4-none'), true);
+  assert.equal(shouldShowModelSubId('DeepSeek V4 Pro', 'deepseek-v4-pro-high'), true);
+  assert.equal(shouldShowModelSubId('主力编码模型', 'claude-opus-4-6'), true);
+
+  const states = [
+    true, // open
+    'acp:antigravity', // activeTab
+    [
+      {
+        id: 'antigravity',
+        name: 'Antigravity',
+        badge: 'Google DeepMind',
+        enabled: true,
+        models: [
+          { id: 'gemini-4-argon-high', name: 'Gemini 4 Argon (High)' },
+          { id: 'gpt-5-4-none', name: 'GPT-5.4' },
+        ],
+      },
+    ],
+    '',
+    null,
+    false,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+  ];
+  const mounted = mountClientBundle({ states });
+  const selector = mounted.registered.get('conversation.input.model').component;
+  const wrapped = selector({
+    sessionId: 's1',
+    available: true,
+    directory: { subscribe: () => () => {}, getSnapshot: () => ({ status: 'ready', groups: [], failures: [], pending: null }) },
+    load: async () => {},
+    select: async () => ({ ok: true }),
+    rpc: async () => ({ agents: [] }),
+    openAgentSettings: () => true,
+    t: (k) => k,
+    renderHostOptions: () => [],
+  });
+  mounted.resetCursor();
+  const tree = wrapped.type(wrapped.props);
+  const subBadges = collectNodes(tree)
+    .filter((n) => n.props?.className === 'dsh-acp-ms-option-sub')
+    .flatMap((n) => n.children);
+  assert.deepEqual(subBadges, ['gpt-5-4-none']);
 });

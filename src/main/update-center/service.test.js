@@ -22,7 +22,7 @@ function compareVersions(a, b) {
 function release(version, extra = {}) {
   return {
     version, tag: `v${version}`, notes: `notes ${version}`, publishedAt: '2026-10-29',
-    assetName: `Whale-Isle-Setup-${version}.exe`, assetUrl: `https://example.test/${version}.exe`,
+    assetName: `Wisle-Setup-${version}.exe`, assetUrl: `https://example.test/${version}.exe`,
     assetSize: 1000, checksumUrl: 'https://example.test/SHA512SUMS.txt',
     blockmapUrl: 'https://example.test/a.blockmap', updaterMetadataUrl: 'https://example.test/latest.yml',
     ...extra,
@@ -158,7 +158,7 @@ test('a paused full download resumes from the bytes on disk, also after a restar
   const paused = await first.command('pause');
   assert.equal(paused.phase, 'paused');
   assert.equal(paused.userPaused, true);
-  assert.equal(fs.statSync(path.join(f.dir, 'updates', 'Whale-Isle-Setup-0.3.13.exe.part')).size, 400);
+  assert.equal(fs.statSync(path.join(f.dir, 'updates', 'Wisle-Setup-0.3.13.exe.part')).size, 400);
   // A new process restores the paused job; a background check leaves it paused.
   const second = f.make();
   second.start();
@@ -171,7 +171,7 @@ test('a paused full download resumes from the bytes on disk, also after a restar
   const ready = await settle(second, ['ready', 'error']);
   assert.equal(ready.phase, 'ready');
   assert.deepEqual(f.calls.download.map((call) => call.offset), [0, 400]);
-  assert.ok(fs.readFileSync(path.join(f.dir, 'updates', 'Whale-Isle-Setup-0.3.13.exe')).equals(f.payload));
+  assert.ok(fs.readFileSync(path.join(f.dir, 'updates', 'Wisle-Setup-0.3.13.exe')).equals(f.payload));
 });
 
 test('cancel discards the partial download', async (t) => {
@@ -184,7 +184,7 @@ test('cancel discards the partial download', async (t) => {
   for (let i = 0; i < 200 && (center.snapshot().progress?.received || 0) < 300; i++) await tick();
   const view = await center.command('cancel');
   assert.equal(view.phase, 'available');
-  assert.equal(fs.existsSync(path.join(f.dir, 'updates', 'Whale-Isle-Setup-0.3.13.exe.part')), false);
+  assert.equal(fs.existsSync(path.join(f.dir, 'updates', 'Wisle-Setup-0.3.13.exe.part')), false);
 });
 
 test('up to date clears the job and removes old installers', async (t) => {
@@ -192,7 +192,7 @@ test('up to date clears the job and removes old installers', async (t) => {
   f.control.release = release('0.3.12');
   const updates = path.join(f.dir, 'updates');
   fs.mkdirSync(updates, { recursive: true });
-  for (const name of ['Whale-Isle-Setup-0.3.8.exe', 'Whale-Isle-Setup-0.3.11.exe', 'x.exe.part', 'keep.txt']) {
+  for (const name of ['Wisle-Setup-0.3.8.exe', 'Wisle-Setup-0.3.11.exe', 'x.exe.part', 'keep.txt']) {
     fs.writeFileSync(path.join(updates, name), 'x');
   }
   const center = f.make();
@@ -334,7 +334,7 @@ test('a corrupted ready installer is discarded at install time instead of launch
   center.start();
   await center.command('check');
   await settle(center, ['ready', 'error']);
-  fs.writeFileSync(path.join(f.dir, 'updates', 'Whale-Isle-Setup-0.3.13.exe'), 'tampered');
+  fs.writeFileSync(path.join(f.dir, 'updates', 'Wisle-Setup-0.3.13.exe'), 'tampered');
   const view = await center.command('install');
   assert.equal(view.phase, 'error');
   assert.equal(f.calls.install.length, 0);
@@ -363,7 +363,7 @@ test('a locked download file cannot trap the center in a busy phase', async (t) 
   await center.command('check');
   for (let i = 0; i < 200 && (center.snapshot().progress?.received || 0) < 300; i++) await tick();
   assert.equal((await center.command('pause')).phase, 'paused');
-  const final = path.join(f.dir, 'updates', 'Whale-Isle-Setup-0.3.13.exe');
+  const final = path.join(f.dir, 'updates', 'Wisle-Setup-0.3.13.exe');
   const partial = `${final}.part`;
   assert.equal(fs.existsSync(partial), true);
   // A scanner or indexer holding the file makes rmSync throw EBUSY/EPERM.

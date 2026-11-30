@@ -404,7 +404,7 @@ async function baseFixture(t, { cached = 'wrong private build', source = 'offici
   const cacheDir = path.join(dir, 'actual-configured-cache');
   const pendingDir = path.join(cacheDir, 'pending');
   const userDataPath = path.join(dir, 'profile');
-  const assetName = 'Whale-Isle-Setup-1.0.0.exe';
+  const assetName = 'Wisle-Setup-1.0.0.exe';
   fs.mkdirSync(pendingDir, { recursive: true });
   fs.mkdirSync(path.join(userDataPath, 'updates'), { recursive: true });
   const installer = path.join(cacheDir, 'installer.exe');
@@ -459,8 +459,8 @@ test('a verified reconstructed installer in the pinned pending cache also repair
 
 test('a pending future-version installer can never replace the running-version base', async (t) => {
   const fixture = await baseFixture(t, { cached: null, source: null });
-  fs.writeFileSync(path.join(fixture.pendingDir, 'Whale-Isle-Setup-1.1.0.exe'), fixture.official);
-  fs.writeFileSync(path.join(fixture.pendingDir, 'update-info.json'), JSON.stringify({ fileName: 'Whale-Isle-Setup-1.1.0.exe' }));
+  fs.writeFileSync(path.join(fixture.pendingDir, 'Wisle-Setup-1.1.0.exe'), fixture.official);
+  fs.writeFileSync(path.join(fixture.pendingDir, 'update-info.json'), JSON.stringify({ fileName: 'Wisle-Setup-1.1.0.exe' }));
   assert.equal((await prepareDifferentialBase(fixture.updater, expectedCheck, fixture.deps)).reason, 'missing-cached-installer');
   assert.equal(fs.existsSync(fixture.installer), false);
 });
@@ -585,7 +585,7 @@ test('manifest target changes stop before any installer download, including prer
 
 async function realUpdaterFixture(t, { incompatibleBlockmap = false, stallRange = false, rangeStatus = 206,
   wrongContentRange = false, wrongContentLength = false, oversizedRange = false,
-  oldAssetName = 'Whale-Isle-Setup-1.0.0.exe', fragmentedRanges = false } = {}) {
+  oldAssetName = 'Wisle-Setup-1.0.0.exe', fragmentedRanges = false } = {}) {
   const { NsisUpdater } = require('electron-updater');
   assert.equal(require('electron-updater/package.json').version, '6.8.11', 'protected seam is tested against the pinned library');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-strict-delta-'));
@@ -594,7 +594,7 @@ async function realUpdaterFixture(t, { incompatibleBlockmap = false, stallRange 
   const blocks = fragmentedRanges ? 204 : 2;
   const oldBytes = Buffer.concat(Array.from({ length: blocks }, (_, i) => i % 2 ? Buffer.alloc(blockSize, 'b') : same));
   const newBytes = Buffer.concat(Array.from({ length: blocks }, (_, i) => i % 2 ? Buffer.alloc(blockSize, 'c') : same));
-  const assetName = 'Whale-Isle-Setup-1.1.0.exe';
+  const assetName = 'Wisle-Setup-1.1.0.exe';
   const digest = crypto.createHash('sha512').update(newBytes).digest('base64');
   const blockmap = (buffer, version = '2') => ({ version, files: [{ name: 'file', offset: 0,
     sizes: Array(blocks).fill(blockSize), checksums: Array.from({ length: blocks }, (_, index) => crypto.createHash('sha256')
@@ -710,7 +710,7 @@ test('pinned NSIS updater uses the verified old release blockmap across installe
   assert.equal(result.ok, true, result.message);
   assert.deepEqual(fs.readFileSync(result.installer), f.newBytes);
   assert.ok(f.requests.some(req => req.pathname === '/Deepseek-Harness-Desktop-Setup-1.0.0.exe.blockmap'));
-  assert.equal(f.requests.some(req => req.pathname === '/Whale-Isle-Setup-1.0.0.exe.blockmap'), false);
+  assert.equal(f.requests.some(req => req.pathname === '/Wisle-Setup-1.0.0.exe.blockmap'), false);
   assert.equal(f.fullDownloads(), 0);
 });
 

@@ -5,7 +5,7 @@
   "type": "module",
   "main": "lib/index.js",
   "license": "MIT",
-  "description": "WhaleIsle Projects board: one goal, a coordinator session, parallel task workers, topic-file shared memory, and opt-in Git worktree isolation.",
+  "description": "Wisle Projects board: one goal, a coordinator session, parallel task workers, topic-file shared memory, and opt-in Git worktree isolation.",
   "exports": {
     ".": "./lib/index.js",
     "./client": "./client/client.js",

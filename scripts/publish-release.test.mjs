@@ -10,8 +10,8 @@ const sha = 'a'.repeat(40)
 const repo = 'owner/project'
 const run = { status: 'completed', conclusion: 'success', path: '.github/workflows/test.yml', head_branch: 'main',
   head_repository: { full_name: repo }, event: 'push', head_sha: sha, html_url: 'https://github.com/owner/project/actions/runs/12' }
-const artifact = { name: 'Whale-Isle-windows-x64', expired: false }
-const macosArtifact = { name: 'Whale-Isle-macos-arm64', expired: false }
+const artifact = { name: 'Wisle-windows-x64', expired: false }
+const macosArtifact = { name: 'Wisle-macos-arm64', expired: false }
 const state = () => ({ run: { ...run }, repo, sha, version: '1.2.3', latest: { tag_name: 'v1.2.2' }, existing: null, artifacts: [artifact, macosArtifact] })
 
 test('only a successful matching main build may publish', () => {
@@ -60,8 +60,8 @@ function fixture(t, { corrupt = false, failUpload = false, existing = null, tagS
   writeFileSync(join(root, '.github/release-notes.md'), '中文发布说明')
   writeFileSync(join(root, '.github/release-notes.en.md'), 'Release notes')
   const bytes = Buffer.from('installer bytes')
-  const setupName = 'Whale-Isle-Setup-1.2.3.exe'
-  const dmgName = 'Whale-Isle-1.2.3-mac-arm64.dmg'
+  const setupName = 'Wisle-Setup-1.2.3.exe'
+  const dmgName = 'Wisle-1.2.3-mac-arm64.dmg'
   const sha512 = createHash('sha512').update(bytes).digest('base64')
   const calls = []
   const downloads = []
@@ -95,7 +95,7 @@ function fixture(t, { corrupt = false, failUpload = false, existing = null, tagS
       const directory = args[args.indexOf('--dir') + 1]
       downloads.push(directory)
       mkdirSync(directory, { recursive: true })
-      if (args[args.indexOf('--name') + 1] === 'Whale-Isle-macos-arm64') {
+      if (args[args.indexOf('--name') + 1] === 'Wisle-macos-arm64') {
         writeFileSync(join(directory, dmgName), 'dmg bytes')
         return
       }
@@ -119,8 +119,8 @@ test('actual publication path validates bytes, emits updater checksums and uploa
   const result = await publish(f.options)
   assert.match(result.url, /v1.2.3$/)
   assert.equal(result.sha256, createHash('sha256').update('installer bytes').digest('hex'))
-  assert.match(f.sums(), new RegExp(createHash('sha512').update('installer bytes').digest('hex') + '  Whale-Isle-Setup-1.2.3.exe'))
-  assert.match(f.sums(), new RegExp(createHash('sha512').update('dmg bytes').digest('hex') + '  Whale-Isle-1.2.3-mac-arm64.dmg'))
+  assert.match(f.sums(), new RegExp(createHash('sha512').update('installer bytes').digest('hex') + '  Wisle-Setup-1.2.3.exe'))
+  assert.match(f.sums(), new RegExp(createHash('sha512').update('dmg bytes').digest('hex') + '  Wisle-1.2.3-mac-arm64.dmg'))
   const upload = f.calls.findIndex(([name, args]) => name === 'gh' && args[0] === 'release')
   const makePublic = f.calls.findIndex(([, o]) => o.method === 'PATCH')
   assert.ok(upload >= 0 && makePublic > upload)

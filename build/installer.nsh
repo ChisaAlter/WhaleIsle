@@ -382,11 +382,15 @@
     !insertmacro _DSHD_IS_ABS $0 $R0
     ${If} $R0 == "1"
       ${IfNot} ${FileExists} "$0\${APP_EXECUTABLE_FILENAME}"
-        ${IfNot} ${FileExists} "$0\Whale Isle.exe"
-          ${IfNot} ${FileExists} "$0\Deepseek-Harness-Desktop.exe"
-            ${IfNot} ${FileExists} "$0\Deepseek-Harness-Launcher.exe"
-              ${IfNot} ${FileExists} "$0\Whale Isle Launcher.exe"
-                StrCpy $R0 "0"
+        ${IfNot} ${FileExists} "$0\WhaleIsle.exe"
+          ${IfNot} ${FileExists} "$0\Whale Isle.exe"
+            ${IfNot} ${FileExists} "$0\Deepseek-Harness-Desktop.exe"
+              ${IfNot} ${FileExists} "$0\Deepseek-Harness-Launcher.exe"
+                ${IfNot} ${FileExists} "$0\WhaleIsle Launcher.exe"
+                  ${IfNot} ${FileExists} "$0\Whale Isle Launcher.exe"
+                    StrCpy $R0 "0"
+                  ${EndIf}
+                ${EndIf}
               ${EndIf}
             ${EndIf}
           ${EndIf}

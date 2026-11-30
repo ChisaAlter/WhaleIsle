@@ -64,7 +64,7 @@ async function runNative() {
   const oldBytes = Buffer.concat([Buffer.alloc(half, 'a'), Buffer.alloc(half, 'b')]);
   const newBytes = Buffer.concat([Buffer.alloc(half, 'a'), Buffer.alloc(half, 'c')]);
   const oldHash = hash(oldBytes), newHash = hash(newBytes);
-  const asset = 'Whale-Isle-Setup-1.1.0.exe', oldAsset = 'Deepseek-Harness-Desktop-Setup-1.0.0.exe';
+  const asset = 'Wisle-Setup-1.1.0.exe', oldAsset = 'Whale-Isle-Setup-1.0.0.exe';
   const blockmap = bytes => gzipSync(JSON.stringify({ version: '2', files: [{ name: 'file', offset: 0,
     sizes: [half, half], checksums: [0, 1].map(i => createHash('sha256').update(bytes.subarray(i * half, (i + 1) * half)).digest('hex')),
   }] }));

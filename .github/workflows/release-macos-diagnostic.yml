@@ -61,21 +61,21 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: Whale-Isle-macos-chrome-evidence
+          name: Wisle-macos-chrome-evidence
           path: dist/macos-chrome-evidence
           if-no-files-found: warn
           retention-days: 30
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always() && steps.mac_package.outcome == 'success'
         with:
-          name: Whale-Isle-macos-arm64
-          path: dist/Whale-Isle-*.dmg
+          name: Wisle-macos-arm64
+          path: dist/Wisle-*.dmg
           if-no-files-found: error
           retention-days: 30
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: success() && inputs.source_tag != ''
         with:
-          name: Whale-Isle-macos-build-source
+          name: Wisle-macos-build-source
           path: ${{ runner.temp }}/whale-macos-build-tools/macos-build-source.json
           if-no-files-found: error
           retention-days: 30

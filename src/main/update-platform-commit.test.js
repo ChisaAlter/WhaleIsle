@@ -66,7 +66,7 @@ test('updater download success followed by spawn failure releases protection and
 });
 
 test('macOS picks only a compatible DMG even when a Windows Setup comes first', () => {
-  const assets = ['Setup.exe', 'Whale-Isle-mac-x64.dmg', 'Whale-Isle-mac-arm64.dmg']
+  const assets = ['Setup.exe', 'Wisle-mac-x64.dmg', 'Wisle-mac-arm64.dmg']
     .map((name) => ({ name, browser_download_url: `https://example.test/${name}` }));
   assert.equal(pickInstaller(assets, { platform: 'darwin', arch: 'arm64' }).name, assets[2].name);
   assert.equal(pickInstaller(assets, { platform: 'darwin', arch: 'x64' }).name, assets[1].name);
@@ -76,7 +76,7 @@ test('macOS picks only a compatible DMG even when a Windows Setup comes first', 
 });
 
 test('verified macOS DMG opens for manual installation and keeps task protection uncommitted', async (t) => {
-  const { dir, file, info } = verifiedFixture(t, 'Whale-Isle-mac-arm64.dmg');
+  const { dir, file, info } = verifiedFixture(t, 'Wisle-mac-arm64.dmg');
   const protection = createTaskProtection({ hostRunning: () => false });
   let opened;
   const states = [];
@@ -92,7 +92,7 @@ test('verified macOS DMG opens for manual installation and keeps task protection
 });
 
 test('macOS reports openPath failure instead of claiming an installer was opened', async (t) => {
-  const { dir, info } = verifiedFixture(t, 'Whale-Isle-mac-arm64.dmg');
+  const { dir, info } = verifiedFixture(t, 'Wisle-mac-arm64.dmg');
   await assert.rejects(installFromAsset(info, null, { platform: 'darwin', userDataDir: dir,
     openPath: async () => 'permission denied' }), /permission denied/);
 });

@@ -14,8 +14,8 @@ export function OfficialBrandMark({ size }: SidebarBrandMarkOwnerProps) {
 }
 
 /**
- * Render the WhaleIsle wordmark with the transparent head and Harness attribution.
- * @returns the WhaleIsle wordmark.
+ * Render the Wisle wordmark with the transparent head and Harness attribution.
+ * @returns the Wisle wordmark.
  */
 export function OfficialBrandName() {
   return (
@@ -24,7 +24,7 @@ export function OfficialBrandName() {
       <img className={css.avatar} src="claude-isle-head.png" alt="" data-dsh-mascot="claude" />
       <span className={css.nameBlock}>
         <span className={css.titleRow}>
-          <span className={css.brandName}>Whale<span className={css.isleWord}>Isle</span></span>
+          <span className={css.brandName}>W<span className={css.isleWord}>isle</span></span>
         </span>
         <span className={css.attribution}>BASED ON DEEPSEEK HARNESS</span>
       </span>

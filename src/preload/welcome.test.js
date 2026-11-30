@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 
-const WELCOME_LOCALE = { id: 'zh-CN', messages: { welcomeTitle: 'WhaleIsle' } };
+const WELCOME_LOCALE = { id: 'zh-CN', messages: { welcomeTitle: 'Wisle' } };
 
 function fakeRenderer(bootstrap) {
   return {

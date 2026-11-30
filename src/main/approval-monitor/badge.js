@@ -353,17 +353,17 @@ function composeTrayBadgePng(baseBitmap, count) {
  */
 function formatBadgeLabels(count, locale) {
   if (count <= 0) {
-    return { tooltip: 'WhaleIsle', overlayDescription: '' };
+    return { tooltip: 'Wisle', overlayDescription: '' };
   }
   if (locale === 'en') {
     const noun = count === 1 ? 'approval' : 'approvals';
     return {
-      tooltip: `WhaleIsle (${count} pending ${noun})`,
+      tooltip: `Wisle (${count} pending ${noun})`,
       overlayDescription: `${count} pending ${noun}`,
     };
   }
   return {
-    tooltip: `WhaleIsle（${count} 项待审批）`,
+    tooltip: `Wisle（${count} 项待审批）`,
     overlayDescription: `${count} 项待审批`,
   };
 }

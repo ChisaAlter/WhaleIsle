@@ -177,7 +177,7 @@ export function buildLookAroundPrompt(bot, cfg, state) {
   }
 
   const lines = [
-    `[WhaleIsle: Look Around read-only sweep for ${bot?.name ?? 'Bot'}]`,
+    `[Wisle: Look Around read-only sweep for ${bot?.name ?? 'Bot'}]`,
     focusLine,
     'Strict read-only rule: Only inspect existing context and call `bot_suggest` for up to 5 concrete, high-signal suggestions worth bringing to your owner. Do NOT modify files, run shell commands, dispatch workers, send messages, or create offers. End with `NO_REPLY`.',
   ];

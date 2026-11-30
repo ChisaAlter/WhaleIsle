@@ -188,12 +188,12 @@ export function renderAgentsMd(bot) {
   return [
     `# ${displayName}`,
     '',
-    'This folder is your home directory managed by WhaleIsle.',
+    'This folder is your home directory managed by Wisle.',
     '',
     '- `SOUL.md` — Your persona and standing instructions. Only update it when the owner asks.',
     '- `MEMORY.md` — Long-term memory (one dated fact per bullet line). Never delete lines directly; always use `bot_memory_forget` or the system will restore removed facts after your turn.',
     '- `memory/` — Detailed topic notes (`memory/<topic>.md`) and `memory/archive.md`.',
-    '- `AGENTS.md`, `CLAUDE.md`, and `bot.json` are managed by WhaleIsle and overwritten when settings change.',
+    '- `AGENTS.md`, `CLAUDE.md`, and `bot.json` are managed by Wisle and overwritten when settings change.',
     '',
   ].join('\n');
 }

@@ -41,7 +41,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseDocument } from 'yaml'
 
-export const SETUP_PREFIX = 'Whale-Isle-Setup-'
+export const SETUP_PREFIX = 'Wisle-Setup-'
 export const SETUP_SUFFIX = '.exe'
 export const BLOCKMAP_SUFFIX = '.blockmap'
 const BLOCKMAP_FILE_SUFFIX = `${SETUP_SUFFIX}${BLOCKMAP_SUFFIX}`
@@ -313,7 +313,7 @@ export async function validateReleaseAssets({
   }
 
   // electron-builder writes the blockmap as `<full installer filename>.blockmap`,
-  // e.g. `Whale-Isle-Setup-0.3.2.exe.blockmap`, so the stem is the
+  // e.g. `Wisle-Setup-0.3.2.exe.blockmap`, so the stem is the
   // whole Setup filename up to its final `.blockmap`.
   const expectedBlockmap = `${setupName}.blockmap`
   const blockmapCandidate = requireSingleCandidate(blockmapCandidates, '.exe.blockmap')

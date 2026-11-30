@@ -30,7 +30,7 @@ npm run dist:mac
 
 `setup:harness` 执行 Harness 的 `build:official`；`dist:mac` 不包含这一步，会使用已有客户端产物。仅 TypeScript 检查通过或 `app.asar` 摘要变化，不能说明新的客户端代码已进入安装包。
 
-- 当前应用名是 `WhaleIsle.app`。安装新 DMG 时确认实际挂载卷，避免从仍挂载的同名旧卷复制。核对安装副本与本次 `dist/mac-arm64/WhaleIsle.app` 的 `Contents/Resources/app.asar`、`Contents/Resources/vendor/deepseek-harness.tar` 是否一致。
+- 当前应用名是 `Wisle.app`。安装新 DMG 时确认实际挂载卷，避免从仍挂载的同名旧卷复制。核对安装副本与本次 `dist/mac-arm64/Wisle.app` 的 `Contents/Resources/app.asar`、`Contents/Resources/vendor/deepseek-harness.tar` 是否一致。
 - 同版本回归使用新的专用 `--user-data-dir=<绝对路径>`，不要删除真实用户配置或运行时缓存。正常退出上一轮测试实例后，确认新进程的应用路径和实际 userData，避免把旧实例当作新包。
 - Mac 的解压运行时位于该 userData 的 `runtime/<桌面版本>`，复用受归档身份校验控制。核对实际运行时中受影响的 `packages/client/*/lib/client.js` 与本次构建产物，而不是只看源码或 ASAR；例如文件与终端修复分别检查 `ui-files`、`ui-user-terminal`。
 - 分别记录本地安装版、互联网下载版与签名/Gatekeeper 结果。本地包没有 quarantine 时能启动，不代表下载后的首次启动通过；不要清除 quarantine 或关闭安全验证来代替测试。
@@ -39,7 +39,7 @@ npm run dist:mac
 
 [Release](../../../.github/workflows/release.yml) 在 main 的 Development CI 成功后自动运行，发布实现位于 `scripts/publish-release.mjs`。
 
-它使用同一次 CI 的 `Whale-Isle-windows-x64`（及存在时的 macOS）资产，核对版本、Setup、blockmap 和 latest.yml，生成更新器需要的 `SHA512SUMS.txt`，上传至 draft release，上传完成后公开。tag 指向产生资产的源码提交。不会运行产品测试、重新构建或要求验收 JSON。
+它使用同一次 CI 的 `Wisle-windows-x64`（及存在时的 macOS）资产，核对版本、Setup、blockmap 和 latest.yml，生成更新器需要的 `SHA512SUMS.txt`，上传至 draft release，上传完成后公开。tag 指向产生资产的源码提交。不会运行产品测试、重新构建或要求验收 JSON。
 
 同版本已发布、版本不高于 latest、或该 CI 只有文档/工具而没有安装包时不发布。PR 和 fork 的构建不能进入自动分发。现有正式版本与 tag 不覆盖。
 
@@ -59,7 +59,7 @@ Mac 更新走完整 DMG 下载并使用 `SHA512SUMS.txt` 校验，不生成 `lat
 
 Android 使用 `android-v<版本>` 独立标签，已发布的首版为 0.3.10 / versionCode 4，最新为 0.3.11 / versionCode 5，包名 `ai.deepseek.harness.mobile`，最低 Android 8.0。[Gradle 应用配置](../../../mobile/android/app/build.gradle.kts) 是当前 Android 版本与 versionCode 的唯一源码；`scripts/android-version.mjs` 供工作流文件名、smoke 默认路径、APK manifest 记录与发布校验读取，Android 版本不推导桌面版本。发布校验保留首版 code 4 的历史约束。当前候选状态见[手机远程模块](mobile-remote.md#架构要点)。发布脚本只上传 APK、`android-release.json` 和独立 `SHA512SUMS.txt`，GitHub 与 CNB 均不设为桌面 latest，不改原桌面附件或校验清单。CNB 先预发布，匿名下载校验后公开；上传失败复用匹配原字节的未完成版本，冲突失败。
 
-正式私钥由 `ANDROID_KEYSTORE_BASE64` / `ANDROID_KEYSTORE_PASSWORD` Actions secrets 提供；`ANDROID_KEY_ALIAS` / `ANDROID_SIGNING_CERT_SHA256` 为公开配置。私钥不进 Git，更新须保留同签名并递增 versionCode；历史 debug 签名不等于正式签名。先集成原生功能，再以 `publish=false` 运行工作分支构建，下载 `Whale-Isle-android` artifact 中的已签名候选。正式同签升级使用已发布的原生 0.3.10 / code 4 APK，核对两包证书相同及 code 递增后用 `adb install -r` 保留数据升级；不要卸载或清数据。历史 Web 迁移另用真实旧版源码与相同签名的隔离包验证，并分别记录来源与结果；不能把原生 code 4 当作旧 Web。连接入口 smoke 不等于升级或迁移通过，须另行确认重启及数据保留。模拟器结果不证明真机相机、扫码配对或公网流式对话，实际未测范围写在 Android 发布说明中。
+正式私钥由 `ANDROID_KEYSTORE_BASE64` / `ANDROID_KEYSTORE_PASSWORD` Actions secrets 提供；`ANDROID_KEY_ALIAS` / `ANDROID_SIGNING_CERT_SHA256` 为公开配置。私钥不进 Git，更新须保留同签名并递增 versionCode；历史 debug 签名不等于正式签名。先集成原生功能，再以 `publish=false` 运行工作分支构建，下载 `Wisle-android` artifact 中的已签名候选。正式同签升级使用已发布的原生 0.3.10 / code 4 APK，核对两包证书相同及 code 递增后用 `adb install -r` 保留数据升级；不要卸载或清数据。历史 Web 迁移另用真实旧版源码与相同签名的隔离包验证，并分别记录来源与结果；不能把原生 code 4 当作旧 Web。连接入口 smoke 不等于升级或迁移通过，须另行确认重启及数据保留。模拟器结果不证明真机相机、扫码配对或公网流式对话，实际未测范围写在 Android 发布说明中。
 
 ## CNB 国内镜像
 
@@ -73,7 +73,7 @@ Android 使用 `android-v<版本>` 独立标签，已发布的首版为 0.3.10 /
 
 ## Magpie 组件
 
-WhaleIsle 不再自行维护 Go 分叉仓库或构建组件二进制，而是直接分发官方上游 [yetone/magpie](https://github.com/yetone/magpie) 的 `magpie-cli` 预编译产物（覆盖 Windows amd64/arm64、macOS arm64/amd64、Linux amd64/arm64）。
+Wisle 不再自行维护 Go 分叉仓库或构建组件二进制，而是直接分发官方上游 [yetone/magpie](https://github.com/yetone/magpie) 的 `magpie-cli` 预编译产物（覆盖 Windows amd64/arm64、macOS arm64/amd64、Linux amd64/arm64）。
 
 - **GitHub 线路**：启动器通过上游 `/releases/latest` 重定向确定版本并下载 `SHA256SUMS` 与对应平台二进制，不依赖易受限的 REST API 配额；校验字节大小和 SHA256 后投入使用。
 - **CNB 国内镜像**：[Magpie CNB mirror](../../../.github/workflows/magpie-cnb-mirror.yml) 定时或手动运行 `scripts/sync-magpie-cnb.mjs`，从上游拉取 `SHA256SUMS` 与全部 6 平台二进制、逐个核验 SHA256，并以 `magpie-v<版本>` 标签上传至 CNB Release（保持 `make_latest: 'false'`，不覆盖桌面 latest）。

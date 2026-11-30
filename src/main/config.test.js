@@ -154,6 +154,7 @@ test('renderer config patch only accepts safe typed fields', () => {
     projectEnabled: true,
     remoteWorkspaceEnabled: false,
     dshImEnabled: false,
+    acpAgentsEnabled: true,
   }), {
     closeToTray: false,
     autoStartDesktop: true,
@@ -163,6 +164,7 @@ test('renderer config patch only accepts safe typed fields', () => {
     projectEnabled: true,
     remoteWorkspaceEnabled: false,
     dshImEnabled: false,
+    acpAgentsEnabled: true,
   });
   for (const patch of [
     { dshBin: 'C:\\malware.cmd' },
@@ -174,6 +176,7 @@ test('renderer config patch only accepts safe typed fields', () => {
     { projectEnabled: 'yes' },
     { remoteWorkspaceEnabled: 'yes' },
     { dshImEnabled: 'yes' },
+    { acpAgentsEnabled: 'yes' },
     { harnessRestartMaxAttempts: 99 },
   ]) {
     assert.throws(() => normalizeRendererConfigPatch(patch));
@@ -510,6 +513,23 @@ test('dsh-im is enabled by default and its boolean setting persists to public co
   }
 });
 
+test('external ACP agents toggle is disabled by default and persists to public config', () => {
+  const before = loadConfig();
+  try {
+    assert.equal(DEFAULTS.acpAgentsEnabled, false);
+    assert.equal(before.acpAgentsEnabled, false);
+    const saved = saveConfig({ acpAgentsEnabled: true });
+    assert.equal(saved.acpAgentsEnabled, true);
+    assert.equal(loadConfig().acpAgentsEnabled, true);
+    assert.equal(publicConfig(saved).acpAgentsEnabled, true);
+    assert.deepEqual(normalizeRendererConfigPatch({ acpAgentsEnabled: false }), {
+      acpAgentsEnabled: false,
+    });
+  } finally {
+    saveConfig({ acpAgentsEnabled: before.acpAgentsEnabled });
+  }
+});
+
 test('launcher config patch accepts shell booleans plus downloadRoute', () => {
   assert.deepEqual(normalizeLauncherConfigPatch({
     quitAfterStart: false,
@@ -552,7 +572,7 @@ test('the update proxy is stored in canonical form and a stored invalid value fa
   assert.equal(saveConfig({ updateProxy: '' }).updateProxy, '');
 });
 
-test('packaged defaultWorkspace preserves existing Whale Isle and Deepseek-Harness-Desktop folders before creating WhaleIsle', () => {
+test('packaged defaultWorkspace preserves existing WhaleIsle, Whale Isle, and Deepseek-Harness-Desktop folders before creating Wisle', () => {
   const { defaultWorkspace } = require('./config');
   const appMock = require('electron').app;
   const docsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-docs-test-'));
@@ -561,11 +581,13 @@ test('packaged defaultWorkspace preserves existing Whale Isle and Deepseek-Harne
   appMock.isPackaged = true;
   appMock.getPath = (name) => (name === 'documents' ? docsDir : origGetPath(name));
   try {
-    assert.equal(defaultWorkspace(), path.join(docsDir, 'WhaleIsle'));
+    assert.equal(defaultWorkspace(), path.join(docsDir, 'Wisle'));
     fs.mkdirSync(path.join(docsDir, 'Deepseek-Harness-Desktop'));
     assert.equal(defaultWorkspace(), path.join(docsDir, 'Deepseek-Harness-Desktop'));
     fs.mkdirSync(path.join(docsDir, 'Whale Isle'));
     assert.equal(defaultWorkspace(), path.join(docsDir, 'Whale Isle'));
+    fs.mkdirSync(path.join(docsDir, 'WhaleIsle'));
+    assert.equal(defaultWorkspace(), path.join(docsDir, 'WhaleIsle'));
   } finally {
     appMock.isPackaged = origPackaged;
     appMock.getPath = origGetPath;

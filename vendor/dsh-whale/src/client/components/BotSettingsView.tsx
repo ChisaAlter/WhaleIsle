@@ -379,7 +379,7 @@ export function BotSettingsView({ host, botId: propBotId, onClosePage }: BotSett
   );
 
   const runtimeLabel = !bot.agent || bot.agent === 'deepseek-harness'
-    ? tr('bots.runtime.local', zh ? 'WhaleIsle 内核' : 'WhaleIsle Core')
+    ? tr('bots.runtime.local', zh ? 'Wisle 内核' : 'Wisle Core')
     : bot.agent;
 
   const innerContent = (

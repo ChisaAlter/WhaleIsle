@@ -9,8 +9,8 @@ import { withOwnedTempDir } from '../src/shared/fs-safe.js'
 import { cnbClient, supplementMacosMirror, validateMirrorAssets } from './sync-cnb.mjs'
 
 const workflow = '.github/workflows/release-macos-diagnostic.yml'
-const artifactName = 'Whale-Isle-macos-arm64'
-const sourceArtifactName = 'Whale-Isle-macos-build-source'
+const artifactName = 'Wisle-macos-arm64'
+const sourceArtifactName = 'Wisle-macos-build-source'
 const sourceFileName = 'macos-build-source.json'
 const buildToolPaths = ['scripts/prepare-dsh-feedback-clients.mjs', 'scripts/plugin-build-esbuild.mjs']
 const sumsName = 'SHA512SUMS.txt'
@@ -61,8 +61,8 @@ export function macosSupplementDecision({ repo, tag, run, release, tagSha, artif
     }
   }
   const version = tag.slice(1)
-  return { macosName: 'Whale-Isle-' + version + '-mac-arm64.dmg',
-    oldNames: ['Whale-Isle-Setup-' + version + '.exe', 'Whale-Isle-Setup-' + version + '.exe.blockmap', 'latest.yml', sumsName] }
+  return { macosName: 'Wisle-' + version + '-mac-arm64.dmg',
+    oldNames: ['Wisle-Setup-' + version + '.exe', 'Wisle-Setup-' + version + '.exe.blockmap', 'latest.yml', sumsName] }
 }
 
 export async function validateMacosBuildSource({ source, tag, tagSha, run, request, prefix }) {

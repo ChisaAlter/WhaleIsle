@@ -36,8 +36,8 @@ const RELEASE = {
   tag_name: 'v2.0.0',
   name: 'v2.0.0',
   assets: [
-    { name: 'Whale-Isle-Setup-2.0.0.exe', browser_download_url: 'https://x.test/setup.exe' },
-    { name: 'Whale-Isle-delta-1.0.0-2.0.0.zip', browser_download_url: 'https://x.test/delta.zip' },
+    { name: 'Wisle-Setup-2.0.0.exe', browser_download_url: 'https://x.test/setup.exe' },
+    { name: 'Wisle-delta-1.0.0-2.0.0.zip', browser_download_url: 'https://x.test/delta.zip' },
     { name: 'SHA512SUMS.txt', browser_download_url: 'https://x.test/sums.txt' },
   ],
 };
@@ -180,7 +180,7 @@ test('installDelta downloads and verifies before protected shutdown, then applie
     },
     beforeApply: async () => { events.push('stop'); return { ok: true }; },
     applyFile: async (_file, _target, options) => {
-      assert.equal(options.expectedProduct, 'Whale-Isle');
+      assert.equal(options.expectedProduct, 'Wisle');
       assert.equal(options.expectedFromVersion, '1.0.0');
       assert.equal(options.expectedToVersion, '2.0.0');
       await options.beforeApply();
@@ -258,9 +258,9 @@ test('standalone delta revalidates a completed cancelled download before protect
 });
 
 test('pickDeltaAsset matches only the installed→target version pair', () => {
-  assert.equal(pickDeltaAsset(RELEASE.assets, '1.0.0', '2.0.0').name, 'Whale-Isle-delta-1.0.0-2.0.0.zip');
+  assert.equal(pickDeltaAsset(RELEASE.assets, '1.0.0', '2.0.0').name, 'Wisle-delta-1.0.0-2.0.0.zip');
   assert.equal(pickDeltaAsset(RELEASE.assets, '1.0.1', '2.0.0'), null);
-  assert.equal(pickDeltaAsset(RELEASE.assets, 'v1.0.0', 'v2.0.0').name, 'Whale-Isle-delta-1.0.0-2.0.0.zip');
+  assert.equal(pickDeltaAsset(RELEASE.assets, 'v1.0.0', 'v2.0.0').name, 'Wisle-delta-1.0.0-2.0.0.zip');
   assert.equal(pickDeltaAsset([], '1.0.0', '2.0.0'), null);
 });
 
@@ -285,6 +285,14 @@ test('installDelta end-to-end: a product name with spaces validates before prote
   assert.equal(built.manifest.product, 'Whale Isle');
 
   const deps = baseDeps({
+    fetchRelease: async () => ({
+      ...RELEASE,
+      assets: RELEASE.assets.map((asset) => (
+        asset.name.includes('-delta-')
+          ? { ...asset, name: 'Whale-Isle-delta-1.0.0-2.0.0.zip' }
+          : asset
+      )),
+    }),
     installedInfo: async () => ({ registeredInstall: true, installPath: installDir, version: '1.0.0' }),
     update: {
       downloadReleaseAsset: async (_info, dest) => {
@@ -321,12 +329,12 @@ test('installDelta refuses a cross-rename delta before stopping the desktop so s
   const installDir = path.join(dir, 'installed');
   fs.mkdirSync(fromDir, { recursive: true });
   fs.mkdirSync(toDir, { recursive: true });
-  fs.writeFileSync(path.join(fromDir, 'Whale Isle.exe'), 'old-exe');
-  fs.writeFileSync(path.join(toDir, 'WhaleIsle.exe'), 'new-exe');
+  fs.writeFileSync(path.join(fromDir, 'WhaleIsle.exe'), 'old-exe');
+  fs.writeFileSync(path.join(toDir, 'Wisle.exe'), 'new-exe');
   fs.cpSync(fromDir, installDir, { recursive: true });
   const zipPath = path.join(dir, 'wire.zip');
   await buildDelta({
-    fromDir, toDir, outFile: zipPath, product: 'Whale-Isle', fromVersion: '1.0.0', toVersion: '2.0.0', allowExecutableRename: true,
+    fromDir, toDir, outFile: zipPath, product: 'Wisle', fromVersion: '1.0.0', toVersion: '2.0.0', allowExecutableRename: true,
   });
   const wireBytes = fs.readFileSync(zipPath);
   let stopped = 0;
@@ -339,8 +347,8 @@ test('installDelta refuses a cross-rename delta before stopping the desktop so s
   }));
   assert.deepEqual(result, { ok: false, mode: 'delta', error: 'executable-renamed' });
   assert.equal(stopped, 0);
-  assert.equal(fs.existsSync(path.join(installDir, 'Whale Isle.exe')), true);
-  assert.equal(fs.existsSync(path.join(installDir, 'WhaleIsle.exe')), false);
+  assert.equal(fs.existsSync(path.join(installDir, 'WhaleIsle.exe')), true);
+  assert.equal(fs.existsSync(path.join(installDir, 'Wisle.exe')), false);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

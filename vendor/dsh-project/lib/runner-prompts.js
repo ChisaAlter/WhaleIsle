@@ -94,7 +94,7 @@ export function coordinatorRules(project) {
  */
 export function coordinatorSectionText(project) {
   return [
-    `You are the coordinator of the WhaleIsle project "${project.name}" (project_id: ${project.id}).`,
+    `You are the coordinator of the Wisle project "${project.name}" (project_id: ${project.id}).`,
     `Workspace: ${project.workspace || '(inherited default directory)'}`,
     `Autonomy: ${project.autonomy} · Concurrency: ${project.concurrency || 3}${project.paused ? ' · PAUSED' : ''}${project.worktreeIsolation ? ' · Worktree isolation: on' : ''}`,
     '',

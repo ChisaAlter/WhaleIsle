@@ -2698,7 +2698,7 @@ test('slim main-confirmed update preserves route and snapshot through the shared
   const entered = new Promise((resolve) => { enterInstall = resolve; });
   const expectedCheck = {
     status: 'available', current: '1.0.0', latest: '9.9.9', tag: 'v9.9.9', route: 'cnb',
-    assetName: 'Whale-Isle-Setup-9.9.9.exe',
+    assetName: 'Wisle-Setup-9.9.9.exe',
     assetUrl: 'https://cnb.cool/ayasealter/WhaleIsle/-/releases/download/v9.9.9/confirmed.exe',
     checksumUrl: 'https://cnb.cool/ayasealter/WhaleIsle/-/releases/download/v9.9.9/SHA512SUMS.txt',
   };

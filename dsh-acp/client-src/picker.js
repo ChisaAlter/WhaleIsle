@@ -40,6 +40,7 @@ function usePickerEffects({
   editableOptionsCount,
   activeModelIndex,
   effectiveActiveTab,
+  detailPane,
   query,
   rpc,
   loadRef,
@@ -142,6 +143,11 @@ function usePickerEffects({
       window.removeEventListener('resize', place);
     };
   }, [available, mounted, open]);
+
+  useLayoutEffect(() => {
+    if (!available || !mounted || !open) return;
+    setMenuPos((current) => computeMenuPos(triggerRef.current, menuRef.current, current));
+  }, [available, mounted, open, effectiveActiveTab, detailPane]);
 }
 
 function buildLoadToastText(state, t) {
@@ -588,7 +594,7 @@ export function AgentModelSelect(props) {
   usePickerEffects({
     available, open, mounted, directory, sessionId, previewCategory: preview.previewCategory,
     previewModel: preview.previewModel, previewKey: preview.previewKey, editableOptionsCount: preview.editableOptions.length,
-    activeModelIndex: preview.activeModelIndex, effectiveActiveTab, query, rpc, loadRef, refreshAcpCatalog,
+    activeModelIndex: preview.activeModelIndex, effectiveActiveTab, detailPane, query, rpc, loadRef, refreshAcpCatalog,
     rootRef, menuRef, triggerRef, groupsRef, itemRefs, prevSessionIdRef, toastSeq, setToast, setFailedAction, setOpen, setOptionState, setMenuPos,
   });
 

@@ -1,4 +1,4 @@
-# Feature: WhaleIsle 应用品牌
+# Feature: Wisle 应用品牌
 
 | Field | Value |
 | --- | --- |
@@ -11,20 +11,20 @@
 
 ## User paths
 
-1. 在桌面应用或 Web 展开侧栏时，左上角显示统一主商标字标：透明鲸鱼娘头像、右侧首行无空格双色驼峰 `WhaleIsle`（`Whale` 为主文字色，`Isle` 为品牌蓝，中英文界面一致），下一行显示「BASED ON DEEPSEEK HARNESS」。
+1. 在桌面应用或 Web 展开侧栏时，左上角显示统一主商标字标：透明鲸鱼娘头像、右侧首行双色 `Wisle`（`W` 为主文字色，`isle` 为品牌蓝，中英文界面一致），下一行显示「BASED ON DEEPSEEK HARNESS」。
 2. 收起侧栏时，左上角展开按钮显示同一透明头像；悬停或键盘聚焦时切换为面板图标，点击仍展开侧栏。
-3. 切换浅色、深色主题时，文字与主名称中的蓝色 `Isle` 随主题 token 变化，头像保持透明原图。
-4. 窗口、启动页、启动器（`WhaleIsle Launcher`）、安装器、快捷方式、托盘、OAuth 客户端提示、Web/PWA 与手机伴侣界面统一使用 `WhaleIsle`；中文辅助名「鲸屿」仅出现在设置「关于」（`WhaleIsle（鲸屿）`）与 GitHub 文档。已有配置和会话继续从原数据目录读取。
+3. 切换浅色、深色主题时，文字与主名称中的蓝色 `isle` 随主题 token 变化，头像保持透明原图。
+4. 窗口、启动页、启动器（`Wisle Launcher`）、安装器、快捷方式、托盘、OAuth 客户端提示、Web/PWA 与手机伴侣界面统一使用 `Wisle`；中文辅助名「鲸屿」仅出现在设置「关于」（`Wisle（鲸屿）`）与 GitHub 文档。已有配置和会话继续从原数据目录读取。
 
 ## Invariants
 
 - Windows 窗口先提交图标、重启命令与产品名，再单独声明 AppUserModelID；不得合并为一次 `setAppDetails`，Electron 的原生实现会先写 ID 并过早触发任务栏刷新。
-- 侧栏头像复用 `assets/whale-head.png` 的透明图像，不显示方形底板。主商标字标统一为 18px 双色驼峰 `WhaleIsle`（仅 `Isle` 为品牌蓝 `--dsw-alias-state-business-primary`，不并列中文名或空格版英文名）；完整「BASED ON DEEPSEEK HARNESS」来源说明位于下一行且始终可读。
-- `appId`、仓库名、包名、发行安装包文件名（`Whale-Isle-Setup-*`、`Whale-Isle-*-mac-*`、`Whale-Isle-Launcher-Setup-*`、`Whale-Isle-*-android.apk`、`Whale-Isle-delta-*`）与数据目录路径保持稳定；安装、进程探测与更新同时兼容旧版 `Whale Isle` 及 `Deepseek-Harness-Desktop` 的注册表、安装目录与可执行文件。
+- 侧栏头像复用 `assets/whale-head.png` 的透明图像，不显示方形底板。主商标字标统一为 18px 双色 `Wisle`（`W` 为主文字色、`isle` 为品牌蓝 `--dsw-alias-state-business-primary`，不并列中文名或旧版长名）；完整「BASED ON DEEPSEEK HARNESS」来源说明位于下一行且始终可读。
+- `appId`、仓库名（`ChisaAlter/WhaleIsle`）、npm 包名与数据目录路径保持稳定；新版发行安装包文件名统一为 `Wisle-Setup-*`、`Wisle-*-mac-*`、`Wisle-Launcher-Setup-*`、`Wisle-*-android.apk`、`Wisle-delta-*`，安装、进程探测与更新同时兼容旧版 `WhaleIsle`、`Whale Isle` 及 `Deepseek-Harness-Desktop` 的注册表、安装目录、可执行文件与发行资产。
 - Windows 主窗和启动器在首次显示前声明既有 Shell 身份、同源图标、成对的产品名与重启命令。源码图标为真实 ICO，安装版为 EXE 内嵌图标；重启不携带会话、认证、调试或 QA 参数。Windows 原始 Electron 源码运行在通知 presenter 初始化前拒绝系统通知注册，安装版通知保持可用。
 - 安装版桌面启动前恢复旧通知生成的 `Electron.lnk`：固定当前用户开始菜单路径、正式 GUI AppID、普通文件、绝对 Electron EXE 目标、空参数及默认 index 0 图标必须全部匹配。原字节移到 userData 的唯一 `Electron.lnk.backup` 备份，不保留 `.lnk` 扩展名；仅在移动成功后异步通知 Shell 该旧开始菜单条目已删除（`SHCNE_DELETE`：旧路径，第二项 NULL；`SHCNF_PATHW | SHCNF_FLUSH`），不把备份路径登记为新入口——RENAME 会让 Shell 把该 AppID 的快捷方式关联延续到不再是 `.lnk` 的备份文件，首启任务栏解析为白色文档（候选 `36839675533` 单变量 A/B/A 证实）。原生回调最多等待 500ms，失败或超时仍保留备份并继续启动；期限只结束启动等待，不取消原生调用。FLUSH 只保证事件投递，不证明任务栏像素正确，首次冷启动另行验收。不碰用户固定项、其它快捷方式或全局缓存；不匹配、读失败或备份失败时保留原条目且不调用原生桥。
 - 收起态只保留头像作为左上角品牌标记；它仍是既有展开按钮，保留可访问名称、快捷键与焦点反馈。展开态右上角的收起按钮继续显示原面板图标，不放头像。桌面标题栏与普通 Web 侧栏使用同一收起态。
-- 桌面壳与 Web 的官方构建共用 WhaleIsle 侧栏及首屏品牌槽位；首屏使用同一头像的单色标记，随主文字色适配浅色与深色主题。首屏文案见[设计语言](../design-language.md)。应用图标沿用现有资源。
+- 桌面壳与 Web 的官方构建共用 Wisle 侧栏及首屏品牌槽位；首屏使用同一头像的单色标记，随主文字色适配浅色与深色主题。首屏文案见[设计语言](../design-language.md)。应用图标沿用现有资源。
 - 两端侧栏仍使用已有的品牌槽位、标题栏拖拽与新建会话行为。明暗颜色只在 `ui-theme` 主题 token 表定义。
 
 ## Allowed touch
@@ -63,5 +63,5 @@
 ## Sources
 
 - Design: [DSHD 设计语言](../design-language.md)
-- Decision: [统一鲸鱼品牌资源](../decisions/implemented/product.md#2026-09-18-whale-brand-assets)，[对外应用名统一为 Whale Isle](../decisions/implemented/product.md#2026-09-25-whale-isle-application-name)，[统一无空格英文主商标 WhaleIsle](../decisions/implemented/product.md#2026-11-27-whaleisle-primary-english-brand)，[Windows 任务栏身份](../decisions/implemented/bug-fix.md#2026-10-01-windows-taskbar-identity)
+- Decision: [统一鲸鱼品牌资源](../decisions/implemented/product.md#2026-09-18-whale-brand-assets)，[对外应用名统一为 Whale Isle](../decisions/implemented/product.md#2026-09-25-whale-isle-application-name)，[统一无空格英文主商标 WhaleIsle](../decisions/implemented/product.md#2026-11-27-whaleisle-primary-english-brand)，[品牌名迭代简化为 Wisle](../decisions/implemented/product.md#2026-11-30-wisle-primary-brand)，[Windows 任务栏身份](../decisions/implemented/bug-fix.md#2026-10-01-windows-taskbar-identity)
 - Implementation entry: `vendor/deepseek-harness/packages/client/ui-brand-official/src/client/Brand.tsx`

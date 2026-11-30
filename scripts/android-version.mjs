@@ -15,7 +15,7 @@ export function parseAndroidVersion(gradle) {
     version.split('.').every(part => Number.isSafeInteger(Number(part))), 'Android versionName must be a stable version')
   assert.ok(Number.isSafeInteger(versionCode) && versionCode > 0 && versionCode <= 2100000000,
     'Android versionCode must be a positive Android version code')
-  return { version, versionCode, apkName: `Whale-Isle-${version}-android.apk` }
+  return { version, versionCode, apkName: `Wisle-${version}-android.apk` }
 }
 
 export async function readAndroidVersion(gradleFile = new URL('../mobile/android/app/build.gradle.kts', import.meta.url)) {

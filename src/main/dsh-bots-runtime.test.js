@@ -435,7 +435,7 @@ test('Prompt hooks, tamper restore, all 25 native tools, Harness-governed auto-r
     const assembleCtx = { agent: { id: sid, session: { id: sid, header: { cwd: bot.homePath } } } };
     const renderedPrompts = mock.ctx.systemPrompt.sections.map((s) => s.text(assembleCtx)).join('\n');
     assert.match(renderedPrompts, /You are 鲸鱼娘/);
-    assert.match(renderedPrompts, /WhaleIsle/);
+    assert.match(renderedPrompts, /Wisle/);
     assert.equal(renderedPrompts.includes('Orca'), false);
     assert.match(renderedPrompts, /Owner hates long walls of text/);
 

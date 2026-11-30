@@ -147,6 +147,13 @@ const FORK_FILE_MARKERS = [
   { file: 'packages/client/ui-settings-general/src/client/index.ts', includes: ['DshImRow'] },
   { file: 'packages/client/ui-settings-general/src/client/locales.ts', includes: ['dshIm.title'] },
   { file: 'packages/client/ui-settings-general/src/client/desktop-shell.ts', includes: ['dshImEnabled'] },
+  // External ACP agents (dsh-acp-agents) master switch (default off): same
+  // desktop-only built-in row family in settings.features.item.
+  { file: 'packages/client/ui-settings-general/src/client/AcpAgentsRow.tsx', includes: ['acpAgentsEnabled'] },
+  { file: 'packages/client/ui-settings-general/src/client/AcpAgentsRow.module.css', includes: [] },
+  { file: 'packages/client/ui-settings-general/src/client/index.ts', includes: ['AcpAgentsRow'] },
+  { file: 'packages/client/ui-settings-general/src/client/locales.ts', includes: ['acpAgents.title'] },
+  { file: 'packages/client/ui-settings-general/src/client/desktop-shell.ts', includes: ['acpAgentsEnabled'] },
   // Project toggle (default off) with its help tip, in the same Interface section.
   { file: 'packages/client/ui-settings-general/src/client/ProjectRow.tsx', includes: ['projectEnabled', "t('project.help')"] },
   { file: 'packages/client/ui-settings-general/src/client/ProjectRow.module.css', includes: [] },
@@ -189,7 +196,7 @@ const FORK_FILE_MARKERS = [
   { file: 'packages/client/ui-chat/src/client/chat/RunningWhaleGirl.tsx', includes: ['claude-isle-reading.png', 'data-dsh-mascot'] },
   { file: 'apps/web/public/Claude-Artwork-NOTICES.txt', includes: ['Ancean', 'ZipZipPipe'] },
   { file: 'packages/client/ui-codex-sidebar/package.json', includes: ['dsh-plugin-codex-ui', 'platform'] },
-  { file: 'packages/client/ui-codex-sidebar/lib/client.js', includes: ['data-dsh-skin', "return 'WhaleIsle'", 'installNow'] },
+  { file: 'packages/client/ui-codex-sidebar/lib/client.js', includes: ['data-dsh-skin', "return 'Wisle'", 'installNow'] },
   { file: 'packages/client/ui-codex-sidebar/VENDORED.md', includes: ['ice-ai-lab/dsh-plugin-codex-ui', 'MIT'] },
   { file: 'packages/client/ui-theme/tests/theme-family.client.spec.ts', includes: ["'codex'", 'skin'] },
   { file: 'packages/client/ui-theme/tests/boot-theme.client.spec.ts', includes: ['data-dsh-skin', 'lightSkin'] },

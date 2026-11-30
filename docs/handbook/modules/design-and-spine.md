@@ -13,7 +13,7 @@
 
 ## 架构要点
 
-`WhaleIsle` 是应用的对外主商标（启动器为 `WhaleIsle Launcher`），中文辅助名「鲸屿」仅出现在设置「关于」（`WhaleIsle（鲸屿）`）与 GitHub 文档中；DeepSeek Harness 只出现在来源说明与底层服务语境。桌面与 Web 侧栏品牌由官方构建中的 `ui-brand-official` 两个槽位提供：标志槽位提供收起态透明头像，名称槽位显示展开态头像；右侧首行为双色驼峰 `WhaleIsle`（`Whale` 为主文字色，`Isle` 为品牌蓝，中英文一致），下一行是「BASED ON DEEPSEEK HARNESS」。收起态头像位于左上角展开按钮内，悬停或键盘聚焦时切换为面板图标。源图 `assets/whale-head.png` 也用于应用图标和安装器。合同见 [desktop-branding](../../features/desktop-branding.md)。
+`Wisle` 是应用的对外主商标（启动器为 `Wisle Launcher`），中文辅助名「鲸屿」仅出现在设置「关于」（`Wisle（鲸屿）`）与 GitHub 文档中；DeepSeek Harness 只出现在来源说明与底层服务语境。桌面与 Web 侧栏品牌由官方构建中的 `ui-brand-official` 两个槽位提供：标志槽位提供收起态透明头像，名称槽位显示展开态头像；右侧首行为双色驼峰 `Wisle`（`Whale` 为主文字色，`Isle` 为品牌蓝，中英文一致），下一行是「BASED ON DEEPSEEK HARNESS」。收起态头像位于左上角展开按钮内，悬停或键盘聚焦时切换为面板图标。源图 `assets/whale-head.png` 也用于应用图标和安装器。合同见 [desktop-branding](../../features/desktop-branding.md)。
 
 | 层 | 用途 |
 | --- | --- |

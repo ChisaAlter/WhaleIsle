@@ -98,11 +98,11 @@ function botCompactionGroup() {
   };
 }
 
-/** Hidden preset for all WhaleIsle Bots (`dsh-bot`) sessions. */
+/** Hidden preset for all Wisle Bots (`dsh-bot`) sessions. */
 export function botPresetDefinition(homeDir) {
   return {
     id: BOT_PRESET_ID,
-    name: 'WhaleIsle Bot',
+    name: 'Wisle Bot',
     description: '桌面机器人会话用的内置隐藏预设',
     order: 91,
     hidden: true,
@@ -126,7 +126,7 @@ export function botPresetDefinition(homeDir) {
 export function botWorkerPresetDefinition(homeDir) {
   return {
     id: BOT_WORKER_PRESET_ID,
-    name: 'WhaleIsle Bot Worker',
+    name: 'Wisle Bot Worker',
     description: '桌面机器人受控编码 Worker 会话用的内置隐藏预设',
     order: 92,
     hidden: true,

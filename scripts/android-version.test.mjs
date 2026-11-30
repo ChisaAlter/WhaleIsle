@@ -14,7 +14,7 @@ const manifest = (version = '0.3.11', code = '5') => `E: manifest\n  A: package=
 // This also catches accidentally reverting code 5 while the published code 4 APK
 // remains the baseline for the same-certificate upgrade check.
 test('Android candidate identity is 0.3.11/code 5 with its matching APK filename', async () => {
-  assert.deepEqual(await readAndroidVersion(), { version: '0.3.11', versionCode: 5, apkName: 'Whale-Isle-0.3.11-android.apk' })
+  assert.deepEqual(await readAndroidVersion(), { version: '0.3.11', versionCode: 5, apkName: 'Wisle-0.3.11-android.apk' })
 })
 
 test('version and APK name follow literal Gradle values without running Gradle', async t => {
@@ -22,7 +22,7 @@ test('version and APK name follow literal Gradle values without running Gradle',
   t.after(() => rm(directory, { recursive: true, force: true }))
   const file = join(directory, 'build.gradle.kts')
   await writeFile(file, gradle('1.2.3', '26'))
-  assert.deepEqual(await readAndroidVersion(file), { version: '1.2.3', versionCode: 26, apkName: 'Whale-Isle-1.2.3-android.apk' })
+  assert.deepEqual(await readAndroidVersion(file), { version: '1.2.3', versionCode: 26, apkName: 'Wisle-1.2.3-android.apk' })
   assert.deepEqual(parseAndroidVersion(gradle().replaceAll('\n', '\r\n')), parseAndroidVersion(gradle()))
 })
 

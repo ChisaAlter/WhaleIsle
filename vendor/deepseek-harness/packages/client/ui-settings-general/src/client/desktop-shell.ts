@@ -152,6 +152,12 @@ export type DesktopConfig = {
    * (default on); the shell restarts Harness after this field changes.
    */
   dshImEnabled?: boolean
+  /**
+   * Whether the desktop mounts the built-in dsh-acp-agents external agent
+   * plugin and new Agent/model selector (default off); toggling restarts
+   * Harness so the overlay composes or drops on the next start.
+   */
+  acpAgentsEnabled?: boolean
   /** Desktop pet state — `settings` is written via saveLive2dPetSettings. */
   live2dPet?: Live2dPetConfig
   /**

@@ -1,4 +1,4 @@
-# WhaleIsle 开发与维护
+# Wisle 开发与维护
 
 维护资料帮助找到代码、理解用户行为和保护桌面差异。开发反馈由 CI 提供，发布由成功构建自动完成。本文是仓库开发、验证与文档治理的唯一流程真相源；历史记录保留事实，不再规定执行步骤。
 
@@ -75,7 +75,7 @@ main 的开发 CI 成功后，`release.yml` 使用该次构建的原始资产。
 
 ### 双仓协同与文档防膨胀边界
 
-WhaleIsle 桌面端（本仓库）与独立轻量云端（`WhaleIsle-Cloud`）采用双仓分治，共同遵守三条文档治理红线：
+Wisle 桌面端（本仓库）与独立轻量云端（`WhaleIsle-Cloud`）采用双仓分治，共同遵守三条文档治理红线：
 
 1. **协议单一真相源**。端云共用的 `/api/v1/*` REST 契约、WSS 设备隧道消息与错误码在 `WhaleIsle-Cloud/docs/protocol/` 维护唯一定义；桌面端只在 [产品手册](../handbook/README.md) 与对应功能卡记录本机状态机、DPAPI 凭据隔离（`cloud-session.json` / `cloud-devices.json`）及 `.seal` 信任边界，不跨仓复制整份接口表。
 2. **当前态与过程记录隔离**。仓库只长期保留当前态契约（`GLOSSARY.md`、`docs/handbook/`、`docs/features/`）和高信噪比 ADR（`docs/decisions/`）。阶段性施工计划、单次 QA 跑批输出与截图贴在对应 Issue 或 PR 中，不再向仓库堆积碎片化过程文件。

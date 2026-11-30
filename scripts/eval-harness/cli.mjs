@@ -1,5 +1,5 @@
 /**
- * Command-line argument parser and task catalog for the WhaleIsle Eval Harness.
+ * Command-line argument parser and task catalog for the Wisle Eval Harness.
  * @module scripts/eval-harness/cli
  */
 

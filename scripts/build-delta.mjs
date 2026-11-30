@@ -1,6 +1,6 @@
 // Build a delta update artifact between two runtime trees.
 //   node scripts/build-delta.mjs --from <dir|version> --to <dir|version> --out <file>
-//        [--from-version x.y.z] [--to-version x.y.z] [--product Whale-Isle]
+//        [--from-version x.y.z] [--to-version x.y.z] [--product Wisle]
 // A spec that is an existing directory is used directly (pair it with the
 // matching --*-version flag). A non-directory spec is treated as a version:
 // the repo's own version resolves to dist/win-unpacked, anything else probes
@@ -77,7 +77,7 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   const from = resolveTree(args.from, args['from-version']);
   const to = resolveTree(args.to, args['to-version']);
-  const product = args.product || 'Whale-Isle';
+  const product = args.product || 'Wisle';
   const out = args.out
     ? path.resolve(args.out)
     : path.join(REPO_ROOT, 'dist', deltaAssetName(product, from.version, to.version));
