@@ -59,6 +59,7 @@ window.__ModuleLoader__.load({
 
     const DEFAULT_COLLAPSED_GROUPS = { resolved: true }
 
+    /** @type {Record<string, string>} */
     const ZH = {
       nav: '项目',
       title: '项目',
@@ -318,8 +319,27 @@ window.__ModuleLoader__.load({
       sessionUnavailable: '当前环境不支持会话服务。',
       pickerUnavailable: '当前环境不支持目录选择器。',
       errorPrefix: '操作失败：',
+      workspaceNotFound: '工作目录不存在或已被移动：{path}',
+      reselectWorkspace: '重新选择目录',
+      errPathNotFound: '找不到目标路径或已被移动。',
+      errPathRequired: '未指定需要打开的路径。',
+      errInvalidPath: '路径格式无效。',
+      errPathOutsideScope: '该路径不在当前项目允许访问的目录范围内。',
+      errDesktopBridgeUnavailable: '当前环境不支持打开本地目录。',
+      errProjectNotFound: '该项目已不存在或已被删除。',
+      errProjectArchived: '项目已归档，请先恢复后再操作。',
+      errTaskNotFound: '该任务已不存在。',
+      errTaskAlreadyRunning: '该任务正在执行中。',
+      errTooManyTasks: '项目任务数量已达上限。',
+      errSessionUnavailable: '会话服务当前不可用，请稍后重试。',
+      errCoordinatorCreateFailed: '未能创建协调者会话，请稍后重试。',
+      errMemoryNotFound: '找不到该共享记忆主题。',
+      errReferenceNotFound: '找不到该参考资料记录。',
+      errBodyTooLarge: '提交内容超出大小限制。',
+      errRequestFailed: '请求失败，请稍后重试。',
     }
 
+    /** @type {Record<string, string>} */
     const EN = {
       nav: 'Projects',
       title: 'Projects',
@@ -579,6 +599,24 @@ window.__ModuleLoader__.load({
       sessionUnavailable: 'Session service is unavailable on this page.',
       pickerUnavailable: 'Directory picker is unavailable on this page.',
       errorPrefix: 'Error: ',
+      workspaceNotFound: 'Workspace folder not found or moved: {path}',
+      reselectWorkspace: 'Choose folder',
+      errPathNotFound: 'Target path was not found or has been moved.',
+      errPathRequired: 'No path was specified.',
+      errInvalidPath: 'Invalid path.',
+      errPathOutsideScope: 'Path is outside the allowed project scope.',
+      errDesktopBridgeUnavailable: 'Local folder bridge is unavailable.',
+      errProjectNotFound: 'Project no longer exists.',
+      errProjectArchived: 'Project is archived. Restore it first.',
+      errTaskNotFound: 'Task no longer exists.',
+      errTaskAlreadyRunning: 'Task is already running.',
+      errTooManyTasks: 'Maximum task limit reached for this project.',
+      errSessionUnavailable: 'Session service is temporarily unavailable.',
+      errCoordinatorCreateFailed: 'Could not create coordinator session.',
+      errMemoryNotFound: 'Shared memory topic not found.',
+      errReferenceNotFound: 'Reference entry not found.',
+      errBodyTooLarge: 'Request payload exceeds size limit.',
+      errRequestFailed: 'Request failed. Please try again.',
     }
 
     function formatCopy(template, params) {
@@ -588,8 +626,8 @@ window.__ModuleLoader__.load({
 
     const DISPATCH_SHARED_CSS = `
 .pj-dispatch-wrap{margin:4px 0}
-.pj-dispatch-card{display:flex;align-items:center;gap:8px;width:100%;padding:8px 12px;border:0;border-radius:var(--dsw-radius-md);background:var(--dsw-specific-input-major);backdrop-filter:var(--dsw-menu-backdrop-filter);box-shadow:inset 0 0 12px 1px var(--dsw-alias-border-l4),0 0 0 0.5px var(--dsw-alias-border-l2);color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;line-height:20px;text-align:left;cursor:pointer;transition:background-color var(--ds-transition-duration-fast) var(--ds-ease-in-out),box-shadow var(--ds-transition-duration-fast) var(--ds-ease-in-out)}
-.pj-dispatch-card:hover:not(:disabled){background:color-mix(in srgb,var(--dsw-specific-input-major),var(--dsw-alias-label-primary) 5%);box-shadow:inset 0 0 12px 1px var(--dsw-alias-border-l4),0 0 0 0.5px var(--dsw-alias-border-l3)}
+.pj-dispatch-card{display:flex;align-items:center;gap:8px;width:100%;padding:8px 12px;border:0;border-radius:var(--dsw-radius-md);background:var(--dsw-specific-input-major);backdrop-filter:var(--dsw-menu-backdrop-filter);box-shadow:0 0 0 0.5px var(--dsw-alias-border-l2);color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;line-height:20px;text-align:left;cursor:pointer;transition:background-color var(--ds-transition-duration-fast) var(--ds-ease-in-out),box-shadow var(--ds-transition-duration-fast) var(--ds-ease-in-out)}
+.pj-dispatch-card:hover:not(:disabled){background:color-mix(in srgb,var(--dsw-specific-input-major),var(--dsw-alias-label-primary) 5%);box-shadow:0 0 0 0.5px var(--dsw-alias-border-l3)}
 html[data-dsh-skin='codex'] .pj-dispatch-card,html[data-dsh-skin='claude'] .pj-dispatch-card{backdrop-filter:none;box-shadow:0 0 0 0.5px var(--dsw-alias-border-l2)}
 .pj-dispatch-card:disabled{cursor:default;opacity:0.72}
 .pj-dispatch-title{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
@@ -648,8 +686,8 @@ html[data-dsh-skin='codex'] .pj-dispatch-card,html[data-dsh-skin='claude'] .pj-d
 .pj-overview-title{margin:0;font-size:20px;line-height:28px;font-weight:500;color:var(--dsw-alias-label-primary)}
 .pj-overview-count{font-size:13px;line-height:20px;color:var(--dsw-alias-label-tertiary)}
 .pj-overview-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(272px,1fr));gap:12px}
-.pj-card{display:flex;flex-direction:column;gap:12px;padding:14px 16px;border:0;border-radius:var(--dsw-radius-md);background:var(--dsw-specific-input-major);backdrop-filter:var(--dsw-menu-backdrop-filter);box-shadow:inset 0 0 12px 1px var(--dsw-alias-border-l4),0 0 0 0.5px var(--dsw-alias-border-l2);text-align:left;cursor:pointer;transition:background-color var(--ds-transition-duration-fast) var(--ds-ease-in-out),box-shadow var(--ds-transition-duration-fast) var(--ds-ease-in-out)}
-.pj-card:hover{background:color-mix(in srgb,var(--dsw-specific-input-major),var(--dsw-alias-label-primary) 5%);box-shadow:inset 0 0 12px 1px var(--dsw-alias-border-l4),0 0 0 0.5px var(--dsw-alias-border-l3)}
+.pj-card{display:flex;flex-direction:column;gap:12px;padding:14px 16px;border:0;border-radius:var(--dsw-radius-md);background:var(--dsw-specific-input-major);backdrop-filter:var(--dsw-menu-backdrop-filter);box-shadow:0 0 0 0.5px var(--dsw-alias-border-l2);text-align:left;cursor:pointer;transition:background-color var(--ds-transition-duration-fast) var(--ds-ease-in-out),box-shadow var(--ds-transition-duration-fast) var(--ds-ease-in-out)}
+.pj-card:hover{background:color-mix(in srgb,var(--dsw-specific-input-major),var(--dsw-alias-label-primary) 5%);box-shadow:0 0 0 0.5px var(--dsw-alias-border-l3)}
 html[data-dsh-skin='codex'] .pj-card,html[data-dsh-skin='claude'] .pj-card{backdrop-filter:none;box-shadow:0 0 0 0.5px var(--dsw-alias-border-l2)}
 .pj-card-top{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
 .pj-card-name{margin:0;font-size:14px;line-height:22px;font-weight:600;color:var(--dsw-alias-label-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 auto;min-width:0}
@@ -678,7 +716,7 @@ html[data-dsh-skin='codex'] .pj-card,html[data-dsh-skin='claude'] .pj-card{backd
 .pj-branch-code{font-family:var(--ds-font-family-code);font-size:12px;line-height:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pj-worktree-warn{font-size:12px;line-height:18px;color:var(--dsw-alias-state-warn-label);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pj-detail-body{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;min-width:0;overflow:hidden}
-.pj-brief-card{margin:16px auto 0;width:min(720px,calc(100% - 32px));padding:14px 16px;border-radius:var(--dsw-radius-md);border:0;background:var(--dsw-specific-input-major);backdrop-filter:var(--dsw-menu-backdrop-filter);box-shadow:inset 0 0 12px 1px var(--dsw-alias-border-l4),0 0 0 0.5px var(--dsw-alias-border-l2);font-size:13px;line-height:20px;white-space:pre-wrap;overflow-wrap:anywhere}
+.pj-brief-card{margin:16px auto 0;width:min(720px,calc(100% - 32px));padding:14px 16px;border-radius:var(--dsw-radius-md);border:0;background:var(--dsw-specific-input-major);backdrop-filter:var(--dsw-menu-backdrop-filter);box-shadow:0 0 0 0.5px var(--dsw-alias-border-l2);font-size:13px;line-height:20px;white-space:pre-wrap;overflow-wrap:anywhere}
 
 /* Right Context Drawer (transparent single-ground docked, glass overlay on narrow) */
 .pj-overlay-host{position:absolute;inset:0;pointer-events:none;z-index:30}
@@ -856,7 +894,7 @@ html[data-dsh-skin='codex'] .pj-card,html[data-dsh-skin='claude'] .pj-card{backd
 .pj-switch-fallback[aria-checked='true']{background:var(--dsw-alias-state-business-primary)}
 .pj-switch-fallback-thumb{position:absolute;left:2px;width:16px;height:16px;border-radius:50%;corner-shape:round;background:var(--dsw-alias-label-primary-foreground);transition:transform var(--ds-transition-duration-fast) var(--ds-ease-in-out)}
 .pj-switch-fallback[aria-checked='true'] .pj-switch-fallback-thumb{transform:translateX(16px)}
-.pj-seg-fallback{display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:2px;padding:2px;border:0;border-radius:var(--dsw-radius-sm);background:var(--dsw-specific-input-major);backdrop-filter:var(--dsw-menu-backdrop-filter);box-shadow:inset 0 0 12px 1px var(--dsw-alias-border-l4),0 0 0 0.5px var(--dsw-alias-border-l2)}
+.pj-seg-fallback{display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:2px;padding:2px;border:0;border-radius:var(--dsw-radius-sm);background:var(--dsw-specific-input-major);backdrop-filter:var(--dsw-menu-backdrop-filter);box-shadow:0 0 0 0.5px var(--dsw-alias-border-l2)}
 .pj-seg-fallback-btn{height:24px;padding:0 10px;border:0;border-radius:var(--dsw-radius-compact,6px);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;line-height:18px;font-weight:500;cursor:pointer}
 .pj-seg-fallback-btn[aria-checked='true']{background:var(--dsw-alias-interactive-bg-active);color:var(--dsw-alias-label-primary)}
 
@@ -877,9 +915,49 @@ ${DISPATCH_SHARED_CSS}
     // Section 2: HTTP Client & SSE Real-Time Event Subscription
     // =========================================================================
 
+    /** @type {Record<string, string>} */
+    const ERROR_CODE_KEYS = {
+      path_not_found: 'errPathNotFound',
+      path_required: 'errPathRequired',
+      invalid_path: 'errInvalidPath',
+      path_outside_project_scope: 'errPathOutsideScope',
+      desktop_bridge_unavailable: 'errDesktopBridgeUnavailable',
+      project_not_found: 'errProjectNotFound',
+      project_unreadable: 'errRequestFailed',
+      project_archived: 'errProjectArchived',
+      task_not_found: 'errTaskNotFound',
+      task_already_running: 'errTaskAlreadyRunning',
+      too_many_tasks: 'errTooManyTasks',
+      workspace_registry_unavailable: 'errSessionUnavailable',
+      session_controller_unavailable: 'errSessionUnavailable',
+      coordinator_session_create_failed: 'errCoordinatorCreateFailed',
+      memory_file_not_found: 'errMemoryNotFound',
+      memory_index_not_found: 'errMemoryNotFound',
+      reference_not_found: 'errReferenceNotFound',
+      body_too_large: 'errBodyTooLarge',
+      invalid_json: 'errRequestFailed',
+      method_not_allowed: 'errRequestFailed',
+      not_found: 'errRequestFailed',
+    }
+
     function messageOf(error) {
       if (error instanceof Error) return error.message
       return String(error)
+    }
+
+    /**
+     * @param {unknown} error
+     * @param {(key: string) => string} t
+     */
+    function formatProjectError(error, t) {
+      const errObj = /** @type {{ code?: unknown } | null} */ (error && typeof error === 'object' ? error : null)
+      const raw = String(messageOf(error) || '').trim()
+      const code = typeof errObj?.code === 'string' && errObj.code.trim() ? errObj.code.trim() : raw
+      const mappedKey = ERROR_CODE_KEYS[code] || ERROR_CODE_KEYS[raw]
+      if (mappedKey) return t(mappedKey)
+      if (!raw) return t('errRequestFailed')
+      if (/^[a-z][a-z0-9_]*$/.test(raw)) return t('errRequestFailed')
+      return `${t('errorPrefix')}${raw}`
     }
 
     async function api(path, init) {
@@ -1458,8 +1536,21 @@ ${DISPATCH_SHARED_CSS}
       return children
     }
 
-    const UIToast = Primitives.Toast || function FallbackToast({ text }) {
-      return h('div', { role: 'status' }, text)
+    const UIToast = Primitives.Toast || function FallbackToast(/** @type {{ text?: string, tone?: string, actions?: Array<{ label: string, prefix?: string, disabled?: boolean, onClick?: () => void }> }} */ { text, tone, actions }) {
+      return h(
+        'div',
+        { role: tone === 'error' ? 'alert' : 'status', 'data-tone': tone || undefined },
+        h('span', null, text),
+        Array.isArray(actions) &&
+          actions.map((action) =>
+            h(
+              Fragment,
+              { key: action.label },
+              action.prefix,
+              h('button', { type: 'button', disabled: action.disabled, onClick: action.onClick }, action.label),
+            ),
+          ),
+      )
     }
 
     function useSafePresence(open, durationMs) {
@@ -4781,13 +4872,14 @@ ${DISPATCH_SHARED_CSS}
         }
       }, [])
 
-      const showToast = useCallback((text, options = {}) => {
+      const showToast = useCallback((/** @type {string} */ text, /** @type {{ tone?: string, holdMs?: number, actions?: Array<{ label: string, prefix?: string, disabled?: boolean, onClick?: () => void }> }} */ options = {}) => {
         if (!text || !mountedRef.current) return
         toastSeqRef.current += 1
         setToast({
           seq: toastSeqRef.current,
           text,
           tone: options.tone,
+          actions: Array.isArray(options.actions) ? options.actions : undefined,
           holdMs: typeof options.holdMs === 'number' ? options.holdMs : TOAST_HOLD_MS,
         })
       }, [])
@@ -4871,7 +4963,7 @@ ${DISPATCH_SHARED_CSS}
         let pendingAll = false
 
         void refresh().catch((err) => {
-          if (!stopped) showToast(`${t('errorPrefix')}${messageOf(err)}`, { tone: 'error' })
+          if (!stopped) showToast(formatProjectError(err, t), { tone: 'error' })
         })
 
         const scheduleRefresh = (evt) => {
@@ -5089,7 +5181,7 @@ ${DISPATCH_SHARED_CSS}
           if (mountedRef.current && msg) showToast(msg, { tone: 'success' })
           return true
         } catch (err) {
-          if (mountedRef.current) showToast(`${t('errorPrefix')}${messageOf(err)}`, { tone: 'error' })
+          if (mountedRef.current) showToast(formatProjectError(err, t), { tone: 'error' })
           return false
         } finally {
           if (mountedRef.current) setBusy(false)
@@ -5134,7 +5226,7 @@ ${DISPATCH_SHARED_CSS}
             selectedRef.current = req.projectId
             setSelectedId(req.projectId)
             setViewMode('workspace')
-            void refresh(req.projectId, { enterWorkspace: true }).catch((err) => showToast(`${t('errorPrefix')}${messageOf(err)}`, { tone: 'error' }))
+            void refresh(req.projectId, { enterWorkspace: true }).catch((err) => showToast(formatProjectError(err, t), { tone: 'error' }))
             return
           }
           setViewMode('workspace')
@@ -5160,7 +5252,7 @@ ${DISPATCH_SHARED_CSS}
         selectedRef.current = entry.id
         setSelectedId(entry.id)
         if (!options.stayOverview) setViewMode('workspace')
-        void loadDetail(entry.id).catch((err) => showToast(`${t('errorPrefix')}${messageOf(err)}`, { tone: 'error' }))
+        void loadDetail(entry.id).catch((err) => showToast(formatProjectError(err, t), { tone: 'error' }))
       }
 
       const handleSelectProject = (entry, options = {}) => {
@@ -5253,7 +5345,30 @@ ${DISPATCH_SHARED_CSS}
       const handleOpenWorkspace = (proj) =>
         void run(async () => {
           if (!proj || !proj.workspace) return ''
-          await api('/open-path', { method: 'POST', body: JSON.stringify({ path: proj.workspace, projectId: proj.id }) })
+          try {
+            await api('/open-path', { method: 'POST', body: JSON.stringify({ path: proj.workspace, projectId: proj.id }) })
+          } catch (err) {
+            const errObj = /** @type {{ code?: unknown, status?: unknown } | null} */ (err && typeof err === 'object' ? err : null)
+            const raw = String(messageOf(err) || '').trim()
+            const code = typeof errObj?.code === 'string' && errObj.code.trim() ? errObj.code.trim() : raw
+            if (code === 'path_not_found' || errObj?.status === 404) {
+              showToast(formatCopy(t('workspaceNotFound'), { path: proj.workspace }), {
+                tone: 'error',
+                holdMs: 6000,
+                actions: [
+                  {
+                    label: t('reselectWorkspace'),
+                    onClick: () => {
+                      setToast(null)
+                      setShowSettings(true)
+                    },
+                  },
+                ],
+              })
+              return ''
+            }
+            throw err
+          }
           return ''
         })
 
@@ -5834,6 +5949,7 @@ ${DISPATCH_SHARED_CSS}
             key: toast.seq,
             text: toast.text,
             tone: toast.tone,
+            actions: toast.actions,
             holdMs: toast.holdMs,
             onDone: () => setToast((cur) => (cur && cur.seq === toast.seq ? null : cur)),
           }),

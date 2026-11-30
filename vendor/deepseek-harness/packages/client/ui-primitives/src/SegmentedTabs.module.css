@@ -10,7 +10,7 @@
   border-radius: var(--dsw-radius-lg);
   background: var(--dsw-specific-input-major);
   backdrop-filter: var(--dsw-menu-backdrop-filter);
-  box-shadow: inset 0 0 12px 1px rgba(255, 255, 255, 0.25), var(--dsw-elevation-stroke);
+  box-shadow: var(--dsw-elevation-stroke);
 }
 
 .indicator {

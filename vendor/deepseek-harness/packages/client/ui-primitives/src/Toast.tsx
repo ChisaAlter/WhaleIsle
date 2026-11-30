@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { IconCheckCircleOutlineRegular } from './icons/index.tsx'
+import { IconCheckCircleOutlineRegular, IconWarningOutlineRegular } from './icons/index.tsx'
 import { acquireToastStack, registerToastLayer } from './useModalLayer.ts'
 import css from './Toast.module.css'
 
@@ -51,7 +51,7 @@ const ACTION_HOLD_MS = 6000
 export function Toast({ text, icon, tone, anchor, holdMs: requestedHold = HOLD_MS, actions, onDone }: {
   text: string
   icon?: ReactNode
-  tone?: 'success' | undefined
+  tone?: 'success' | 'error' | 'warning' | undefined
   anchor?: HTMLElement | null
   /** Null asks for the longer hold of a notice with a recovery action. */
   holdMs?: number | null | undefined
@@ -116,6 +116,7 @@ export function Toast({ text, icon, tone, anchor, holdMs: requestedHold = HOLD_M
       role="alert"
       hidden={!visible}
       data-dsh-toast=""
+      data-tone={tone}
       style={{
         ...left === null ? {} : { left },
         '--dsh-toast-hold': `${String(holdMs)}ms`,
@@ -123,8 +124,12 @@ export function Toast({ text, icon, tone, anchor, holdMs: requestedHold = HOLD_M
       } as CSSProperties}
     >
       {tone === 'success'
-        ? <span className={`${css.icon} ${css.success}`} aria-hidden><IconCheckCircleOutlineRegular /></span>
-        : icon !== undefined && <span className={css.icon} aria-hidden>{icon}</span>}
+        ? <span className={`${css.icon} ${css.success}`} aria-hidden><IconCheckCircleOutlineRegular size={14} /></span>
+        : tone === 'error'
+          ? <span className={`${css.icon} ${css.error}`} aria-hidden><IconWarningOutlineRegular size={14} /></span>
+          : tone === 'warning'
+            ? <span className={`${css.icon} ${css.warning}`} aria-hidden><IconWarningOutlineRegular size={14} /></span>
+            : icon !== undefined && <span className={css.icon} aria-hidden>{icon}</span>}
       <span className={css.text}>
         {text}
         {actions?.map(action => (

@@ -106,10 +106,17 @@
     node.setAttribute('role', tone === 'error' ? 'alert' : 'status');
     if (tone === 'success') {
       const icon = document.createElement('span');
-      icon.className = 'shell-feedback-success';
-      mount(icon, h('svg', { viewBox: '0 0 16 16', width: '16', height: '16', 'aria-hidden': 'true' },
+      icon.className = 'shell-feedback-icon shell-feedback-success';
+      mount(icon, h('svg', { viewBox: '0 0 16 16', width: '14', height: '14', 'aria-hidden': 'true' },
         h('circle', { cx: '8', cy: '8', r: '6', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.5' }),
         h('path', { d: 'm5 8 2 2 4-4', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.5', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })));
+      node.append(icon);
+    } else if (tone === 'error' || tone === 'warning') {
+      const icon = document.createElement('span');
+      icon.className = `shell-feedback-icon ${tone === 'error' ? 'shell-feedback-error' : 'shell-feedback-warning'}`;
+      mount(icon, h('svg', { viewBox: '0 0 16 16', width: '14', height: '14', 'aria-hidden': 'true' },
+        h('circle', { cx: '8', cy: '8', r: '6', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.5' }),
+        h('path', { d: 'M8 5v3.5M8 10.9h.01', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.5', 'stroke-linecap': 'round' })));
       node.append(icon);
     }
     const text = document.createElement('span');
