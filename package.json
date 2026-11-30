@@ -42,6 +42,7 @@
     "qa:remote": "node scripts/prestart-ensure.mjs && node scripts/run-remote-gate-qa.mjs",
     "qa:appendix": "node scripts/run-in-app-appendix-a.mjs",
     "qa:shell": "node scripts/run-shell-p0-qa.mjs",
+    "qa:caption-drag": "node scripts/run-caption-drag-hittest-qa.mjs",
     "qa:packaged": "node scripts/run-packaged-p0.mjs",
     "smoke:packaged": "node scripts/run-packaged-smoke.mjs",
     "check:release-version": "node scripts/check-release-version.mjs",

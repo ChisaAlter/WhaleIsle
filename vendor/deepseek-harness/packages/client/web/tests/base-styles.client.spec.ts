@@ -39,14 +39,22 @@ describe('web shell base.css', () => {
     expect(baseCss).not.toContain(THEME_PACKAGE)
   })
 
-  it('declares exactly the interactive subtraction the drag contract publishes', () => {
-    // One source for the selector: the model constant. The shared rule must
-    // declare the same list, so a new interactive role is added in one place
-    // and a drift between the sheet and the composition model fails here.
-    const rule = /(?:^|\})\s*:is\(([^)]*)\):where\(:not\(\[data-window-drag-exclude\] \*\)\)\s*\{[^}]*app-region:\s*no-drag/.exec(normalizedCss)
-    expect(rule, 'base.css declares no cross-platform interactive no-drag rule').not.toBeNull()
+  it('declares exactly the scoped interactive subtraction the drag contract publishes', () => {
+    // One source for the selector: the model constant. The shared rule must be
+    // scoped to `[data-window-drag]` or `[data-window-drag-controls]` so
+    // overflow-clipped scrollable controls outside chrome rows never erase the
+    // caption band on Windows/Linux or macOS.
+    const unscoped = /(?:^|\})\s*:is\([^)]*\):where\(:not\(\[data-window-drag-exclude\] \*\)\)\s*\{[^}]*app-region:\s*no-drag/.exec(normalizedCss)
+    expect(unscoped, 'base.css must not declare an unscoped global interactive no-drag rule').toBeNull()
+    const rule = /(?:^|\})\s*:where\(\[data-window-drag\],\s*\[data-window-drag-controls\]\)\s*:is\(([^)]*)\):where\(:not\(\[data-window-drag-exclude\] \*\)\)\s*\{[^}]*app-region:\s*no-drag/.exec(normalizedCss)
+    expect(rule, 'base.css declares no scoped cross-platform interactive no-drag rule').not.toBeNull()
     const declared = rule![1]!.split(',').map(part => part.trim()).join(', ')
     expect(declared).toBe(INTERACTIVE_SELECTOR)
+  })
+
+  it('resets inherited app-region and excludes explicit non-drag viewports across integrated shells', () => {
+    expect(normalizedCss).toContain(':where(html:not([data-windows-titlebar]) *) { -webkit-app-region: initial; }')
+    expect(normalizedCss).toContain('html:not([data-windows-titlebar]) [data-window-drag-exclude] { -webkit-app-region: no-drag; }')
   })
 
   it('declares the darwin drag surface through the mark chrome rows set', () => {
@@ -63,10 +71,10 @@ describe('web shell base.css', () => {
     // The shell's drag watcher sets the recall mark while a marked row's box is
     // moving (electron#32341 recollects the window's drag rects only on a
     // computed-value change). The box it subtracts is the body's own, and the row
-    // marks inside it still win in document order, so the pulse changes what
-    // Electron collects without changing the composed surface.
+    // marks and caption band inside it still win in document order, so the pulse
+    // changes what Electron collects without changing the composed surface.
     expect(normalizedCss).toContain(
-      "html[data-platform='darwin'] [data-window-drag-recall] { -webkit-app-region: no-drag; }",
+      'html[data-platform]:not([data-windows-titlebar]) [data-window-drag-recall] { -webkit-app-region: no-drag; }',
     )
   })
 

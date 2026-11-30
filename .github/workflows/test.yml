@@ -151,6 +151,8 @@ jobs:
         run: npm run prepare:dshd-remote
       - name: Desktop behavior tests
         run: npm test
+      - name: Windows caption drag WM_NCHITTEST regression gate
+        run: npm run qa:caption-drag
       - name: Scripted source UI walkthrough
         env:
           DSH_QA_EVIDENCE_DIR: work/source-ui-walk

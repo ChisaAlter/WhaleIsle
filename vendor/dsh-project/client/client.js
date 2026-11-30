@@ -2081,7 +2081,7 @@ ${DISPATCH_SHARED_CSS}
 
       return h(
         'header',
-        { className: 'pj-topbar', 'data-projects-topbar': 'true', 'data-compact': compactTopbar ? 'true' : 'false' },
+        { className: 'pj-topbar', 'data-projects-topbar': 'true', 'data-window-drag-controls': '', 'data-compact': compactTopbar ? 'true' : 'false' },
         h(
           'div',
           { className: 'pj-topbar-left' },

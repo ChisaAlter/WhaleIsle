@@ -88,7 +88,8 @@ it('resets inherited app-regions before clipped descendants subtract header pixe
     if (!(element instanceof HTMLStyleElement) || element.sheet === null) throw new Error('The test stylesheet is unavailable')
     const rules = Array.from(element.sheet.cssRules)
     const reset = rules.find(rule => rule instanceof CSSStyleRule
-      && rule.selectorText === ':where(html[data-platform="darwin"] *)')
+      && (rule.selectorText === ':where(html:not([data-windows-titlebar]) *)'
+        || rule.selectorText === ':where(html[data-platform="darwin"] *)'))
     if (!(reset instanceof CSSStyleRule)) throw new Error('The app-region inheritance reset is missing')
     reset.style.removeProperty('-webkit-app-region')
   })
