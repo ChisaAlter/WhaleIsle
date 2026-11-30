@@ -1,4 +1,4 @@
-const USER_AGENT = 'WhaleIsle/WhaleUI (https://github.com/ChisaAlter/Deepseek-Harness-Desktop)';
+const USER_AGENT = 'Wisle/WhaleUI (https://github.com/ChisaAlter/Deepseek-Harness-Desktop)';
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
 function fault(message, status = 502) { return new Response(JSON.stringify({ error: { message } }), { status, headers: JSON_HEADERS }); }

@@ -31,14 +31,16 @@ test('native Windows registration preserves Chinese and emoji paths with redirec
 });
 
 test('current desktop target still accepts the previous installed executables', () => {
-  const candidates = detect.desktopExeCandidates('C:\\Apps\\WhaleIsle');
+  const candidates = detect.desktopExeCandidates('C:\\Apps\\Wisle');
   assert.deepEqual(candidates, [
-    path.join('C:\\Apps\\WhaleIsle', 'WhaleIsle.exe'),
-    path.join('C:\\Apps\\WhaleIsle', 'app', 'WhaleIsle.exe'),
-    path.join('C:\\Apps\\WhaleIsle', 'Whale Isle.exe'),
-    path.join('C:\\Apps\\WhaleIsle', 'app', 'Whale Isle.exe'),
-    path.join('C:\\Apps\\WhaleIsle', 'Deepseek-Harness-Desktop.exe'),
-    path.join('C:\\Apps\\WhaleIsle', 'app', 'Deepseek-Harness-Desktop.exe'),
+    path.join('C:\\Apps\\Wisle', 'Wisle.exe'),
+    path.join('C:\\Apps\\Wisle', 'app', 'Wisle.exe'),
+    path.join('C:\\Apps\\Wisle', 'WhaleIsle.exe'),
+    path.join('C:\\Apps\\Wisle', 'app', 'WhaleIsle.exe'),
+    path.join('C:\\Apps\\Wisle', 'Whale Isle.exe'),
+    path.join('C:\\Apps\\Wisle', 'app', 'Whale Isle.exe'),
+    path.join('C:\\Apps\\Wisle', 'Deepseek-Harness-Desktop.exe'),
+    path.join('C:\\Apps\\Wisle', 'app', 'Deepseek-Harness-Desktop.exe'),
   ]);
 });
 
@@ -71,7 +73,7 @@ test('empty DisplayVersion falls back to the runtime exe product version', () =>
   const info = detect.getInstalledAppInfo({
     platform: 'win32',
     isPackaged: true,
-    target: { appId: 'ai.deepseek.harness.gui', productName: 'WhaleIsle' },
+    target: { appId: 'ai.deepseek.harness.gui', productName: 'Wisle' },
     existsSync: () => true,
     statSync: () => ({ mtimeMs: 1 }),
     execFileSync: (command, args) => {
@@ -88,7 +90,7 @@ test('empty DisplayVersion falls back to the runtime exe product version', () =>
   assert.equal(info.version, '0.3.2');
 });
 
-test('NSIS UUIDv5 uninstall keys match builder-util-runtime and prevent WhaleIsle Launcher self-collision', () => {
+test('NSIS UUIDv5 uninstall keys match builder-util-runtime and prevent Wisle Launcher self-collision', () => {
   const { UUID } = require('builder-util-runtime');
   const ns = UUID.parse('50e065bc-3134-11e6-9bab-38c9862bdaf3');
   const guiUuid = UUID.v5('ai.deepseek.harness.gui', ns);
@@ -98,24 +100,24 @@ test('NSIS UUIDv5 uninstall keys match builder-util-runtime and prevent WhaleIsl
 
   const launcherBlock = [
     `HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\${launcherUuid}`,
-    '    DisplayName    REG_SZ    WhaleIsle Launcher 0.3.17',
+    '    DisplayName    REG_SZ    Wisle Launcher 0.3.17',
     '    DisplayVersion    REG_SZ    0.3.17',
-    '    InstallLocation    REG_SZ    C:\\Apps\\WhaleIsle Launcher',
-    '    UninstallString    REG_SZ    "C:\\Apps\\WhaleIsle Launcher\\Uninstall WhaleIsle Launcher.exe" /currentuser',
+    '    InstallLocation    REG_SZ    C:\\Apps\\Wisle Launcher',
+    '    UninstallString    REG_SZ    "C:\\Apps\\Wisle Launcher\\Uninstall Wisle Launcher.exe" /currentuser',
   ].join('\r\n');
   const legacyDesktopBlock = [
     `HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\${guiUuid}`,
-    '    DisplayName    REG_SZ    Whale Isle 0.3.16',
+    '    DisplayName    REG_SZ    WhaleIsle 0.3.16',
     '    DisplayVersion    REG_SZ    0.3.16',
-    '    InstallLocation    REG_SZ    C:\\Apps\\Whale Isle',
-    '    UninstallString    REG_SZ    "C:\\Apps\\Whale Isle\\Uninstall Whale Isle.exe" /currentuser',
+    '    InstallLocation    REG_SZ    C:\\Apps\\WhaleIsle',
+    '    UninstallString    REG_SZ    "C:\\Apps\\WhaleIsle\\Uninstall WhaleIsle.exe" /currentuser',
   ].join('\r\n');
   const newDesktopBlock = [
     `HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\${guiUuid}`,
-    '    DisplayName    REG_SZ    WhaleIsle 0.3.17',
+    '    DisplayName    REG_SZ    Wisle 0.3.17',
     '    DisplayVersion    REG_SZ    0.3.17',
-    '    InstallLocation    REG_SZ    C:\\Apps\\WhaleIsle',
-    '    UninstallString    REG_SZ    "C:\\Apps\\WhaleIsle\\Uninstall WhaleIsle.exe" /currentuser',
+    '    InstallLocation    REG_SZ    C:\\Apps\\Wisle',
+    '    UninstallString    REG_SZ    "C:\\Apps\\Wisle\\Uninstall Wisle.exe" /currentuser',
   ].join('\r\n');
 
   const makeScanOnlyRegExec = (blocks) => (_cmd, args) => {
@@ -130,20 +132,20 @@ test('NSIS UUIDv5 uninstall keys match builder-util-runtime and prevent WhaleIsl
     platform: 'win32',
     isPackaged: true,
     target: detect.DESKTOP_TARGET,
-    existsSync: (p) => p.startsWith('C:\\Apps\\Whale Isle\\'),
+    existsSync: (p) => p.startsWith('C:\\Apps\\WhaleIsle\\'),
     execFileSync: makeScanOnlyRegExec([launcherBlock, legacyDesktopBlock]),
   });
-  assert.equal(legacyCoexist.installPath, 'C:\\Apps\\Whale Isle');
+  assert.equal(legacyCoexist.installPath, 'C:\\Apps\\WhaleIsle');
   assert.equal(legacyCoexist.version, '0.3.16');
 
   const newCoexist = detect.getInstalledAppInfo({
     platform: 'win32',
     isPackaged: true,
     target: detect.DESKTOP_TARGET,
-    existsSync: (p) => p.startsWith('C:\\Apps\\WhaleIsle\\'),
+    existsSync: (p) => p.startsWith('C:\\Apps\\Wisle\\'),
     execFileSync: makeScanOnlyRegExec([launcherBlock, newDesktopBlock]),
   });
-  assert.equal(newCoexist.installPath, 'C:\\Apps\\WhaleIsle');
+  assert.equal(newCoexist.installPath, 'C:\\Apps\\Wisle');
   assert.equal(newCoexist.version, '0.3.17');
 
   const launcherOnly = detect.getInstalledAppInfo({

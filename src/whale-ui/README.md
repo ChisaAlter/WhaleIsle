@@ -1,10 +1,10 @@
 # Whale UI
 
-Whale UI owns the interactive-answer runtime used by WhaleIsle. The primary `whale-ui` language, historical `openui` / `openui-lang`, declarative `dsh-ui`, tool cards, and Session-local panels share one viewer, component registry, durable document store, host action bridge and diagnostic path.
+Whale UI owns the interactive-answer runtime used by Wisle. The primary `whale-ui` language, historical `openui` / `openui-lang`, declarative `dsh-ui`, tool cards, and Session-local panels share one viewer, component registry, durable document store, host action bridge and diagnostic path.
 
 ## Source ownership
 
-`language/` and `react/` contain owned TypeScript derived from the fixed MIT OpenUI SDK sources. `genui/` contains the fixed MIT specialized renderer and artifact sources, with its supported host interfaces documented in [genui/README.md](genui/README.md). `components/`, `functions/`, `resources/`, `runtime/` and `viewer/` are independent WhaleIsle implementations. [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) names donor revisions and licensing. No Open Intelligent UI application source or styles enter the build.
+`language/` and `react/` contain owned TypeScript derived from the fixed MIT OpenUI SDK sources. `genui/` contains the fixed MIT specialized renderer and artifact sources, with its supported host interfaces documented in [genui/README.md](genui/README.md). `components/`, `functions/`, `resources/`, `runtime/` and `viewer/` are independent Wisle implementations. [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) names donor revisions and licensing. No Open Intelligent UI application source or styles enter the build.
 
 ## Build and integration
 

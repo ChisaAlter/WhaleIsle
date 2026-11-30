@@ -1,4 +1,4 @@
-# WhaleIsle 产品手册
+# Wisle 产品手册
 
 中文产品与架构综合视图，记录当前态蓝图、流程、模块入口与验证方式，供开发者与 Agent 定向定位代码；长期用户行为契约以 [功能资料](../features/README.md) 为准，开发与防回归流程以 [维护说明](../maintenance/README.md) 为准。
 

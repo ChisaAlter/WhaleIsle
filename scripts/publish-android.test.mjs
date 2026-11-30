@@ -14,7 +14,7 @@ const version = '0.3.10'
 const tag = 'android-v' + version
 const sha = 'a'.repeat(40)
 const certificate = 'c'.repeat(64)
-const apkName = 'Whale-Isle-' + version + '-android.apk'
+const apkName = 'Wisle-' + version + '-android.apk'
 const metadataName = 'android-release.json'
 const sumsName = 'SHA512SUMS.txt'
 const names = [apkName, metadataName, sumsName]
@@ -22,7 +22,7 @@ const digest = (bytes, algorithm = 'sha512') => createHash(algorithm).update(byt
 const clone = value => value == null ? value : structuredClone(value)
 
 async function buildFixture(t, { version: buildVersion = version, versionCode = 4 } = {}) {
-  const buildApkName = 'Whale-Isle-' + buildVersion + '-android.apk'
+  const buildApkName = 'Wisle-' + buildVersion + '-android.apk'
   const directory = await mkdtemp(join(tmpdir(), 'publish-android-test-'))
   t.after(() => rm(directory, { recursive: true, force: true }))
   const apk = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.from('APK bytes already checked by build apksigner')])
@@ -59,7 +59,7 @@ async function fixture(t, config = {}) {
   let mirrorTag = config.cnbStable || config.cnbStaged || config.cnbTag ? { name: tag, commit: { sha } } : null
   const latest = { id: 1, tag_name: 'v0.3.10' }
   const mirrorLatest = { id: '2', tag_name: 'v0.3.10' }
-  const desktopAssets = [{ id: 20, name: 'Whale-Isle-Setup-0.3.10.exe', size: 123, digest: 'sha256:' + 'e'.repeat(64) },
+  const desktopAssets = [{ id: 20, name: 'Wisle-Setup-0.3.10.exe', size: 123, digest: 'sha256:' + 'e'.repeat(64) },
     { id: 21, name: 'latest.yml', size: 66 }]
   const desktop = { id: 1, tag_name: 'v0.3.10', draft: false, prerelease: false, assets: desktopAssets }
   const desktopOriginal = clone(desktop)
@@ -121,7 +121,7 @@ async function fixture(t, config = {}) {
       if (options.method === 'POST' && path === prefix + '/releases') {
         assert.equal(target, null)
         assert.equal(release.draft, false, 'Only a published, verified GitHub release is mirrored')
-        assert.deepEqual(options.body, { tag_name: tag, target_commitish: sha, name: 'WhaleIsle Android ' + version,
+        assert.deepEqual(options.body, { tag_name: tag, target_commitish: sha, name: 'Wisle Android ' + version,
           body: androidReleaseBody(version), draft: false, prerelease: true, make_latest: 'false' })
         target = { id: '200', ...options.body }
         return cnbSnapshot()
@@ -462,10 +462,10 @@ test('release notes explain Android requirements, desktop QR connection and the 
   const body = androidReleaseBody(version)
   assert.match(body, /Android 8\.0/)
   assert.match(body, /API 26\+/)
-  assert.match(body, /扫描 WhaleIsle 桌面端提供的连接二维码/)
+  assert.match(body, /扫描 Wisle 桌面端提供的连接二维码/)
   assert.match(body, /物理 Android 设备.*全链路验证证据/)
   assert.match(body, /scan the connection QR code/)
-  assert.match(body, /shown by WhaleIsle desktop\./)
+  assert.match(body, /shown by Wisle desktop\./)
   assert.doesNotMatch(androidReleaseBody('0.3.11'), /v0\.3\.11 (?:桌面端|desktop)|desktop v0\.3\.11/)
   assert.match(body, /no physical-device end-to-end evidence/)
   assert.doesNotMatch(body, /autonomous|standalone AI|自主运行/)

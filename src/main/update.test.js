@@ -69,12 +69,12 @@ test('summarizeRelease skips drafts and marks a missing installer', (t) => {
 
 test('summarizeRelease selects the host-compatible macOS DMG and rejects a foreign-only release', (t) => {
   useReleasePlatform(t, 'darwin', 'arm64');
-  const assets = ['Setup.exe', 'Whale-Isle-mac-x64.dmg', 'Whale-Isle-mac-arm64.dmg']
+  const assets = ['Setup.exe', 'Wisle-mac-x64.dmg', 'Wisle-mac-arm64.dmg']
     .map((name) => ({ name, browser_download_url: `https://example.test/${name}` }));
   const listed = summarizeRelease({ tag_name: 'v0.2.8', assets }, '0.2.7');
   assert.equal(listed.installable, true);
-  assert.equal(listed.assetName, 'Whale-Isle-mac-arm64.dmg');
-  assert.equal(listed.assetUrl, 'https://example.test/Whale-Isle-mac-arm64.dmg');
+  assert.equal(listed.assetName, 'Wisle-mac-arm64.dmg');
+  assert.equal(listed.assetUrl, 'https://example.test/Wisle-mac-arm64.dmg');
   const incompatible = summarizeRelease({ tag_name: 'v0.2.8', assets: assets.slice(0, 2) }, '0.2.7');
   assert.equal(incompatible.installable, false);
   assert.equal(incompatible.assetName, '');
@@ -318,7 +318,7 @@ test('the configured CNB route drives check, list and tag installs without touch
   const base = 'https://cnb.cool/ayasealter/WhaleIsle/-/releases/download/v99.0.0/';
   const release = {
     tag_name: 'v99.0.0', html_url: 'https://cnb.cool/ayasealter/WhaleIsle/-/releases/tag/v99.0.0', body: 'notes',
-    assets: ['Whale-Isle-Setup-99.0.0.exe', 'Whale-Isle-Setup-99.0.0.exe.blockmap', 'latest.yml', 'SHA512SUMS.txt']
+    assets: ['Wisle-Setup-99.0.0.exe', 'Wisle-Setup-99.0.0.exe.blockmap', 'latest.yml', 'SHA512SUMS.txt']
       .map(name => ({ name, size: 10, browser_download_url: base + name })),
   };
   global.fetch = async (url, options) => {
@@ -335,9 +335,9 @@ test('the configured CNB route drives check, list and tag installs without touch
     assert.equal(check.status, 'available');
     assert.equal(check.route, 'cnb');
     assert.equal(check.latest, '99.0.0', 'unfinished mirror prereleases are never offered');
-    assert.equal(check.assetUrl, base + 'Whale-Isle-Setup-99.0.0.exe');
+    assert.equal(check.assetUrl, base + 'Wisle-Setup-99.0.0.exe');
     assert.equal(check.checksumUrl, base + 'SHA512SUMS.txt');
-    assert.equal(check.blockmapUrl, base + 'Whale-Isle-Setup-99.0.0.exe.blockmap');
+    assert.equal(check.blockmapUrl, base + 'Wisle-Setup-99.0.0.exe.blockmap');
     assert.equal(check.updaterMetadataUrl, base + 'latest.yml');
     assert.equal(check.releasesUrl, 'https://cnb.cool/ayasealter/WhaleIsle/-/releases');
 

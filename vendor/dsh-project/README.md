@@ -1,6 +1,6 @@
-# WhaleIsle Projects (`dsh-project`)
+# Wisle Projects (`dsh-project`)
 
-Full-height Projects workspace plugin (Overview canvas + 1–2 column Project workspace) for DeepSeek Harness & WhaleIsle Desktop.
+Full-height Projects workspace plugin (Overview canvas + 1–2 column Project workspace) for DeepSeek Harness & Wisle Desktop.
 
 ## Architecture
 

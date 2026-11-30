@@ -3,6 +3,7 @@
 const EN_STARTER_LINE = /^Describe .+ here: what it is for, how it talks, and what it must never do\.$/;
 const ZH_STARTER_LINES = Object.freeze([
   /^在这里描述.+：它的职责、沟通方式，以及绝对不能做的事。$/,
+  /^你是 Wisle 的大肥鱼队友「.+」：在这里写下你的专长、沟通风格，以及绝对不能越过的边界。$/,
   /^你是 WhaleIsle 的大肥鱼队友「.+」：在这里写下你的专长、沟通风格，以及绝对不能越过的边界。$/,
   /^你是鲸屿的大肥鱼队友「.+」：在这里写下你的专长、沟通风格，以及绝对不能越过的边界。$/,
 ]);
@@ -10,7 +11,7 @@ const ZH_STARTER_LINES = Object.freeze([
 const READ_ONLY_START =
   '- Change anything (comments, labels, pull requests, posts anywhere but here) until my owner says I can. I start by reading and reporting only.';
 
-const PROPER_NAMES = new Set(['GitHub', 'Slack', 'Linear', 'Google', 'Apps', 'WhaleIsle']);
+const PROPER_NAMES = new Set(['GitHub', 'Slack', 'Linear', 'Google', 'Apps', 'Wisle', 'WhaleIsle']);
 
 const oneLine = (text) => String(text ?? '').replace(/\s+/g, ' ').trim();
 
@@ -34,7 +35,7 @@ export function starterSoul(name, locale = 'en-US') {
   const isZh = typeof locale === 'string' && locale.toLowerCase().startsWith('zh');
   const cleanName = oneLine(name) || (isZh ? '新大肥鱼队友' : 'New bot');
   if (isZh) {
-    return `# ${cleanName}\n\n你是 WhaleIsle 的大肥鱼队友「${cleanName}」：在这里写下你的专长、沟通风格，以及绝对不能越过的边界。\n`;
+    return `# ${cleanName}\n\n你是 Wisle 的大肥鱼队友「${cleanName}」：在这里写下你的专长、沟通风格，以及绝对不能越过的边界。\n`;
   }
   return `# ${cleanName}\n\nDescribe ${cleanName} here: what it is for, how it talks, and what it must never do.\n`;
 }

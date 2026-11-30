@@ -57,7 +57,7 @@ function compareVersions(a, b) {
 function release(version, extra = {}) {
   return {
     version, tag: `v${version}`, notes: `notes ${version}`, publishedAt: '2026-10-29',
-    assetName: `Whale-Isle-Setup-${version}.exe`, assetUrl: `https://example.test/${version}.exe`,
+    assetName: `Wisle-Setup-${version}.exe`, assetUrl: `https://example.test/${version}.exe`,
     assetSize: 1000, checksumUrl: 'https://example.test/SHA512SUMS.txt',
     blockmapUrl: 'https://example.test/a.blockmap', updaterMetadataUrl: 'https://example.test/latest.yml',
     ...extra,
@@ -233,7 +233,7 @@ function stray(real) {
 function readyFileExists(real) {
   const snap = real.center.snapshot();
   const targetAsset = snap.target
-    ? sanitizeDownloadFilename(`Whale-Isle-Setup-${snap.target.version}.exe`)
+    ? sanitizeDownloadFilename(`Wisle-Setup-${snap.target.version}.exe`)
     : '';
   const candidates = [
     targetAsset && path.join(real.updatesDir, targetAsset),
@@ -332,7 +332,7 @@ class MutCommand {
         const snap = real.center.snapshot();
         if (snap.target) {
           const final = path.join(real.updatesDir,
-            sanitizeDownloadFilename(`Whale-Isle-Setup-${snap.target.version}.exe`));
+            sanitizeDownloadFilename(`Wisle-Setup-${snap.target.version}.exe`));
           try { fs.writeFileSync(final, 'tampered-by-indexer'); } catch { /* no file yet */ }
           if (real.deltaInstaller) {
             try { fs.writeFileSync(real.deltaInstaller, 'tampered-by-indexer'); } catch { /* gone */ }

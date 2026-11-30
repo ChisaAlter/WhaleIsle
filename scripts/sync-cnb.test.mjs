@@ -11,7 +11,7 @@ import { cnbClient, mirrorRelease, supplementMacosMirror, syncSource, validateMi
 test('validateMirrorAssets validates desktop vX.Y.Z assets and rejects retired whalebridge-v* tags', async t => {
   const directory = mkdtempSync(join(tmpdir(), 'cnb-desktop-validate-'))
   t.after(() => rmSync(directory, { recursive: true, force: true }))
-  const setupName = 'Whale-Isle-Setup-1.2.3.exe'
+  const setupName = 'Wisle-Setup-1.2.3.exe'
   const setupBytes = Buffer.from('installer')
   const blockmapName = setupName + '.blockmap'
   const blockmapBytes = Buffer.from('blockmap')
@@ -51,12 +51,12 @@ const digest = (bytes, algo = 'sha512', encoding = 'hex') => createHash(algo).up
 function fixture(t, { existing = null, uploaded = [], corruptRemote = false, failUpload = false, tagSha = sha, latest = null, releasesPages = null } = {}) {
   const directory = mkdtempSync(join(tmpdir(), 'cnb-mirror-test-'))
   t.after(() => rmSync(directory, { recursive: true, force: true }))
-  const name = 'Whale-Isle-Setup-1.2.3.exe'
+  const name = 'Wisle-Setup-1.2.3.exe'
   const bytes = new Map([[name, Buffer.from('installer')], [name + '.blockmap', Buffer.from('blockmap')]])
   bytes.set('latest.yml', Buffer.from(JSON.stringify({ version: '1.2.3', files: [{ url: name, size: bytes.get(name).length, sha512: digest(bytes.get(name), 'sha512', 'base64') }] })))
   bytes.set('SHA512SUMS.txt', Buffer.from([...bytes].map(([n, b]) => digest(b) + '  ' + n).join('\n') + '\n'))
   for (const [n, b] of bytes) writeFileSync(join(directory, n), b)
-  const release = { tag_name: 'v1.2.3', name: 'WhaleIsle', body: 'Release notes', prerelease: false, draft: false,
+  const release = { tag_name: 'v1.2.3', name: 'Wisle', body: 'Release notes', prerelease: false, draft: false,
     assets: [...bytes].map(([n, b]) => ({ name: n, size: b.length, digest: 'sha256:' + digest(b, 'sha256') })) }
   const asset = name => ({ id: name, name, browser_download_url: 'https://cnb.cool/' + repo + '/-/releases/download/v1.2.3/' + name })
   const calls = []
@@ -166,7 +166,7 @@ test('source tag, GitHub digest and checksum manifest are checked before CNB wri
   const badTag = fixture(t, { tagSha: 'b'.repeat(40) })
   await assert.rejects(mirrorRelease(badTag.options), /source/)
   const badDigest = fixture(t)
-  writeFileSync(join(badDigest.options.directory, 'Whale-Isle-Setup-1.2.3.exe'), 'tampering')
+  writeFileSync(join(badDigest.options.directory, 'Wisle-Setup-1.2.3.exe'), 'tampering')
   await assert.rejects(mirrorRelease(badDigest.options), /digest/)
   const badSums = fixture(t)
   const sums = Buffer.from([...badSums.bytes].filter(([name]) => name !== 'SHA512SUMS.txt').map(([name]) => '0'.repeat(128) + '  ' + name).join('\n') + '\n')
@@ -243,7 +243,7 @@ function supplementFixture(t, { complete = false, checksumOnly = false } = {}) {
   const { release, directory } = base.options
   const remoteBytes = new Map(base.bytes)
   const windows = [...remoteBytes.keys()].filter(name => name !== 'SHA512SUMS.txt')
-  const macName = 'Whale-Isle-1.2.3-mac-arm64.dmg'
+  const macName = 'Wisle-1.2.3-mac-arm64.dmg'
   const macBytes = Buffer.from('verified Mac installer')
   const sums = Buffer.concat([base.bytes.get('SHA512SUMS.txt'), Buffer.from(digest(macBytes) + '  ' + macName + '\n')])
   base.bytes.set(macName, macBytes)

@@ -50,7 +50,7 @@
 
   const COPY = {
     zh: {
-      title: '给 WhaleIsle 点颗 Star',
+      title: '给 Wisle 点颗 Star',
       invite: '你的支持会帮助更多开发者发现这个项目。',
       starBtn: '一键点 Star',
       starringBtn: '点亮中…',
@@ -64,7 +64,7 @@
       },
     },
     en: {
-      title: 'Star WhaleIsle',
+      title: 'Star Wisle',
       invite: 'Your star helps more developers discover the project.',
       starBtn: 'Star on GitHub',
       starringBtn: 'Starring…',

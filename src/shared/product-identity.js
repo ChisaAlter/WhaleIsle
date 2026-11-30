@@ -7,11 +7,11 @@ const path = require('path');
 const APP_ID = 'ai.deepseek.harness.gui';
 const LAUNCHER_APP_ID = 'ai.deepseek.harness.launcher';
 const NSIS_UNINSTALL_UUID_NAMESPACE = Buffer.from('50e065bc313411e69bab38c9862bdaf3', 'hex');
-const PRODUCT_NAME = 'WhaleIsle';
-const LAUNCHER_NAME = 'WhaleIsle Launcher';
+const PRODUCT_NAME = 'Wisle';
+const LAUNCHER_NAME = 'Wisle Launcher';
 const LEGACY_PRODUCT_NAME = 'Deepseek-Harness-Desktop';
-const LEGACY_PRODUCT_NAMES = Object.freeze(['Whale Isle', LEGACY_PRODUCT_NAME]);
-const LEGACY_LAUNCHER_NAMES = Object.freeze(['Whale Isle Launcher', 'Deepseek-Harness-Launcher']);
+const LEGACY_PRODUCT_NAMES = Object.freeze(['WhaleIsle', 'Whale Isle', LEGACY_PRODUCT_NAME]);
+const LEGACY_LAUNCHER_NAMES = Object.freeze(['WhaleIsle Launcher', 'Whale Isle Launcher', 'Deepseek-Harness-Launcher']);
 const LEGACY_DESKTOP_USER_DATA = LEGACY_PRODUCT_NAME;
 const LEGACY_LAUNCHER_USER_DATA = 'Deepseek-Harness-Launcher';
 

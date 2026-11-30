@@ -1,7 +1,7 @@
 # dsh-task-control
 
 Desktop-owned Harness plugin: admission lock + work inspection + loopback
-control route for quit/update protection in WhaleIsle.
+control route for quit/update protection in Wisle.
 
 ## Control route
 

@@ -36,7 +36,7 @@ export class BotsDbReadOnlyError extends Error {
    */
   constructor(
     code = 'db_read_only',
-    message = 'Database schema is newer than this version of WhaleIsle and was opened read-only.',
+    message = 'Database schema is newer than this version of Wisle and was opened read-only.',
     data = undefined,
   ) {
     super(message);

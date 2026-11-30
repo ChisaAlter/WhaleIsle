@@ -218,7 +218,7 @@ export function registerProjectTools(ctx, service) {
   registerCoordinatorTool({
     name: 'projects_list',
     description:
-      'List WhaleIsle projects with their task counts. A project holds one goal, standing instructions, a workspace, shared memory, and a task board. Use this to find project_id before calling other projects_* tools.',
+      'List Wisle projects with their task counts. A project holds one goal, standing instructions, a workspace, shared memory, and a task board. Use this to find project_id before calling other projects_* tools.',
     parameters: {},
     output: TEXT_OUTPUT,
     presentCall: () => genericCall('List projects', 'read'),

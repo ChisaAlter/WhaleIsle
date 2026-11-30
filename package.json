@@ -1,8 +1,8 @@
 {
   "name": "deepseek-harness-desktop",
-  "productName": "WhaleIsle",
+  "productName": "Wisle",
   "version": "0.3.16",
-  "description": "WhaleIsle desktop app based on DeepSeek Harness",
+  "description": "Wisle desktop app based on DeepSeek Harness",
   "author": "Chisa",
   "license": "MIT",
   "main": "src/main/index.js",
@@ -89,7 +89,7 @@
   },
   "build": {
     "appId": "ai.deepseek.harness.gui",
-    "productName": "WhaleIsle",
+    "productName": "Wisle",
     "copyright": "MIT",
     "npmRebuild": false,
     "directories": {
@@ -247,8 +247,8 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "WhaleIsle",
-      "artifactName": "Whale-Isle-Setup-${version}.${ext}",
+      "shortcutName": "Wisle",
+      "artifactName": "Wisle-Setup-${version}.${ext}",
       "installerIcon": "assets/icon.ico",
       "uninstallerIcon": "assets/icon.ico",
       "installerHeader": "build/installerHeader.bmp",
@@ -275,10 +275,10 @@
           ]
         }
       ],
-      "artifactName": "Whale-Isle-${version}-mac-${arch}.${ext}"
+      "artifactName": "Wisle-${version}-mac-${arch}.${ext}"
     },
     "dmg": {
-      "artifactName": "Whale-Isle-${version}-mac-${arch}.${ext}"
+      "artifactName": "Wisle-${version}-mac-${arch}.${ext}"
     }
   },
   "dependencies": {

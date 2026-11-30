@@ -121,7 +121,7 @@ function formatSingleMailEventLine(ev) {
 
 /** @param {any} group @param {any} store */
 export function formatOwedMailPrompt(group, store) {
-  const lines = ['[WhaleIsle: Work Item update]'];
+  const lines = ['[Wisle: Work Item update]'];
   for (const uid of group.itemUids ?? []) {
     const item = store?.get?.(uid);
     const label = item ? `#${item.number} "${item.title}" (${item.status})` : uid;

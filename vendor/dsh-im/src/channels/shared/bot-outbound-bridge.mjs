@@ -1,7 +1,7 @@
 /**
  * Shared Bot Outbound Bridge for `dsh-im`.
  *
- * Bridges WhaleIsle Bots (`bot_reply` & `Needs You` cards) to active `dsh-im`
+ * Bridges Wisle Bots (`bot_reply` & `Needs You` cards) to active `dsh-im`
  * channel transports across all 9 IM channels, reusing Feishu Schema 2.0 cards,
  * DingTalk API, and Telegram Bot API where configured, and returning honest
  * delivery outcomes when a channel is disconnected or rejects delivery.
@@ -47,7 +47,7 @@ export function buildFeishuNeedsYouCard({ botId, item }) {
   const title = cleanStr(item?.title) || '需要你拍板';
   const summary = cleanStr(item?.summary ?? item?.description ?? item?.comment) || '有待你确认的事项。';
   const itemUid = cleanStr(item?.uid ?? item?.id);
-  const botLabel = cleanStr(item?.botName) || cleanStr(botId) || 'WhaleIsle Bot';
+  const botLabel = cleanStr(item?.botName) || cleanStr(botId) || 'Wisle Bot';
   const lines = [
     `**来源 Bot**：${botLabel}`,
     summary,
@@ -104,7 +104,7 @@ export function buildNeedsYouCardPayload({ botId, item, channel }) {
   const title = cleanStr(item?.title) || '需要你拍板';
   const summary = cleanStr(item?.summary ?? item?.description ?? item?.comment) || '有待你确认的事项。';
   const itemUid = cleanStr(item?.uid ?? item?.id);
-  const botLabel = cleanStr(item?.botName) || cleanStr(botId) || 'WhaleIsle Bot';
+  const botLabel = cleanStr(item?.botName) || cleanStr(botId) || 'Wisle Bot';
   const text = [`[需要你拍板] ${title}`, `来源：${botLabel}`, summary, item?.link ? `链接：${item.link}` : '']
     .filter(Boolean)
     .join('\n');

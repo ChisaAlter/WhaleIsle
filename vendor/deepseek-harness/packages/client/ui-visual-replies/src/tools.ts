@@ -10,7 +10,7 @@ import type { HtmlPreviewCapture, HtmlPreviewRequest } from './types.ts'
 export const VISUAL_REPLY_PAGE_GUIDE = 'Use a complete self-contained HTML page with inline JavaScript and CSS. '
   + 'All external network access is disabled: do not use CDNs, remote URLs, fetch, or external fonts. '
   + 'Use data: images or absolute local PNG/JPEG/GIF/WebP/SVG/AVIF/BMP/ICO paths; readable local images are embedded before capture or publication. '
-  + 'WhaleIsle supplies live CSS variables on :root: --bg/--background (conversation background), --surface (panel background), '
+  + 'Wisle supplies live CSS variables on :root: --bg/--background (conversation background), --surface (panel background), '
   + '--text, --text-secondary, --border, and --accent. Use these variables for page colors; do not redefine them or hard-code a light/dark page background. '
   + 'The host provides 20px content padding (16px in reply columns up to 480px) and the expanded dialog provides its own padding. Keep html/body and the outer wrapper transparent with no extra page padding; use fluid width and 12–24px gaps between content groups. Present headings, explanations, metrics and ordinary diagrams directly on the conversation canvas. Do not add background strips behind text, a filled SVG canvas, nested cards, a second outer card or app navigation; reserve theme surfaces for meaningful groups, controls, state highlights and diagram nodes. '
   + 'Let content determine height; avoid 100vh, viewport-based heights, or height:100% on html/body. Make grids, SVGs, labels, and controls fit a narrow reply column without horizontal clipping. '
@@ -56,7 +56,7 @@ async function requireVision(ctx: Context, exec: ToolRunContext): Promise<void> 
 async function captureHtml(request: HtmlPreviewRequest, signal: AbortSignal): Promise<HtmlPreviewCapture> {
   const url = process.env.DSH_DESKTOP_INSTALL_URL
   const token = process.env.DSH_DESKTOP_INSTALL_TOKEN
-  if (!url || !token) throw new Error('HTML preview is only available while the WhaleIsle desktop rendering service is running.')
+  if (!url || !token) throw new Error('HTML preview is only available while the Wisle desktop rendering service is running.')
   const response = await fetch(new URL('/desktop/html-preview', url), {
     method: 'POST',
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },

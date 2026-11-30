@@ -173,7 +173,7 @@ function createUpdateCenter(deps) {
   }
 
   function paths(target) {
-    const final = path.join(updatesDir, sanitizeDownloadFilename(target.assetName || 'Whale-Isle-Setup.exe'));
+    const final = path.join(updatesDir, sanitizeDownloadFilename(target.assetName || 'Wisle-Setup.exe'));
     return { final, partial: `${final}.part` };
   }
 

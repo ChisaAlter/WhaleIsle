@@ -572,7 +572,7 @@ test('the update proxy is stored in canonical form and a stored invalid value fa
   assert.equal(saveConfig({ updateProxy: '' }).updateProxy, '');
 });
 
-test('packaged defaultWorkspace preserves existing Whale Isle and Deepseek-Harness-Desktop folders before creating WhaleIsle', () => {
+test('packaged defaultWorkspace preserves existing WhaleIsle, Whale Isle, and Deepseek-Harness-Desktop folders before creating Wisle', () => {
   const { defaultWorkspace } = require('./config');
   const appMock = require('electron').app;
   const docsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-docs-test-'));
@@ -581,11 +581,13 @@ test('packaged defaultWorkspace preserves existing Whale Isle and Deepseek-Harne
   appMock.isPackaged = true;
   appMock.getPath = (name) => (name === 'documents' ? docsDir : origGetPath(name));
   try {
-    assert.equal(defaultWorkspace(), path.join(docsDir, 'WhaleIsle'));
+    assert.equal(defaultWorkspace(), path.join(docsDir, 'Wisle'));
     fs.mkdirSync(path.join(docsDir, 'Deepseek-Harness-Desktop'));
     assert.equal(defaultWorkspace(), path.join(docsDir, 'Deepseek-Harness-Desktop'));
     fs.mkdirSync(path.join(docsDir, 'Whale Isle'));
     assert.equal(defaultWorkspace(), path.join(docsDir, 'Whale Isle'));
+    fs.mkdirSync(path.join(docsDir, 'WhaleIsle'));
+    assert.equal(defaultWorkspace(), path.join(docsDir, 'WhaleIsle'));
   } finally {
     appMock.isPackaged = origPackaged;
     appMock.getPath = origGetPath;

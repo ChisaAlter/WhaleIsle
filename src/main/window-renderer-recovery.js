@@ -45,7 +45,7 @@ async function writeRendererReport(why, contents, diagnostics = {}) {
     rendererStack: diagnostics.stack,
     rendererMemory: diagnostics.memory,
     app: {
-      name: 'WhaleIsle',
+      name: 'Wisle',
       version: app.getVersion(),
       platform: process.platform,
       arch: process.arch,

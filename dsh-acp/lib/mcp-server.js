@@ -32,7 +32,7 @@ import { confirmModelAction, DECLINED_TEXT } from './desktop-confirm.js';
 import { TEAM_TOOLS, executeTeamTool, isTeamTool, listTeamMembers, teamAvailable, teamEnabled } from './team.js';
 
 const MCP_PROTOCOL_VERSION = '2025-06-18';
-const SERVER_INFO = { name: 'whaleisle', title: 'WhaleIsle', version: '0.1.0' };
+const SERVER_INFO = { name: 'whaleisle', title: 'Wisle', version: '0.1.0' };
 const RUNNING_TASK_NEXT = 'Completion wakes this conversation and delivers the result, so end your turn. Do not wait on it or poll it.';
 const DEFAULT_LIVENESS_WINDOW_MS = 24 * 60 * 60 * 1000;
 const LOOKUP_MISS_WINDOW_MS = 60_000;
@@ -73,7 +73,7 @@ const TOOL_DEFINITIONS = [
   {
     name: 'whaleisle_skill_list',
     description:
-      'List skills installed on this WhaleIsle host (DeepSeek Harness). ' +
+      'List skills installed on this Wisle host (DeepSeek Harness). ' +
       'Returns each skill name, description, and source; call whaleisle_skill_get ' +
       'with a name to load the full instructions before acting on them.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
@@ -82,7 +82,7 @@ const TOOL_DEFINITIONS = [
   {
     name: 'whaleisle_skill_get',
     description:
-      'Load one WhaleIsle skill by name. Returns the complete skill instructions ' +
+      'Load one Wisle skill by name. Returns the complete skill instructions ' +
       'plus the base directory its relative resources resolve against.',
     inputSchema: {
       type: 'object',
@@ -98,7 +98,7 @@ const TOOL_DEFINITIONS = [
     name: 'whaleisle_present',
     description:
       'Declare files you created or updated that the user asked to receive ' +
-      '(HTML pages, images, documents, exports). WhaleIsle shows them as ' +
+      '(HTML pages, images, documents, exports). Wisle shows them as ' +
       'delivery cards and makes matching file references in your reply ' +
       'clickable. Call after producing each requested file, before your final ' +
       'reply. Do not declare ordinary source-code edits.',
@@ -475,11 +475,11 @@ export function createWhaleIsleMcp({
     if (name === 'whaleisle_skill_list') {
       const skills = safeGetService('skills');
       if (!skills || typeof skills.list !== 'function') {
-        return errorResult('The WhaleIsle skills service is not available in this host.');
+        return errorResult('The Wisle skills service is not available in this host.');
       }
       const list = await skills.list({ cwd: session.cwd });
       if (!Array.isArray(list) || list.length === 0) {
-        return textResult('No skills are installed on this WhaleIsle host.', {
+        return textResult('No skills are installed on this Wisle host.', {
           structuredContent: { skills: [] },
         });
       }
@@ -490,20 +490,20 @@ export function createWhaleIsleMcp({
         .map((s) => `- ${s.name}${s.description ? `: ${s.description}` : ''} [${s.source}]`)
         .join('\n');
       return textResult(
-        `WhaleIsle skills (${rows.length}):\n${text}\n\nLoad one with whaleisle_skill_get.`,
+        `Wisle skills (${rows.length}):\n${text}\n\nLoad one with whaleisle_skill_get.`,
         { structuredContent: { skills: rows } },
       );
     }
     if (name === 'whaleisle_skill_get') {
       const skills = safeGetService('skills');
       if (!skills || typeof skills.get !== 'function') {
-        return errorResult('The WhaleIsle skills service is not available in this host.');
+        return errorResult('The Wisle skills service is not available in this host.');
       }
       const skillName = String(args?.name || '').trim();
       if (!skillName) return errorResult('whaleisle_skill_get requires a "name" argument.');
       const skill = await skills.get(skillName, { cwd: session.cwd });
       if (!skill || skill?.invocation?.modelInvocable === false) {
-        return errorResult(`No WhaleIsle skill named "${skillName}". Run whaleisle_skill_list for the catalog.`);
+        return errorResult(`No Wisle skill named "${skillName}". Run whaleisle_skill_list for the catalog.`);
       }
       const base = skill.resourceBase?.kind === 'directory' ? skill.resourceBase.path : null;
       const text = [
@@ -520,12 +520,12 @@ export function createWhaleIsleMcp({
       }
       const dshSession = session.dshSession;
       if (!dshSession || typeof dshSession.append !== 'function') {
-        return errorResult('No live WhaleIsle session is bound to this connection.');
+        return errorResult('No live Wisle session is bound to this connection.');
       }
       const fs = safeGetService('fs');
       const projections = safeGetService('sessionProjections');
       if (!fs || typeof fs.resolve !== 'function' || !projections || typeof projections.stateOf !== 'function') {
-        return errorResult('The WhaleIsle filesystem services are not available in this host.');
+        return errorResult('The Wisle filesystem services are not available in this host.');
       }
       const boundary = projections.stateOf(dshSession, 'turnBoundary');
       if (!boundary || boundary.openTurnStartSeq === null || boundary.openTurnStartSeq === undefined) {
@@ -581,7 +581,7 @@ export function createWhaleIsleMcp({
       });
       return textResult(
         `Delivered ${presented.length} file(s) to the user:\n${presented.map((f) => `- ${f.path}`).join('\n')}\n` +
-        'WhaleIsle shows delivery cards and makes these file references clickable.',
+        'Wisle shows delivery cards and makes these file references clickable.',
         { structuredContent: { turn: boundary.lastTurn, files: presented } },
       );
     }

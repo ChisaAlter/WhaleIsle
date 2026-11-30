@@ -104,17 +104,17 @@ test('electronBinary prefers ELECTRON_PATH and reports per-platform candidates',
 });
 
 test('packagedExecutable reports the unpacked output for supported platforms', () => {
-  const win = packagedExecutable({ productName: 'WhaleIsle', platform: 'win32', existsSync: none });
+  const win = packagedExecutable({ productName: 'Wisle', platform: 'win32', existsSync: none });
   assert.equal(win.ok, false);
   assert.match(win.reason, /npm run dist/);
   const found = packagedExecutable({
-    productName: 'WhaleIsle', platform: 'win32',
-    existsSync: existsOnly(path.join('dist', 'win-unpacked', 'WhaleIsle.exe')),
+    productName: 'Wisle', platform: 'win32',
+    existsSync: existsOnly(path.join('dist', 'win-unpacked', 'Wisle.exe')),
   });
   assert.equal(found.ok, true);
-  const mac = packagedExecutable({ productName: 'WhaleIsle', platform: 'darwin', existsSync: existsOnly(path.join('dist', 'mac', 'WhaleIsle.app', 'Contents', 'MacOS', 'WhaleIsle')) });
+  const mac = packagedExecutable({ productName: 'Wisle', platform: 'darwin', existsSync: existsOnly(path.join('dist', 'mac', 'Wisle.app', 'Contents', 'MacOS', 'Wisle')) });
   assert.equal(mac.ok, true);
-  assert.match(mac.binary, /WhaleIsle\.app/);
+  assert.match(mac.binary, /Wisle\.app/);
 });
 
 test('allPrerequisites returns the first failing check', () => {

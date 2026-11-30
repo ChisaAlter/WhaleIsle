@@ -13,9 +13,9 @@ const ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,100}$/;
 const SHA = /^[a-f0-9]{40,64}$/i;
 const SNAPSHOT_REF_PREFIX = 'refs/whale-project/snapshots/';
 const SNAPSHOT_AUTHOR_ENV = {
-  GIT_AUTHOR_NAME: 'WhaleIsle Project',
+  GIT_AUTHOR_NAME: 'Wisle Project',
   GIT_AUTHOR_EMAIL: 'project@whaleisle.local',
-  GIT_COMMITTER_NAME: 'WhaleIsle Project',
+  GIT_COMMITTER_NAME: 'Wisle Project',
   GIT_COMMITTER_EMAIL: 'project@whaleisle.local',
 };
 const identifier = (value, label) => {
@@ -33,7 +33,7 @@ const DIRECTORY_REFUSALS = {
   root: '磁盘根目录不能作为 Project 目录，请选择具体的项目文件夹。',
   home: '用户主目录不能作为 Project 目录，请选择其中具体的项目文件夹。',
   'system-data': '系统配置目录（如 AppData、.config、.ssh）不能作为 Project 目录，请选择你的项目文件夹。',
-  'app-data': '这是 WhaleIsle 自己的数据目录，不能作为 Project 目录，请选择你的项目文件夹。',
+  'app-data': '这是 Wisle 自己的数据目录，不能作为 Project 目录，请选择你的项目文件夹。',
 };
 
 function hasUnsafeDirectorySyntax(raw) {
@@ -401,7 +401,7 @@ function createProjectEnvironment(options = {}) {
   }
   async function pinSnapshotTree(root, tree, projectId) {
     const ref = snapshotRefName(projectId, tree);
-    const commit = await command(root, ['commit-tree', tree, '-m', 'WhaleIsle Project snapshot'], { env: SNAPSHOT_AUTHOR_ENV });
+    const commit = await command(root, ['commit-tree', tree, '-m', 'Wisle Project snapshot'], { env: SNAPSHOT_AUTHOR_ENV });
     await command(root, ['update-ref', ref, commit]);
     return ref;
   }

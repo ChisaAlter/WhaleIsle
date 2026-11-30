@@ -26,7 +26,7 @@ const EN_US = Object.freeze({
   'bots.section.showMore_other': 'Show {{count}} more teammates',
 
   // Runtime badge
-  'bots.runtime.local': 'WhaleIsle Core',
+  'bots.runtime.local': 'Wisle Core',
 
   // Options & filters
   'bots.options.title': 'Teammate options',
@@ -268,7 +268,7 @@ const ZH_CN = Object.freeze({
   'bots.section.showMore_other': '再显示 {{count}} 位队友',
 
   // Runtime badge
-  'bots.runtime.local': 'WhaleIsle 内核',
+  'bots.runtime.local': 'Wisle 内核',
 
   // Options & filters
   'bots.options.title': '队友显示选项',

@@ -1,6 +1,6 @@
 ---
 name: dshd-maintenance
-description: Find WhaleIsle code, product knowledge, anti-regression guards and upstream differences.
+description: Find Wisle code, product knowledge, anti-regression guards and upstream differences.
 ---
 
 # Maintenance entry points

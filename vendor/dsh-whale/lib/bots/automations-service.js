@@ -82,8 +82,8 @@ async function evaluateBudgetGuard(budgetGuard, ctx) {
 /** @param {any} auto @param {{ triggerKind: string, coalescedCount: number, triggerContext?: any }} meta */
 function buildAutomationPrompt(auto, meta) {
   const header = meta.triggerKind === 'manual' && !meta.triggerContext && meta.coalescedCount <= 1
-    ? `[WhaleIsle: Automation "${auto.name}"]`
-    : `[WhaleIsle: Automation "${auto.name}" (${meta.triggerKind})]`;
+    ? `[Wisle: Automation "${auto.name}"]`
+    : `[Wisle: Automation "${auto.name}" (${meta.triggerKind})]`;
   const lines = [header];
   if (meta.coalescedCount > 1) {
     lines.push(`[Coalesced ${meta.coalescedCount} missed scheduled slots into this single run.]`);
@@ -343,7 +343,7 @@ export function createAutomationsService(deps) {
     const summary = cleanReply.length > MAX_SUMMARY_CHARS
       ? `${cleanReply.slice(0, MAX_SUMMARY_CHARS)}…`
       : cleanReply;
-    const deliveryPrompt = `[WhaleIsle: Automation "${auto.name}" result]\n${summary}`;
+    const deliveryPrompt = `[Wisle: Automation "${auto.name}" result]\n${summary}`;
     const groupDest = resolveGroupDestination(auto);
 
     if (groupDest) {

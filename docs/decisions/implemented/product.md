@@ -1,6 +1,14 @@
 # 产品交互已落地决策账本
 
-本文件合并归档原 `docs/decisions/implemented/product/` 下的 28 份已落地决策摘要。完整历史单文件可通过各条目标注的提交快照（`04584c4482e`）查阅。
+本文件合并归档原 `docs/decisions/implemented/product/` 下的已落地决策摘要。完整历史单文件可通过各条目标注的提交快照（`04584c4482e`）查阅。
+
+## 2026-11-30-wisle-primary-brand
+
+**Decision: 品牌名迭代简化为 Wisle，同步发行包文件名并保留 WhaleIsle 升级兼容**
+
+- 原主商标 `WhaleIsle` 偏长，用户决定迭代简化为 `Wisle`（独立启动器为 `Wisle Launcher`）。
+- 侧栏、启动器导航轨与手机端字标延续双色风格：`W` 使用主文字色、`isle` 使用品牌蓝（`--dsw-alias-state-business-primary`），下方保留 `BASED ON DEEPSEEK HARNESS`（启动器为 `LAUNCHER`）；中文辅助名「鲸屿」仍仅保留在设置「关于」（`Wisle（鲸屿）`）与 GitHub 介绍文档中。
+- 新版发行包与 CI 产物名同步更新为 `Wisle-Setup-*`、`Wisle-*-mac-*`、`Wisle-Launcher-Setup-*`、`Wisle-*-android.apk`、`Wisle-delta-*`；保留 `appId`、GitHub/CNB 仓库名（`ChisaAlter/WhaleIsle`）、npm 包名与 userData 目录不变，并将 `WhaleIsle` / `WhaleIsle Launcher` 加入旧版兼容清单（`product-identity.js`、`build/installer.nsh`、NSIS 升级脚本及更新客户端识别），保障既有安装原地升级不丢数据。
 
 ## 2026-11-27-whaleisle-primary-english-brand
 

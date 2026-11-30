@@ -54,16 +54,16 @@ function lingeringDesktop(t, { exitsOn }) {
   let running = true;
   const kills = [];
   const execFileSync = (bin, args) => {
-    if (bin === 'tasklist') return running ? '"WhaleIsle.exe","4242"' : 'INFO: No tasks';
+    if (bin === 'tasklist') return running ? '"Wisle.exe","4242"' : 'INFO: No tasks';
     if (bin === 'taskkill') {
       // Every known product image is closed; follow the current one.
-      if (args.at(-1) === 'WhaleIsle.exe') kills.push(args.join(' '));
+      if (args.at(-1) === 'Wisle.exe') kills.push(args.join(' '));
       if (args.includes(exitsOn)) running = false;
       return '';
     }
     throw new Error(`unexpected ${bin}`);
   };
-  const deps = { platform: 'win32', target: { productName: 'WhaleIsle' }, stateDir, execFileSync,
+  const deps = { platform: 'win32', target: { productName: 'Wisle' }, stateDir, execFileSync,
     stopGraceMs: 20, forceWaitMs: 20, exitWaitMs: 20 };
   return { deps, kills };
 }
@@ -71,20 +71,20 @@ function lingeringDesktop(t, { exitsOn }) {
 test('stopping a desktop that ignores the graceful close ends its process tree', async (t) => {
   const { deps, kills } = lingeringDesktop(t, { exitsOn: '/F' });
   assert.deepEqual(await runtimeInstall.stopExternalDesktop(deps), { ok: true, stopped: true });
-  assert.deepEqual(kills, ['/IM WhaleIsle.exe', '/F /T /IM WhaleIsle.exe']);
+  assert.deepEqual(kills, ['/IM Wisle.exe', '/F /T /IM Wisle.exe']);
 });
 
 test('installing over a desktop that will not exit is not refused', async (t) => {
   const { deps, kills } = lingeringDesktop(t, { exitsOn: '/F' });
   const result = await runtimeInstall.ensureExternalDesktopExited(deps);
   assert.equal(result.ok, true);
-  assert.equal(kills.at(-1), '/F /T /IM WhaleIsle.exe');
+  assert.equal(kills.at(-1), '/F /T /IM Wisle.exe');
 });
 
 test('a desktop that closes gracefully is never force-killed', async (t) => {
   const { deps, kills } = lingeringDesktop(t, { exitsOn: '/IM' });
   assert.deepEqual(await runtimeInstall.stopExternalDesktop(deps), { ok: true, stopped: true });
-  assert.deepEqual(kills, ['/IM WhaleIsle.exe']);
+  assert.deepEqual(kills, ['/IM Wisle.exe']);
 });
 
 test('listRoutes exposes GitHub and the enabled CNB mirror', () => {

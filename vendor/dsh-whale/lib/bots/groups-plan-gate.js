@@ -292,7 +292,7 @@ export function createCoordinatorPlanGate({ botsStore, groupsStore, eventBus, en
     const rosterLines = memberBots.map((/** @type {any} */ b) => `- ${b.name} (botId: ${b.id})${b.paused ? ' [paused]' : ''}`).join('\n');
     const imgLine = formatImageLines(ownerMessage.images);
     const planPrompt = [
-      `[WhaleIsle: Group "${group.name}" · Coordinator Plan Phase 1]`,
+      `[Wisle: Group "${group.name}" · Coordinator Plan Phase 1]`,
       quotedHistory, '', 'Available group members:', rosterLines, '',
       `${ownerMessage.authorName || 'Owner'}: ${ownerMessage.text}`, ...(imgLine ? [imgLine] : []), '',
       'Produce an execution plan JSON block: {"summary":"...","steps":[{"stepId":"step-1","botId":"...","task":"...","dependsOn":[]}]}',
@@ -334,7 +334,7 @@ export function createCoordinatorPlanGate({ botsStore, groupsStore, eventBus, en
     groupsStore.enqueuePending(summaryOpId, group.id, { messageId: message.id, botId: coordinatorBot.id, threadId, phase: 'summary' });
     const memberReport = results.map((/** @type {any} */ r) => `- [${r.stepId}] ${r.botName} (${r.status}): ${r.reply || r.error || '(no output)'}`).join('\n');
     const summaryPrompt = [
-      `[WhaleIsle: Group "${group.name}" · Coordinator Phase 2 Summary]`,
+      `[Wisle: Group "${group.name}" · Coordinator Phase 2 Summary]`,
       `Original request: ${message.text}`, '', 'Member execution results:', memberReport, '',
       'Provide a concise final summary for the owner.',
     ].join('\n');
@@ -465,7 +465,7 @@ export function createCoordinatorPlanGate({ botsStore, groupsStore, eventBus, en
     const imgLine = formatImageLines(message.images);
     await runDagBounded(stepPlans, maxConcurrency, async (plan) => {
       const stepPrompt = [
-        `[WhaleIsle: Group "${group.name}" · Coordinator Plan Step ${plan.stepId} (depth ${plan.depth}/${MAX_PLAN_DEPTH})]`,
+        `[Wisle: Group "${group.name}" · Coordinator Plan Step ${plan.stepId} (depth ${plan.depth}/${MAX_PLAN_DEPTH})]`,
         plan.quotedHistory, '', `Coordinator plan:\n${gate.planText}`, '', `Your assigned task:\n${plan.task}`,
         ...(imgLine ? [imgLine] : []),
       ].join('\n');

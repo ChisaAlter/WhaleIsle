@@ -65,7 +65,7 @@ function diffTrees(fromTree, toTree) {
 async function buildDelta(options, deps = {}) {
   const fsx = deps.fs || fs;
   const { fromDir, toDir, outFile } = options;
-  const product = options.product || 'Whale-Isle';
+  const product = options.product || 'Wisle';
   const fromVersion = options.fromVersion || 'unknown';
   const toVersion = options.toVersion || 'unknown';
   if (!fromDir || !toDir || !outFile) {

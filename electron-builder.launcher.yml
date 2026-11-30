@@ -1,5 +1,5 @@
 appId: ai.deepseek.harness.launcher
-productName: WhaleIsle Launcher
+productName: Wisle Launcher
 copyright: MIT
 npmRebuild: false
 asarUnpack:
@@ -27,7 +27,7 @@ files:
 
 extraMetadata:
   main: src/main-launcher/index.js
-  productName: WhaleIsle Launcher
+  productName: Wisle Launcher
   dshdPackage: launcher
 
 electronDist: node_modules/electron/dist
@@ -53,8 +53,8 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: WhaleIsle Launcher
-  artifactName: Whale-Isle-Launcher-Setup-${version}.${ext}
+  shortcutName: Wisle Launcher
+  artifactName: Wisle-Launcher-Setup-${version}.${ext}
   installerIcon: assets/icon.ico
   uninstallerIcon: assets/icon.ico
   installerHeader: build/installerHeader.bmp

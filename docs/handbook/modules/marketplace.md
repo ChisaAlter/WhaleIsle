@@ -73,7 +73,7 @@ npm/GitHub/API token 在落盘前脱敏，仍建议分享前复核用户自定�
 
 ## 官方自定义插件市场
 
-官方机制与索引格式见 [DSH 用户指南](../../../vendor/deepseek-harness/docs/user/guide/plugin-market.zh.md)。上游不提供官方市场或默认索引；WhaleIsle 为桌面 web profile 默认开启实验性市场 bundle，使用第三方社区项目 [realguan/dsh-plugin-market](https://github.com/realguan/dsh-plugin-market) 的 `https://realguan.github.io/dsh-plugin-market/dsh-index.json`。
+官方机制与索引格式见 [DSH 用户指南](../../../vendor/deepseek-harness/docs/user/guide/plugin-market.zh.md)。上游不提供官方市场或默认索引；Wisle 为桌面 web profile 默认开启实验性市场 bundle，使用第三方社区项目 [realguan/dsh-plugin-market](https://github.com/realguan/dsh-plugin-market) 的 `https://realguan.github.io/dsh-plugin-market/dsh-index.json`。
 
 桌面启动环境中的 `DSHD_PLUGIN_MARKET_INDEX` 让新 web 模板包含市场 bundle。已有 profile 在首次普通启动时追加该 bundle，并以 profile 内 `.desktop-plugin-market-v1` 记录启用迁移；保留其余 bundle、依赖和用户 patch。之后用户关闭 bundle 不会在普通重启时重新开启。恢复启动的模板仍包含市场。
 

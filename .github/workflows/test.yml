@@ -201,10 +201,10 @@ jobs:
         run: npm run smoke:packaged
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: Whale-Isle-windows-x64
+          name: Wisle-windows-x64
           path: |
-            dist/Whale-Isle-Setup-*.exe
-            dist/Whale-Isle-Setup-*.exe.blockmap
+            dist/Wisle-Setup-*.exe
+            dist/Wisle-Setup-*.exe.blockmap
             dist/latest.yml
           if-no-files-found: error
           retention-days: 30
@@ -246,15 +246,15 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: Whale-Isle-macos-chrome-evidence
+          name: Wisle-macos-chrome-evidence
           path: dist/macos-chrome-evidence
           if-no-files-found: warn
           retention-days: 30
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always() && steps.mac_package.outcome == 'success'
         with:
-          name: Whale-Isle-macos-arm64
-          path: dist/Whale-Isle-*.dmg
+          name: Wisle-macos-arm64
+          path: dist/Wisle-*.dmg
           if-no-files-found: error
           retention-days: 30
   linux-tests:

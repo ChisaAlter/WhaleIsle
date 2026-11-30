@@ -15,11 +15,11 @@ const {
   preserveUserDataPath,
 } = require('./product-identity');
 
-test('public identity uses unspaced WhaleIsle while retaining legacy install names', () => {
-  assert.equal(PRODUCT_NAME, 'WhaleIsle');
-  assert.equal(LAUNCHER_NAME, 'WhaleIsle Launcher');
-  assert.deepEqual(LEGACY_PRODUCT_NAMES, ['Whale Isle', 'Deepseek-Harness-Desktop']);
-  assert.deepEqual(LEGACY_LAUNCHER_NAMES, ['Whale Isle Launcher', 'Deepseek-Harness-Launcher']);
+test('public identity uses Wisle while retaining legacy install names', () => {
+  assert.equal(PRODUCT_NAME, 'Wisle');
+  assert.equal(LAUNCHER_NAME, 'Wisle Launcher');
+  assert.deepEqual(LEGACY_PRODUCT_NAMES, ['WhaleIsle', 'Whale Isle', 'Deepseek-Harness-Desktop']);
+  assert.deepEqual(LEGACY_LAUNCHER_NAMES, ['WhaleIsle Launcher', 'Whale Isle Launcher', 'Deepseek-Harness-Launcher']);
 });
 
 test('public rename retains both existing Electron data directories', () => {
@@ -44,8 +44,8 @@ test('public rename retains both existing Electron data directories', () => {
 
 test('explicit user-data-dir keeps the caller-selected path', () => {
   const app = {
-    getPath: () => 'C:\\custom\\WhaleIsle',
+    getPath: () => 'C:\\custom\\Wisle',
     setPath: () => assert.fail('explicit path must not be overridden'),
   };
-  assert.equal(preserveUserDataPath(app, LEGACY_DESKTOP_USER_DATA, ['--user-data-dir=C:\\custom\\WhaleIsle']), 'C:\\custom\\WhaleIsle');
+  assert.equal(preserveUserDataPath(app, LEGACY_DESKTOP_USER_DATA, ['--user-data-dir=C:\\custom\\Wisle']), 'C:\\custom\\Wisle');
 });

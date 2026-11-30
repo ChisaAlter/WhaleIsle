@@ -95,7 +95,7 @@ test('buildReport, formatScorecard, and writeReportFile summarize passRate and w
     assert.equal(report.passRate, 0.5);
 
     const card = formatScorecard(report);
-    assert.match(card, /WhaleIsle Eval Harness \(live\) \| model=test-model/u);
+    assert.match(card, /Wisle Eval Harness \(live\) \| model=test-model/u);
     assert.match(card, /glob-bare\s+PASS\s+420ms\s+step1=4096B p1=900 in=1500 out=120 http=2/u);
     assert.match(card, /Passed: 1\/2 \(50\.0%\)/u);
 

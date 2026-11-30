@@ -1,6 +1,6 @@
 ---
 name: dshd-checks
-description: Find relevant product, regression-guard and tooling checks in WhaleIsle.
+description: Find relevant product, regression-guard and tooling checks in Wisle.
 ---
 
 # Check entry points

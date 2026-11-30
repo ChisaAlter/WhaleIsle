@@ -97,7 +97,7 @@ const LOOK_LABELS_ZH: Record<string, string> = {
 };
 
 const PERMISSION_MODES = [
-  { id: '', zhTitle: '与普通聊天相同', enTitle: 'Same as ordinary chat', zhDesc: '继承 WhaleIsle 默认权限策略。', enDesc: 'Inherits the default WhaleIsle permission policy.' },
+  { id: '', zhTitle: '与普通聊天相同', enTitle: 'Same as ordinary chat', zhDesc: '继承 Wisle 默认权限策略。', enDesc: 'Inherits the default Wisle permission policy.' },
   { id: 'read-only', zhTitle: '只读模式', enTitle: 'Read-only', zhDesc: '仅允许读取文件与查询，不修改磁盘或执行命令。', enDesc: 'Read files and inspect context without writing.' },
   { id: 'workspace-write', zhTitle: '工作区可写', enTitle: 'Workspace write', zhDesc: '允许在工作区和队友 Home 目录内读写。', enDesc: 'Allow edits inside workspace and bot home directory.' },
   { id: 'auto-review', zhTitle: '自动审批（高危确认）', enTitle: 'Auto review', zhDesc: '常规操作放行，高危操作弹出确认。', enDesc: 'Routine actions proceed; high-risk tools require confirmation.' },
@@ -137,7 +137,7 @@ export function BotAgentSubpage({ bot }: SubpageProps) {
   };
 
   const runtimeName = !bot.agent || bot.agent === 'deepseek-harness'
-    ? tr('bots.runtime.local', zh ? 'WhaleIsle 内核' : 'WhaleIsle Core')
+    ? tr('bots.runtime.local', zh ? 'Wisle 内核' : 'Wisle Core')
     : bot.agent;
 
   return (

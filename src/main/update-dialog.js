@@ -20,7 +20,7 @@ const UPDATE_DIALOG_IPC = {
 
 const DEFAULT_TEXT = {
   acknowledge: '知道了',
-  title: 'WhaleIsle',
+  title: 'Wisle',
   close: '关闭',
   technicalDetails: '技术细节',
 };

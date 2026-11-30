@@ -9,22 +9,22 @@ const repo = 'owner/project'
 const tag = 'v0.3.8'
 const sha = 'a'.repeat(40)
 const toolingSha = 'b'.repeat(40)
-const macosName = 'Whale-Isle-0.3.8-mac-arm64.dmg'
-const setupName = 'Whale-Isle-Setup-0.3.8.exe'
+const macosName = 'Wisle-0.3.8-mac-arm64.dmg'
+const setupName = 'Wisle-Setup-0.3.8.exe'
 const oldNames = [setupName, setupName + '.blockmap', 'latest.yml', 'SHA512SUMS.txt']
 const digest = (bytes, algorithm = 'sha512', encoding = 'hex') => createHash(algorithm).update(bytes).digest(encoding)
 const run = { status: 'completed', conclusion: 'success', event: 'workflow_dispatch',
   path: '.github/workflows/release-macos-diagnostic.yml', head_branch: 'codex/supplement-macos-0.3.8', head_sha: toolingSha,
   head_repository: { full_name: repo } }
-const artifact = { id: 80, name: 'Whale-Isle-macos-arm64', expired: false }
-const sourceArtifact = { id: 81, name: 'Whale-Isle-macos-build-source', expired: false }
+const artifact = { id: 80, name: 'Wisle-macos-arm64', expired: false }
+const sourceArtifact = { id: 81, name: 'Wisle-macos-build-source', expired: false }
 const toolSources = new Map([
   ['scripts/prepare-dsh-feedback-clients.mjs', Buffer.from('prepare plugin clients\n')],
   ['scripts/plugin-build-esbuild.mjs', Buffer.from('build using plugin host version\n')],
 ])
 const buildSource = { schemaVersion: 1, sourceTag: tag, sourceSha: sha, toolingSha,
   buildTools: [...toolSources].map(([path, bytes]) => ({ path, sha256: digest(bytes, 'sha256') })) }
-const release = { id: 1, tag_name: tag, target_commitish: sha, name: 'WhaleIsle ' + tag,
+const release = { id: 1, tag_name: tag, target_commitish: sha, name: 'Wisle ' + tag,
   body: 'Published notes stay unchanged', draft: false, prerelease: false,
   html_url: 'https://github.com/' + repo + '/releases/tag/' + tag }
 

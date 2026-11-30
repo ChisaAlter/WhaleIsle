@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Permanent offline/live maturity evaluation harness CLI for WhaleIsle & DeepSeek Harness.
+ * Permanent offline/live maturity evaluation harness CLI for Wisle & DeepSeek Harness.
  * @module scripts/eval-harness
  */
 

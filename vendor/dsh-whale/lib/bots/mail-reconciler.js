@@ -42,7 +42,7 @@ export function formatOwedMailPrompt(group, itemsStore = null) {
   });
   const eventLines = (group.events ?? []).map((ev) => `- ${summarizeEvent(ev)}`);
   return [
-    '[WhaleIsle: Work Item updates require your attention]',
+    '[Wisle: Work Item updates require your attention]',
     'Items:',
     ...itemLines,
     'Updates:',

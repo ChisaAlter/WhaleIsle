@@ -23,8 +23,8 @@ test('renderReleases renders the delta button when the row carries row.delta', (
       version: '0.3.3',
       newer: true,
       installable: true,
-      assetName: 'Whale-Isle-Setup-0.3.3.exe',
-      delta: { name: 'Whale-Isle-delta-0.3.2-0.3.3.zip', from: '0.3.2', to: '0.3.3', size: 1200 },
+      assetName: 'Wisle-Setup-0.3.3.exe',
+      delta: { name: 'Wisle-delta-0.3.2-0.3.3.zip', from: '0.3.2', to: '0.3.3', size: 1200 },
     }],
   });
   const html = el('release-list').innerHTML;
@@ -97,12 +97,12 @@ test('renderReleases shows 已是最新 and an empty CTA when nothing is newer',
 test('a running directory build keeps the registered installation version distinct', () => {
   renderReleases({
     status: 'ok', current: '0.3.5',
-    installed: { version: '0.3.4', registeredInstall: true, installPath: 'C:\\软件\\WhaleIsle' },
+    installed: { version: '0.3.4', registeredInstall: true, installPath: 'C:\\软件\\Wisle' },
     releases: [{ tag: 'v0.3.5', version: '0.3.5', current: true, installable: true }],
   });
   assert.equal(el('ver-label').textContent, '当前运行');
   assert.equal(el('ver-num').textContent, 'v0.3.5');
-  assert.equal(el('ver-now-sub').textContent, '本机安装 v0.3.4 · 安装位置 C:\\软件\\WhaleIsle');
+  assert.equal(el('ver-now-sub').textContent, '本机安装 v0.3.4 · 安装位置 C:\\软件\\Wisle');
   const html = el('release-list').innerHTML;
   assert.match(html, /运行中/);
   assert.match(html, /当前正在运行此版本/);
@@ -140,10 +140,10 @@ test('renderReleases preserves the full release notes as readable text', () => {
   renderReleases({
     status: 'ok', installed: { version: '0.3.3' },
     releases: [{ tag: 'v0.3.5', version: '0.3.5', newer: true, installable: true,
-      notes: '# WhaleIsle 0.3.5\n\n- **完整说明**：' + '较长的更新内容。'.repeat(180) + '\n\n最后一项：[阅读详情](release-notes.en.md)' }],
+      notes: '# Wisle 0.3.5\n\n- **完整说明**：' + '较长的更新内容。'.repeat(180) + '\n\n最后一项：[阅读详情](release-notes.en.md)' }],
   });
   const html = el('release-list').innerHTML;
   assert.match(html, /最后一项：阅读详情/);
   assert.match(html, /完整说明/);
-  assert.doesNotMatch(html, /# Whale|\*\*|release-notes\.en\.md/);
+  assert.doesNotMatch(html, /# Wisle|\*\*|release-notes\.en\.md/);
 });
