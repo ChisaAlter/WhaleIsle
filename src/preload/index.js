@@ -244,6 +244,11 @@ function harnessApi(renderer, remoteFeature) {
       setModelRouting: invoke(renderer, 'shell:cloud-credential-routing-set'),
       handoffToLocal: invoke(renderer, 'shell:cloud-handoff-to-local'),
       handoffToCloud: invoke(renderer, 'shell:cloud-handoff-to-cloud'),
+      listAuthProviders: invoke(renderer, 'shell:cloud-auth-providers'),
+      signInExternalOAuth: invoke(renderer, 'shell:cloud-sign-in-external'),
+      getBillingSummary: invoke(renderer, 'shell:cloud-billing-summary'),
+      exportSessionToCloud: invoke(renderer, 'shell:cloud-session-export'),
+      importSessionFromCloud: invoke(renderer, 'shell:cloud-session-import'),
       onStateChanged: subscribe(renderer, 'shell:cloud-state-changed'),
     },
     ...(remoteFeature ? {

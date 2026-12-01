@@ -96,6 +96,26 @@ function registerCloudIpc(options) {
     channel: 'shell:cloud-handoff-to-cloud',
     handler: async (_event, payload) => requireRuntime(cloudRuntime).handoffToCloud(payload),
   });
+  registerChannel({
+    channel: 'shell:cloud-auth-providers',
+    handler: async (_event, opts) => requireRuntime(cloudRuntime).listAuthProviders(opts || {}),
+  });
+  registerChannel({
+    channel: 'shell:cloud-sign-in-external',
+    handler: async (_event, payload) => requireRuntime(cloudRuntime).signInExternalOAuth(payload),
+  });
+  registerChannel({
+    channel: 'shell:cloud-billing-summary',
+    handler: async (_event, opts) => requireRuntime(cloudRuntime).getBillingSummary(opts || {}),
+  });
+  registerChannel({
+    channel: 'shell:cloud-session-export',
+    handler: async (_event, payload) => requireRuntime(cloudRuntime).exportSessionToCloud(payload),
+  });
+  registerChannel({
+    channel: 'shell:cloud-session-import',
+    handler: async (_event, payload) => requireRuntime(cloudRuntime).importSessionFromCloud(payload),
+  });
 
   if (cloudRuntime && typeof cloudRuntime.onStateChanged === 'function') {
     return cloudRuntime.onStateChanged((/** @type {any} */ snapshot) => {

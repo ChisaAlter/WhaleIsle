@@ -6,12 +6,14 @@ import { Context } from '@deepseek-ai/cordis'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   apply,
+  installConnection,
   type ClientConnectionRpc,
   type ClientTransportHooks,
   type ConnectionGenerationSource,
   type RpcFetch,
   type ConnectionHandle,
   type ConnectionState,
+  type ConnectionWebSocket,
 } from '../src/client/index.ts'
 import type { ConnectionRecoveryConfig } from '../src/recovery-config.ts'
 import { syncedConnectionConfig as synced } from './synced-config.client.ts'
@@ -484,10 +486,120 @@ describe('connection client apply', () => {
     }
     ;(globalThis as Win).__DSH_TRANSPORT__ = { rpc }
     const handle = await mount()
-    expect(handle.rpc).toBe(rpc)
     await expect(handle.rpc.call('/api', 'session/list', { args: [] })).resolves.toEqual({
       ok: true, value: { endpoint: 'session/list', payload: { args: [] } },
     })
+    const open = handle.rpc.open
+    expect(open).toBeTypeOf('function')
+    const streamed: unknown[] = []
+    for await (const item of open!('/api', 'session/follow', { args: { sessionId: 's1' } }, new AbortController().signal)) {
+      streamed.push(item)
+    }
+    expect(streamed).toEqual(['session/follow'])
+    expect(handle.isLoopback).toBe(false)
+
+    const explicitCtx = new Context()
+    installConnection(explicitCtx, { transport: { rpc } })
+    const explicitHandle = explicitCtx.get('connection') as ConnectionHandle | undefined
+    expect(explicitHandle?.rpc).toBe(rpc)
+  })
+
+  it('dynamically tracks __DSH_TRANSPORT__ changes across reconnect() and preserves explicit transport', async () => {
+    ;(globalThis as Win).location = { hostname: 'preview.example' }
+    const originalFetch = globalThis.fetch
+    const localFetch = vi.fn(async (_input: URL | RequestInfo, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as { rpcId: string }
+      return Response.json({ type: 'server-response', rpcId: body.rpcId, result: { ok: true, value: { carrier: 'http' } } })
+    })
+    globalThis.fetch = localFetch as unknown as typeof fetch
+
+    const handle = await mount()
+    let reconnectCount = 0
+    handle.registerGenerationSource((signal, ready) => new Promise<void>((resolve) => {
+      reconnectCount += 1
+      ready({ home: `/h-${reconnectCount}` })
+      signal.addEventListener('abort', () => { resolve() }, { once: true })
+    }))
+    const loop = handle.start({}, { backoffBaseMs: 5, backoffFactor: 2, backoffMaxMs: 20, generationReadyTimeoutMs: 200 })
+
+    try {
+      await vi.waitFor(() => { expect(handle.state.getSnapshot()).toBe('connected') })
+      expect(handle.isLoopback).toBe(false)
+      expect(handle.rpc.open).toBeUndefined()
+      await expect(handle.rpc.call('/api', 'session/list', {})).resolves.toEqual({
+        ok: true, value: { carrier: 'http' },
+      })
+
+      const cloudSockets: string[] = []
+      const fakeSocket = {
+        readyState: 1,
+        send: vi.fn(),
+        close: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      } satisfies ConnectionWebSocket
+      const cloudRpc: ClientConnectionRpc = {
+        call: vi.fn(async (_channel: string, endpoint: string) => ({ ok: true as const, value: { carrier: 'cloud', endpoint } })),
+        open: vi.fn((_channel: string, endpoint: string) => (async function *(): AsyncGenerator { yield { carrier: 'cloud', endpoint } })()),
+      }
+      ;(globalThis as Win).__DSH_TRANSPORT__ = {
+        rpc: cloudRpc,
+        streamBaseUrl: 'https://cloud.example/proxy/',
+        createWebSocket: (url: string) => {
+          cloudSockets.push(url)
+          return fakeSocket
+        },
+      }
+      handle.reconnect()
+
+      await vi.waitFor(() => { expect(reconnectCount).toBeGreaterThanOrEqual(2) })
+      expect(handle.isLoopback).toBe(false)
+      await expect(handle.rpc.call('/api', 'session/list', {})).resolves.toEqual({
+        ok: true, value: { carrier: 'cloud', endpoint: 'session/list' },
+      })
+      const open = handle.rpc.open
+      expect(open).toBeTypeOf('function')
+      const streamOut: unknown[] = []
+      for await (const item of open!('/api', 'session/follow', {}, new AbortController().signal)) streamOut.push(item)
+      expect(streamOut).toEqual([{ carrier: 'cloud', endpoint: 'session/follow' }])
+      handle.openWebSocket('/remote.mux')
+      expect(cloudSockets).toEqual(['wss://cloud.example/proxy/remote.mux'])
+
+      delete (globalThis as Win).__DSH_TRANSPORT__
+      handle.reconnect()
+      expect(handle.rpc.open).toBeUndefined()
+      await expect(handle.rpc.call('/api', 'session/list', {})).resolves.toEqual({
+        ok: true, value: { carrier: 'http' },
+      })
+
+      const staticRpc: ClientConnectionRpc = {
+        call: vi.fn(async () => ({ ok: true as const, value: { carrier: 'static' } })),
+      }
+      const staticSockets: string[] = []
+      const staticCtx = new Context()
+      installConnection(staticCtx, {
+        location: { hostname: 'preview.example' },
+        transport: {
+          rpc: staticRpc,
+          streamBaseUrl: 'http://127.0.0.1:4321/api/',
+          createWebSocket: (url: string) => {
+            staticSockets.push(url)
+            return fakeSocket
+          },
+        },
+      })
+      const staticHandle = staticCtx.get('connection') as ConnectionHandle
+      ;(globalThis as Win).__DSH_TRANSPORT__ = { rpc: cloudRpc, streamBaseUrl: 'https://cloud.example/proxy/' }
+      expect(staticHandle.rpc).toBe(staticRpc)
+      await expect(staticHandle.rpc.call('/api', 'session/list', {})).resolves.toEqual({
+        ok: true, value: { carrier: 'static' },
+      })
+      staticHandle.openWebSocket('/remote.mux')
+      expect(staticSockets).toEqual(['ws://127.0.0.1:4321/api/remote.mux'])
+    } finally {
+      loop.stop()
+      globalThis.fetch = originalFetch
+    }
   })
 
   it('exposes a worker-local Gateway stream through connection.rpc.open', async () => {

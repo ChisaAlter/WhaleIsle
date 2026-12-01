@@ -134,6 +134,126 @@ test('CloudBackedCredentialProvider caches >5min OAuth tokens, strips refreshTok
   });
 });
 
+test('CloudBackedCredentialProvider Mode A desktop control resolves synced refs/OAuth and strips refresh tokens', async () => {
+  const fakeNow = 1_800_000_000_000;
+  let activeSession = /** @type {any} */ ({
+    serverOrigin: 'http://127.0.0.1:0',
+    accessToken: 'wisle_sess',
+    activeSpaceId: 'sp_1',
+  });
+  const serverCredentials = [
+    {
+      id: 'cred_oauth_openai',
+      scope: 'personal',
+      spaceId: null,
+      provider: 'openai-codex',
+      authKind: 'oauth',
+      status: 'active',
+      maskedPreview: 'oa-***9999',
+    },
+    {
+      id: 'cred_api_deepseek',
+      scope: 'space',
+      spaceId: 'sp_1',
+      provider: 'deepseek',
+      authKind: 'api_key',
+      status: 'active',
+      maskedPreview: 'sk-***1234',
+    },
+  ];
+
+  const server = http.createServer(async (req, res) => {
+    const rawBody = req.method === 'POST'
+      ? /** @type {string} */ (await readBodyLimited(req, 1024 * 1024, { res }))
+      : '';
+    const parsedBody = rawBody ? JSON.parse(rawBody) : null;
+    const send = (/** @type {number} */ status, /** @type {any} */ data) => {
+      res.writeHead(status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: status < 400, data }));
+    };
+    if (req.method === 'GET' && req.url?.startsWith('/api/v1/credentials')) {
+      return send(200, { items: serverCredentials });
+    }
+    if (req.method === 'POST' && req.url === '/api/v1/credentials') {
+      const id = 'cred_api_deepseek';
+      return send(201, {
+        id,
+        scope: parsedBody.scope,
+        spaceId: parsedBody.spaceId ?? null,
+        provider: parsedBody.provider,
+        authKind: parsedBody.authKind,
+        status: 'active',
+        maskedPreview: 'sk-***1234',
+      });
+    }
+    if (req.method === 'POST' && req.url === '/api/v1/credentials/cred_oauth_openai/access-token') {
+      return send(200, {
+        credentialId: 'cred_oauth_openai',
+        provider: 'openai-codex',
+        accessToken: 'minted-oauth-token',
+        refreshToken: 'secret-refresh-never-exposed',
+        tokenType: 'Bearer',
+        expiresAtMs: fakeNow + 12 * 60 * 1000,
+        expiresInSec: 720,
+        refreshed: false,
+      });
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const addr = /** @type {import('node:net').AddressInfo} */ (server.address());
+  activeSession.serverOrigin = `http://127.0.0.1:${addr.port}`;
+
+  try {
+    const broker = new CloudBackedCredentialProvider({
+      getSession: () => activeSession,
+      now: () => fakeNow,
+    });
+
+    await broker.setCredentialSync({
+      provider: 'deepseek',
+      scope: 'space',
+      spaceId: 'sp_1',
+      enabled: true,
+      secret: { apiKey: 'sk-live-deepseek-value' },
+    });
+
+    const refRes = await broker.handleDesktopControlRequest({ action: 'resolve-ref', ref: 'DEEPSEEK_API_KEY' });
+    assert.deepEqual(refRes, { ok: true, hit: true, value: 'sk-live-deepseek-value', source: 'cloud-sync' });
+
+    const descRes = await broker.handleDesktopControlRequest({ action: 'describe-ref', ref: 'DEEPSEEK_API_KEY' });
+    assert.deepEqual(descRes, { ok: true, hit: true, configured: true, source: 'cloud-sync', writable: false, masked: 'sk-***1234' });
+
+    const recOauth = await broker.handleDesktopControlRequest({ action: 'read-record', key: 'llm-pi-ai/openai-codex' });
+    assert.equal(recOauth.ok, true);
+    assert.equal(recOauth.hit, true);
+    assert.deepEqual(recOauth.record, {
+      kind: 'grant',
+      payload: { type: 'oauth', access: 'minted-oauth-token', expires: fakeNow + 12 * 60 * 1000 },
+    });
+    assert.equal('refresh' in recOauth.record.payload, false);
+    assert.equal('refreshToken' in recOauth.record.payload, false);
+
+    const listRes = await broker.handleDesktopControlRequest({ action: 'list-records' });
+    assert.equal(listRes.ok, true);
+    assert.equal(listRes.hit, true);
+    assert.deepEqual(listRes.records, [
+      { key: 'llm-pi-ai/openai-codex', kind: 'grant', source: 'cloud-sync' },
+      { key: 'llm-pi-ai/deepseek', kind: 'api-key', source: 'cloud-sync' },
+    ]);
+
+    activeSession = null;
+    broker.clearCache();
+    assert.deepEqual(await broker.handleDesktopControlRequest({ action: 'resolve-ref', ref: 'DEEPSEEK_API_KEY' }), { ok: true, hit: false });
+    assert.deepEqual(await broker.handleDesktopControlRequest({ action: 'read-record', key: 'llm-pi-ai/openai-codex' }), { ok: true, hit: false });
+    assert.deepEqual(await broker.handleDesktopControlRequest({ action: 'list-records' }), { ok: true, hit: false, records: [] });
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 /** @param {string} filePath */
 function fsExists(filePath) {
   return require('node:fs').existsSync(filePath);

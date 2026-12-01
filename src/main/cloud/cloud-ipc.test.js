@@ -31,6 +31,11 @@ test('registerCloudIpc mounts all 16 shell:cloud-* invoke channels and forwards 
     setModelRouting: async (/** @type {any} */ arg) => { calls.push({ name: 'setModelRouting', arg }); return { ok: 13 }; },
     handoffToLocal: async (/** @type {any} */ arg) => { calls.push({ name: 'handoffToLocal', arg }); return { ok: 14 }; },
     handoffToCloud: async (/** @type {any} */ arg) => { calls.push({ name: 'handoffToCloud', arg }); return { ok: 15 }; },
+    listAuthProviders: async (/** @type {any} */ arg) => { calls.push({ name: 'listAuthProviders', arg }); return { ok: 16 }; },
+    signInExternalOAuth: async (/** @type {any} */ arg) => { calls.push({ name: 'signInExternalOAuth', arg }); return { ok: 17 }; },
+    getBillingSummary: async (/** @type {any} */ arg) => { calls.push({ name: 'getBillingSummary', arg }); return { ok: 18 }; },
+    exportSessionToCloud: async (/** @type {any} */ arg) => { calls.push({ name: 'exportSessionToCloud', arg }); return { ok: 19 }; },
+    importSessionFromCloud: async (/** @type {any} */ arg) => { calls.push({ name: 'importSessionFromCloud', arg }); return { ok: 20 }; },
     onStateChanged: (/** @type {(s: any) => void} */ fn) => {
       emitter.on('state', fn);
       return () => emitter.off('state', fn);
@@ -63,6 +68,11 @@ test('registerCloudIpc mounts all 16 shell:cloud-* invoke channels and forwards 
     'shell:cloud-credential-routing-set',
     'shell:cloud-handoff-to-local',
     'shell:cloud-handoff-to-cloud',
+    'shell:cloud-auth-providers',
+    'shell:cloud-sign-in-external',
+    'shell:cloud-billing-summary',
+    'shell:cloud-session-export',
+    'shell:cloud-session-import',
   ];
   assert.deepEqual(Array.from(handlers.keys()), expectedChannels);
 
@@ -70,7 +80,12 @@ test('registerCloudIpc mounts all 16 shell:cloud-* invoke channels and forwards 
   await handlers.get('shell:cloud-set-server')?.({}, { mode: 'official' });
   await handlers.get('shell:cloud-sign-in-oauth')?.({}, undefined);
   await handlers.get('shell:cloud-handoff-to-cloud')?.({}, { spaceId: 's', sessionId: 'c', sourceRepoPath: '/r' });
-  assert.equal(calls.length, 3);
+  await handlers.get('shell:cloud-auth-providers')?.({}, undefined);
+  await handlers.get('shell:cloud-sign-in-external')?.({}, { provider: 'github', serverOrigin: 'https://cloud.example' });
+  await handlers.get('shell:cloud-billing-summary')?.({}, { spaceId: 's' });
+  await handlers.get('shell:cloud-session-export')?.({}, { sessionId: 'ses_1' });
+  await handlers.get('shell:cloud-session-import')?.({}, { sessionId: 'ses_cloud' });
+  assert.equal(calls.length, 8);
 
   emitter.emit('state', { signedIn: false });
   assert.deepEqual(sentEvents, [{ channel: 'shell:cloud-state-changed', payload: { signedIn: false } }]);

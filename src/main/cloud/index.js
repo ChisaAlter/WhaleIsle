@@ -19,6 +19,9 @@ const credentialBroker = require('./credential-broker');
 const cloudProxy = require('./cloud-proxy');
 const cloudRuntime = require('./cloud-runtime');
 const cloudIpc = require('./cloud-ipc');
+const desktopCloudControl = require('./desktop-cloud-control');
+const portableBundle = require('./portable-bundle');
+const cloudPhase2Ops = require('./cloud-phase2-ops');
 
 module.exports = {
   ...sessionStore,
@@ -34,4 +37,7 @@ module.exports = {
   ...cloudProxy,
   ...cloudRuntime,
   ...cloudIpc,
+  ...desktopCloudControl,
+  ...portableBundle,
+  ...cloudPhase2Ops,
 };

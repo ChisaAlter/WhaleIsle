@@ -249,6 +249,118 @@ function createCloudApiClient(options = {}) {
     );
   }
 
+  /**
+   * List configured external OAuth/OIDC providers (`GET /api/v1/auth/providers`).
+   * @param {string} serverOrigin
+   */
+  async function listAuthProviders(serverOrigin) {
+    const origin = normalizeServerOrigin(serverOrigin);
+    const url = new URL('/api/v1/auth/providers', origin).toString();
+    const response = await fetchImpl(url, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+    });
+    if (response.status === 404) return { providers: [] };
+    return await unwrapApiResponse(response, 'AUTH_PROVIDERS_FAILED');
+  }
+
+  /**
+   * Fetch Wisle Cloud billing account summary (`GET /api/v1/billing/account`).
+   * @param {string} serverOrigin
+   * @param {string} accessToken
+   * @param {{ spaceId?: string }} [opts]
+   */
+  async function getBillingAccount(serverOrigin, accessToken, opts = {}) {
+    const query = typeof opts?.spaceId === 'string' && opts.spaceId.trim()
+      ? `?spaceId=${encodeURIComponent(opts.spaceId.trim())}`
+      : '';
+    return await requestJson(serverOrigin, `/api/v1/billing/account${query}`, {
+      method: 'GET',
+      accessToken,
+      fallbackCode: 'BILLING_ACCOUNT_FAILED',
+    });
+  }
+
+  /**
+   * Fetch Wisle Cloud billing ledger items (`GET /api/v1/billing/ledger`).
+   * @param {string} serverOrigin
+   * @param {string} accessToken
+   * @param {{ spaceId?: string, limit?: number, offset?: number, kind?: string }} [opts]
+   */
+  async function listBillingLedger(serverOrigin, accessToken, opts = {}) {
+    const params = new URLSearchParams();
+    if (typeof opts?.spaceId === 'string' && opts.spaceId.trim()) params.set('spaceId', opts.spaceId.trim());
+    if (Number.isInteger(opts?.limit) && Number(opts.limit) > 0) params.set('limit', String(opts.limit));
+    if (Number.isInteger(opts?.offset) && Number(opts.offset) >= 0) params.set('offset', String(opts.offset));
+    if (typeof opts?.kind === 'string' && opts.kind.trim()) params.set('kind', opts.kind.trim());
+    const qs = params.toString();
+    return await requestJson(serverOrigin, `/api/v1/billing/ledger${qs ? `?${qs}` : ''}`, {
+      method: 'GET',
+      accessToken,
+      fallbackCode: 'BILLING_LEDGER_FAILED',
+    });
+  }
+
+  /**
+   * Upload a Portable Session Bundle v1 to create a Space cloud session (`POST /api/v1/spaces/:spaceId/sessions/import`).
+   * @param {string} serverOrigin
+   * @param {string} accessToken
+   * @param {string} spaceId
+   * @param {Record<string, any>} bundlePayload
+   */
+  async function importSessionBundle(serverOrigin, accessToken, spaceId, bundlePayload) {
+    return await requestJson(
+      serverOrigin,
+      `/api/v1/spaces/${encodeURIComponent(spaceId)}/sessions/import`,
+      {
+        method: 'POST',
+        accessToken,
+        body: bundlePayload,
+        fallbackCode: 'SESSION_BUNDLE_IMPORT_FAILED',
+      },
+    );
+  }
+
+  /**
+   * Export a Space session as Portable Session Bundle v1 (`POST /api/v1/spaces/:spaceId/sessions/:sessionId/export`).
+   * @param {string} serverOrigin
+   * @param {string} accessToken
+   * @param {string} spaceId
+   * @param {string} sessionId
+   * @param {Record<string, any>} [body]
+   */
+  async function exportSessionBundle(serverOrigin, accessToken, spaceId, sessionId, body = {}) {
+    return await requestJson(
+      serverOrigin,
+      `/api/v1/spaces/${encodeURIComponent(spaceId)}/sessions/${encodeURIComponent(sessionId)}/export`,
+      {
+        method: 'POST',
+        accessToken,
+        body,
+        fallbackCode: 'SESSION_BUNDLE_EXPORT_FAILED',
+      },
+    );
+  }
+
+  /**
+   * Fetch a persisted Portable Session Bundle v1 by id (`GET /api/v1/spaces/:spaceId/bundles/:bundleId`).
+   * @param {string} serverOrigin
+   * @param {string} accessToken
+   * @param {string} spaceId
+   * @param {string} bundleId
+   */
+  async function fetchSessionBundle(serverOrigin, accessToken, spaceId, bundleId) {
+    return await requestJson(
+      serverOrigin,
+      `/api/v1/spaces/${encodeURIComponent(spaceId)}/bundles/${encodeURIComponent(bundleId)}`,
+      {
+        method: 'GET',
+        accessToken,
+        fallbackCode: 'SESSION_BUNDLE_FETCH_FAILED',
+      },
+    );
+  }
+
   return {
     getServerInfo,
     signInWithPassword,
@@ -261,6 +373,12 @@ function createCloudApiClient(options = {}) {
     revokeStandingGrantRemote,
     uploadHandoff,
     fetchHandoff,
+    listAuthProviders,
+    getBillingAccount,
+    listBillingLedger,
+    importSessionBundle,
+    exportSessionBundle,
+    fetchSessionBundle,
   };
 }
 

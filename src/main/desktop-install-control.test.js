@@ -1207,4 +1207,142 @@ describe('desktop install control', { concurrency: false }, () => {
     assert.equal(asked[1].details.includes('ghp_1234567890abcdefghij'), false);
     assert.equal(applied.length, 3);
   });
+
+  test('/desktop/cloud-credentials and /desktop/cloud-status enforce Bearer auth and strip refresh tokens', async () => {
+    const calls = [];
+    const expiresFuture = Date.now() + 10 * 60 * 1000;
+    const expiresShort = Date.now() + 2 * 60 * 1000;
+    startDesktopInstallControl({
+      installPlugin: async () => ({ ok: true }),
+      startHarness: async () => {},
+      confirmModelAction: async () => false,
+      desktop: {
+        cloudStatus: () => ({
+          signedIn: true,
+          serverOrigin: 'https://cloud.example',
+          activeSpaceId: 'space-1',
+          deviceId: 'dev-1',
+        }),
+        cloudCredentials: async (reqBody) => {
+          calls.push(reqBody);
+          if (reqBody.action === 'resolve-ref') {
+            return { ok: true, hit: true, value: 'sk-test-secret', source: 'cloud-sync', refreshToken: 'must-strip' };
+          }
+          if (reqBody.action === 'describe-ref') {
+            return { ok: true, hit: true, configured: true, source: 'cloud-sync', writable: false, masked: 'sk-***cret' };
+          }
+          if (reqBody.action === 'read-record' && reqBody.key === 'llm-pi-ai/short-ttl') {
+            return {
+              ok: true,
+              hit: true,
+              source: 'cloud-sync',
+              record: { kind: 'grant', payload: { type: 'oauth', access: 'too-short', expires: expiresShort, refresh: 'leak' } },
+            };
+          }
+          if (reqBody.action === 'read-record') {
+            return {
+              ok: true,
+              hit: true,
+              source: 'cloud-sync',
+              record: {
+                kind: 'grant',
+                payload: {
+                  type: 'oauth',
+                  access: 'access-short-lived',
+                  expires: expiresFuture,
+                  refresh: 'rt-must-never-leak',
+                  refreshToken: 'rt-must-never-leak',
+                },
+              },
+            };
+          }
+          return { ok: true, hit: true, records: [{ key: 'llm-pi-ai/openai', kind: 'grant' }] };
+        },
+      },
+    });
+    const { url, token } = await desktopInstallReady();
+    const unauth = await fetch(new URL('/desktop/cloud-status', url), { method: 'POST', body: '{}' });
+    assert.equal(unauth.status, 401);
+
+    const post = (route, body) => fetch(new URL(route, url), {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${token}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    });
+
+    const statusRes = await (await post('/desktop/cloud-status', {})).json();
+    assert.deepEqual(statusRes, {
+      ok: true,
+      signedIn: true,
+      serverOrigin: 'https://cloud.example',
+      activeSpaceId: 'space-1',
+      deviceId: 'dev-1',
+    });
+
+    const badAction = await post('/desktop/cloud-credentials', { action: 'write-record' });
+    assert.equal(badAction.status, 400);
+
+    const refRes = await (await post('/desktop/cloud-credentials', { action: 'resolve-ref', ref: 'OPENAI_API_KEY' })).json();
+    assert.deepEqual(refRes, { ok: true, hit: true, value: 'sk-test-secret', source: 'cloud-sync' });
+    assert.equal('refreshToken' in refRes, false);
+
+    const descRes = await (await post('/desktop/cloud-credentials', { action: 'describe-ref', ref: 'OPENAI_API_KEY' })).json();
+    assert.deepEqual(descRes, { ok: true, hit: true, configured: true, source: 'cloud-sync', writable: false, masked: 'sk-***cret' });
+
+    const recRes = await (await post('/desktop/cloud-credentials', { action: 'read-record', key: 'llm-pi-ai/openai' })).json();
+    assert.equal(recRes.ok, true);
+    assert.equal(recRes.hit, true);
+    assert.equal(recRes.source, 'cloud-sync');
+    assert.deepEqual(recRes.record, {
+      kind: 'grant',
+      payload: { type: 'oauth', access: 'access-short-lived', expires: Math.trunc(expiresFuture) },
+    });
+    assert.equal('refresh' in recRes.record.payload, false);
+    assert.equal('refreshToken' in recRes.record.payload, false);
+
+    const shortTtlRes = await (await post('/desktop/cloud-credentials', { action: 'read-record', key: 'llm-pi-ai/short-ttl' })).json();
+    assert.deepEqual(shortTtlRes, { ok: true, hit: false });
+
+    const listRes = await (await post('/desktop/cloud-credentials', { action: 'list-records' })).json();
+    assert.deepEqual(listRes, { ok: true, hit: true, records: [{ key: 'llm-pi-ai/openai', kind: 'grant' }] });
+    assert.equal(calls.length, 5);
+  });
+
+  test('/desktop/cloud-credentials and /desktop/cloud-status default cleanly when signed out or unconfigured', async () => {
+    startDesktopInstallControl({
+      installPlugin: async () => ({ ok: true }),
+      startHarness: async () => {},
+      confirmModelAction: async () => false,
+      desktop: {},
+    });
+    const { url, token } = await desktopInstallReady();
+    const post = (route, body) => fetch(new URL(route, url), {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${token}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    });
+
+    assert.deepEqual(await (await post('/desktop/cloud-status', {})).json(), {
+      ok: true,
+      signedIn: false,
+      serverOrigin: null,
+      activeSpaceId: null,
+      deviceId: null,
+    });
+    assert.deepEqual(await (await post('/desktop/cloud-credentials', { action: 'resolve-ref', ref: 'DEEPSEEK_API_KEY' })).json(), {
+      ok: true,
+      hit: false,
+    });
+    assert.deepEqual(await (await post('/desktop/cloud-credentials', { action: 'list-records' })).json(), {
+      ok: true,
+      hit: false,
+      records: [],
+    });
+  });
 });

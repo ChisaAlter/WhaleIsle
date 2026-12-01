@@ -597,6 +597,11 @@ const IPC_CONTRACT = Object.freeze([
   { channel: 'shell:cloud-credential-routing-set', kind: 'invoke', roles: HARNESS_ONLY, validate: objectArg },
   { channel: 'shell:cloud-handoff-to-local', kind: 'invoke', roles: HARNESS_ONLY, validate: objectArg },
   { channel: 'shell:cloud-handoff-to-cloud', kind: 'invoke', roles: HARNESS_ONLY, validate: objectArg },
+  { channel: 'shell:cloud-auth-providers', kind: 'invoke', roles: HARNESS_ONLY, validate: optionalObject },
+  { channel: 'shell:cloud-sign-in-external', kind: 'invoke', roles: HARNESS_ONLY, validate: objectArg },
+  { channel: 'shell:cloud-billing-summary', kind: 'invoke', roles: HARNESS_ONLY, validate: optionalObject },
+  { channel: 'shell:cloud-session-export', kind: 'invoke', roles: HARNESS_ONLY, validate: objectArg },
+  { channel: 'shell:cloud-session-import', kind: 'invoke', roles: HARNESS_ONLY, validate: objectArg },
   { channel: 'shell:cloud-state-changed', kind: 'event', roles: HARNESS_ONLY },
 ]);
 

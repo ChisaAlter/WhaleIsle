@@ -802,6 +802,11 @@ test('window.shell.cloud exposes all frozen cloud API methods only on the harnes
     ['setModelRouting', 'shell:cloud-credential-routing-set', [{ policy: { blockServerFallback: true } }]],
     ['handoffToLocal', 'shell:cloud-handoff-to-local', [{ spaceId: 's', sessionId: 'c', snapshotId: 'h', targetRepoPath: 'r' }]],
     ['handoffToCloud', 'shell:cloud-handoff-to-cloud', [{ spaceId: 's', sessionId: 'c', sourceRepoPath: 'r' }]],
+    ['listAuthProviders', 'shell:cloud-auth-providers', [{ serverOrigin: 'https://cloud.example' }]],
+    ['signInExternalOAuth', 'shell:cloud-sign-in-external', [{ provider: 'github', serverOrigin: 'https://cloud.example' }]],
+    ['getBillingSummary', 'shell:cloud-billing-summary', [{ spaceId: 'sp1' }]],
+    ['exportSessionToCloud', 'shell:cloud-session-export', [{ sessionId: 'ses1', spaceId: 'sp1' }]],
+    ['importSessionFromCloud', 'shell:cloud-session-import', [{ sessionId: 'ses1', spaceId: 'sp1' }]],
   ];
   for (const [method, channel, args] of expected) {
     assert.equal(typeof harness.cloud[method], 'function');

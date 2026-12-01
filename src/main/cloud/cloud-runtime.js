@@ -15,6 +15,8 @@ const {
   runNativeTrustDialog,
 } = require('./cloud-handoff');
 const { createCloudProxyServer } = require('./cloud-proxy');
+const { createPhase2CloudOps } = require('./cloud-phase2-ops');
+const { tryGetDesktopDshHome } = require('../../shared/dsh-home');
 const { CloudBackedCredentialProvider } = require('./credential-broker');
 const { createCloudError, errorMessageOf, isPlainObject, normalizeNonEmptyId, normalizeServerOrigin } = require('./crypto-envelope');
 const { createDeepLinkCoordinator } = require('./deep-link');
@@ -37,6 +39,7 @@ const TUNNEL_CAPABILITIES = Object.freeze(['worktree', 'handoff', 'dev-loop', 'p
  * `tunnelClient`, `credentialBroker`, `cloudProxy`, and native confirmations.
  * @param {{
  *   userDataDir: string,
+ *   dshHome?: string,
  *   safeStorage?: import('./crypto-envelope').SafeStorageLike | null,
  *   clientVersion?: string,
  *   officialServerOrigin?: string,
@@ -705,10 +708,48 @@ function createCloudRuntime(options) {
     };
   }
 
+  const phase2Ops = createPhase2CloudOps({
+    apiClient,
+    oauthPkce,
+    getServerOrigin: () => serverConfig.serverOrigin,
+    getServerInfo: () => serverInfo,
+    setServerInfo: (info) => { serverInfo = info; },
+    resolveAuthTargetOrigin,
+    completeSignIn,
+    getActiveSession: () => activeSession,
+    getActiveSpaceId: () => activeSpaceId,
+    getDefaultDshHome: () => (typeof options.dshHome === 'string' && options.dshHome.trim()
+      ? options.dshHome.trim()
+      : tryGetDesktopDshHome()),
+    clientVersion,
+    now,
+  });
+
+  function getDesktopCloudStatus() {
+    const snapshot = getState();
+    return {
+      ok: true,
+      signedIn: snapshot.signedIn,
+      serverOrigin: snapshot.serverOrigin || null,
+      activeSpaceId: snapshot.activeSpaceId || null,
+      deviceId: snapshot.deviceState?.deviceId || null,
+    };
+  }
+
   return {
     start,
     stop,
     getState,
+    listAuthProviders: phase2Ops.listAuthProviders,
+    signInExternalOAuth: phase2Ops.signInExternalOAuth,
+    getBillingSummary: phase2Ops.getBillingSummary,
+    exportSessionToCloud: phase2Ops.exportSessionToCloud,
+    importSessionFromCloud: phase2Ops.importSessionFromCloud,
+    getDesktopCloudStatus,
+    handleDesktopCredentialRequest: (/** @type {any} */ request) => credentialBroker.handleDesktopControlRequest(
+      request,
+      { spaceId: activeSpaceId },
+    ),
     setServer,
     signInOAuth,
     signInPassword,

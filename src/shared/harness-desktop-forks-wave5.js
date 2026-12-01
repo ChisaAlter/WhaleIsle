@@ -175,6 +175,21 @@ const WAVE5_FORK_FILE_MARKERS = [
       'tracks settings.launcher occupancy reactively via launcherOccupied hook',
     ],
   },
+  // Connection dynamic __DSH_TRANSPORT__ proxy for cloud multiplexer hot-reconnect.
+  {
+    file: 'packages/client/connection/src/client/index.ts',
+    includes: [
+      'function createDynamicConnectionRpc',
+      'const explicitTransport = options.transport',
+      'openConnectionWebSocket(path, current?.createWebSocket, current?.streamBaseUrl)',
+    ],
+  },
+  {
+    file: 'packages/client/connection/tests/client-apply.client.spec.ts',
+    includes: [
+      'dynamically tracks __DSH_TRANSPORT__ changes across reconnect() and preserves explicit transport',
+    ],
+  },
 ];
 
 module.exports = { WAVE5_FORK_FILE_MARKERS };

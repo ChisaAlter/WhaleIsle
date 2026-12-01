@@ -257,3 +257,152 @@ test('cloud-runtime coordinates server switch, password sign-in, foreign device 
     }
   }, { rmOptions: { maxRetries: 10, retryDelay: 50 } });
 });
+
+test('cloud-runtime Phase 2 supports listAuthProviders, external OAuth PKCE, billing summary, and bundle export/import', async () => {
+  await withOwnedTempDir('wisle-cloud-p2-', async (tmpDir) => {
+    const userDataDir = path.join(tmpDir, 'userdata');
+    const dshHome = path.join(tmpDir, 'dsh-home');
+    const importHome = path.join(tmpDir, 'import-dsh-home');
+    fs.mkdirSync(userDataDir, { recursive: true });
+    fs.mkdirSync(dshHome, { recursive: true });
+    fs.mkdirSync(importHome, { recursive: true });
+
+    const { encodeSegment, encodeSessionLogZstd } = require('./portable-bundle');
+    const sesDir = path.join(dshHome, 'sessions', '_no-cwd', encodeSegment('ses_local_p2'));
+    fs.mkdirSync(sesDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(sesDir, 'session.v4.jsonl.zstd'),
+      encodeSessionLogZstd(
+        JSON.stringify({ type: 'session', version: 4, id: 'ses_local_p2', createdAt: 1700000100000, isSeeded: false, delegationDepth: 0 }),
+        `${JSON.stringify({ type: 'session/title', seq: 0, time: 1700000101000, data: { title: 'Phase 2 Cloud Sync' } })}\n`,
+      ),
+    );
+
+    /** @type {any} */
+    let uploadedBundle = null;
+    /** @type {string[]} */
+    const openedUrls = [];
+
+    const cloudServer = http.createServer(async (req, res) => {
+      const parsed = new URL(req.url || '/', 'http://127.0.0.1');
+      const raw = req.method === 'POST'
+        ? /** @type {string} */ (await readBodyLimited(req, 8 * 1024 * 1024, { res }))
+        : '';
+      const body = raw ? JSON.parse(raw) : {};
+      const ok = (/** @type {any} */ data, /** @type {number} */ status = 200) => {
+        res.writeHead(status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, data }));
+      };
+
+      if (parsed.pathname === '/api/v1/server-info') {
+        return ok({ serverId: 'srv_p2', serverMode: 'official', oauth: { tokenEndpoint: '/oauth/token' } });
+      }
+      if (req.method === 'GET' && parsed.pathname === '/api/v1/auth/providers') {
+        return ok({ providers: [{ id: 'github', name: 'GitHub', kind: 'github', startUrl: '/api/v1/auth/external/github/start' }] });
+      }
+      if (req.method === 'POST' && parsed.pathname === '/oauth/token') {
+        return ok({
+          tokenType: 'Bearer',
+          accessToken: 'jwt-github-user',
+          refreshToken: 'ref-github-user',
+          expiresInSec: 3600,
+          user: { id: 'u_gh', email: 'gh@example.com', displayName: 'GH User' },
+          defaultSpace: { id: 'sp_p2', name: 'GH Space', role: 'owner' },
+        });
+      }
+      if (req.method === 'POST' && parsed.pathname === '/api/v1/devices/register') {
+        return ok({ deviceId: body.deviceId || 'dev_p2', deviceSecret: 'sec_p2', serverId: 'srv_p2' }, 201);
+      }
+      if (req.method === 'GET' && parsed.pathname === '/api/v1/billing/account') {
+        return ok({ accountId: 'acc_1', balanceCents: 4200, currency: 'USD', quotaLimitCents: 10000, usedThisPeriodCents: 800, status: 'active' });
+      }
+      if (req.method === 'GET' && parsed.pathname === '/api/v1/billing/ledger') {
+        return ok({ items: [{ id: 'led_1', kind: 'topup', amountCents: 5000, balanceAfterCents: 5000 }], total: 1, limit: 20, offset: 0 });
+      }
+      if (req.method === 'POST' && parsed.pathname === '/api/v1/spaces/sp_p2/sessions/import') {
+        uploadedBundle = body;
+        return ok({ sessionId: 'ses_cloud_p2', bundleId: 'bnd_1', importedEventCount: 1, importedAttachmentCount: 0 }, 201);
+      }
+      if (req.method === 'POST' && parsed.pathname === '/api/v1/spaces/sp_p2/sessions/ses_cloud_p2/export') {
+        return ok({
+          bundleId: 'bnd_1',
+          bundleVersion: '1.0',
+          spaceId: 'sp_p2',
+          sessionId: 'ses_cloud_p2',
+          bundleSha256: uploadedBundle.bundleSha256,
+          manifest: uploadedBundle.manifest,
+          eventsCodec: 'gzip',
+          eventsGzipBase64: uploadedBundle.eventsGzipBase64,
+          blobs: uploadedBundle.blobs,
+        });
+      }
+      res.writeHead(404);
+      res.end(JSON.stringify({ ok: false }));
+    });
+
+    await new Promise((resolve) => cloudServer.listen(0, '127.0.0.1', resolve));
+    const port = /** @type {import('node:net').AddressInfo} */ (cloudServer.address()).port;
+    const serverOrigin = `http://127.0.0.1:${port}`;
+
+    const runtime = createCloudRuntime({
+      userDataDir,
+      dshHome,
+      officialServerOrigin: serverOrigin,
+      safeStorage: createFakeSafeStorage(),
+      workspaceAuthority: createWorkspaceAuthority({ userDataDir }),
+      openExternal: async (url) => {
+        openedUrls.push(url);
+        const parsed = new URL(url);
+        const redirectUri = parsed.searchParams.get('redirect_uri');
+        const state = parsed.searchParams.get('state');
+        assert.ok(parsed.pathname.endsWith('/api/v1/auth/external/github/start'));
+        assert.equal(parsed.searchParams.get('redirect'), 'true');
+        const cb = await fetch(`${redirectUri}?code=gh-one-time-code&state=${encodeURIComponent(state || '')}`);
+        assert.equal(cb.status, 200);
+        return true;
+      },
+      socketFactory: () => {
+        const sock = new (require('node:events'))();
+        /** @type {any} */ (sock).send = () => {};
+        /** @type {any} */ (sock).close = () => {};
+        setTimeout(() => sock.emit('open'), 1);
+        return sock;
+      },
+    });
+
+    try {
+      await runtime.start();
+
+      const providers = await runtime.listAuthProviders({ serverOrigin });
+      assert.equal(providers.providers.length, 1);
+      assert.equal(providers.providers[0].id, 'github');
+
+      const signedIn = await runtime.signInExternalOAuth({ provider: 'github', serverOrigin });
+      assert.equal(signedIn.signedIn, true);
+      assert.equal(signedIn.user?.email, 'gh@example.com');
+      assert.equal(openedUrls.length, 1);
+
+      const billing = await runtime.getBillingSummary({ spaceId: 'sp_p2' });
+      assert.equal(billing.balanceCents, 4200);
+      assert.equal(billing.usedThisPeriodCents, 800);
+      assert.equal(billing.items.length, 1);
+
+      const exported = await runtime.exportSessionToCloud({ sessionId: 'ses_local_p2', spaceId: 'sp_p2' });
+      assert.equal(exported.ok, true);
+      assert.equal(exported.sessionId, 'ses_cloud_p2');
+      assert.ok(uploadedBundle);
+
+      const imported = await runtime.importSessionFromCloud({
+        spaceId: 'sp_p2',
+        sessionId: 'ses_cloud_p2',
+        dshHome: importHome,
+      });
+      assert.equal(imported.ok, true);
+      assert.equal(imported.eventCount, 1);
+      assert.ok(fs.existsSync(imported.sessionPath));
+    } finally {
+      await runtime.stop();
+      await new Promise((resolve) => cloudServer.close(resolve));
+    }
+  }, { rmOptions: { maxRetries: 10, retryDelay: 50 } });
+});
