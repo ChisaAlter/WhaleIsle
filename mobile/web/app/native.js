@@ -4,10 +4,11 @@ import { projectNativeSnapshot, nativeSessionTitle, isNativeBootstrapEpoch, vali
 import { isReadOnlyRow } from '../chisacode/directory.js?v=20261115-subagents';
 import { DEFAULT_PRESETS } from '../host/permission.js';
 import { listStickyServerIds, getMostRecentStickyServerId } from '../chisacode/session.js';
+import { loadCloudSession } from '../cloud/cloud-store.js';
 import { responseForAction, genericResponse } from '../chisacode/approvals.js';
 import { composerOffline, showBanner } from './chrome.js?v=20261117-app-split';
 import { renderComposer } from './composer.js?v=20261117-app-split';
-import { connectSaved, draftStore, openSession, resumeRemoteConnection, runReconnectResync } from './connect.js?v=20261117-app-split';
+import { connectCloud, connectSaved, draftStore, openSession, resumeRemoteConnection, runReconnectResync } from './connect.js?v=20261117-app-split';
 import { draft, nativeAndroidApp, state } from './context.js?v=20261117-app-split';
 import { currentModeState, currentModelState, currentReadOnlyReason, currentRow } from './header.js?v=20261117-app-split';
 import { loadOlderMessages } from './log.js?v=20261117-app-split';
@@ -107,6 +108,7 @@ if (nativeAndroidApp) {
           if (state.connected && composerOffline()) await resumeRemoteConnection();
           else if (state.connected) await runReconnectResync();
           else if (listStickyServerIds().length) await connectSaved(getMostRecentStickyServerId());
+          else if (loadCloudSession(localStorage)) await connectCloud();
           break;
       }
     };

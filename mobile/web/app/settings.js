@@ -10,7 +10,7 @@ import { flattenModels, modelChipLabel, effortsFor, isRoutable } from '../host/m
 import { sessionUsage, formatTokens } from '../host/projections.js?v=20261028-mobile';
 import { applyAppearance, applyComposerPreferences, connectionLabel, operationError, setToast, showBanner, surfaceBusy } from './chrome.js?v=20261117-app-split';
 import { renderComposer } from './composer.js?v=20261117-app-split';
-import { forceLogout, shell } from './connect.js?v=20261117-app-split';
+import { forceLogout, logoutCloudAccount, shell, switchCloudSpace } from './connect.js?v=20261117-app-split';
 import { renderConnectionDetailsPane } from './connection-details.js?v=20261117-app-split';
 import { el, logList, nativeAndroidApp, options, origin, persistPhoneStore, settings, settingsBack, settingsScroll, settingsTitle, state, store } from './context.js?v=20261117-app-split';
 import { renderDialog } from './dialogs.js?v=20261117-app-split';
@@ -28,8 +28,8 @@ import { runHostCommand } from './session-actions.js?v=20261117-app-split';
 import { EXT_PANES, extToggle, loadExtensions, openChangesTab, renderDiffInto, renderExtensionsPane } from './work-panes.js?v=20261117-app-split';
 
 async function requestHost(name, payload = {}) {
-  if (state.transport === 'chisacode') {
-    showBanner('dshd 远程不能控制电脑窗口；请在电脑端操作');
+  if (state.transport === 'chisacode' || state.transport === 'cloud') {
+    showBanner(state.transport === 'cloud' ? '云端空间不能控制电脑窗口；请直接在手机设置中操作' : 'dshd 远程不能控制电脑窗口；请在电脑端操作');
     return;
   }
   try {
@@ -45,8 +45,8 @@ async function requestHost(name, payload = {}) {
 }
 
 async function logoutDevice() {
-  if (state.transport === 'chisacode') {
-    forceLogout('');
+  if (state.transport === 'chisacode' || state.transport === 'cloud') {
+    forceLogout('', { forget: state.transport === 'chisacode' });
     return;
   }
   try {
@@ -127,7 +127,7 @@ function openSettingsRow(pane) {
   if (pane === '会话用量') void refreshProjections();
   for (const [kind, name] of Object.entries(EXT_PANES)) {
     // Re-entering a management page always shows fresh Host state.
-    if (pane === name && state.transport === 'chisacode') void loadExtensions(kind, { force: true });
+    if (pane === name && (state.transport === 'chisacode' || state.transport === 'cloud')) void loadExtensions(kind, { force: true });
   }
   renderSettings();
 }
@@ -141,7 +141,7 @@ function renderSettingsHub() {
   host.textContent = state.hostName;
   const tag = document.createElement('span');
   tag.className = 'acct-tag';
-  tag.textContent = '已连接';
+  tag.textContent = state.transport === 'cloud' ? '云端在线' : '已连接';
   computer.append(host, tag);
   computer.addEventListener('click', () => openSettingsRow('连接详情'));
   options.append(computer);
@@ -218,7 +218,7 @@ function renderSettingsHub() {
   dangerMain.className = 'link-main';
   const dangerTitle = document.createElement('span');
   dangerTitle.className = 'link-title';
-  dangerTitle.textContent = '断开这台设备';
+  dangerTitle.textContent = state.transport === 'cloud' ? '断开云端连接' : '断开这台设备';
   dangerMain.append(dangerTitle);
   dangerRow.append(dangerMain);
   dangerRow.addEventListener('click', () => logoutDevice());
@@ -396,7 +396,7 @@ export function loadModelPane() {
   const owner = sessionOwner(state);
   const pane = { loading: true, error: '', rows: [] };
   state.modelPane = pane;
-  hostCall(state.chisacode.client, 'session.models', { sessionId: state.sessionId })
+  hostCall(state.chisacode?.client || state.cloud?.client, 'session.models', { sessionId: state.sessionId })
     .then((catalog) => {
       if (state.modelPane !== pane || !owner.owns()) return;
       state.modelCatalogRaw = catalog;
@@ -516,7 +516,7 @@ function renderWorkspacePane() {
   options.append(tabs);
   if (state.wsTab === 'files') {
     renderFilesInto(options);
-  } else if (state.transport === 'chisacode') {
+  } else if (state.transport === 'chisacode' || state.transport === 'cloud') {
     renderDiffInto(options);
   } else {
     options.append(descNode(state.gitStatus.hasWorkingTreeChanges
@@ -526,7 +526,7 @@ function renderWorkspacePane() {
 }
 
 function renderHostRequestPane(pane) {
-  if (state.transport === 'chisacode') {
+  if (state.transport === 'chisacode' || state.transport === 'cloud') {
     options.append(noticeNode(`「${pane}」目前没有手机端入口。`));
     return;
   }
@@ -645,13 +645,19 @@ function renderUsagePane() {
 }
 
 function renderAboutPane() {
+  const isCloud = state.transport === 'cloud';
   options.append(sectionNode(null, null, groupNode(
     hairRow('应用', '', valueNode('Wisle（鲸屿） · 手机远程')),
     hairRow('客户端', '', valueNode(nativeAndroidApp ? 'Android 应用内页面' : '浏览器')),
     hairRow('连接', '', valueNode(connectionLabel())),
-    hairRow('电脑', '', valueNode(state.hostName)),
+    hairRow(isCloud ? '云端空间' : '电脑', '', valueNode(state.hostName)),
   )));
-  options.append(descNode('会话内容经 dshd 端到端加密，中继只看到连接元数据。手机外观与阅读偏好只保存在这台设备。', 'row-desc settings-note'));
+  options.append(descNode(
+    isCloud
+      ? '通过 Wisle Bearer JWT 与 TLS 直连云端网关。手机外观与阅读偏好只保存在这台设备。'
+      : '会话内容经 dshd 端到端加密，中继只看到连接元数据。手机外观与阅读偏好只保存在这台设备。',
+    'row-desc settings-note',
+  ));
 }
 
 const TASK_PANES = new Set(['工作区', '文件', 'MCP', '技能', '插件']);
@@ -690,7 +696,12 @@ export function renderSettings() {
     return;
   }
   if (pane === '连接详情') {
-    renderConnectionDetailsPane({ onLogout: logoutDevice, onRefresh: renderSettings });
+    renderConnectionDetailsPane({
+      onLogout: logoutDevice,
+      onRefresh: renderSettings,
+      onSwitchSpace: switchCloudSpace,
+      onLogoutCloudAccount: logoutCloudAccount,
+    });
     return;
   }
   if (pane === '权限') {
@@ -710,7 +721,7 @@ export function renderSettings() {
     return;
   }
   const extKind = Object.keys(EXT_PANES).find((kind) => EXT_PANES[kind] === pane);
-  if (extKind && state.transport === 'chisacode') {
+  if (extKind && (state.transport === 'chisacode' || state.transport === 'cloud')) {
     renderExtensionsPane(extKind);
     return;
   }

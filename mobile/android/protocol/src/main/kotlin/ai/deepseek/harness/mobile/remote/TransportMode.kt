@@ -5,6 +5,7 @@ enum class TransportMode(
     val priority: Int,
     val displayLabel: String,
 ) {
+    CLOUD("cloud", 4, "Wisle 云端直连"),
     LAN("lan", 3, "局域网直连"),
     P2P("p2p", 2, "P2P 直连"),
     TURN("turn", 1, "TURN 中继"),

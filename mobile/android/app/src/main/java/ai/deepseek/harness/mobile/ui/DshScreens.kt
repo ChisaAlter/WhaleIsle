@@ -297,7 +297,8 @@ private fun ConnectScreen(
     BackHandler(enabled = vm.connecting) { vm.cancelConnecting() }
     @Composable fun attemptControls() {
         if (vm.connecting) {
-            ConnectionButton(vm.connectionStatus.ifBlank { "正在连接电脑…" }, enabled = false, busy = true) {}
+            val fallbackLabel = if (vm.activeTargetKind == ai.deepseek.harness.mobile.ActiveTargetKind.CLOUD) "正在连接云端空间…" else "正在连接电脑…"
+            ConnectionButton(vm.connectionStatus.ifBlank { fallbackLabel }, enabled = false, busy = true) {}
             ConnectionButton("取消连接", onClick = vm::cancelConnecting)
         } else {
             ConnectionButton("连接", enabled = vm.paste.isNotBlank(), onClick = { keyboard?.hide(); vm.connectFromPaste() })
@@ -308,7 +309,7 @@ private fun ConnectScreen(
         if (pasteExpanded && pasteFocusRequestId > 0L && !vm.connecting) pasteFocusRequester.requestFocus()
     }
     LaunchedEffect(vm.connecting) { if (vm.connecting) keyboard?.hide() }
-    ConnectionLayout(supportingText = "扫一下，接着电脑上的工作。", dockActions = pinnedConnect) {
+    ConnectionLayout(supportingText = "扫一下，接着电脑上的工作；也可直连 Wisle 云端空间。", dockActions = pinnedConnect) {
         if (vm.error.isNotEmpty()) Text(vm.error, color = palette.error, fontSize = 12.sp, lineHeight = 18.sp,
             fontWeight = FontWeight.Medium, modifier = Modifier.fillMaxWidth().clip(FieldShape)
                 .background(palette.error.copy(alpha = 0.08f)).padding(horizontal = 12.dp, vertical = 8.dp))
@@ -316,6 +317,7 @@ private fun ConnectScreen(
             if (!imeVisible) attemptControls()
         } else {
             if (vm.canRetryConnection) ConnectionButton("重试连接", onClick = vm::retryConnection)
+            WisleCloudConnectCard(vm)
             for (computer in vm.computers.sortedByDescending { it.savedAt }) {
                 SavedComputerRow(computer.computerName, onClick = { vm.reopenComputer(computer.serverId) })
             }
@@ -327,7 +329,7 @@ private fun ConnectScreen(
             }
         }
         ConnectionButton("设置", enabled = !vm.connecting, onClick = vm::openSettings)
-        Text("端到端加密，只连接你的电脑", color = palette.connection.muted, fontSize = 12.sp, lineHeight = 18.sp,
+        Text("电脑端到端加密 · 云端空间 TLS 直连", color = palette.connection.muted, fontSize = 12.sp, lineHeight = 18.sp,
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     }
 }

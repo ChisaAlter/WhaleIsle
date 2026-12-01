@@ -5,14 +5,15 @@ import {
   parseCustomIceServersText,
   saveCustomIceServers,
 } from '../chisacode/session.js';
+import { renderCloudDetailsSection } from './cloud-connect.js?v=20261201-wisle-cloud';
 import { composerOffline, connectionLabel, operationError, setToast } from './chrome.js?v=20261117-app-split';
 import { options, state } from './context.js?v=20261117-app-split';
 import { descNode, ghostButton, groupNode, hairRow, primaryButton, sectionNode, valueNode } from './nodes.js?v=20261117-app-split';
 
 /**
- * @param {{ onLogout: () => void, onRefresh?: () => void }} handlers
+ * @param {{ onLogout: () => void, onRefresh?: () => void, onSwitchSpace?: (spaceId: string) => Promise<void> | void, onLogoutCloudAccount?: () => void }} handlers
  */
-export function renderConnectionDetailsPane({ onLogout, onRefresh }) {
+export function renderConnectionDetailsPane({ onLogout, onRefresh, onSwitchSpace, onLogoutCloudAccount }) {
   options.append(sectionNode(
     null,
     null,
@@ -22,6 +23,17 @@ export function renderConnectionDetailsPane({ onLogout, onRefresh }) {
       hairRow('状态', '', valueNode(composerOffline() ? (state.connLabel || '连接已断开') : '已连接')),
     ),
   ));
+
+  if (state.transport === 'cloud') {
+    renderCloudDetailsSection({
+      options,
+      state,
+      onSwitchSpace,
+      onDisconnect: onLogout,
+      onLogoutAccount: onLogoutCloudAccount,
+    });
+    return;
+  }
 
   if (state.transport === 'chisacode') {
     renderIceServersSection(onRefresh);

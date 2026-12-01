@@ -13,5 +13,8 @@ interface DeviceStore {
     var iceConfigJson: String
         get() = ""
         set(_) {}
+    var cloudSessionJson: String
+        get() = ""
+        set(_) {}
     fun clearLegacyHttpCredentials()
 }

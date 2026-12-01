@@ -31,7 +31,7 @@ internal fun NativeDesktopScreen(vm: DshViewModel) {
     val keyboard = LocalSoftwareKeyboardController.current
     val ime = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
     val available = !state.busy && !vm.chat.offline && !vm.chat.loading
-    val title = when (state.section) { "files" -> "文件"; "diff" -> "更改"; "mcp" -> "MCP 服务器"; "skills" -> "技能"; "plugins" -> "插件"; "settings" -> "电脑设置与供应商"; "account" -> "账户"; else -> "电脑功能" }
+    val title = when (state.section) { "files" -> "文件"; "diff" -> "更改"; "mcp" -> "MCP 服务器"; "skills" -> "技能"; "plugins" -> "插件"; "settings" -> "电脑设置与供应商"; "account" -> "DeepSeek 账号"; else -> "电脑功能" }
     fun back() { if (ime) keyboard?.hide() else if (state.detail.isNotEmpty()) controller.dismissDetail() else vm.panel = "" }
     BackHandler(onBack = ::back)
     Column(Modifier.fillMaxSize().background(colors.bgBase)) {

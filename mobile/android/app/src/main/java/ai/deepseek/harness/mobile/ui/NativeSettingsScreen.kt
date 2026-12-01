@@ -23,15 +23,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private data class SettingsSection(val id: String, val title: String, val detail: String)
-private val settingsSections = listOf(
+internal data class SettingsSection(val id: String, val title: String, val detail: String)
+internal val settingsSections = listOf(
     SettingsSection("devices", "电脑与连接", "配对新电脑、切换电脑、重新连接、移除保存的设备"),
+    SettingsSection("wisle-account", "Wisle 账号与云空间", "登录态、官方云/自建服务器、Space 切换与退出登录"),
     SettingsSection("appearance", "外观与阅读", "跟随系统、浅色、深色、消息字号"),
     SettingsSection("conversation", "对话", "思考过程、工具详情、Enter 发送"),
     SettingsSection("models", "模型与权限", "当前会话的模型、思考强度、权限和 Plan"),
     SettingsSection("archived", "归档会话", "查看、恢复和删除电脑上的归档对话"),
     SettingsSection("usage", "当前会话用量", "输入、输出和缓存 token"),
-    SettingsSection("account", "账户", "登录、余额、赠送余额、账户用量与充值"),
+    SettingsSection("account", "DeepSeek 账号", "DeepSeek 模型、余额、搜索与充值"),
     SettingsSection("settings", "电脑设置与供应商", "电脑配置、默认模型、供应商和 API 凭据"),
     SettingsSection("mcp", "MCP 服务器", "连接状态、工具、添加、编辑与测试"),
     SettingsSection("skills", "技能", "查看、分组、调用开关与编辑"),
@@ -80,6 +81,7 @@ internal fun NativeSettingsScreen(vm: DshViewModel, onClose: () -> Unit) {
                         onClick = { keyboard?.hide(); if (item.id in setOf("account", "settings", "mcp", "skills", "plugins")) vm.openDesktop(item.id) else section = item.id }) }
                 }
                 when (section) {
+                    "wisle-account" -> WisleAccountSettingsSection(vm)
                     "devices" -> {
                         NativeChoiceRow("配对新电脑", detail = "扫描二维码或粘贴桌面端的配对链接", glyph = NativeGlyph.Plus, onClick = vm::beginPairing)
                         if (vm.route == Route.Chat) {

@@ -39,6 +39,9 @@ class EncryptedDeviceStore(context: Context) : DeviceStore {
     override var iceConfigJson: String
         get() = prefs.getString("nativeIceConfig", "").orEmpty()
         set(value) { prefs.edit().putString("nativeIceConfig", value).apply() }
+    override var cloudSessionJson: String
+        get() = prefs.getString("wisleCloudSession", "").orEmpty()
+        set(value) { check(prefs.edit().putString("wisleCloudSession", value).commit()) { "无法保存 Wisle 云账号凭据" } }
 
     override fun clearLegacyHttpCredentials() {
         if (prefs.getBoolean("httpV1CredentialsCleared", false)) return

@@ -45,6 +45,8 @@ export const connectError = el('connect-error');
 
 export const savedComputersEl = el('saved-computers');
 
+export const cloudDockEl = el('cloud-dock');
+
 export const deviceLine = el('device-line');
 
 export const pasteInput = el('paste');
@@ -325,6 +327,7 @@ export const state = {
   transport: '',
   transportMode: '',
   chisacode: null,
+  cloud: null,
 };
 
 export const focusScope = createFocusScope(document);

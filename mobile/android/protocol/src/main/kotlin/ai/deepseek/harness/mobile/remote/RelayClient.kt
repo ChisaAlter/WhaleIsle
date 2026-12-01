@@ -57,7 +57,7 @@ open class RelayClient(
     private val webRtcPeerFactory: WebRtcPeerFactory? = null,
     private val extraIceServers: List<IceServerConfig> = emptyList(),
     private val lanConnectTimeoutMs: Long = 2_500L,
-) : WebSocketListener() {
+) : WebSocketListener(), MobileSessionTransport {
     private val crypto = RelayCrypto(offer.daemonPublicKeyB64)
     private var deviceId = saved?.deviceId ?: "dev_${UUID.randomUUID().toString().replace("-", "")}"
     private var secret = saved?.deviceSecret.orEmpty()
@@ -68,10 +68,10 @@ open class RelayClient(
     private val ended = CompletableDeferred<Throwable>()
     private val pending = ConcurrentHashMap<String, CompletableDeferred<JsonElement>>()
     private val _status = MutableStateFlow("未连接")
-    open val status = _status.asStateFlow()
+    override val status: StateFlow<String> = _status.asStateFlow()
     private val _transportMode = MutableStateFlow<TransportMode?>(null)
-    open val transportMode: StateFlow<TransportMode?> = _transportMode.asStateFlow()
-    @Volatile open var connected = false
+    override val transportMode: StateFlow<TransportMode?> = _transportMode.asStateFlow()
+    @Volatile override var connected = false
         protected set
     @Volatile private var disposed = false
     private var authenticated = false
@@ -82,7 +82,7 @@ open class RelayClient(
     private val upgradeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     @Volatile private var upgradeController: AdaptiveUpgradeController? = null
 
-    open suspend fun connect() {
+    override suspend fun connect() {
         check(!disposed) { "连接已关闭" }
         val bootstrap = offer.authBootstrap
         require(bootstrap == null || bootstrap.expiresAtMs > System.currentTimeMillis()) { "配对码已过期，请在电脑端刷新后重新扫码" }
@@ -368,13 +368,13 @@ open class RelayClient(
             return withTimeout(timeout) { answer.await() }
         } finally { pending.remove(id) }
     }
-    open suspend fun host(method: String, payload: JsonObject = obj()): JsonElement =
+    override suspend fun host(method: String, payload: JsonObject): JsonElement =
         rpc("dshd.host.rpc.request", obj("method" to method, "payload" to payload),
             if (method == "pluginManager.installBundle" || method == "pluginManager.removeBundle" || method == "pluginManager.waitForInstall") 720_000 else 30_000)
-    open suspend fun git(action: String, cwd: String, payload: JsonObject = obj()): JsonElement =
+    override suspend fun git(action: String, cwd: String, payload: JsonObject): JsonElement =
         rpc("dshd.git.rpc.request", obj("action" to action, "cwd" to cwd, "payload" to payload), 120_000)
-    open fun subscribe() = sendSession(obj("type" to "dshd.host.mux.subscribe", "requestId" to UUID.randomUUID().toString()))
-    open suspend fun awaitDisconnect(): Throwable = ended.await()
+    override fun subscribe() = sendSession(obj("type" to "dshd.host.mux.subscribe", "requestId" to UUID.randomUUID().toString()))
+    override suspend fun awaitDisconnect(): Throwable = ended.await()
     private fun isRetiredOrUpgradedRelaySocket(webSocket: WebSocket): Boolean =
         (retiredRelaySocket != null && webSocket === retiredRelaySocket) ||
             upgradeController?.state == AdaptiveUpgradeController.State.ACTIVE
@@ -406,7 +406,7 @@ open class RelayClient(
         pending.clear()
         ended.complete(error)
     }
-    open fun close() {
+    override fun close() {
         disposed = true
         upgradeController?.close()
         upgradeController = null

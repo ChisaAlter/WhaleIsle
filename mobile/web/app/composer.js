@@ -125,10 +125,10 @@ export function renderSlashPop() {
 }
 
 function updateSlashPopup() {
-  const paired = state.chisacode;
+  const paired = state.chisacode || state.cloud;
   const sessionId = state.sessionId;
   const query = slashQuery(draft.value);
-  const usable = state.transport === 'chisacode' && paired && sessionId
+  const usable = (state.transport === 'chisacode' || state.transport === 'cloud') && paired && sessionId
     && query !== null && !currentReadOnlyReason();
   if (!usable) {
     if (state.slash.open) {
@@ -236,7 +236,7 @@ export function insertMention(path) {
 draft.addEventListener('input', () => {
   // Only persist for the session the textarea is bound to; a late input event
   // during a switch must not land under the new id.
-  if (state.transport === 'chisacode' && state.sessionId && draft.dataset.draftSession === state.sessionId) {
+  if ((state.transport === 'chisacode' || state.transport === 'cloud') && state.sessionId && draft.dataset.draftSession === state.sessionId) {
     draftStore?.save(state.sessionId, draft.value);
   }
   renderComposer();

@@ -633,7 +633,8 @@ function buildBotsTabBody(view, rerender, runAction) {
  */
 export async function refreshBotsOverview({ phone, state, onBack }) {
   const view = ensureBotsState(state);
-  const bridge = state.chisacode?.client ? createBotsBridge(state.chisacode.client) : null;
+  const activeClient = state.chisacode?.client || state.cloud?.client;
+  const bridge = activeClient ? createBotsBridge(activeClient) : null;
   if (!bridge) {
     view.error = '请先通过端到端加密连接到电脑端。';
     renderBotsOverlay({ phone, state, visible: state.botsOpen === true, onBack });
@@ -684,7 +685,8 @@ export function renderBotsOverlay({ phone, state, visible, onBack }) {
   const rerender = () => renderBotsOverlay({ phone, state, visible: state.botsOpen === true, onBack });
   /** @param {(bridge: ReturnType<typeof createBotsBridge>) => Promise<void>} fn */
   const runAction = async (fn) => {
-    const bridge = state.chisacode?.client ? createBotsBridge(state.chisacode.client) : null;
+    const activeClient = state.chisacode?.client || state.cloud?.client;
+  const bridge = activeClient ? createBotsBridge(activeClient) : null;
     if (!bridge || view.busy) return;
     view.busy = true;
     view.error = '';

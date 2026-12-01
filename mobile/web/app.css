@@ -257,6 +257,41 @@ button { cursor: pointer; }
 }
 .saved-forget:hover:not([disabled]) { background: var(--dsw-alias-interactive-bg-hover); }
 .saved-forget[disabled] { color: var(--dsw-alias-label-caption); cursor: default; }
+/* Wisle 云端空间入口（与本地电脑并列）。 */
+.cloud-dock { display: flex; flex-direction: column; gap: 6px; margin-top: 2px; }
+.cloud-card {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 10px 12px; border: 1px solid var(--mobile-connect-panel-border); border-radius: 16px;
+  background: var(--mobile-connect-row-surface);
+}
+.cloud-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cloud-head-title { display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 19px; font-weight: 600; color: var(--mobile-connect-ink); }
+.cloud-badge {
+  padding: 1px 7px; border-radius: 999px; font-size: 10px; line-height: 16px; font-weight: 500;
+  color: var(--dsw-alias-state-success-primary);
+  background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 14%, transparent);
+}
+.cloud-meta { font-size: 11px; line-height: 16px; color: var(--mobile-connect-muted); overflow-wrap: anywhere; }
+.cloud-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.cloud-tab {
+  height: 30px; border-radius: 10px; border: 1px solid var(--mobile-connect-panel-border);
+  background: transparent; color: var(--mobile-connect-muted); font-size: 12px; line-height: 18px;
+}
+.cloud-tab[aria-pressed="true"] {
+  background: var(--dsw-alias-interactive-bg-hover); color: var(--mobile-connect-ink); font-weight: 600;
+}
+.cloud-form { display: flex; flex-direction: column; gap: 7px; }
+.cloud-input, .cloud-select {
+  width: 100%; box-sizing: border-box; height: 36px; padding: 0 10px;
+  border: 1px solid var(--mobile-connect-panel-border); border-radius: 10px;
+  background: var(--mobile-connect-panel); color: var(--mobile-connect-ink); font: inherit; font-size: 13px;
+}
+.cloud-input::placeholder { color: var(--dsw-alias-label-caption); }
+.cloud-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.cloud-actions > .primary-btn, .cloud-actions > .ghost-btn { height: 32px; font-size: 12px; border-radius: 14px; }
+.cloud-actions > .cloud-connect-btn { flex: 1; min-width: 120px; }
+.cloud-error { margin: 0; font-size: 11px; line-height: 16px; color: var(--dsw-alias-state-error-primary); overflow-wrap: anywhere; }
+.cloud-info { margin: 0; font-size: 11px; line-height: 16px; color: var(--mobile-connect-muted); }
 .permission-layout { justify-content: flex-end; }
 .permission-layout .connect-brand { flex-basis: 340px; }
 .permission-dock { text-align: left; }

@@ -1,5 +1,8 @@
 // app/connect.js — split from app.js (#442).
 import { reconnectSticky, savedComputerRows, loadSecrets, clearSecret, rotateClientId, hasOfferFragment, pairFromOfferUrl } from '../chisacode/session.js';
+import { logoutCloudSession } from '../cloud/cloud-client.js';
+import { clearCloudSession, loadCloudSession, setActiveCloudSpace } from '../cloud/cloud-store.js';
+import { openCloudPairedConnection, renderCloudDock as renderCloudDockView } from './cloud-connect.js?v=20261201-wisle-cloud';
 import { buttonBusy, clearButtonBusy } from '../ui/button-busy.js?v=20261021-button-feedback';
 import { h } from '../ui/dom.js';
 import { callShell, UnauthorizedError } from '../shell/remote-shell.js';
@@ -65,29 +68,105 @@ export async function connectSaved(serverId) {
   }, { serverId });
 }
 
+export function renderCloudDock() {
+  renderCloudDockView({
+    busy: connectBusy,
+    onConnect: (spaceId) => connectCloud(spaceId),
+  });
+}
+
+export async function connectCloud(spaceIdOverride = '') {
+  return runInitialConnect(async (signal) => {
+    const paired = await openCloudPairedConnection({
+      spaceId: spaceIdOverride,
+      signal,
+      onSpaceSync: (ack, client) => {
+        if (state.cloud?.client !== client) return;
+        const resolvedSpace = ack?.spaceId || state.cloud.spaceId;
+        const matched = (state.cloud.spaces || []).find((s) => s.id === resolvedSpace);
+        const nextName = matched?.name || state.cloud.spaceName || 'Wisle 云端空间';
+        state.cloud.spaceId = resolvedSpace;
+        state.cloud.spaceName = nextName;
+        state.cloud.role = ack?.role || state.cloud.role;
+        state.cloud.runtimeState = ack?.runtimeState || state.cloud.runtimeState;
+        state.cloud.boundDeviceId = ack?.boundDeviceId || '';
+        state.cloud.computerName = nextName;
+        state.hostName = nextName;
+        renderHeader();
+        renderSessions();
+        if (state.settingsOpen) renderSettings();
+      },
+    });
+    if (paired) {
+      paired.refreshComputerName = () => state.cloud?.spaceName || paired.spaceName;
+      await finishChisaCodeConnect(paired, false, signal, { transport: 'cloud' });
+    }
+  }, { replace: true });
+}
+
+export async function switchCloudSpace(spaceId) {
+  const cloud = state.cloud;
+  if (state.transport !== 'cloud' || !cloud?.client || !spaceId || spaceId === cloud.spaceId) return;
+  const matched = (cloud.spaces || []).find((s) => s.id === spaceId);
+  const nextName = matched?.name || spaceId;
+  await cloud.client.selectSpace(spaceId, nextName);
+  setActiveCloudSpace(spaceId, localStorage);
+  cloud.spaceId = spaceId;
+  cloud.spaceName = nextName;
+  cloud.computerName = nextName;
+  state.hostName = nextName;
+  state.sessionId = '';
+  state.events = [];
+  state.pendingApprovals = [];
+  state.outbox = [];
+  state.heldSession = null;
+  state.subagentRow = null;
+  logList.reset();
+  resetWhaleUiCards();
+  resetWorkPanes();
+  await refreshHostCatalog();
+  startLiveFollow();
+  renderSessions();
+  renderHeader();
+  renderLog({ anchor: 'bottom' });
+  renderComposer();
+  if (state.settingsOpen) renderSettings();
+  setToast(`已切换到空间：${nextName}`, { tone: 'success' });
+}
+
+export function logoutCloudAccount() {
+  const session = loadCloudSession(localStorage);
+  if (session) {
+    void logoutCloudSession(session.serverOrigin, session.accessToken, session.refreshToken).catch(() => {});
+  }
+  clearCloudSession(localStorage, { keepServer: true });
+  forceLogout('', { forget: true });
+}
+
 async function runInitialConnect(attempt, { replace = false, serverId = '' } = {}) {
   if (connectBusy && !replace) return;
   pendingConnect?.abort(new Error('连接已被新的配对替换'));
   const controller = new AbortController();
   pendingConnect = controller;
-  if (state.chisacode) forceLogout('', { forget: false });
+  if (state.chisacode || state.cloud) forceLogout('', { forget: false });
   connectBusy = true;
   connectingServerId = serverId;
   renderSavedComputers();
+  renderCloudDock();
   el('paste-enter').disabled = true;
   el('scan-open').disabled = true;
   buttonBusy(el('paste-enter'), true, { label: '连接中…' });
   buttonBusy(el('scan-open'), true, { label: '连接中…' });
-  deviceLine.textContent = '正在连接电脑…';
+  deviceLine.textContent = '正在连接…';
   showError('');
   try {
     await attempt(controller.signal);
   } catch (error) {
     if (pendingConnect !== controller) return;
-    if (state.chisacode) forceLogout('', { forget: false });
+    if (state.chisacode || state.cloud) forceLogout('', { forget: false });
     deviceLine.textContent = '连接失败';
     const reason = /timed? out/i.test(error?.message || '') ? '连接超时' : (error?.message || '电脑没有响应');
-    operationError(`${reason}。请确认电脑端远程已开启。`, () => runInitialConnect(attempt, { replace: true, serverId }));
+    operationError(`${reason}。请确认服务端已就绪。`, () => runInitialConnect(attempt, { replace: true, serverId }));
   } finally {
     if (pendingConnect === controller) {
       pendingConnect = null;
@@ -98,6 +177,7 @@ async function runInitialConnect(attempt, { replace = false, serverId = '' } = {
       buttonBusy(el('paste-enter'), false);
       buttonBusy(el('scan-open'), false);
       renderSavedComputers();
+      renderCloudDock();
     }
   }
 }
@@ -186,6 +266,13 @@ export function forceLogout(message, { forget = true } = {}) {
       void closing.catch(() => { /* The old paired client may already have disconnected; continue replacing it. */ });
     }
   } catch { /* ignore */ }
+  try {
+    state.cloud?.dispose?.();
+    const cloudClosing = state.cloud?.client?.close?.();
+    if (cloudClosing && typeof cloudClosing.catch === 'function') {
+      void cloudClosing.catch(() => { /* Ignore disconnect error on replace/logout. */ });
+    }
+  } catch { /* ignore */ }
   if (state.transport === 'chisacode' && serverId) {
     if (forget) {
       clearSecret(serverId);
@@ -194,6 +281,9 @@ export function forceLogout(message, { forget = true } = {}) {
     // The relay keeps the old registration briefly; a fresh id lets the next
     // pairing in this tab handshake instead of stalling (DEF-REPAIR-INTAB).
     rotateClientId();
+  }
+  if (state.transport === 'cloud' && forget) {
+    draftStore?.clearAll();
   }
   draftStore = null;
   sockets?.close();
@@ -215,6 +305,7 @@ export function forceLogout(message, { forget = true } = {}) {
   state.transport = '';
   state.transportMode = '';
   state.chisacode = null;
+  state.cloud = null;
   state.route = 'connect';
   state.sessions = [];
   state.sessionId = '';
@@ -361,8 +452,8 @@ function bindChisaCodeEvents(paired) {
 }
 
 export async function runReconnectResync() {
-  const paired = state.chisacode;
-  if (state.transport !== 'chisacode' || !paired || paired.resyncing) return;
+  const paired = state.transport === 'cloud' ? state.cloud : state.chisacode;
+  if ((state.transport !== 'chisacode' && state.transport !== 'cloud') || !paired || paired.resyncing) return;
   paired.resyncing = true;
   state.catalogBusy = true;
   const sessionId = state.sessionId;
@@ -372,7 +463,7 @@ export async function runReconnectResync() {
       sessionId,
       address: subagentHistoryAddress(sessionId),
     });
-    if (state.chisacode !== paired) return;
+    if ((state.transport === 'cloud' ? state.cloud : state.chisacode) !== paired) return;
     applyHostCatalog({ sessions, workspaces });
     if (history && state.sessionId === sessionId) {
       applyHistoryPayload(history, { merge: true });
@@ -391,13 +482,13 @@ export async function runReconnectResync() {
     void loadSubagentCatalog(state.sessionId);
     setToast('已重新连接并同步', { tone: 'success' });
   } catch (error) {
-    if (state.chisacode !== paired) return;
+    if ((state.transport === 'cloud' ? state.cloud : state.chisacode) !== paired) return;
     state.sessionsError = `同步失败：${error?.message || '电脑没有响应'}`;
     state.banner = state.sessionsError;
     operationError(state.sessionsError, runReconnectResync);
   } finally {
     paired.resyncing = false;
-    if (state.chisacode === paired) {
+    if ((state.transport === 'cloud' ? state.cloud : state.chisacode) === paired) {
       state.catalogBusy = false;
       renderSessions();
     }
@@ -405,26 +496,27 @@ export async function runReconnectResync() {
 }
 
 export async function resumeRemoteConnection() {
-  const paired = state.chisacode;
+  const paired = state.transport === 'cloud' ? state.cloud : state.chisacode;
   if (!paired || !state.connected || connectBusy || paired.checkingForeground || paired.getAuthError?.()) return;
   paired.checkingForeground = true;
   try {
     if (await checkForegroundConnection(paired.client)) {
-      if (state.chisacode === paired) await runReconnectResync();
+      if ((state.transport === 'cloud' ? state.cloud : state.chisacode) === paired) await runReconnectResync();
     }
   } catch {
-    if (state.chisacode === paired) renderConnBanner();
+    if ((state.transport === 'cloud' ? state.cloud : state.chisacode) === paired) renderConnBanner();
   } finally {
     paired.checkingForeground = false;
   }
 }
 
 /** @param {any} paired */
-function attachChisaCodeSubscriptions(paired) {
+function attachChisaCodeSubscriptions(paired, transport = 'chisacode') {
+  const isCurrent = () => (transport === 'cloud' ? state.cloud : state.chisacode) === paired;
   const disposeEvents = bindChisaCodeEvents(paired);
   const disposeWatch = watchConnection(paired.client, {
     onStatus: (phase) => {
-      if (state.chisacode !== paired) return;
+      if (!isCurrent()) return;
       state.connPhase = phase.phase;
       state.connLabel = paired.getAuthError?.()?.message || phase.label;
       if (phase.phase !== 'online') {
@@ -442,7 +534,7 @@ function attachChisaCodeSubscriptions(paired) {
     },
   });
   const disposeTransportMode = watchTransportMode(paired.client, (mode) => {
-    if (state.chisacode !== paired) return;
+    if (!isCurrent()) return;
     state.transportMode = mode || '';
     if (state.settingsOpen) renderSettings();
   });
@@ -456,36 +548,46 @@ function attachChisaCodeSubscriptions(paired) {
 }
 
 /** @param {any} paired */
-function applyChisaCodeConnectedState(paired) {
+function applyChisaCodeConnectedState(paired, transport = 'chisacode') {
   draftStore = createDraftStore(localStorage, paired.serverId);
-  state.chisacode = paired;
-  state.transport = 'chisacode';
+  if (transport === 'cloud') {
+    state.cloud = paired;
+    state.chisacode = null;
+    state.transport = 'cloud';
+    state.host = { protocol: 'wisle-cloud-v1', serverId: paired.serverId, spaceId: paired.spaceId };
+  } else {
+    state.chisacode = paired;
+    state.cloud = null;
+    state.transport = 'chisacode';
+    state.host = { protocol: 'chisacode-v2', serverId: paired.serverId };
+  }
   state.transportMode = paired.getTransportMode?.() || paired.transportMode || state.transportMode || '';
   state.connected = true;
   state.route = 'chat';
-  state.host = { protocol: 'chisacode-v2', serverId: paired.serverId };
   state.cwd = '';
   resetWorkPanes();
   state.extPane = { mcp: null, skills: null, plugins: null };
   state.hostName = paired.computerName;
 }
 
-async function finishChisaCodeConnect(paired, reconnected, signal) {
+async function finishChisaCodeConnect(paired, reconnected, signal, { transport = 'chisacode' } = {}) {
+  const isCurrent = () => (transport === 'cloud' ? state.cloud : state.chisacode) === paired;
   if (signal?.aborted) {
     await paired.client.close();
     return;
   }
-  state.chisacode = paired;
+  if (transport === 'cloud') state.cloud = paired;
+  else state.chisacode = paired;
   const closeOnAbort = () => { void paired.client.close().catch(() => { /* The pairing abort owns the outcome; the client may already be closed. */ }); };
   signal?.addEventListener('abort', closeOnAbort, { once: true });
-  attachChisaCodeSubscriptions(paired);
-  applyChisaCodeConnectedState(paired);
+  attachChisaCodeSubscriptions(paired, transport);
+  applyChisaCodeConnectedState(paired, transport);
   let loadError = '';
   deviceLine.textContent = '已连接，正在同步会话…';
   try {
     await refreshHostCatalog();
   } catch (error) {
-    if (signal?.aborted || state.chisacode !== paired) return;
+    if (signal?.aborted || !isCurrent()) return;
     state.sessions = [];
     state.workspaces = { items: [], archivedSessionIds: [] };
     loadError = error?.message?.includes('桌面端未启动')
@@ -495,13 +597,13 @@ async function finishChisaCodeConnect(paired, reconnected, signal) {
   } finally {
     signal?.removeEventListener('abort', closeOnAbort);
   }
-  if (signal?.aborted || state.chisacode !== paired) return;
+  if (signal?.aborted || !isCurrent()) return;
   if (hasOfferFragment(location.hash)) {
     window.history.replaceState(null, '', `${location.pathname}${location.search}`);
   }
   deviceLine.replaceChildren(
     h('span', { class: 'live', 'aria-hidden': 'true' }),
-    document.createTextNode(`${reconnected ? '已重连' : '已配对'} ${paired.computerName}`),
+    document.createTextNode(`${reconnected ? '已重连' : transport === 'cloud' ? '已连接云端' : '已配对'} ${paired.computerName}`),
   );
   showBanner(loadError);
   if (loadError) operationError(loadError, runReconnectResync);
@@ -541,7 +643,7 @@ export async function openSession(sessionId, options = {}) {
   clearExclusiveDialogs();
   renderSheet(); renderDialog();
   const previousSessionId = state.sessionId;
-  const restored = state.transport === 'chisacode'
+  const restored = (state.transport === 'chisacode' || state.transport === 'cloud')
     ? switchDraft({
       store: draftStore,
       fromId: previousSessionId,

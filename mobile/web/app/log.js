@@ -116,7 +116,7 @@ export function renderLog({ anchor = 'auto' } = {}) {
   if (state.timelineError) {
     nodes.push(timelineErrorNode());
   } else {
-    if (state.transport === 'chisacode' && state.timelinePage.hasOlder) {
+    if ((state.transport === 'chisacode' || state.transport === 'cloud') && state.timelinePage.hasOlder) {
       const older = ensureOlderBtn();
       older.disabled = state.timelineLoadingOlder;
       buttonBusy(older, state.timelineLoadingOlder, { label: '加载中…' });
@@ -147,7 +147,7 @@ export function renderLog({ anchor = 'auto' } = {}) {
 }
 
 export async function loadOlderMessages() {
-  const paired = state.chisacode;
+  const paired = state.chisacode || state.cloud;
   const sessionId = state.sessionId;
   const page = state.timelinePage;
   if (!paired || !sessionId || !page.hasOlder || state.timelineLoadingOlder) return;
@@ -157,14 +157,14 @@ export async function loadOlderMessages() {
     const payload = await hostCall(paired.client, 'session.history', historyRequest(sessionId, {
       beforeSeq: page.beforeSeq,
     }));
-    if (state.chisacode !== paired || state.sessionId !== sessionId) return;
+    if ((state.chisacode || state.cloud) !== paired || state.sessionId !== sessionId) return;
     const older = hostHistoryPage(payload);
     state.events = mergeOlderHistory(older.events, state.events);
     state.timelinePage = { hasOlder: older.hasOlder, beforeSeq: older.beforeSeq };
     state.timelineLoadingOlder = false;
     renderLog({ anchor: 'preserve' });
   } catch (error) {
-    if (state.chisacode !== paired || state.sessionId !== sessionId) return;
+    if ((state.chisacode || state.cloud) !== paired || state.sessionId !== sessionId) return;
     state.timelineLoadingOlder = false;
     renderLog({ anchor: 'preserve' });
     state.banner = `无法加载更早消息：${error?.message || '电脑没有响应'}`;

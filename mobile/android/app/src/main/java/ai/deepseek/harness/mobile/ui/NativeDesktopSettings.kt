@@ -112,7 +112,7 @@ internal fun NativeAccountPanel(controller: NativeDesktopController, available: 
     val attempt = view["attempt"].objectValue()
     val activeAttempt = attempt.string("phase") in setOf("initializing", "waiting-browser", "exchanging", "committing")
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { DesktopNote("当前电脑的 DeepSeek 账户") }
+        item { DesktopNote("当前连接主机或云空间的 DeepSeek 模型账号") }
         if (!state.loaded && !state.busy) item { DesktopNote("账户尚未读取；请刷新。") }
         if (state.loaded && !signedIn && !activeAttempt) item { DesktopButton("登录账户", available) { controller.startSignIn(openUrl) } }
         if (activeAttempt) {
