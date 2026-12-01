@@ -2,7 +2,9 @@
 import type { AccountView, SignInAttemptView } from '@deepseek-ai/dsh-deepseek-account/types'
 
 /** Whether this view is exactly a stored DeepSeek credential session. */
-export function hasStoredDeepSeekCredential(view: AccountView | undefined): boolean {
+export function hasStoredDeepSeekCredential(
+  view: AccountView | undefined,
+): view is AccountView & { status: 'credential-stored' } {
   return view?.status === 'credential-stored'
 }
 
