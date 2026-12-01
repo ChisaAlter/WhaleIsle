@@ -439,6 +439,7 @@ export function apply(ctx: Context): void {
         settingsNavigation: settingsNavigationObservable,
       },
       refreshAccount: operations.refreshAccount,
+      contactUs: operations.contactUs,
       start: operations.start,
       cancel: operations.cancel,
       hasRunningAccountTasks: operations.hasRunningAccountTasks,

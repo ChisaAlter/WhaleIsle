@@ -109,16 +109,23 @@ it('renders session-expired and model-sign-in-required toasts independently of S
   ])
 })
 
-it('renders SignInDialog when loginVisible outside onboarding and opens API key settings', () => {
+it('renders SignInDialog when loginVisible outside onboarding and wires feedback and API key actions', () => {
   const showLogin = vi.fn()
   const openApiKeySettings = vi.fn()
+  const contactUs = vi.fn()
   const snapshot: AccountSnapshot = { view: signedOutView, details: undefined, avatar: undefined, failed: false, loginVisible: true, onboarding: false }
 
   const view = render(
     <DeepSeekAccountGlobalOverlay
-      {...makeOverlayProps(snapshot, { open: false, sectionId: undefined }, { showLogin, openApiKeySettings })}
+      {...makeOverlayProps(snapshot, { open: false, sectionId: undefined }, { showLogin, openApiKeySettings, contactUs })}
     />,
   )
+
+  fireEvent.click(screen.getByRole('button', { name: en.contactUsSignedOut }))
+  expect(contactUs).toHaveBeenCalledOnce()
+
+  act(() => { window.dispatchEvent(new CustomEvent('deepseek-account:contact-us')) })
+  expect(contactUs).toHaveBeenCalledTimes(2)
 
   fireEvent.click(screen.getByRole('button', { name: en.addApiKey }))
   expect(showLogin).toHaveBeenCalledWith(false)
@@ -127,7 +134,7 @@ it('renders SignInDialog when loginVisible outside onboarding and opens API key 
   // Yield dialog ownership while onboarding owns the login dialog.
   view.rerender(
     <DeepSeekAccountGlobalOverlay
-      {...makeOverlayProps({ ...snapshot, onboarding: true }, { open: false, sectionId: undefined }, { showLogin, openApiKeySettings })}
+      {...makeOverlayProps({ ...snapshot, onboarding: true }, { open: false, sectionId: undefined }, { showLogin, openApiKeySettings, contactUs })}
     />,
   )
   expect(screen.queryByRole('dialog')).toBeNull()

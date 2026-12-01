@@ -8,7 +8,7 @@ import { authorizeUrlWithTheme } from './authorize-url.ts'
 import css from './SignInDialog.module.css'
 
 /** @param props - safe account state, localized copy, and user actions. @returns login dialog. */
-export function SignInDialog({ account, colorScheme, start, cancel, close, useApiKey, t }: {
+export function SignInDialog({ account, colorScheme, start, cancel, close, useApiKey, contactUs, t }: {
   account: AccountSnapshot
   /** Resolved scheme of the active application theme; the copied link carries it. */
   colorScheme: 'light' | 'dark'
@@ -16,6 +16,8 @@ export function SignInDialog({ account, colorScheme, start, cancel, close, useAp
   cancel: (id: SignInAttemptId) => Promise<void>
   close: () => void
   useApiKey: () => void
+  /** Optional feedback/contact action rendered in the modal footer when provided. */
+  contactUs?: () => void
   t: (key: AccountKey) => string
 }) {
   const [operation, setOperation] = useState<'sign-in' | 'cancel' | null>(null)
@@ -83,6 +85,16 @@ export function SignInDialog({ account, colorScheme, start, cancel, close, useAp
       </p>}
     </div>
     <div className={css.actions} data-dsh-modal-footer="">
+      {contactUs !== undefined && (
+        <Button
+          variant="outline"
+          className={`${css.secondaryButton} ${css.contactButton}`}
+          disabled={committing}
+          onClick={contactUs}
+        >
+          {t(account.view?.status === 'credential-stored' ? 'contactUs' : 'contactUsSignedOut')}
+        </Button>
+      )}
       <Button variant="outline" className={css.secondaryButton} disabled={committing || busy} loading={operation === 'cancel'}
         onClick={active ? dismiss : useApiKey}>{t(active ? 'cancel' : 'addApiKey')}</Button>
       <Button variant="primary" className={css.primaryButton} disabled={busy || committing || waiting || account.view === undefined}

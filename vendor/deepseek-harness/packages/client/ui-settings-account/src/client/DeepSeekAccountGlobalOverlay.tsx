@@ -62,6 +62,7 @@ export function DeepSeekAccountGlobalOverlay({
   useTheme,
   useSettingsNavigation,
   refreshAccount,
+  contactUs,
   showLogin,
   openApiKeySettings,
   start,
@@ -80,6 +81,11 @@ export function DeepSeekAccountGlobalOverlay({
     wasSettingsOpen.current = settingsNav.open
     previousSection.current = settingsNav.open ? settingsNav.sectionId : undefined
   }, [refreshAccount, settingsNav.open, settingsNav.sectionId])
+  useEffect(() => {
+    const onContactRequest = (): void => { contactUs() }
+    window.addEventListener('deepseek-account:contact-us', onContactRequest)
+    return () => { window.removeEventListener('deepseek-account:contact-us', onContactRequest) }
+  }, [contactUs])
 
   const account = useAccount(state => state)
   const colorScheme = useTheme(snapshot => snapshot.active.colorScheme)
@@ -105,6 +111,7 @@ export function DeepSeekAccountGlobalOverlay({
           start={start}
           cancel={cancel}
           t={t}
+          contactUs={contactUs}
           close={() => { showLogin(false) }}
           useApiKey={() => {
             showLogin(false)

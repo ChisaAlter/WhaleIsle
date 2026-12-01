@@ -46,6 +46,7 @@ function makeHeaderProps(
     useTheme: selector => selector(light),
     useSettingsNavigation: selector => selector(navigation),
     refreshAccount: vi.fn(async () => undefined),
+    contactUs: vi.fn(),
     start: vi.fn(async () => undefined),
     cancel: vi.fn(async () => undefined),
     hasRunningAccountTasks: vi.fn(async () => false),
@@ -54,8 +55,9 @@ function makeHeaderProps(
   }
 }
 
-it('shows signed-out DeepSeek account title, built-in search/fetch billing hint, and triggers sign-in', () => {
+it('shows signed-out DeepSeek account title, built-in search/fetch billing hint, contact action, and triggers sign-in', () => {
   const start = vi.fn(async () => undefined)
+  const contactUs = vi.fn()
   const snapshot: AccountSnapshot = {
     view: { status: 'signed-out', attempt: null, links },
     details: undefined,
@@ -63,10 +65,12 @@ it('shows signed-out DeepSeek account title, built-in search/fetch billing hint,
     failed: false,
   }
 
-  render(<DeepSeekAccountModelsHeader {...makeHeaderProps(snapshot, { dictionary: zh, start })} />)
+  render(<DeepSeekAccountModelsHeader {...makeHeaderProps(snapshot, { dictionary: zh, start, contactUs })} />)
 
   expect(screen.getByRole('region', { name: zh.deepSeekAccountTitle })).toBeTruthy()
   expect(screen.getByText(zh.deepSeekAccountSearchBillingHint)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: zh.contactUsSignedOut }))
+  expect(contactUs).toHaveBeenCalledOnce()
   fireEvent.click(screen.getByRole('button', { name: zh.signIn }))
   expect(start).toHaveBeenCalledOnce()
 })
@@ -109,6 +113,7 @@ it('renders profile, balance, positive bonus wallet, embedded Platform links, an
     failed: false,
   }
   const openPlatformPage = vi.fn(() => () => undefined)
+  const contactUs = vi.fn()
   const hasRunningAccountTasks = vi.fn(async () => true)
   const signOut = vi.fn(async () => undefined)
 
@@ -116,6 +121,7 @@ it('renders profile, balance, positive bonus wallet, embedded Platform links, an
     <DeepSeekAccountModelsHeader
       {...makeHeaderProps(snapshot, {
         openPlatformPage,
+        contactUs,
         hasRunningAccountTasks,
         signOut,
         navigation: { open: false, sectionId: undefined },
@@ -129,6 +135,9 @@ it('renders profile, balance, positive bonus wallet, embedded Platform links, an
   expect(screen.getByText('¥5.00')).toBeTruthy()
   expect(screen.queryByText('$0.00')).toBeNull()
   expect(screen.getByRole('link', { name: en.accountInfo }).getAttribute('href')).toBe('https://platform.deepseek.com/')
+
+  fireEvent.click(screen.getByRole('button', { name: en.contactUs }))
+  expect(contactUs).toHaveBeenCalledOnce()
 
   fireEvent.click(screen.getByRole('link', { name: en.usage }))
   fireEvent.click(screen.getByRole('link', { name: en.topUp }))

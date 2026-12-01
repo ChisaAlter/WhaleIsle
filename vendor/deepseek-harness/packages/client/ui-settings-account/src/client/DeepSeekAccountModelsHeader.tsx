@@ -1,6 +1,6 @@
 /** DeepSeek account sign-in, balance, and Platform billing card mounted in the Models header slot. */
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
-import { Button, IconRightUpOutlineRegular, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconPaperPlaneOutlineRegular, IconRightUpOutlineRegular, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ThemeSnapshot } from '@deepseek-ai/dsh-client-ui-theme/client'
 import type { SignInAttemptId } from '@deepseek-ai/dsh-deepseek-account/types'
@@ -32,6 +32,8 @@ export interface DeepSeekAccountModelsHeaderInjected {
   }
   /** Refresh profile, balance, and registered account refresh extensions. */
   refreshAccount: () => Promise<void>
+  /** Open the external support questionnaire with current account context. */
+  contactUs: () => void
   /** Start a DeepSeek account sign-in attempt. */
   start: () => Promise<void>
   /** Cancel an in-flight DeepSeek sign-in attempt. */
@@ -60,6 +62,7 @@ export function DeepSeekAccountModelsHeader({
   useTheme,
   useSettingsNavigation,
   refreshAccount,
+  contactUs,
   start,
   cancel,
   hasRunningAccountTasks,
@@ -178,15 +181,25 @@ export function DeepSeekAccountModelsHeader({
               ? <span className={css.subtitle} role="status">{statusText}</span>
               : null}
           </div>
-          <Button
-            variant="primary"
-            size="md"
-            disabled={busy || state === undefined}
-            loading={busy}
-            onClick={() => { void run(start) }}
-          >
-            {t('signIn')}
-          </Button>
+          <div className={css.actions}>
+            <Button
+              variant="outline"
+              size="sm"
+              icon={<IconPaperPlaneOutlineRegular size={14} />}
+              onClick={contactUs}
+            >
+              {t('contactUsSignedOut')}
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
+              disabled={busy || state === undefined}
+              loading={busy}
+              onClick={() => { void run(start) }}
+            >
+              {t('signIn')}
+            </Button>
+          </div>
         </div>
       </section>
     )
@@ -210,6 +223,14 @@ export function DeepSeekAccountModelsHeader({
           </div>
         </div>
         <div className={css.actions}>
+          <Button
+            variant="outline"
+            size="sm"
+            icon={<IconPaperPlaneOutlineRegular size={14} />}
+            onClick={contactUs}
+          >
+            {signedIn ? t('contactUs') : t('contactUsSignedOut')}
+          </Button>
           {activeAttempt !== undefined && (
             <>
               {activeAttempt.authorizeUrl && (

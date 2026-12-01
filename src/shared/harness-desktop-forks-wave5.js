@@ -65,6 +65,14 @@ const WAVE5_FORK_FILE_MARKERS = [
     includes: ['isAttemptActive', 'selectBonusWallets', 'formatWalletAmounts', 'resolveAccountStatusText'],
   },
   {
+    file: 'packages/client/ui-settings-account/src/client/SignInDialog.tsx',
+    includes: ['contactUs?: () => void', 'onClick={contactUs}'],
+  },
+  {
+    file: 'packages/client/ui-settings-account/src/client/SignInDialog.module.css',
+    includes: ['.contactButton'],
+  },
+  {
     file: 'packages/client/ui-settings-account/src/client/DeepSeekAccountGlobalOverlay.tsx',
     includes: [
       'export function DeepSeekAccountGlobalOverlay',
@@ -73,6 +81,8 @@ const WAVE5_FORK_FILE_MARKERS = [
       'modelSignInRequired',
       'sessionExpired',
       '<SignInDialog',
+      'contactUs={contactUs}',
+      'deepseek-account:contact-us',
       'openApiKeySettings',
     ],
   },
@@ -82,6 +92,8 @@ const WAVE5_FORK_FILE_MARKERS = [
       'export function DeepSeekAccountModelsHeader',
       'deepSeekAccountTitle',
       'deepSeekAccountSearchBillingHint',
+      'contactUs: () => void',
+      'onClick={contactUs}',
       'openPlatformPage',
       '<SignOutDialog',
       'hasRunningAccountTasks',
@@ -97,6 +109,7 @@ const WAVE5_FORK_FILE_MARKERS = [
       "id: 'deepseek-account.runtime'",
       "id: 'deepseek-account'",
       "'settings.models.header'",
+      'contactUs: operations.contactUs',
       'bindSettingsNavigation',
     ],
     excludes: [
@@ -125,12 +138,12 @@ const WAVE5_FORK_FILE_MARKERS = [
     file: 'packages/client/ui-settings-account/tests/global-overlay.client.spec.tsx',
     includes: [
       'DeepSeekAccountGlobalOverlay',
-      'renders SignInDialog when loginVisible outside onboarding and opens API key settings',
+      'renders SignInDialog when loginVisible outside onboarding and wires feedback and API key actions',
     ],
   },
   {
     file: 'packages/client/ui-settings-account/tests/models-header.client.spec.tsx',
-    includes: ['DeepSeekAccountModelsHeader', 'zh.deepSeekAccountSearchBillingHint'],
+    includes: ['DeepSeekAccountModelsHeader', 'zh.deepSeekAccountSearchBillingHint', 'zh.contactUsSignedOut'],
   },
 ];
 

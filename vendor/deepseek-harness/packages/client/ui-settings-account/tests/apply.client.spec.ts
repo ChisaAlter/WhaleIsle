@@ -193,12 +193,14 @@ it('shares account actions across seats, publishes dialog ownership, and opens c
   const headerInjected = injectedOf(modelsHeaderEntry(c)!) as DeepSeekAccountModelsHeaderInjected
   expect(runtimeInjected.hooks.account).toBe(actions.hooks.account)
   expect(headerInjected.hooks.account).toBe(actions.hooks.account)
+  expect(runtimeInjected.contactUs).toBe(actions.contactUs)
+  expect(headerInjected.contactUs).toBe(actions.contactUs)
   const settingsNav = c.ctx.get('settingsNavigation' as never) as { open(sectionId?: string): void } | undefined
   if (settingsNav !== undefined) {
     runtimeInjected.openApiKeySettings()
     expect(runtimeInjected.hooks.settingsNavigation.getSnapshot()).toEqual({ open: true, sectionId: 'models' })
   }
-  actions.contactUs()
+  headerInjected.contactUs()
   const support = new URL(String(open.mock.calls.at(-1)![0]))
   expect(support.searchParams.get('prefill_uid')).toBe('account-user')
   expect(support.searchParams.get('hide_uid')).toBe('1')
