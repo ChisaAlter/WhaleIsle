@@ -1,6 +1,7 @@
 'use strict';
 
 const http = require('node:http');
+const https = require('node:https');
 const { readBodyLimited } = require('../../shared/secret');
 const { createCloudError, errorMessageOf, normalizeNonEmptyId, normalizeServerOrigin } = require('./crypto-envelope');
 
@@ -189,6 +190,168 @@ function buildClientResponseHeaders(upstreamHeaders, corsHeaders) {
 }
 
 /**
+ * Write minimal HTTP rejection response on an un-upgraded socket and close cleanly.
+ * @param {import('node:stream').Duplex} socket
+ * @param {number} statusCode
+ * @param {string} reasonPhrase
+ */
+function writeUpgradeRejection(socket, statusCode, reasonPhrase) {
+  if (socket.destroyed) return;
+  const safeReason = String(reasonPhrase || 'Error').replace(/[\r\n]+/g, ' ').trim() || 'Error';
+  if (socket.writable) {
+    socket.end(
+      `HTTP/1.1 ${statusCode} ${safeReason}\r\nConnection: close\r\nContent-Length: 0\r\nCache-Control: no-store\r\n\r\n`,
+    );
+  } else {
+    socket.destroy();
+  }
+}
+
+/**
+ * Serialize safe HTTP 101 Switching Protocols response headers without leaking auth/cookies.
+ * @param {import('node:http').IncomingHttpHeaders} upstreamHeaders
+ * @returns {string}
+ */
+function buildClientUpgradeResponse(upstreamHeaders) {
+  const lines = [
+    'HTTP/1.1 101 Switching Protocols',
+    'Upgrade: websocket',
+    'Connection: Upgrade',
+  ];
+  for (const [key, value] of Object.entries(upstreamHeaders || {})) {
+    const lower = key.toLowerCase();
+    if (lower === 'upgrade' || STRIPPED_RESPONSE_HEADERS.has(lower)) continue;
+    const values = Array.isArray(value) ? value : (typeof value === 'string' ? [value] : []);
+    for (const item of values) {
+      const clean = String(item).replace(/[\r\n]+/g, ' ');
+      lines.push(`${key}: ${clean}`);
+    }
+  }
+  return `${lines.join('\r\n')}\r\n\r\n`;
+}
+
+/**
+ * Bridge client and upstream upgraded sockets bidirectionally with mutual teardown.
+ * @param {import('node:net').Socket | import('node:stream').Duplex} clientSocket
+ * @param {import('node:net').Socket | import('node:stream').Duplex} upstreamSocket
+ * @param {Buffer} clientHead
+ * @param {Buffer} upstreamHead
+ * @param {import('node:http').IncomingHttpHeaders} upstreamHeaders
+ * @param {Set<import('node:stream').Duplex>} activeSockets
+ */
+function bridgeUpgradedSockets(clientSocket, upstreamSocket, clientHead, upstreamHead, upstreamHeaders, activeSockets) {
+  if ('setNoDelay' in clientSocket && typeof clientSocket.setNoDelay === 'function') clientSocket.setNoDelay(true);
+  if ('setNoDelay' in upstreamSocket && typeof upstreamSocket.setNoDelay === 'function') upstreamSocket.setNoDelay(true);
+  activeSockets.add(clientSocket);
+  activeSockets.add(upstreamSocket);
+  clientSocket.write(buildClientUpgradeResponse(upstreamHeaders));
+  if (clientHead && clientHead.length > 0) upstreamSocket.write(clientHead);
+  if (upstreamHead && upstreamHead.length > 0) clientSocket.write(upstreamHead);
+  const cleanup = () => {
+    activeSockets.delete(clientSocket);
+    activeSockets.delete(upstreamSocket);
+    if (!clientSocket.destroyed) clientSocket.destroy();
+    if (!upstreamSocket.destroyed) upstreamSocket.destroy();
+  };
+  clientSocket.once('error', cleanup);
+  clientSocket.once('close', cleanup);
+  upstreamSocket.once('error', cleanup);
+  upstreamSocket.once('close', cleanup);
+  clientSocket.pipe(upstreamSocket);
+  upstreamSocket.pipe(clientSocket);
+}
+
+/**
+ * Validate loopback peer, optional Origin, target path, and active Wisle session for WebSocket upgrade.
+ * @param {import('node:http').IncomingMessage} req
+ * @param {{ getSession: () => { serverOrigin: string, accessToken: string } | null, getAllowedOrigin?: () => string | null }} options
+ * @returns {{ ok: true, target: { spaceId: string, upstreamPath: string }, accessToken: string, upstreamOrigin: string } | { ok: false, status: number, reason: string }}
+ */
+function validateProxyUpgradeRequest(req, options) {
+  if (!isLoopbackAddress(req.socket?.remoteAddress)) {
+    return { ok: false, status: 403, reason: 'Forbidden' };
+  }
+  const allowedOrigin = typeof options.getAllowedOrigin === 'function' ? options.getAllowedOrigin() : null;
+  const rawOrigin = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
+  if (rawOrigin !== undefined && !resolveLoopbackCorsOrigin(rawOrigin, allowedOrigin)) {
+    return { ok: false, status: 403, reason: 'Forbidden' };
+  }
+  if (String(req.headers.upgrade || '').toLowerCase() !== 'websocket') {
+    return { ok: false, status: 400, reason: 'Bad Request' };
+  }
+  const target = parseProxyTarget(req.url);
+  if (!target) return { ok: false, status: 404, reason: 'Not Found' };
+  const session = options.getSession();
+  if (!session || typeof session.accessToken !== 'string' || !session.accessToken.trim() || typeof session.serverOrigin !== 'string') {
+    return { ok: false, status: 401, reason: 'Unauthorized' };
+  }
+  try {
+    return { ok: true, target, accessToken: session.accessToken, upstreamOrigin: normalizeServerOrigin(session.serverOrigin) };
+  } catch {
+    return { ok: false, status: 502, reason: 'Bad Gateway' };
+  }
+}
+
+/**
+ * Open an authenticated upstream WebSocket upgrade request and pipe it back to the loopback client.
+ * @param {import('node:http').IncomingMessage} req
+ * @param {import('node:stream').Duplex} socket
+ * @param {Buffer} head
+ * @param {{ target: { spaceId: string, upstreamPath: string }, accessToken: string, upstreamOrigin: string }} validated
+ * @param {Set<import('node:stream').Duplex>} activeSockets
+ */
+function forwardUpgradeRequest(req, socket, head, validated, activeSockets) {
+  const upstreamUrl = new URL(validated.target.upstreamPath, validated.upstreamOrigin);
+  const headers = buildUpstreamHeaders(req, validated.accessToken, validated.target.spaceId);
+  headers.connection = 'Upgrade';
+  headers.upgrade = 'websocket';
+  const transport = upstreamUrl.protocol === 'https:' ? https : http;
+  let settled = false;
+  activeSockets.add(socket);
+  const upReq = transport.request(upstreamUrl, { method: 'GET', headers, agent: false });
+  const detachEarly = () => {
+    socket.off('close', onClientEarlyEnd);
+    socket.off('error', onClientEarlyEnd);
+  };
+  const onClientEarlyEnd = () => {
+    activeSockets.delete(socket);
+    if (settled) return;
+    settled = true;
+    upReq.destroy();
+  };
+  socket.once('close', onClientEarlyEnd);
+  socket.once('error', onClientEarlyEnd);
+  upReq.once('upgrade', (upRes, upSocket, upHead) => {
+    if (settled || socket.destroyed) {
+      activeSockets.delete(socket);
+      upSocket.destroy();
+      return;
+    }
+    settled = true;
+    detachEarly();
+    bridgeUpgradedSockets(socket, upSocket, head, upHead, upRes.headers, activeSockets);
+  });
+  upReq.once('response', (upRes) => {
+    upRes.resume();
+    activeSockets.delete(socket);
+    if (settled) return;
+    settled = true;
+    detachEarly();
+    const status = upRes.statusCode && upRes.statusCode >= 400 ? upRes.statusCode : 502;
+    const reason = upRes.statusCode && upRes.statusCode >= 400 && upRes.statusMessage ? upRes.statusMessage : 'Bad Gateway';
+    writeUpgradeRejection(socket, status, reason);
+  });
+  upReq.once('error', () => {
+    activeSockets.delete(socket);
+    if (settled) return;
+    settled = true;
+    detachEarly();
+    writeUpgradeRejection(socket, 502, 'Bad Gateway');
+  });
+  upReq.end();
+}
+
+/**
  * Create a main-process loopback reverse proxy (`/cloud-proxy/<spaceId>/*`).
  * Eliminates browser CORS issues for the renderer while keeping Wisle Bearer JWT
  * strictly inside the main process.
@@ -316,10 +479,21 @@ function createCloudProxyServer(options) {
    * Bind the loopback proxy HTTP server on `127.0.0.1:0`.
    * @returns {Promise<string>}
    */
+  /** @type {Set<import('node:stream').Duplex>} */
+  const activeUpgradeSockets = new Set();
+
   async function start() {
     if (server && baseUrl) return baseUrl;
     const srv = http.createServer((req, res) => {
       void handleRequest(req, res);
+    });
+    srv.on('upgrade', (req, socket, head) => {
+      const validated = validateProxyUpgradeRequest(req, options);
+      if (!validated.ok) {
+        writeUpgradeRejection(socket, validated.status, validated.reason);
+        return;
+      }
+      forwardUpgradeRequest(req, socket, head, validated, activeUpgradeSockets);
     });
     await new Promise((resolve, reject) => {
       const onError = (/** @type {Error} */ err) => {
@@ -352,6 +526,10 @@ function createCloudProxyServer(options) {
     const srv = server;
     server = null;
     baseUrl = null;
+    for (const sock of activeUpgradeSockets) {
+      if (!sock.destroyed) sock.destroy();
+    }
+    activeUpgradeSockets.clear();
     if (!srv) return;
     await new Promise((resolve) => {
       if (typeof srv.closeAllConnections === 'function') srv.closeAllConnections();

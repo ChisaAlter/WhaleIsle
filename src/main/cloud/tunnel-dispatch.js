@@ -146,6 +146,22 @@ function decodeOptionalPackBuffer(params) {
   return undefined;
 }
 
+/** @param {Record<string, any> | undefined} request */
+function normalizeOptionalSpaceId(request) {
+  return request && typeof request.spaceId === 'string' && request.spaceId.trim() ? request.spaceId.trim() : null;
+}
+
+/** @param {Map<string, any>} devLoops @param {unknown} rawLoopId @param {Record<string, any> | undefined} request */
+function requireAuthorizedDevLoop(devLoops, rawLoopId, request) {
+  const loopId = normalizeNonEmptyId(rawLoopId, 'loopId', 128);
+  const record = devLoops.get(loopId);
+  if (!record) throw createCloudError('DEV_LOOP_NOT_FOUND', `Unknown dev loop: ${loopId}`);
+  if (record.spaceId !== normalizeOptionalSpaceId(request)) {
+    throw createCloudError('DEV_LOOP_FORBIDDEN', `Dev loop ${loopId} is not accessible from this space`);
+  }
+  return record;
+}
+
 /**
  * Create a gated RPC dispatcher for inbound device-tunnel calls.
  * Every invocation passes `deviceTrust.evaluateInboundAction`, `workspace-authority`,
@@ -408,8 +424,8 @@ function createTunnelDispatcher(options) {
     'subprocess.exec': async (params) => runAuthorizedSubprocess(params),
     'subprocess.kill': async (params) => stopAuthorizedSubprocess(params),
     dev_loop_start: async (params, request) => startDevLoop(params, request),
-    dev_loop_stop: async (params) => stopDevLoop(params),
-    dev_loop_status: async (params) => getDevLoopStatus(params),
+    dev_loop_stop: async (params, request) => stopDevLoop(params, request),
+    dev_loop_status: async (params, request) => getDevLoopStatus(params, request),
     'ports.list': async () => ({
       forwards: Array.from(portForwards.values()).map(({ forwardId, listenHost, listenPort, targetPort }) => ({
         forwardId,
@@ -531,7 +547,11 @@ function createTunnelDispatcher(options) {
     const loopId = typeof params.loopId === 'string' && params.loopId.trim()
       ? normalizeNonEmptyId(params.loopId, 'loopId', 128)
       : `loop_${crypto.randomUUID().slice(0, 12)}`;
+    const reqSpaceId = normalizeOptionalSpaceId(request);
     const existing = devLoops.get(loopId);
+    if (existing && existing.spaceId !== reqSpaceId) {
+      throw createCloudError('DEV_LOOP_FORBIDDEN', `Dev loop ${loopId} is not accessible from this space`);
+    }
     if (existing && existing.status === 'running') {
       throw createCloudError('DEV_LOOP_CONFLICT', `Dev loop ${loopId} is already running`);
     }
@@ -544,7 +564,7 @@ function createTunnelDispatcher(options) {
     });
     const record = {
       loopId,
-      spaceId: typeof request.spaceId === 'string' ? request.spaceId : null,
+      spaceId: reqSpaceId,
       cwd,
       command: spec.command,
       args: spec.args,
@@ -581,44 +601,32 @@ function createTunnelDispatcher(options) {
     return { loopId, pid: record.pid, cwd, status: record.status };
   }
 
-  /** @param {Record<string, any>} params */
-  async function stopDevLoop(params) {
-    const loopId = normalizeNonEmptyId(params.loopId, 'loopId', 128);
-    const record = devLoops.get(loopId);
-    if (!record) {
-      throw createCloudError('DEV_LOOP_NOT_FOUND', `Unknown dev loop: ${loopId}`);
-    }
+  /** @param {Record<string, any>} params @param {Record<string, any>} [request] */
+  async function stopDevLoop(params, request) {
+    const record = requireAuthorizedDevLoop(devLoops, params.loopId, request);
     if (record.pid && record.status === 'running') {
       await killTreeImpl(record.pid, { graceMs: 1000 });
     }
     record.status = 'stopped';
     record.child = null;
     emitTasks();
-    return { loopId, stopped: true };
+    return { loopId: record.loopId, stopped: true };
   }
 
-  /** @param {Record<string, any>} params */
-  async function getDevLoopStatus(params) {
+  /** @param {Record<string, any>} params @param {Record<string, any>} [request] */
+  async function getDevLoopStatus(params, request) {
     if (typeof params.loopId === 'string' && params.loopId.trim()) {
-      const record = devLoops.get(params.loopId.trim());
-      if (!record) throw createCloudError('DEV_LOOP_NOT_FOUND', `Unknown dev loop: ${params.loopId}`);
+      const record = requireAuthorizedDevLoop(devLoops, params.loopId, request);
       return {
-        loopId: record.loopId,
-        status: record.status,
-        pid: record.pid,
-        cwd: record.cwd,
-        exitCode: record.exitCode,
-        logs: record.logs.slice(-50),
+        loopId: record.loopId, status: record.status, pid: record.pid,
+        cwd: record.cwd, exitCode: record.exitCode, logs: record.logs.slice(-50),
       };
     }
+    const reqSpaceId = normalizeOptionalSpaceId(request);
     return {
-      loops: Array.from(devLoops.values()).map((r) => ({
-        loopId: r.loopId,
-        status: r.status,
-        pid: r.pid,
-        cwd: r.cwd,
-        exitCode: r.exitCode,
-      })),
+      loops: Array.from(devLoops.values())
+        .filter((r) => r.spaceId === reqSpaceId)
+        .map((r) => ({ loopId: r.loopId, status: r.status, pid: r.pid, cwd: r.cwd, exitCode: r.exitCode })),
     };
   }
 

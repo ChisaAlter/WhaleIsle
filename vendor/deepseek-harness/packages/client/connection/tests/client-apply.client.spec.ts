@@ -508,10 +508,11 @@ describe('connection client apply', () => {
     ;(globalThis as Win).location = { hostname: 'preview.example' }
     const originalFetch = globalThis.fetch
     const localFetch = vi.fn(async (_input: URL | RequestInfo, init?: RequestInit) => {
-      const body = JSON.parse(String(init?.body)) as { rpcId: string }
+      if (typeof init?.body !== 'string') throw new TypeError('expected string request body')
+      const body = JSON.parse(init.body) as { rpcId: string }
       return Response.json({ type: 'server-response', rpcId: body.rpcId, result: { ok: true, value: { carrier: 'http' } } })
     })
-    globalThis.fetch = localFetch as unknown as typeof fetch
+    globalThis.fetch = localFetch
 
     const handle = await mount()
     let reconnectCount = 0

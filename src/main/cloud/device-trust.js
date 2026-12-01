@@ -135,14 +135,14 @@ async function requireNativeApproval(confirmNative, payload, errorCode) {
   }
 }
 
-const WORKSPACE_SCOPED_PREFIXES = ['fs.', 'git.', 'worktree_', 'handoff_', 'dev_loop_'];
+const WORKSPACE_SCOPED_PREFIXES = ['fs.', 'git.', 'worktree_', 'handoff_'];
 
 /**
  * @param {string} method
  * @returns {boolean}
  */
 function requiresWorkspaceScope(method) {
-  if (method === 'subprocess.exec') return true;
+  if (method === 'subprocess.exec' || method === 'dev_loop_start') return true;
   return WORKSPACE_SCOPED_PREFIXES.some((prefix) => method.startsWith(prefix));
 }
 

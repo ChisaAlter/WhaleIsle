@@ -386,3 +386,73 @@ test('enforces three-tier inbound action gate, 30-day standing-grant bounds, and
     assert.deepEqual(reset.trustedWorkspaces, []);
   });
 });
+
+test('allows dev_loop_status and dev_loop_stop without cwd while still validating explicit cwd', async () => {
+  await withOwnedTempDir('wisle-trust-devloop-', async (dir) => {
+    const ws = path.join(dir, 'workspace');
+    const outside = path.join(dir, 'outside');
+    fs.mkdirSync(ws, { recursive: true });
+    fs.mkdirSync(outside, { recursive: true });
+    const authority = createWorkspaceAuthority({ workspace: ws });
+    const manager = createDeviceTrustManager({
+      userDataDir: dir,
+      safeStorage: createFakeSafeStorage(),
+      workspaceAuthority: authority,
+      confirmNative: async () => ({ approved: true }),
+      now: () => 1_796_100_000_000,
+    });
+
+    assert.equal(classifyInboundAction('dev_loop_status'), 'read-only');
+    assert.equal(classifyInboundAction('dev_loop_stop'), 'run');
+    assert.equal(classifyInboundAction('dev_loop_start'), 'run');
+
+    const statusNoCwd = await manager.evaluateInboundAction({
+      method: 'dev_loop_status',
+      spaceId: 'spc_1',
+    });
+    assert.equal(statusNoCwd.allowed, true);
+    assert.equal(statusNoCwd.tier, 'read-only');
+
+    const statusBadCwd = await manager.evaluateInboundAction({
+      method: 'dev_loop_status',
+      spaceId: 'spc_1',
+      cwd: outside,
+    });
+    assert.equal(statusBadCwd.allowed, false);
+    assert.equal(statusBadCwd.reason, 'workspace-unauthorized');
+
+    await manager.issueStandingGrant({
+      spaceId: 'spc_1',
+      botId: 'bot_1',
+      allowedTier: 'run',
+      toolAllowlist: ['dev_loop_start', 'dev_loop_stop'],
+      pathPrefixes: ['.'],
+      ttlMs: 3600_000,
+    });
+
+    const startNoCwd = await manager.evaluateInboundAction({
+      method: 'dev_loop_start',
+      spaceId: 'spc_1',
+      botId: 'bot_1',
+    });
+    assert.equal(startNoCwd.allowed, false);
+    assert.equal(startNoCwd.reason, 'workspace-cwd-required');
+
+    const stopNoCwd = await manager.evaluateInboundAction({
+      method: 'dev_loop_stop',
+      spaceId: 'spc_1',
+      botId: 'bot_1',
+    });
+    assert.equal(stopNoCwd.allowed, true);
+    assert.equal(stopNoCwd.decision, 'allow-standing-grant');
+
+    const stopBadCwd = await manager.evaluateInboundAction({
+      method: 'dev_loop_stop',
+      spaceId: 'spc_1',
+      botId: 'bot_1',
+      cwd: outside,
+    });
+    assert.equal(stopBadCwd.allowed, false);
+    assert.equal(stopBadCwd.reason, 'workspace-unauthorized');
+  });
+});

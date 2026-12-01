@@ -193,12 +193,95 @@ test('tunnel dispatcher enforces deviceTrust gate, workspace-authority, audit re
       assert.equal(loopStart.status, 'running');
       assert.ok(dispatcher.activeShellWork().some((t) => t.kind === 'cloud-dev-loop' && t.id === 'loop-1'));
 
+      // Query status without workspacePath/cwd inside same space succeeds.
+      const loopStatusById = await dispatcher.dispatch({
+        rpcId: 'rpc-loop-status-id',
+        spaceId: 'sp_1',
+        method: 'dev_loop_status',
+        params: { loopId: 'loop-1' },
+      });
+      assert.equal(loopStatusById.loopId, 'loop-1');
+      assert.equal(loopStatusById.status, 'running');
+
+      const loopStatusList = await dispatcher.dispatch({
+        rpcId: 'rpc-loop-status-list',
+        spaceId: 'sp_1',
+        method: 'dev_loop_status',
+        params: {},
+      });
+      assert.deepEqual(loopStatusList.loops.map((l) => l.loopId), ['loop-1']);
+
+      // Explicit unauthorized workspacePath on dev_loop_status stays blocked.
+      await assert.rejects(
+        () => dispatcher.dispatch({
+          rpcId: 'rpc-loop-status-outside',
+          spaceId: 'sp_1',
+          method: 'dev_loop_status',
+          params: { workspacePath: outsideDir, loopId: 'loop-1' },
+        }),
+        { code: 'DEVICE_TRUST_DENIED' },
+      );
+
+      // Cross-space isolation: sp_2 and spaceless callers cannot inspect, list, or stop sp_1 dev loops.
+      await assert.rejects(
+        () => dispatcher.dispatch({
+          rpcId: 'rpc-loop-status-cross',
+          spaceId: 'sp_2',
+          method: 'dev_loop_status',
+          params: { loopId: 'loop-1' },
+        }),
+        { code: 'DEV_LOOP_FORBIDDEN' },
+      );
+      const crossSpaceList = await dispatcher.dispatch({
+        rpcId: 'rpc-loop-list-cross',
+        spaceId: 'sp_2',
+        method: 'dev_loop_status',
+        params: {},
+      });
+      assert.deepEqual(crossSpaceList.loops, []);
+
+      await assert.rejects(
+        () => dispatcher.dispatch({
+          rpcId: 'rpc-loop-status-nospace',
+          method: 'dev_loop_status',
+          params: { loopId: 'loop-1' },
+        }),
+        { code: 'DEV_LOOP_FORBIDDEN' },
+      );
+      const noSpaceList = await dispatcher.dispatch({
+        rpcId: 'rpc-loop-list-nospace',
+        method: 'dev_loop_status',
+        params: {},
+      });
+      assert.deepEqual(noSpaceList.loops, []);
+
+      await deviceTrust.issueStandingGrant({
+        allowedTier: 'run',
+        spaceId: 'sp_2',
+        botId: 'bot_1',
+        toolAllowlist: ['dev_loop_stop'],
+        pathPrefixes: ['.'],
+        ttlMs: 86400_000,
+      });
+      await assert.rejects(
+        () => dispatcher.dispatch({
+          rpcId: 'rpc-loop-stop-cross',
+          spaceId: 'sp_2',
+          botId: 'bot_1',
+          method: 'dev_loop_stop',
+          params: { loopId: 'loop-1' },
+        }),
+        { code: 'DEV_LOOP_FORBIDDEN' },
+      );
+      assert.ok(dispatcher.activeShellWork().some((t) => t.id === 'loop-1'));
+
+      // Stop inside sp_1 works without requiring workspacePath/cwd.
       const loopStop = await dispatcher.dispatch({
         rpcId: 'rpc-loop-stop',
         spaceId: 'sp_1',
         botId: 'bot_1',
         method: 'dev_loop_stop',
-        params: { workspacePath: workspaceDir, loopId: 'loop-1' },
+        params: { loopId: 'loop-1' },
       });
       assert.equal(loopStop.stopped, true);
       assert.equal(dispatcher.activeShellWork().length, 0);
