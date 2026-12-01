@@ -636,3 +636,15 @@ test('assertDesktopForks throws when a Wave 4 fork marker regresses', (t) => {
   fs.writeFileSync(spillPath, 'export const DEFAULT_IMAGE_TOKENS = 1600\n');
   assert.throws(() => assertDesktopForks(root, '0.1.0-rc.5'), /maxReadInlineTokens/);
 });
+
+test('assertDesktopForks throws when DesktopUpdateIndicator regains inline label text or .progress', (t) => {
+  const tsxRoot = makeFixture(t);
+  const tsxPath = path.join(tsxRoot, ...'packages/client/ui-settings-general/src/client/DesktopUpdateIndicator.tsx'.split('/'));
+  fs.appendFileSync(tsxPath, '<span className={css.progress}>{label}</span>\n');
+  assert.throws(() => assertDesktopForks(tsxRoot, '0.1.0-rc.5'), /DesktopUpdateIndicator\.tsx must not contain/);
+
+  const cssRoot = makeFixture(t);
+  const cssPath = path.join(cssRoot, ...'packages/client/ui-settings-general/src/client/DesktopUpdateIndicator.module.css'.split('/'));
+  fs.appendFileSync(cssPath, '.progress { min-inline-size: calc(3ch + 1em); }\n');
+  assert.throws(() => assertDesktopForks(cssRoot, '0.1.0-rc.5'), /DesktopUpdateIndicator\.module\.css must not contain/);
+});

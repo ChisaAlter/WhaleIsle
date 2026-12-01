@@ -62,6 +62,10 @@ const WAVE4_FORK_FILE_MARKERS = [
   { file: 'packages/client/ui-settings-models/src/client/ModelsSection.module.css', includes: ['.oauthBox', '.oauthPrompt'] },
   { file: 'packages/client/ui-settings-models/src/client/locales.ts', includes: ['oauthSignInChatGpt', 'oauthManageUsage', 'oauthSignOut'] },
   { file: 'packages/client/ui-settings-models/tests/provider-oauth.client.spec.tsx', includes: ["describe('ProviderOAuthControl'"] },
+  // DesktopUpdateIndicator stays a fixed 36x36 icon-only seat with full copy in its tooltip; upstream's inline label span overflows the 36px box.
+  { file: 'packages/client/ui-settings-general/src/client/DesktopUpdateIndicator.tsx', includes: ['Render one fixed-size update action with complete localized status in its tooltip.', 'aria-label={label}'], excludes: ['>{label}</span>', 'css.progress'] },
+  { file: 'packages/client/ui-settings-general/src/client/DesktopUpdateIndicator.module.css', includes: ['width: 36px;', 'height: 36px;'], excludes: ['.progress {'] },
+  { file: 'packages/client/ui-settings-general/tests/settings-root.client.spec.tsx', includes: ["expect(update.textContent).toBe('')"] },
 ];
 
 module.exports = { WAVE4_FORK_FILE_MARKERS };
