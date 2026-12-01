@@ -44,7 +44,7 @@
 - `src/main/`、`src/main-launcher/`、`src/launcher/`、`src/renderer/`、`src/shared/product-identity.js` 中的产品显示名及旧安装兼容；`scripts/prestart-ensure.mjs`、`scripts/measure-whale-runtime.ps1`、`vendor/deepseek-harness/scripts/client-build-environment.ts`、Web manifest 与相关测试 — 官方客户端标题。
 - `vendor/deepseek-harness/packages/client/ui-settings-{general,account}/`、`ui-plugin-manager/`、`ui-sidebar-documentpreview/` — 应用自有界面的显示文案与相关测试。
 - `mobile/web/`、`mobile/android/app/src/main/`、`mobile/app.json` — 手机伴侣显示名。
-- `README.md` / `README.en.md`、`.github/release-notes.md` / `.github/release-notes.en.md` — 对外介绍名称。
+- `README.md` / `README.zh-CN.md`、`.github/release-notes.md` / `.github/release-notes.en.md` — 对外介绍名称。
 
 ## Do not touch
 

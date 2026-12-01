@@ -71,7 +71,7 @@ main 的开发 CI 成功后，`release.yml` 使用该次构建的原始资产。
 - [设计语言](../design-language.md)：视觉规范。
 - [历史决定](../decisions/README.md)：重要取舍原因与归档索引。
 
-同一个事实只在负责位置维护。AGENTS、rules 和技能只负责按作用域导航，不能再各自增加一套流程，禁止在功能型 `.cursor/rules/*.mdc` 上开启全局 `alwaysApply: true`。普通修复写在 PR 中；产品契约改变时更新对应资料，不要求先建卡才能开发。内部资料统一使用中文维护，不再保留 `.i18n.yaml` 或内部 `.en.md` 副本（由 `npm run check:guards` 守卫）；面向外部读者的英文说明（如 `README.en.md`、`CONTRIBUTING.en.md`、`.github/release-notes.en.md`）按需更新。
+同一个事实只在负责位置维护。AGENTS、rules 和技能只负责按作用域导航，不能再各自增加一套流程，禁止在功能型 `.cursor/rules/*.mdc` 上开启全局 `alwaysApply: true`。普通修复写在 PR 中；产品契约改变时更新对应资料，不要求先建卡才能开发。内部资料统一使用中文维护，不再保留 `.i18n.yaml` 或内部 `.en.md` 副本（由 `npm run check:guards` 守卫）；面向外部读者的双语说明（根目录 `README.md` 英文默认、`README.zh-CN.md` 中文版，以及 `CONTRIBUTING.en.md`、`.github/release-notes.en.md`）按需更新。
 
 ### 双仓协同与文档防膨胀边界
 

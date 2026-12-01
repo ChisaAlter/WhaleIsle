@@ -1,22 +1,22 @@
 <div align="center">
 
-<img src="assets/icon.png" width="84" height="84" alt="Wisle（鲸屿）" />
+<img src="assets/icon.png" width="84" height="84" alt="Wisle" />
 
 # Wisle
 
 <p>
-  <strong>鲸屿</strong> · 基于 <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> 的开源社区桌面客户端<br />
-  对话、代码工作台、Project 协作、大肥鱼队友与多端远程，收纳于同一窗口。
+  An open-source community desktop client built on <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a><br />
+  Conversations, code workbench, Project collaboration, Whale Bots, and mobile remote in one window.
 </p>
 
 <p>
-  <strong>中文</strong> ·
-  <a href="README.en.md">English</a> ·
-  <a href="#下载安装">下载安装</a> ·
-  <a href="#界面预览">界面预览</a> ·
-  <a href="#从源码运行">从源码运行</a> ·
-  <a href="https://github.com/ChisaAlter/Wisle/releases/latest">更新说明</a> ·
-  <a href="https://github.com/ChisaAlter/Wisle/issues">问题反馈</a>
+  <strong>English</strong> ·
+  <a href="README.zh-CN.md">简体中文</a> ·
+  <a href="#download">Download</a> ·
+  <a href="#screenshots">Screenshots</a> ·
+  <a href="#run-from-source">Run from source</a> ·
+  <a href="https://github.com/ChisaAlter/Wisle/releases/latest">Release notes</a> ·
+  <a href="https://github.com/ChisaAlter/Wisle/issues">Issues</a>
 </p>
 
 <p>
@@ -30,153 +30,153 @@
 <br />
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/v0.3.17/zh/hero-dark.png" />
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/v0.3.17/zh/hero-light.png" />
-  <img src="docs/images/v0.3.17/zh/hero-light.png" width="100%" alt="Wisle 0.3.17 主工作台：左侧大肥鱼队友与工作区，中间对话与代码高亮，右侧实时 Git 差异面板" />
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/v0.3.17/en/hero-dark.png" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/v0.3.17/en/hero-light.png" />
+  <img src="docs/images/v0.3.17/en/hero-light.png" width="100%" alt="Wisle 0.3.17 workbench showing Whale Bots, workspaces, syntax-highlighted conversation, and live Git diff panel" />
 </picture>
 
 <p>
-  <sub>社区独立维护，非 DeepSeek 官方产品。服务在本机启动，会话与配置均保存在本机。</sub>
+  <sub>Independently maintained by the community, not an official DeepSeek product. The service runs locally and your data stays on your machine.</sub>
 </p>
 
 </div>
 
 ---
 
-## 核心特性
+## Features
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <strong>一体化开发工作台</strong><br />
-      在对话旁直接浏览编辑工作区文件、审阅实时 Git 差异、切换分支并一键提交。底部内嵌终端抽屉，网页与 Whale UI 产物支持悬浮预览，并支持将 SSH 远程目录挂载为工作区。
+      <strong>All-in-one code workbench</strong><br />
+      Browse and edit workspace files, inspect live Git diffs, switch branches, and commit right beside the conversation. Includes an integrated terminal drawer, floating Whale UI previews, and SSH remote workspaces.
     </td>
     <td width="50%" valign="top">
-      <strong>Project 团队工作台</strong><br />
-      单项目两栏协作布局搭配右侧「线程 / 资料 / 记忆」三段抽屉，支持 SSE 实时同步、共享记忆检索与本地化路径恢复；在主对话提出目标即可交由子智能体并行推进。
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <strong>大肥鱼队友与多智能体</strong><br />
-      支持多位常驻大肥鱼队友、FTS5 长期记忆、9 渠道单人配对与群聊工作台，以及 Live2D 桌宠。内置 ACP 外部智能体开关与「允许作为子代理」开关，按需协同。
-    </td>
-    <td width="50%" valign="top">
-      <strong>重设计的模型设置与订阅登录</strong><br />
-      全新模型配置页支持 OpenAI Sign in with ChatGPT 订阅登录、DeepSeek 账号与自定义 API 提供商；行内模型选择器支持推理档位快选并自动收起。
+      <strong>Project team workbench</strong><br />
+      Two-column project layout paired with a three-tab Threads / Library / Memory drawer, live SSE sync, pinned shared memory search, and localized error recovery while subagents advance goals in parallel.
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <strong>40% 毛玻璃材质与审批浮窗</strong><br />
-      内置 DeepSeek、Codex、Claude、午夜、青瓷、宣纸等多套明暗皮肤，默认 40% 通透玻璃材质与轻磨砂胶囊 / Toast；窗口最小化时右下角弹出不抢焦点的审批浮窗并同步图标角标。
+      <strong>Whale Bots and Agent Teams</strong><br />
+      Create multiple resident Whale Bot teammates with FTS5 long-term memory, 9-channel single-owner pairing and group rooms, and a Live2D desktop companion. Includes built-in ACP external agent and subagent toggles.
     </td>
     <td width="50%" valign="top">
-      <strong>Wisle 启动器与多端远程</strong><br />
-      独立启动器管理桌面版本、断点增量更新、CNB / GitHub 线路、官方配置导入与上游 <a href="docs/features/launcher-components.md">Magpie 组件</a>；手机端支持 WebRTC P2P 与零外服局域网端到端加密直连。
+      <strong>Redesigned Models and subscription sign-in</strong><br />
+      Configure providers from the redesigned Models settings page with OpenAI Sign in with ChatGPT subscription login, DeepSeek Account, custom APIs, vision model routing, and an inline reasoning-effort picker.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>40% frosted glass and approval popups</strong><br />
+      Paired light/dark DeepSeek, Codex, Claude, Midnight, Celadon, and Paper themes with 40% default glass opacity, crisp frosted pills and toasts, Windows 11 acrylic, and unfocused minimized approval popups with icon badges.
+    </td>
+    <td width="50%" valign="top">
+      <strong>Wisle Launcher and mobile remote</strong><br />
+      A dedicated launcher manages desktop builds, resumable delta updates, CNB / GitHub routes, official config imports, and upstream <a href="docs/features/launcher-components.md">Magpie</a>. Mobile remote pairs via WebRTC P2P and serverless LAN E2EE.
     </td>
   </tr>
 </table>
 
 ---
 
-## 界面预览
+## Screenshots
 
 <table>
   <tr>
     <td width="50%" align="center" valign="top">
-      <img src="docs/images/v0.3.17/zh/showcase-project.png" width="100%" alt="Wisle 0.3.17 Project 工作台：顶部轻量毛玻璃胶囊、两栏协作与右侧线程/资料/记忆三段抽屉" /><br />
-      <strong>Project 协作工作台</strong><br />
-      <sub>两栏布局搭配「线程 / 资料 / 记忆」三段抽屉，规则与置顶共享记忆随项目实时同步。</sub>
+      <img src="docs/images/v0.3.17/en/showcase-project.png" width="100%" alt="Wisle 0.3.17 Project workbench showing frosted top pills, two-column layout, and the Threads / Library / Memory drawer" /><br />
+      <strong>Project team workbench</strong><br />
+      <sub>Two-column workspace with a Threads / Library / Memory drawer, instructions, and pinned shared memory.</sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <img src="docs/images/v0.3.17/zh/showcase-bots.png" width="100%" alt="Wisle 0.3.17 大肥鱼队友工作台：左侧多队友列表，右侧概览/连接器/对话/文件面板" /><br />
-      <strong>大肥鱼队友工作台</strong><br />
-      <sub>多位常驻队友各自拥有独立工作区、长期记忆、巡视计划与连接器面板。</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" align="center" valign="top">
-      <img src="docs/images/v0.3.17/zh/showcase-models.png" width="100%" alt="Wisle 0.3.17 重设计的模型设置页：支持 ChatGPT 订阅登录、DeepSeek 账号、DeepSeek API 与识图模型" /><br />
-      <strong>重设计的模型设置页</strong><br />
-      <sub>支持 ChatGPT 订阅直接登录、DeepSeek 内置目录、自定义模型提供商与独立识图模型。</sub>
-    </td>
-    <td width="50%" align="center" valign="top">
-      <img src="docs/images/v0.3.17/zh/showcase-approval.png" width="100%" alt="Wisle 0.3.17 最小化审批浮窗（浅色工具审批与深色计划审阅）及任务栏、托盘同步角标" /><br />
-      <strong>最小化审批浮窗与图标角标</strong><br />
-      <sub>不抢焦点处理后台工具审批与计划审阅，支持队列翻页、直接决策或跳转原会话。</sub>
+      <img src="docs/images/v0.3.17/en/showcase-bots.png" width="100%" alt="Wisle 0.3.17 Whale Bots workbench showing resident teammates in the sidebar and Home / Connectors / Chats / Files panel" /><br />
+      <strong>Whale Bots teammates</strong><br />
+      <sub>Resident teammates with dedicated home chats, long-term memory, scheduled look-arounds, and connectors.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
-      <img src="docs/images/v0.3.17/zh/showcase-appearance.png" width="100%" alt="Wisle 0.3.17 外观设置：深浅色模式、极简模式与 DeepSeek、Codex、Claude、午夜等多套双色皮肤" /><br />
-      <strong>多主题皮肤与原生玻璃材质</strong><br />
-      <sub>多套明暗配对皮肤、壁纸图库、40% 默认玻璃透明度与 Windows 11 原生窗口毛玻璃。</sub>
+      <img src="docs/images/v0.3.17/en/showcase-models.png" width="100%" alt="Wisle 0.3.17 redesigned Models settings page with ChatGPT subscription sign-in, DeepSeek Account, API providers, and Vision model" /><br />
+      <strong>Redesigned Models settings</strong><br />
+      <sub>Sign in with ChatGPT subscription credits, configure DeepSeek or custom API providers, and pick a vision model.</sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <img src="docs/images/v0.3.17/zh/showcase-ecosystem.png" width="100%" alt="Wisle 0.3.17 桌面启动器与手机远程海天画布扫码连接页" /><br />
-      <strong>Wisle 启动器与手机远程</strong><br />
-      <sub>启动器统一管理版本、CNB / GitHub 线路与 Magpie 组件；手机端扫码建立端到端加密连接。</sub>
+      <img src="docs/images/v0.3.17/en/showcase-approval.png" width="100%" alt="Wisle 0.3.17 minimized approval popup in light and dark themes with taskbar and tray badges" /><br />
+      <strong>Minimized approval popup and badges</strong><br />
+      <sub>Approve, deny, or review plans without stealing focus, with queue paging and one-click session jump.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/images/v0.3.17/en/showcase-appearance.png" width="100%" alt="Wisle 0.3.17 Appearance settings showing minimal mode, color schemes, and paired DeepSeek, Codex, Claude, and Midnight themes" /><br />
+      <strong>Themes and native window materials</strong><br />
+      <sub>Paired light and dark themes, wallpaper gallery, 40% default glass opacity, and Windows 11 acrylic.</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/images/v0.3.17/en/showcase-ecosystem.png" width="100%" alt="Wisle 0.3.17 desktop launcher and mobile remote QR connection screen" /><br />
+      <strong>Wisle Launcher and mobile remote</strong><br />
+      <sub>Manage versions, GitHub / CNB routes, and Magpie from the launcher; pair your phone with one scan.</sub>
     </td>
   </tr>
 </table>
 
 ---
 
-## 下载安装
+## Download
 
-| 平台 | 版本 | GitHub Releases | 国内镜像（CNB） |
+| Platform | Version | GitHub Releases | CNB mirror |
 | --- | --- | --- | --- |
-| **Windows 10 / 11**（x64） | `v0.3.17` | [Wisle-Setup-0.3.17.exe](https://github.com/ChisaAlter/Wisle/releases/download/v0.3.17/Wisle-Setup-0.3.17.exe) | [CNB 下载](https://cnb.cool/ayasealter/WhaleIsle/-/releases/download/v0.3.17/Wisle-Setup-0.3.17.exe) |
-| **macOS 14+**（Apple Silicon） | `v0.3.17` | [Wisle-0.3.17-mac-arm64.dmg](https://github.com/ChisaAlter/Wisle/releases/download/v0.3.17/Wisle-0.3.17-mac-arm64.dmg) | [CNB 下载](https://cnb.cool/ayasealter/WhaleIsle/-/releases/download/v0.3.17/Wisle-0.3.17-mac-arm64.dmg) |
-| **Android 8.0+**（独立发布） | `v0.3.11` | [Whale-Isle-0.3.11-android.apk](https://github.com/ChisaAlter/Wisle/releases/download/android-v0.3.11/Whale-Isle-0.3.11-android.apk) | [CNB 下载](https://cnb.cool/ayasealter/WhaleIsle/-/releases/download/android-v0.3.11/Whale-Isle-0.3.11-android.apk) |
+| **Windows 10 / 11** (x64) | `v0.3.17` | [Wisle-Setup-0.3.17.exe](https://github.com/ChisaAlter/Wisle/releases/download/v0.3.17/Wisle-Setup-0.3.17.exe) | [CNB](https://cnb.cool/ayasealter/WhaleIsle/-/releases/download/v0.3.17/Wisle-Setup-0.3.17.exe) |
+| **macOS 14+** (Apple Silicon) | `v0.3.17` | [Wisle-0.3.17-mac-arm64.dmg](https://github.com/ChisaAlter/Wisle/releases/download/v0.3.17/Wisle-0.3.17-mac-arm64.dmg) | [CNB](https://cnb.cool/ayasealter/WhaleIsle/-/releases/download/v0.3.17/Wisle-0.3.17-mac-arm64.dmg) |
+| **Android 8.0+** (separate release) | `v0.3.11` | [Whale-Isle-0.3.11-android.apk](https://github.com/ChisaAlter/Wisle/releases/download/android-v0.3.11/Whale-Isle-0.3.11-android.apk) | [CNB](https://cnb.cool/ayasealter/WhaleIsle/-/releases/download/android-v0.3.11/Whale-Isle-0.3.11-android.apk) |
 
 > [!NOTE]
-> 桌面安装包当前未签名；macOS 首次打开请右键应用并选择「打开」。所有正式发布页均附 `SHA512SUMS.txt` 校验清单。Windows 11 窗口毛玻璃需要 22H2 或更新版本。旧版 `Whale Isle` 覆盖升级自动保留全部会话与配置。
+> Desktop installers are currently unsigned. On macOS, right-click the app and select Open on first launch. Every release ships with a `SHA512SUMS.txt` checksum manifest. Windows 11 window acrylic requires Windows 11 22H2 or later. Upgrading in place from previous `Whale Isle` releases keeps all sessions and settings intact.
 
-### 快速开始
+### Quick start
 
-1. 安装并启动 Wisle 桌面端（可通过启动器管理版本、更新线路、配置导入与 Magpie 组件）。
-2. 打开 **设置 → 模型** 登录 ChatGPT 订阅或配置模型 API 服务，模型调用费用由所选服务商收取。
-3. 选择本机目录（或通过 SSH 挂载远程目录），新建会话即可开始协作。
-4. 按需启用扩展能力：**设置 → 界面设置 / 插件管理** 开启 Project、大肥鱼队友与 ACP 外部智能体，**设置 → 远程** 开启手机扫码配对。
+1. Install and launch Wisle (use the launcher to manage versions, download routes, imports, and Magpie).
+2. Open **Settings → Models** to sign in with ChatGPT or configure your API provider. Model usage is billed by your chosen provider.
+3. Pick a local folder or mount an SSH remote workspace, then start a new conversation.
+4. Enable optional capabilities as needed: **Settings → Interface / Plugins** for Project, Whale Bots, and ACP external agents, and **Settings → Remote** for QR pairing.
 
 ---
 
-## 快捷键与常见问题
+## Shortcuts and FAQ
 
 <details>
-<summary><strong>常用快捷键</strong></summary>
+<summary><strong>Common shortcuts</strong></summary>
 
-| 快捷键 | 功能 |
+| Shortcut | Action |
 | --- | --- |
-| `Ctrl+N` / `Cmd+N` | 新建会话 |
-| `Ctrl+\` / `Cmd+\` | 展开或收起右侧工作台栏 |
-| `` Ctrl+` `` / `` Cmd+` `` | 展开或收起底部终端抽屉 |
-| `Ctrl+Alt+,` / `Cmd+,` | 打开设置 |
-| `Esc` | 关闭弹窗或静默收起审批浮窗（不拒绝审批） |
+| `Ctrl+N` / `Cmd+N` | New session |
+| `Ctrl+\` / `Cmd+\` | Toggle right workbench sidebar |
+| `` Ctrl+` `` / `` Cmd+` `` | Toggle bottom terminal drawer |
+| `Ctrl+Alt+,` / `Cmd+,` | Open settings |
+| `Esc` | Close dialog or snooze the approval popup without rejecting |
 
 </details>
 
 <details>
-<summary><strong>常见问题（FAQ）</strong></summary>
+<summary><strong>Frequently asked questions</strong></summary>
 
-- **软件是否收费？**
-  Wisle 基于 MIT 协议免费开源；模型 API 费用由你自行配置的模型服务商收取。
-- **数据保存在哪里，从旧版升级会丢失吗？**
-  Windows 位于 `%APPDATA%\Deepseek-Harness-Desktop`，macOS 位于 `~/Library/Application Support/Deepseek-Harness-Desktop`，覆盖安装保留全部数据与历史路径兼容。桌面端不读取官方 `~/.dsh`，可在启动器「导入」页只读导入其中的技能、MCP 与设置。
-- **和官方 `dsh web` 有什么区别？**
-  核心会话与运行时与上游钉版一致；桌面端额外提供启动器、增量更新、工作区文件与 Diff、Git 标题栏操作、内嵌终端、SSH 远程工作区、Project 与大肥鱼队友、最小化审批浮窗、手机远程、内置插件市场、外观主题与用量统计。
-- **如何升级？**
-  更新中心在后台检查并下载新版，自动选择增量或完整包并支持断点续传；准备就绪后在 **设置 → 关于**、系统托盘或启动器点击「安装并重启」。更新下载支持在设置中单独配置 HTTP 代理。
+- **Does Wisle cost money?**
+  The app is free and open source under the MIT license. Your model provider charges for API usage.
+- **Where is my data stored, and do upgrades keep it?**
+  Data lives in `%APPDATA%\Deepseek-Harness-Desktop` on Windows and `~/Library/Application Support/Deepseek-Harness-Desktop` on macOS, and stays intact across in-place upgrades. Wisle does not read the official `~/.dsh` directory; use the launcher's Import tab to bring over skills, MCP servers, and settings read-only.
+- **How is it different from the official `dsh web`?**
+  Core conversation and runtime behavior match the pinned upstream release. The desktop client adds the launcher, resumable delta updates, workspace files and diffs, titlebar Git controls, an integrated terminal, SSH remote workspaces, Project and Whale Bots, minimized approval popups, mobile remote, a built-in marketplace, themes, and usage statistics.
+- **How do I update?**
+  The update center checks and downloads releases in the background, picks incremental or full packages automatically, and resumes interrupted transfers. Click Install and restart from **Settings → About**, the tray menu, or the launcher. You can also configure a dedicated HTTP proxy for update downloads.
 
 </details>
 
 ---
 
-## 从源码运行
+## Run from source
 
-需要 Git 与 Node.js 24.9+（CI 固定版本见 [.nvmrc](.nvmrc)）。源码启动前请先退出已安装版本及其托盘进程，两者共用单实例锁。
+Requires Git and Node.js 24.9+ (CI pins the exact version in [.nvmrc](.nvmrc)). Quit the installed app and its tray process before running from source because both share a single-instance lock.
 
 ```shell
 git clone https://github.com/ChisaAlter/Wisle.git
@@ -187,36 +187,36 @@ npm start
 ```
 
 <details>
-<summary><strong>仓库目录结构</strong></summary>
+<summary><strong>Repository layout</strong></summary>
 
-| 目录 | 职责 |
+| Path | Responsibility |
 | --- | --- |
-| `src/main`、`src/preload`、`src/renderer` | Electron 主进程、沙箱预加载、启动器、启动页与审批浮窗 |
-| `src/whale-ui` | Whale UI 交互页面运行时与组件库 |
-| `vendor/deepseek-harness` | 上游 DeepSeek Harness（钉版同步） |
-| `vendor/dsh-project`、`vendor/dsh-whale` 等 | 内置第一方插件（Project、大肥鱼队友、SSH 远程、悬浮面板、用量与 IM） |
-| `dsh-acp` | 内置 ACP 0.4.9 与 Agent Teams 适配包 |
-| `mobile/` | 原生 Android 客户端与移动端远程网页 |
-| `scripts/` | 构建、校验、打包与发布脚本 |
-| `docs/` | 产品手册、功能卡片、设计语言与维护文档 |
+| `src/main`, `src/preload`, `src/renderer` | Electron main process, sandboxed preloads, launcher, boot page, and approval popup |
+| `src/whale-ui` | Whale UI interactive page runtime and component library |
+| `vendor/deepseek-harness` | Upstream DeepSeek Harness (pinned and synced) |
+| `vendor/dsh-project`, `vendor/dsh-whale`, etc. | Bundled first-party plugins (Project, Whale Bots, SSH remote, live panels, usage, IM) |
+| `dsh-acp` | Bundled ACP 0.4.9 and Agent Teams integration |
+| `mobile/` | Native Android client and mobile web SPA |
+| `scripts/` | Build, verification, packaging, and release scripts |
+| `docs/` | Product handbook, feature cards, design language, and maintenance docs |
 
 </details>
 
 ---
 
-## 文档与社区
+## Documentation and community
 
-- [产品手册](docs/handbook/README.md) · [功能索引](docs/features/README.md) · [设计语言](docs/design-language.md)
-- [维护与开发文档](docs/maintenance/README.md) · [发布流程](docs/handbook/modules/release-process.md) · [贡献指南](CONTRIBUTING.md)
+- [Product handbook](docs/handbook/README.md) · [Feature index](docs/features/README.md) · [Design language](docs/design-language.md)
+- [Development guide](docs/maintenance/README.md) · [Release process](docs/handbook/modules/release-process.md) · [Contributing](CONTRIBUTING.en.md)
 
 <div align="center">
-  <img src="assets/wechat-group.png" width="168" alt="Wisle（鲸屿）微信交流群二维码" /><br />
-  <sub>扫码加入 Wisle（鲸屿）社区交流群</sub>
+  <img src="assets/wechat-group.png" width="168" alt="Wisle WeChat community QR code" /><br />
+  <sub>Scan to join the Wisle WeChat community</sub>
   <br /><br />
   <sub>
-    致谢 <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> ·
+    Thanks to <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> ·
     <a href="https://github.com/yetone/magpie">yetone / Magpie</a> ·
-    <a href="https://linux.do">Linux.do</a> 社区 ·
+    <a href="https://linux.do">Linux.do</a> ·
     <a href="LICENSE">MIT License</a>
   </sub>
 </div>
