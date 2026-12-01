@@ -217,14 +217,25 @@ async function performHandoffToCloud(ctx, payload) {
       fingerprint: captured.fingerprint,
       packBase64: captured.packBuffer.toString('base64'),
     });
+    const baseCommitSha = captured.baseSha || 'unborn';
+    const untrackedFiles = /** @type {any[]} */ ([]);
+    const stageBundleSha256 = crypto.createHash('sha256').update(
+      JSON.stringify({
+        baseCommitSha,
+        patchPayload: envelope,
+        untrackedFiles,
+      }),
+      'utf8',
+    ).digest('hex');
+
     const uploaded = await ctx.apiClient.uploadHandoff(ctx.session.serverOrigin, ctx.session.accessToken, spaceId, {
       logicalRepoKey: typeof payload.logicalRepoKey === 'string' && payload.logicalRepoKey.trim()
         ? payload.logicalRepoKey.trim()
         : path.basename(sourceCwd),
       branch: typeof payload.branch === 'string' && payload.branch.trim() ? payload.branch.trim() : 'HEAD',
-      baseCommitSha: captured.baseSha || 'unborn',
+      baseCommitSha,
       patchPayload: envelope,
-      bundleSha256: captured.bundleSha256,
+      bundleSha256: stageBundleSha256,
     });
     return {
       ok: true,

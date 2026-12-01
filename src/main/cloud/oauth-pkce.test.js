@@ -27,7 +27,7 @@ test('generates S256 PKCE verifier/challenge matching RFC 7636 and rejects repla
     spaceId: 'sp_1',
   });
   const parsedAuth = new URL(authUrl);
-  assert.equal(parsedAuth.pathname, '/api/v1/auth/oauth/authorize');
+  assert.equal(parsedAuth.pathname, '/auth/authorize');
   assert.equal(parsedAuth.searchParams.get('code_challenge_method'), 'S256');
   assert.equal(parsedAuth.searchParams.get('code_challenge'), pair.codeChallenge);
   assert.equal(parsedAuth.searchParams.get('space_id'), 'sp_1');

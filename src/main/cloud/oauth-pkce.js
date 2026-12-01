@@ -175,7 +175,7 @@ async function readTokenExchangeResponse(response) {
  */
 function buildAuthorizationUrl(params) {
   const origin = normalizeServerOrigin(params.serverOrigin);
-  const url = resolveOriginEndpoint(origin, params.authorizationEndpoint, '/api/v1/auth/oauth/authorize', 'authorizationEndpoint');
+  const url = resolveOriginEndpoint(origin, params.authorizationEndpoint, '/auth/authorize', 'authorizationEndpoint');
   url.searchParams.set('response_type', 'code');
   url.searchParams.set('client_id', params.clientId);
   url.searchParams.set('redirect_uri', params.redirectUri);

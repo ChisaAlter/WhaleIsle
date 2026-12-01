@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
@@ -98,8 +99,19 @@ test('cloud-runtime coordinates server switch, password sign-in, foreign device 
         return ok({ id: 'grant_remote_1' }, 201);
       }
       if (req.method === 'POST' && req.url === '/api/v1/spaces/sp_1/handoffs') {
+        const expectedCanonical = JSON.stringify({
+          baseCommitSha: body.baseCommitSha,
+          patchPayload: body.patchPayload,
+          untrackedFiles: body.untrackedFiles ?? [],
+        });
+        const computedSha = crypto.createHash('sha256').update(expectedCanonical, 'utf8').digest('hex');
+        if (body.bundleSha256 !== computedSha) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'Handoff bundleSha256 mismatch' } }));
+          return;
+        }
         const id = 'hoff_1';
-        handoffs.set(id, { id, ...body });
+        handoffs.set(id, { handoffId: id, untrackedFiles: [], ...body });
         return ok({ handoffId: id, ...body }, 201);
       }
       if (req.method === 'GET' && req.url === '/api/v1/spaces/sp_1/handoffs/hoff_1') {

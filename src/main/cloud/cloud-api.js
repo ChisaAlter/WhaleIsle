@@ -1,8 +1,10 @@
 'use strict';
 
 const { spawn } = require('node:child_process');
+const crypto = require('node:crypto');
 const path = require('node:path');
 const { killProcessTree, spawnTreeOptions } = require('../../shared/process-tree');
+const { constantTimeEqual } = require('../../shared/secret');
 const { createCloudError, errorMessageOf, isPlainObject, normalizeNonEmptyId, normalizeServerOrigin } = require('./crypto-envelope');
 
 const MAX_BUILD_OUTPUT_BYTES = 512 * 1024;
@@ -274,10 +276,23 @@ function optionalStr(obj, key) {
 
 /**
  * Decode JSON `wisle-git-pack-v1` envelope stored in `patchPayload`.
+ * Verifies outer `stageHandoff` canonical SHA-256 when present and returns inner
+ * Git packfile SHA-256 (`envelope.bundleSha256`) for `restoreToWorktree`.
  * @param {Record<string, any>} remoteSnapshot
  * @param {string} trimmed
  */
 function decodeJsonPatchPayload(remoteSnapshot, trimmed) {
+  if (typeof remoteSnapshot.bundleSha256 === 'string' && typeof remoteSnapshot.baseCommitSha === 'string') {
+    const canonicalOuter = JSON.stringify({
+      baseCommitSha: remoteSnapshot.baseCommitSha,
+      patchPayload: remoteSnapshot.patchPayload ?? trimmed,
+      untrackedFiles: Array.isArray(remoteSnapshot.untrackedFiles) ? remoteSnapshot.untrackedFiles : [],
+    });
+    const computedOuter = crypto.createHash('sha256').update(canonicalOuter, 'utf8').digest('hex');
+    if (!constantTimeEqual(computedOuter, remoteSnapshot.bundleSha256)) {
+      throw createCloudError('HANDOFF_DIGEST_MISMATCH', 'Staged handoff canonical bundleSha256 mismatch');
+    }
+  }
   let envelope;
   try {
     envelope = JSON.parse(trimmed);
@@ -289,7 +304,7 @@ function decodeJsonPatchPayload(remoteSnapshot, trimmed) {
   }
   return {
     packBuffer: Buffer.from(envelope.packBase64, 'base64'),
-    bundleSha256: optionalStr(remoteSnapshot, 'bundleSha256') ?? optionalStr(envelope, 'bundleSha256'),
+    bundleSha256: optionalStr(envelope, 'bundleSha256') ?? optionalStr(remoteSnapshot, 'bundleSha256'),
     snapshotCommitSha: optionalStr(envelope, 'snapshotCommitSha'),
     refName: optionalStr(envelope, 'refName'),
     expectedBaseSha: optionalStr(envelope, 'baseSha') ?? null,

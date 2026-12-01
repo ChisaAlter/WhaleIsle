@@ -76,6 +76,29 @@ function classifyTerminalDisconnect(closeCode, closeReason, errorCode = '') {
 }
 
 /**
+ * Format a `device.pong` frame matching `Wisle-Cloud` `TunnelFrameSchema`:
+ * `{ type: 'device.pong', seq?: int, tsMs: number, activeJobs: int }`.
+ * @param {Record<string, any>} frame
+ * @param {unknown} activeList
+ * @returns {Record<string, any>}
+ */
+function buildDevicePongFrame(frame, activeList) {
+  const tsMs = typeof frame.tsMs === 'number'
+    ? frame.tsMs
+    : (typeof frame.ts === 'number' ? frame.ts : Date.now());
+  /** @type {Record<string, any>} */
+  const pong = {
+    type: 'device.pong',
+    tsMs,
+    activeJobs: Array.isArray(activeList) ? activeList.length : 0,
+  };
+  if (Number.isInteger(frame.seq)) {
+    pong.seq = frame.seq;
+  }
+  return pong;
+}
+
+/**
  * Outbound WSS device tunnel client connecting to `/api/v1/devices/tunnel`.
  * Handles backoff reconnect, `tombstone` & `stopped(update-required)` persistence,
  * `device.ping` -> `device.pong` active task reporting, and gated `rpc.request` dispatch.
@@ -277,11 +300,7 @@ function createTunnelClient(options) {
     }
 
     if (frame.type === 'device.ping') {
-      sendFrame({
-        type: 'device.pong',
-        ts: frame.ts || Date.now(),
-        activeJobs: options.dispatcher.activeShellWork(),
-      });
+      sendFrame(buildDevicePongFrame(frame, options.dispatcher.activeShellWork()));
       return;
     }
 

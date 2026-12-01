@@ -251,10 +251,14 @@ test('tunnel client reconnects with backoff and persists terminal tombstone and 
       sockets[0].receiveFromServer({ type: 'device.hello_ack' });
       assert.equal(client.getState().connected, true);
 
-      // Ping returns pong carrying activeJobs.
-      sockets[0].receiveFromServer({ type: 'device.ping', ts: 42 });
-      assert.equal(sockets[0].sent[1].type, 'device.pong');
-      assert.equal(sockets[0].sent[1].activeJobs.length, 1);
+      // Ping returns pong matching Wisle-Cloud TunnelFrameSchema (integer activeJobs + tsMs + seq).
+      sockets[0].receiveFromServer({ type: 'device.ping', seq: 7, tsMs: 42 });
+      assert.deepEqual(sockets[0].sent[1], {
+        type: 'device.pong',
+        seq: 7,
+        tsMs: 42,
+        activeJobs: 1,
+      });
 
       // RPC request replies with rpc.response.
       sockets[0].receiveFromServer({ type: 'rpc.request', rpcId: 'r1', method: 'fs.read' });
