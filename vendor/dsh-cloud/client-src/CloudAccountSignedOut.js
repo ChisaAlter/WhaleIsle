@@ -54,15 +54,31 @@ export function CloudAccountSignedOut({ state, cloudStore, t }) {
   const [email, setEmail] = React.useState('');
   const [secretInput, setSecretInput] = React.useState('');
   const [displayName, setDisplayName] = React.useState('');
+  const lastExternalModeRef = React.useRef(state.serverMode || 'official');
+  const lastExternalOriginRef = React.useRef(typeof state.serverOrigin === 'string' ? state.serverOrigin : '');
 
   React.useEffect(() => {
-    if (state.serverMode) setServerMode(state.serverMode);
-    if (typeof state.serverOrigin === 'string') setServerOrigin(state.serverOrigin);
+    if (state.serverMode && state.serverMode !== lastExternalModeRef.current) {
+      lastExternalModeRef.current = state.serverMode;
+      setServerMode(state.serverMode);
+    }
+    if (typeof state.serverOrigin === 'string' && state.serverOrigin !== lastExternalOriginRef.current) {
+      lastExternalOriginRef.current = state.serverOrigin;
+      setServerOrigin(state.serverOrigin);
+    }
   }, [state.serverMode, state.serverOrigin]);
 
   React.useEffect(() => {
     let active = true;
-    const origin = (serverOrigin || state.serverOrigin || '').trim();
+    const trimmedInputOrigin = serverOrigin.trim();
+    if (serverMode === 'self-hosted' && !trimmedInputOrigin) {
+      setLocalProviders([]);
+      return () => { active = false; };
+    }
+    const fallbackOrigin = serverMode === state.serverMode && typeof state.serverOrigin === 'string'
+      ? state.serverOrigin.trim()
+      : '';
+    const origin = trimmedInputOrigin || fallbackOrigin;
     const opts = origin ? { serverOrigin: origin } : undefined;
     const load = async () => {
       try {
@@ -79,14 +95,19 @@ export function CloudAccountSignedOut({ state, cloudStore, t }) {
     };
     void load();
     return () => { active = false; };
-  }, [cloudStore, serverMode, state.serverOrigin]);
+  }, [cloudStore, serverMode, state.serverMode, state.serverOrigin]);
 
   const switchMode = (nextMode) => {
     setServerMode(nextMode);
-    void cloudStore.setServer({
-      mode: nextMode,
-      ...(nextMode === 'self-hosted' && serverOrigin.trim() ? { serverOrigin: serverOrigin.trim() } : {}),
-    });
+    cloudStore.clearFeedback?.();
+    if (nextMode === 'official') {
+      void cloudStore.setServer({ mode: 'official' });
+      return;
+    }
+    const trimmed = serverOrigin.trim();
+    if (state.serverMode === 'official' && trimmed === String(state.serverOrigin || '').trim()) {
+      setServerOrigin('');
+    }
   };
 
   const applyServer = () => {
@@ -116,7 +137,8 @@ export function CloudAccountSignedOut({ state, cloudStore, t }) {
   };
 
   const stateProviders = Array.isArray(state.authProviders) ? state.authProviders : [];
-  const authProviders = stateProviders.length > 0 ? stateProviders : localProviders;
+  const sameServerContext = serverMode === (state.serverMode || 'official');
+  const authProviders = sameServerContext && stateProviders.length > 0 ? stateProviders : localProviders;
 
   const handlePasswordSubmit = (event) => {
     if (event && typeof event.preventDefault === 'function') event.preventDefault();

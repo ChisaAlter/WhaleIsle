@@ -10,17 +10,12 @@
 
 import muxPkg from '../../../src/shared/cloud-multiplexer/index.js';
 import { isDeviceBlocked, normalizeDeviceState, resolveCloudBridge } from './cloud-store.js';
+import {
+  createHarnessRpcBackend,
+  trimTrailingSlashes,
+} from './harness-rpc-backend.js';
 
 const { createWisleCloudMultiplexer, decodeCloudId } = muxPkg;
-
-/**
- * Strip trailing slashes from an origin / proxy base URL.
- * @param {string} url
- * @returns {string}
- */
-function trimTrailingSlashes(url) {
-  return String(url || '').replace(/\/+$/, '');
-}
 
 /**
  * Resolve active Space ID fallback from state.
@@ -76,111 +71,42 @@ export function createTargetResolver(getState) {
 }
 
 /**
- * Parse SSE lines (`data: {...}\n\n`) from a fetch ReadableStream into async frames.
- * @param {ReadableStream<Uint8Array>} body
- * @param {AbortSignal} signal
+ * Build a Harness HTTP + `/api/remote.mux` WS backend descriptor.
+ * Defaults to `credentials: 'omit'` + `wisle.v1` when `spaceId` is set, and `credentials: 'include'` for local fallback.
+ * @param {{
+ *   spaceId: string | null,
+ *   baseUrl: string,
+ *   credentials?: 'include' | 'omit' | 'same-origin',
+ *   wsProtocols?: string[],
+ *   isAvailable: () => boolean,
+ *   fetchImpl?: typeof fetch,
+ *   wsFactory?: (url: string, protocols?: string[]) => any,
+ *   locationObj?: any,
+ * }} params
  */
-async function* readSseFrames(body, signal) {
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-  try {
-    while (!signal?.aborted) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      let idx = buffer.indexOf('\n\n');
-      while (idx !== -1) {
-        const chunk = buffer.slice(0, idx);
-        buffer = buffer.slice(idx + 2);
-        const data = chunk
-          .split('\n')
-          .filter((line) => line.startsWith('data:'))
-          .map((line) => line.slice(5).trimStart())
-          .join('');
-        if (data) {
-          yield JSON.parse(data);
-        }
-        idx = buffer.indexOf('\n\n');
-      }
-    }
-  } finally {
-    await reader.cancel().catch(() => { /* stream already closed */ });
-  }
-}
-
-/**
- * Build a lightweight browser HTTP+SSE backend descriptor pointed at `${proxyBaseUrl}/spaces/${spaceId}`
- * or local `/api` fallback. Never transmits cloud tokens from browser memory.
- * @param {{ spaceId: string | null, baseUrl: string, isAvailable: () => boolean, fetchImpl?: typeof fetch }} params
- */
-export function createHttpBackendDescriptor({ spaceId, baseUrl, isAvailable, fetchImpl = globalThis.fetch }) {
-  const root = trimTrailingSlashes(baseUrl);
-  const apiFetch = typeof fetchImpl === 'function' ? fetchImpl.bind(globalThis) : null;
-
-  return {
-    spaceId,
-    isAvailable,
-    fetch(input, init) {
-      if (!apiFetch) return Promise.reject(new Error('fetch is unavailable'));
-      const raw = typeof input === 'string' ? input : String(input || '');
-      const clean = raw.replace(/^\/+/, '');
-      const url = root ? `${root}/${clean}` : `/${clean}`;
-      return apiFetch(url, { ...init, credentials: 'omit' });
-    },
-    rpc: {
-      async call(channel, endpoint, payload, opts) {
-        if (!apiFetch) return { ok: false, error: { message: 'fetch is unavailable' } };
-        const cleanEndpoint = String(endpoint || '').replace(/^\/+/, '');
-        const base = trimTrailingSlashes(String(channel || '/api'));
-        const url = root ? `${root}${base.startsWith('/') ? base : `/${base}`}/${cleanEndpoint}` : `${base}/${cleanEndpoint}`;
-        const res = await apiFetch(url, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(payload === undefined ? {} : payload),
-          credentials: 'omit',
-          signal: opts?.signal,
-        });
-        return res.json();
-      },
-      open(channel, endpoint, payload, signal) {
-        return (async function* streamGenerator() {
-          if (!apiFetch) return;
-          const cleanEndpoint = String(endpoint || '').replace(/^\/+/, '');
-          const base = trimTrailingSlashes(String(channel || '/api'));
-          const url = root ? `${root}${base.startsWith('/') ? base : `/${base}`}/${cleanEndpoint}` : `${base}/${cleanEndpoint}`;
-          const res = await apiFetch(url, {
-            method: 'POST',
-            headers: {
-              'content-type': 'application/json',
-              accept: 'text/event-stream',
-            },
-            body: JSON.stringify(payload === undefined ? {} : payload),
-            credentials: 'omit',
-            signal,
-          });
-          if (!res.ok || !res.body) {
-            throw new Error(`Stream ${cleanEndpoint} failed (${res.status})`);
-          }
-          yield* readSseFrames(res.body, signal);
-        }());
-      },
-    },
-  };
+export function createHttpBackendDescriptor(params) {
+  return createHarnessRpcBackend(params);
 }
 
 /**
  * Wrap pre-existing window transport hooks as a multiplexer local backend descriptor.
+ * When `originalTransport` is omitted (standard Electron / web boot before transport hook),
+ * preserves `credentials: 'include'` and speaks Harness JSON RPC + `/api/remote.mux` WS.
  * @param {any} originalTransport
  * @param {any} originalFileUpload
  * @param {typeof fetch} [fetchImpl]
+ * @param {(url: string, protocols?: string[]) => any} [wsFactory]
+ * @param {any} [locationObj]
  */
-function buildLocalBackend(originalTransport, originalFileUpload, fetchImpl) {
-  const fallback = createHttpBackendDescriptor({
+function buildLocalBackend(originalTransport, originalFileUpload, fetchImpl, wsFactory, locationObj) {
+  const fallback = createHarnessRpcBackend({
     spaceId: null,
     baseUrl: '',
+    credentials: 'include',
     isAvailable: () => true,
     fetchImpl,
+    wsFactory,
+    locationObj,
   });
   return {
     isAvailable: () => true,
@@ -190,16 +116,21 @@ function buildLocalBackend(originalTransport, originalFileUpload, fetchImpl) {
     rpc: originalTransport && originalTransport.rpc
       ? originalTransport.rpc
       : fallback.rpc,
+    dispose: () => {
+      if (!originalTransport?.rpc) fallback.dispose();
+    },
   };
 }
 
 /**
- * Build cloud backend descriptors from current cloud state.
+ * Build cloud backend descriptors pointed at `${proxyBaseUrl}/${spaceId}/spaces/${spaceId}`
+ * so `cloud-proxy` strips `/cloud-proxy/<spaceId>` and forwards `/spaces/<spaceId>/api/*` + `/api/remote.mux`.
  * @param {Record<string, any>} state
  * @param {() => Record<string, any>} readState
  * @param {((spaceId: string, state: Record<string, any>) => any)} [customFactory]
+ * @param {{ fetchImpl?: typeof fetch, wsFactory?: (url: string, protocols?: string[]) => any }} [opts]
  */
-function buildCloudBackends(state, readState, customFactory) {
+function buildCloudBackends(state, readState, customFactory, opts = {}) {
   if (!state.signedIn || !state.proxyBaseUrl) return [];
   const spaceIds = new Set();
   if (typeof state.activeSpaceId === 'string' && state.activeSpaceId) {
@@ -215,9 +146,14 @@ function buildCloudBackends(state, readState, customFactory) {
     if (typeof customFactory === 'function') {
       descriptors.push(customFactory(spaceId, state));
     } else {
-      descriptors.push(createHttpBackendDescriptor({
+      const encodedSpace = encodeURIComponent(spaceId);
+      descriptors.push(createHarnessRpcBackend({
         spaceId,
-        baseUrl: `${baseRoot}/spaces/${encodeURIComponent(spaceId)}`,
+        baseUrl: `${baseRoot}/${encodedSpace}/spaces/${encodedSpace}`,
+        credentials: 'omit',
+        wsProtocols: ['wisle.v1'],
+        fetchImpl: opts.fetchImpl,
+        wsFactory: opts.wsFactory,
         isAvailable: () => {
           const cur = readState();
           return Boolean(
@@ -257,6 +193,7 @@ function restoreWindowGlobals(win, snapshot) {
  *   createLocalBackend?: (origTransport: any, origUpload: any) => any,
  *   createCloudBackend?: (spaceId: string, state: Record<string, any>) => any,
  *   fetchImpl?: typeof fetch,
+ *   wsFactory?: (url: string, protocols?: string[]) => any,
  * }} [options]
  */
 export function bootstrapCloudMultiplexer(options = {}) {
@@ -269,7 +206,7 @@ export function bootstrapCloudMultiplexer(options = {}) {
       isActive: () => false,
       getMux: () => null,
       sync: async () => false,
-      dispose: () => {},
+      dispose: () => undefined,
     };
   }
 
@@ -282,12 +219,18 @@ export function bootstrapCloudMultiplexer(options = {}) {
 
   let latestState = store ? store.getSnapshot() : { signedIn: false, proxyBaseUrl: null, deviceState: normalizeDeviceState('unpaired') };
   let mux = null;
+  let activeLocalBackend = null;
+  let activeCloudBackends = [];
   let attachedSignature = '';
   let disposed = false;
   /** @type {(() => void) | null} */
   let offCloud = null;
 
-  const getEffectiveState = () => (store ? store.getSnapshot() : latestState);
+  const getEffectiveState = () => {
+    if (!store) return latestState;
+    const snap = store.getSnapshot();
+    return snap.loaded ? snap : latestState;
+  };
 
   const triggerReconnect = () => {
     const conn = (typeof options.getConnection === 'function' ? options.getConnection() : null) || options.connection || null;
@@ -309,13 +252,34 @@ export function bootstrapCloudMultiplexer(options = {}) {
     return `${state.activeSpaceId || ''}|${trimTrailingSlashes(state.proxyBaseUrl)}|${spaceIds.join(',')}`;
   };
 
+  const disposeBackends = (list) => {
+    for (const item of list) {
+      try {
+        item?.dispose?.();
+      } catch {
+        /* Ignore backend disposer error. */
+      }
+    }
+  };
+
   const attachMux = (state) => {
-    const cloudList = buildCloudBackends(state, getEffectiveState, options.createCloudBackend);
+    const cloudList = buildCloudBackends(state, getEffectiveState, options.createCloudBackend, {
+      fetchImpl: options.fetchImpl,
+      wsFactory: options.wsFactory,
+    });
     const primary = cloudList[0] || null;
     if (!mux) {
       const localBackend = typeof options.createLocalBackend === 'function'
         ? options.createLocalBackend(original.transport, original.fileUpload)
-        : buildLocalBackend(original.transport, original.fileUpload, options.fetchImpl);
+        : buildLocalBackend(
+          original.transport,
+          original.fileUpload,
+          options.fetchImpl,
+          options.wsFactory,
+          win?.location,
+        );
+      activeLocalBackend = localBackend;
+      activeCloudBackends = cloudList;
       mux = createWisleCloudMultiplexer({
         local: localBackend,
         cloud: primary,
@@ -340,20 +304,31 @@ export function bootstrapCloudMultiplexer(options = {}) {
             }
             return response;
           },
-          open: (channel, endpoint, payload, signal) => muxRpc.open(channel, endpoint, payload, signal),
+          open: (channel, endpoint, payload, signal, uplink) => muxRpc.open(channel, endpoint, payload, signal, uplink),
         };
         win.__DSH_TRANSPORT__ = { ...(original.transport || {}), rpc: wrappedRpc };
         win.__DSH_FILE_UPLOAD__ = mux.fileUpload;
       }
       return;
     }
+    const prevClouds = activeCloudBackends;
+    activeCloudBackends = cloudList;
     mux.setCloud(primary, cloudList);
+    disposeBackends(prevClouds);
   };
 
   const detachMux = () => {
     if (!mux) return false;
     mux.dispose();
     mux = null;
+    disposeBackends(activeCloudBackends);
+    activeCloudBackends = [];
+    try {
+      activeLocalBackend?.dispose?.();
+    } catch {
+      /* Ignore local backend disposer error. */
+    }
+    activeLocalBackend = null;
     attachedSignature = '';
     restoreWindowGlobals(win, original);
     return true;

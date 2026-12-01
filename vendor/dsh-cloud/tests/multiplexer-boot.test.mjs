@@ -345,3 +345,136 @@ test('multiplexer-boot triggers connection.reconnect() on mount, Space switch, d
   boot.dispose();
   store.dispose();
 });
+
+function createMockMuxWebSocket(url, protocols, socketsOut) {
+  const listeners = new Map();
+  const sentFrames = [];
+  const socket = {
+    url,
+    protocols,
+    sentFrames,
+    readyState: 0,
+    addEventListener(type, fn) {
+      const list = listeners.get(type) || [];
+      list.push(fn);
+      listeners.set(type, list);
+    },
+    removeEventListener(type, fn) {
+      const list = listeners.get(type) || [];
+      listeners.set(type, list.filter((f) => f !== fn));
+    },
+    send(raw) {
+      sentFrames.push(JSON.parse(raw));
+    },
+    close() {
+      socket.readyState = 3;
+      for (const fn of [...(listeners.get('close') || [])]) fn({});
+    },
+    emitOpen() {
+      socket.readyState = 1;
+      for (const fn of [...(listeners.get('open') || [])]) fn({});
+    },
+    emitMessage(obj) {
+      for (const fn of [...(listeners.get('message') || [])]) fn({ data: JSON.stringify(obj) });
+    },
+  };
+  socketsOut.push(socket);
+  queueMicrotask(() => socket.emitOpen());
+  return socket;
+}
+
+test('multiplexer-boot uses credentials:include + Harness envelopes + shared /api/remote.mux WS locally and /{space}/spaces/{space} + wisle.v1 in cloud', async () => {
+  const httpRequests = [];
+  const sockets = [];
+  const fakeWin = {
+    location: { protocol: 'http:', host: '127.0.0.1:41901' },
+  };
+  const mock = createMockCloudApi({
+    signedIn: true,
+    user: { id: 'usr-live' },
+    activeSpaceId: 'sp-alpha',
+    spaces: [{ spaceId: 'sp-alpha', name: 'Alpha' }],
+    deviceState: { state: 'active', canConnect: true, deviceId: 'dev-1', reason: null },
+    proxyBaseUrl: 'http://127.0.0.1:41900/cloud-proxy',
+  });
+  const store = createCloudStore({ cloudApi: mock.api });
+  const boot = bootstrapCloudMultiplexer({
+    cloudStore: store,
+    cloudApi: mock.api,
+    windowObj: fakeWin,
+    fetchImpl: async (url, init = {}) => {
+      const parsedBody = typeof init.body === 'string' ? JSON.parse(init.body) : init.body;
+      httpRequests.push({ url, credentials: init.credentials, body: parsedBody });
+      if (String(url).startsWith('http://127.0.0.1:41900/cloud-proxy/sp-alpha/spaces/sp-alpha/api/session/list')) {
+        return new Response(JSON.stringify({
+          type: 'server-response',
+          rpcId: parsedBody.rpcId,
+          result: { ok: true, value: { items: [{ sessionId: 'c-1', updatedAt: 200, running: false, blank: false }] } },
+        }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      if (String(url) === '/api/session/list') {
+        return new Response(JSON.stringify({
+          type: 'server-response',
+          rpcId: parsedBody.rpcId,
+          result: { ok: true, value: { items: [{ sessionId: 'l-1', updatedAt: 100, running: false, blank: false }] } },
+        }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      return new Response(JSON.stringify({ ok: true, value: { ok: true } }), { status: 200 });
+    },
+    wsFactory: (url, protocols) => createMockMuxWebSocket(url, protocols, sockets),
+  });
+
+  await store.start();
+  await boot.sync();
+  assert.equal(boot.isActive(), true);
+
+  // 1) Unary session/list routes BOTH local (credentials:'include') and cloud (/sp-alpha/spaces/sp-alpha, credentials:'omit')
+  const listRes = await fakeWin.__DSH_TRANSPORT__.rpc.call('/api', 'session/list', { args: {} });
+  assert.equal(listRes.ok, true);
+  assert.deepEqual(listRes.value.items.map((i) => i.sessionId), ['cloud:sp-alpha:c-1', 'l-1']);
+
+  const localHttp = httpRequests.find((r) => r.url === '/api/session/list');
+  const cloudHttp = httpRequests.find((r) => r.url === 'http://127.0.0.1:41900/cloud-proxy/sp-alpha/spaces/sp-alpha/api/session/list');
+  assert.equal(localHttp.credentials, 'include');
+  assert.equal(localHttp.body.type, 'client-request');
+  assert.equal(localHttp.body.method, 'session/list');
+  assert.equal(cloudHttp.credentials, 'omit');
+  assert.equal(cloudHttp.body.type, 'client-request');
+  assert.equal(cloudHttp.body.method, 'session/list');
+
+  // 2) Streaming $events uses shared WebSocket /api/remote.mux locally and /cloud-proxy/<sp>/spaces/<sp>/api/remote.mux with wisle.v1 in cloud
+  const ac = new AbortController();
+  const eventsIter = fakeWin.__DSH_TRANSPORT__.rpc.open('/api', '$events', { args: {} }, ac.signal)[Symbol.asyncIterator]();
+  const followIter = fakeWin.__DSH_TRANSPORT__.rpc.open('/api', 'sessionStatus/follow', { args: {} }, ac.signal)[Symbol.asyncIterator]();
+  await new Promise((r) => setTimeout(r, 15));
+
+  // Verify NEVER sent HTTP POST /api/$events
+  assert.equal(httpRequests.some((r) => String(r.url).includes('$events')), false);
+
+  const localWs = sockets.find((s) => s.url === 'ws://127.0.0.1:41901/api/remote.mux');
+  const cloudWs = sockets.find((s) => s.url === 'ws://127.0.0.1:41900/cloud-proxy/sp-alpha/spaces/sp-alpha/api/remote.mux');
+  assert.ok(localWs);
+  assert.ok(cloudWs);
+  assert.equal(localWs.protocols, undefined);
+  assert.deepEqual(cloudWs.protocols, ['wisle.v1']);
+
+  // Multiple local logical streams reuse the single /api/remote.mux WebSocket (Token 1-socket limit)
+  assert.equal(sockets.filter((s) => s.url === 'ws://127.0.0.1:41901/api/remote.mux').length, 1);
+  assert.equal(localWs.sentFrames.some((f) => f.type === 'open' && f.endpoint === '$events'), true);
+  assert.equal(localWs.sentFrames.some((f) => f.type === 'open' && f.endpoint === 'sessionStatus/follow'), true);
+  const localEvOpen = localWs.sentFrames.find((f) => f.endpoint === '$events');
+  const cloudEvOpen = cloudWs.sentFrames.find((f) => f.endpoint === '$events');
+  assert.ok(localEvOpen && cloudEvOpen);
+
+  localWs.emitMessage({ type: 'item', streamId: localEvOpen.streamId, value: { type: 'ready', clientId: 'loc-1', host: { home: 'C:\\' } } });
+  cloudWs.emitMessage({ type: 'item', streamId: cloudEvOpen.streamId, value: { type: 'ready', clientId: 'cld-1', host: { home: '/s' } } });
+  const readyFrame = (await eventsIter.next()).value;
+  assert.equal(readyFrame.type, 'ready');
+  assert.equal(readyFrame.clientId, 'loc-1');
+
+  ac.abort();
+  await eventsIter.return?.();
+  await followIter.return?.();
+  boot.dispose();
+  store.dispose();
+});

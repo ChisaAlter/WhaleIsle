@@ -3775,10 +3775,472 @@ function createCloudStore(options = {}) {
 
 // client-src/multiplexer-boot.js
 var import_cloud_multiplexer = __toESM(require_cloud_multiplexer(), 1);
-var { createWisleCloudMultiplexer, decodeCloudId } = import_cloud_multiplexer.default;
+
+// client-src/harness-rpc-backend.js
+var nextIdCounter = 0;
 function trimTrailingSlashes(url) {
   return String(url || "").replace(/\/+$/, "");
 }
+function nextCorrelationId() {
+  const cryptoObj = globalThis.crypto;
+  if (cryptoObj && typeof cryptoObj.randomUUID === "function") {
+    return cryptoObj.randomUUID();
+  }
+  nextIdCounter += 1;
+  return `wisle-${Date.now()}-${nextIdCounter}`;
+}
+function createMarkedStreamError(message, marker) {
+  const err = (
+    /** @type {Error & { code?: string, details?: any, dshRemoteStreamFailure?: any }} */
+    new Error(message)
+  );
+  err.code = marker.kind === "remote" ? marker.code : "gateway/carrier-lost";
+  if (marker.kind === "remote") err.details = marker.details;
+  err.dshRemoteStreamFailure = marker;
+  return err;
+}
+function extractAbortSignal(signalOrOpts) {
+  if (!signalOrOpts || typeof signalOrOpts !== "object") return void 0;
+  const obj = (
+    /** @type {any} */
+    signalOrOpts
+  );
+  if (typeof obj.aborted === "boolean" && typeof obj.addEventListener === "function") {
+    return (
+      /** @type {AbortSignal} */
+      obj
+    );
+  }
+  if (obj.signal && typeof obj.signal.aborted === "boolean") {
+    return obj.signal;
+  }
+  return void 0;
+}
+function resolveRemoteMuxWsUrl(baseUrl, channel = "/api", locationObj) {
+  const root = trimTrailingSlashes(baseUrl);
+  const cleanChannel = `/${trimTrailingSlashes(String(channel || "/api")).replace(/^\/+/, "")}`;
+  if (root) {
+    const target = `${root}${cleanChannel}/remote.mux`;
+    const parsed = new URL(target, "http://127.0.0.1");
+    parsed.protocol = parsed.protocol === "https:" ? "wss:" : "ws:";
+    return parsed.toString();
+  }
+  const win = typeof globalThis !== "undefined" ? (
+    /** @type {any} */
+    globalThis.window
+  ) : null;
+  const loc = locationObj || win?.location || globalThis.location;
+  if (loc && typeof loc.host === "string" && loc.host) {
+    const wsProto = loc.protocol === "https:" ? "wss:" : "ws:";
+    return `${wsProto}//${loc.host}${cleanChannel}/remote.mux`;
+  }
+  return `ws://127.0.0.1${cleanChannel}/remote.mux`;
+}
+function createStreamInbox() {
+  const entries = [];
+  let waiter = null;
+  let closed = false;
+  const wake = () => {
+    const fn = waiter;
+    waiter = null;
+    if (fn) fn();
+  };
+  return {
+    pushItem(value) {
+      if (closed) return;
+      entries.push({ kind: "item", value });
+      wake();
+    },
+    end() {
+      if (closed) return;
+      closed = true;
+      entries.push({ kind: "end" });
+      wake();
+    },
+    fail(error) {
+      if (closed) return;
+      closed = true;
+      entries.push({ kind: "error", error });
+      wake();
+    },
+    async next() {
+      while (entries.length === 0) {
+        await new Promise((resolve) => {
+          waiter = () => resolve(void 0);
+        });
+      }
+      return entries.shift();
+    }
+  };
+}
+function handleServerMuxFrame(text, streams) {
+  if (typeof text !== "string") {
+    throw createMarkedStreamError("api gateway: Remote stream WebSocket requires text messages", { kind: "carrier" });
+  }
+  const frame = JSON.parse(text);
+  const stream = frame && typeof frame === "object" ? streams.get(frame.streamId) : null;
+  if (!stream) return;
+  if (frame.type === "item") {
+    stream.inbox.pushItem(frame.value);
+    return;
+  }
+  stream.stopPump?.();
+  if (frame.type === "end") {
+    stream.inbox.end();
+    return;
+  }
+  if (frame.type === "error") {
+    const errObj = frame.error && typeof frame.error === "object" ? frame.error : {};
+    const msg = typeof errObj.message === "string" ? errObj.message : "Remote stream error";
+    const code = typeof errObj.code === "string" ? errObj.code : "gateway/internal";
+    const details = errObj.details && typeof errObj.details === "object" ? errObj.details : {};
+    stream.inbox.fail(createMarkedStreamError(msg, { kind: "remote", code, details }));
+  }
+}
+function pumpStreamUplink(socket, streamId, uplink, signal, inbox) {
+  let stopping = false;
+  const iterator = uplink[Symbol.asyncIterator]();
+  const stop = () => {
+    stopping = true;
+    void iterator.return?.().catch(() => void 0);
+  };
+  const onAbort = () => stop();
+  signal?.addEventListener?.("abort", onAbort, { once: true });
+  const done = (async () => {
+    try {
+      while (!stopping && !signal?.aborted && socket.readyState === 1) {
+        const next = await iterator.next();
+        if (stopping || signal?.aborted || socket.readyState !== 1) return;
+        if (next.done) {
+          socket.send(JSON.stringify({ type: "end", streamId }));
+          return;
+        }
+        socket.send(JSON.stringify({ type: "item", streamId, value: next.value }));
+      }
+    } catch (error) {
+      inbox.fail(error);
+    } finally {
+      signal?.removeEventListener?.("abort", onAbort);
+    }
+  })();
+  return { stop, done };
+}
+function createRemoteMuxSocketClient({ wsUrl, protocols, wsFactory }) {
+  let activeSocket = null;
+  let connectingPromise = null;
+  let disposed = false;
+  const streams = /* @__PURE__ */ new Map();
+  const failAllStreams = (error) => {
+    for (const stream of streams.values()) {
+      stream.stopPump?.();
+      stream.inbox.fail(error);
+    }
+    streams.clear();
+  };
+  const openPhysicalSocket = () => {
+    const createWs = typeof wsFactory === "function" ? wsFactory : (url, protos) => {
+      const WsCtor = globalThis.WebSocket;
+      if (typeof WsCtor !== "function") throw new Error("WebSocket is unavailable");
+      return Array.isArray(protos) && protos.length > 0 ? new WsCtor(url, protos) : new WsCtor(url);
+    };
+    const socket = createWs(wsUrl, protocols);
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const dropSocket = (msg) => {
+        const carrierErr = createMarkedStreamError(msg, { kind: "carrier" });
+        if (activeSocket === socket) {
+          activeSocket = null;
+          failAllStreams(carrierErr);
+        }
+        if (!settled) {
+          settled = true;
+          reject(carrierErr);
+        }
+      };
+      const onOpen = () => {
+        settled = true;
+        activeSocket = socket;
+        resolve(socket);
+      };
+      const onMessage = (event) => {
+        try {
+          handleServerMuxFrame(event?.data, streams);
+        } catch (err) {
+          const carrierErr = createMarkedStreamError("api gateway: invalid Remote stream frame", { kind: "carrier" });
+          if (activeSocket === socket) activeSocket = null;
+          failAllStreams(err instanceof Error ? err : carrierErr);
+          socket.close?.(4002, "invalid Remote stream frame");
+        }
+      };
+      socket.addEventListener("open", onOpen, { once: true });
+      socket.addEventListener("message", onMessage);
+      socket.addEventListener("error", () => dropSocket("api gateway: Remote stream WebSocket error"));
+      socket.addEventListener("close", () => dropSocket("api gateway: Remote stream WebSocket closed"), { once: true });
+    });
+  };
+  const ensureSocket = async (signal) => {
+    if (disposed) {
+      throw createMarkedStreamError("api gateway: Remote stream client disposed", { kind: "carrier" });
+    }
+    if (activeSocket && activeSocket.readyState === 1) return activeSocket;
+    if (!connectingPromise) {
+      connectingPromise = openPhysicalSocket().finally(() => {
+        connectingPromise = null;
+      });
+    }
+    if (!signal) return connectingPromise;
+    if (signal.aborted) throw signal.reason || new Error("Aborted");
+    return new Promise((resolve, reject) => {
+      const onAbort = () => reject(signal.reason || new Error("Aborted"));
+      signal.addEventListener("abort", onAbort, { once: true });
+      connectingPromise.then(
+        (sock) => {
+          signal.removeEventListener("abort", onAbort);
+          resolve(sock);
+        },
+        (err) => {
+          signal.removeEventListener("abort", onAbort);
+          reject(err);
+        }
+      );
+    });
+  };
+  const sendOpenFrame = (socket, streamId, endpoint, payload) => {
+    socket.send(JSON.stringify({
+      type: "open",
+      streamId,
+      endpoint: String(endpoint || "").replace(/^\/+/, ""),
+      payload: payload ?? {}
+    }));
+  };
+  const sendCancelFrame = (socket, streamId) => {
+    if (!socket || socket.readyState !== 1) return;
+    try {
+      socket.send(JSON.stringify({ type: "cancel", streamId }));
+    } catch {
+    }
+  };
+  async function* drainStreamInbox(inbox, signal, onTerminal) {
+    while (true) {
+      const frame = await inbox.next();
+      signal?.throwIfAborted?.();
+      if (frame.kind === "item") {
+        yield frame.value;
+        continue;
+      }
+      onTerminal();
+      if (frame.kind === "error") throw frame.error;
+      return;
+    }
+  }
+  async function* open(endpoint, payload, signal, uplink) {
+    signal?.throwIfAborted?.();
+    const streamId = nextCorrelationId();
+    const inbox = createStreamInbox();
+    const entry = { inbox };
+    const onAbort = () => inbox.fail(signal?.reason || new Error("Aborted"));
+    signal?.addEventListener?.("abort", onAbort, { once: true });
+    let socket = null;
+    let opened = false;
+    let terminal = false;
+    let pump = null;
+    try {
+      socket = await ensureSocket(signal);
+      signal?.throwIfAborted?.();
+      streams.set(streamId, entry);
+      sendOpenFrame(socket, streamId, endpoint, payload);
+      opened = true;
+      if (uplink !== void 0) {
+        pump = pumpStreamUplink(socket, streamId, uplink, signal, inbox);
+        entry.stopPump = pump.stop;
+      }
+      yield* drainStreamInbox(inbox, signal, () => {
+        terminal = true;
+      });
+    } finally {
+      signal?.removeEventListener?.("abort", onAbort);
+      streams.delete(streamId);
+      pump?.stop();
+      if (opened && !terminal) sendCancelFrame(socket, streamId);
+      if (pump) await pump.done;
+    }
+  }
+  const dispose = () => {
+    disposed = true;
+    const sock = activeSocket;
+    activeSocket = null;
+    failAllStreams(createMarkedStreamError("api gateway: Remote stream client disposed", { kind: "carrier" }));
+    try {
+      sock?.close?.(1e3, "disposed");
+    } catch {
+    }
+  };
+  return { open, dispose };
+}
+function setBinaryAttachmentAtPath(root, pathSegments, bytes) {
+  let parent = root;
+  let key = "value";
+  for (const seg of pathSegments) {
+    const current = Reflect.get(parent, key);
+    if (!current || typeof current !== "object") {
+      throw new TypeError("connection: invalid binary response path");
+    }
+    parent = current;
+    key = seg;
+  }
+  Object.defineProperty(parent, key, {
+    value: bytes,
+    enumerable: true,
+    writable: true,
+    configurable: true
+  });
+}
+async function parseMultipartServerResponse(response, expectedRpcId) {
+  const form = await response.formData();
+  const metadataRaw = form.get("metadata");
+  if (typeof metadataRaw !== "string") {
+    throw new TypeError("connection: invalid binary response fields");
+  }
+  const envelope = JSON.parse(metadataRaw);
+  const decoded = unwrapServerEnvelope(envelope, expectedRpcId);
+  if (!decoded.ok) return decoded;
+  const root = { value: decoded.value };
+  const attachments = Array.isArray(envelope.attachments) ? envelope.attachments : [];
+  for (const att of attachments) {
+    const part = form.get(att.part);
+    if (part && typeof part === "object" && typeof part.arrayBuffer === "function" && Array.isArray(att.path)) {
+      const bytes = new Uint8Array(await part.arrayBuffer());
+      setBinaryAttachmentAtPath(root, att.path, bytes);
+    }
+  }
+  return { ok: true, value: root.value };
+}
+function unwrapServerEnvelope(envelope, expectedRpcId) {
+  if (envelope && typeof envelope === "object" && envelope.type === "server-response") {
+    if (typeof envelope.rpcId === "string" && envelope.rpcId !== expectedRpcId) {
+      return {
+        ok: false,
+        error: {
+          code: "gateway/carrier-lost",
+          message: `rpcId mismatch: sent ${expectedRpcId}, got ${envelope.rpcId}`,
+          details: {}
+        }
+      };
+    }
+    if (envelope.result && typeof envelope.result === "object") return envelope.result;
+  }
+  if (envelope && typeof envelope === "object" && "ok" in envelope) {
+    return envelope;
+  }
+  return { ok: true, value: envelope };
+}
+async function parseHttpRpcResponse(response, channel, cleanEndpoint, expectedRpcId) {
+  if (!response.ok) {
+    let parsedErr = null;
+    try {
+      parsedErr = await response.json();
+    } catch {
+      parsedErr = null;
+    }
+    if (parsedErr && typeof parsedErr === "object" && parsedErr.ok === false && parsedErr.error) {
+      return parsedErr;
+    }
+    const errObj = parsedErr?.error && typeof parsedErr.error === "object" ? parsedErr.error : {};
+    return {
+      ok: false,
+      error: {
+        code: errObj.code || (response.status === 401 ? "gateway/unauthorized" : "gateway/carrier-lost"),
+        message: errObj.message || `transport failure for ${channel}/${cleanEndpoint}: HTTP ${response.status}`,
+        details: { status: response.status }
+      }
+    };
+  }
+  const mediaType = response.headers?.get?.("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
+  if (mediaType === "multipart/form-data") {
+    return parseMultipartServerResponse(response, expectedRpcId);
+  }
+  const json = await response.json();
+  return unwrapServerEnvelope(json, expectedRpcId);
+}
+function createHarnessRpcBackend({
+  spaceId,
+  baseUrl,
+  credentials,
+  wsProtocols,
+  isAvailable,
+  fetchImpl = globalThis.fetch,
+  wsFactory,
+  locationObj
+}) {
+  const root = trimTrailingSlashes(baseUrl);
+  const apiFetch = typeof fetchImpl === "function" ? fetchImpl.bind(globalThis) : null;
+  const effectiveCreds = credentials || (spaceId ? "omit" : "include");
+  const effectiveProtocols = Array.isArray(wsProtocols) ? wsProtocols : spaceId ? ["wisle.v1"] : void 0;
+  const muxClients = /* @__PURE__ */ new Map();
+  const getMuxClient = (channel) => {
+    const ch = `/${trimTrailingSlashes(String(channel || "/api")).replace(/^\/+/, "")}`;
+    let client = muxClients.get(ch);
+    if (!client) {
+      client = createRemoteMuxSocketClient({
+        wsUrl: resolveRemoteMuxWsUrl(root, ch, locationObj),
+        protocols: effectiveProtocols,
+        wsFactory
+      });
+      muxClients.set(ch, client);
+    }
+    return client;
+  };
+  return {
+    spaceId,
+    isAvailable,
+    fetch(input, init) {
+      if (!apiFetch) return Promise.reject(new Error("fetch is unavailable"));
+      const raw = typeof input === "string" ? input : String(input || "");
+      const clean = raw.replace(/^\/+/, "");
+      const url = root ? `${root}/${clean}` : `/${clean}`;
+      return apiFetch(url, { ...init, credentials: effectiveCreds });
+    },
+    rpc: {
+      async call(channel, endpoint, payload, signalOrOpts) {
+        if (!apiFetch) {
+          return { ok: false, error: { code: "gateway/unavailable", message: "fetch is unavailable", details: {} } };
+        }
+        const cleanEndpoint = String(endpoint || "").replace(/^\/+/, "");
+        const base = trimTrailingSlashes(String(channel || "/api"));
+        const normChannel = base.startsWith("/") ? base : `/${base}`;
+        const url = root ? `${root}${normChannel}/${cleanEndpoint}` : `${normChannel}/${cleanEndpoint}`;
+        const rpcId = nextCorrelationId();
+        const signal = extractAbortSignal(signalOrOpts);
+        const res = await apiFetch(url, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            type: "client-request",
+            rpcId,
+            method: cleanEndpoint,
+            payload: payload === void 0 ? {} : payload
+          }),
+          credentials: effectiveCreds,
+          ...signal ? { signal } : {}
+        });
+        return parseHttpRpcResponse(res, normChannel, cleanEndpoint, rpcId);
+      },
+      open(channel, endpoint, payload, signal, uplink) {
+        if (channel !== "/api") {
+          throw new Error(`connection: streams require the /api channel, got ${JSON.stringify(channel)}`);
+        }
+        return getMuxClient(channel).open(endpoint, payload, signal, uplink);
+      }
+    },
+    dispose() {
+      for (const client of muxClients.values()) client.dispose();
+      muxClients.clear();
+    }
+  };
+}
+
+// client-src/multiplexer-boot.js
+var { createWisleCloudMultiplexer, decodeCloudId } = import_cloud_multiplexer.default;
 function pickSpaceId(state) {
   if (state.activeSpaceId) return state.activeSpaceId;
   const first = Array.isArray(state.spaces) ? state.spaces[0] : null;
@@ -3814,98 +4276,26 @@ function createTargetResolver(getState) {
     return { backend: "cloud", spaceId, mode: "sandbox" };
   };
 }
-async function* readSseFrames(body, signal) {
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  try {
-    while (!signal?.aborted) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      let idx = buffer.indexOf("\n\n");
-      while (idx !== -1) {
-        const chunk = buffer.slice(0, idx);
-        buffer = buffer.slice(idx + 2);
-        const data = chunk.split("\n").filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trimStart()).join("");
-        if (data) {
-          yield JSON.parse(data);
-        }
-        idx = buffer.indexOf("\n\n");
-      }
-    }
-  } finally {
-    await reader.cancel().catch(() => {
-    });
-  }
-}
-function createHttpBackendDescriptor({ spaceId, baseUrl, isAvailable, fetchImpl = globalThis.fetch }) {
-  const root = trimTrailingSlashes(baseUrl);
-  const apiFetch = typeof fetchImpl === "function" ? fetchImpl.bind(globalThis) : null;
-  return {
-    spaceId,
-    isAvailable,
-    fetch(input, init) {
-      if (!apiFetch) return Promise.reject(new Error("fetch is unavailable"));
-      const raw = typeof input === "string" ? input : String(input || "");
-      const clean = raw.replace(/^\/+/, "");
-      const url = root ? `${root}/${clean}` : `/${clean}`;
-      return apiFetch(url, { ...init, credentials: "omit" });
-    },
-    rpc: {
-      async call(channel, endpoint, payload, opts) {
-        if (!apiFetch) return { ok: false, error: { message: "fetch is unavailable" } };
-        const cleanEndpoint = String(endpoint || "").replace(/^\/+/, "");
-        const base = trimTrailingSlashes(String(channel || "/api"));
-        const url = root ? `${root}${base.startsWith("/") ? base : `/${base}`}/${cleanEndpoint}` : `${base}/${cleanEndpoint}`;
-        const res = await apiFetch(url, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(payload === void 0 ? {} : payload),
-          credentials: "omit",
-          signal: opts?.signal
-        });
-        return res.json();
-      },
-      open(channel, endpoint, payload, signal) {
-        return (async function* streamGenerator() {
-          if (!apiFetch) return;
-          const cleanEndpoint = String(endpoint || "").replace(/^\/+/, "");
-          const base = trimTrailingSlashes(String(channel || "/api"));
-          const url = root ? `${root}${base.startsWith("/") ? base : `/${base}`}/${cleanEndpoint}` : `${base}/${cleanEndpoint}`;
-          const res = await apiFetch(url, {
-            method: "POST",
-            headers: {
-              "content-type": "application/json",
-              accept: "text/event-stream"
-            },
-            body: JSON.stringify(payload === void 0 ? {} : payload),
-            credentials: "omit",
-            signal
-          });
-          if (!res.ok || !res.body) {
-            throw new Error(`Stream ${cleanEndpoint} failed (${res.status})`);
-          }
-          yield* readSseFrames(res.body, signal);
-        })();
-      }
-    }
-  };
-}
-function buildLocalBackend(originalTransport, originalFileUpload, fetchImpl) {
-  const fallback = createHttpBackendDescriptor({
+function buildLocalBackend(originalTransport, originalFileUpload, fetchImpl, wsFactory, locationObj) {
+  const fallback = createHarnessRpcBackend({
     spaceId: null,
     baseUrl: "",
+    credentials: "include",
     isAvailable: () => true,
-    fetchImpl
+    fetchImpl,
+    wsFactory,
+    locationObj
   });
   return {
     isAvailable: () => true,
     fetch: originalFileUpload && typeof originalFileUpload.fetch === "function" ? originalFileUpload.fetch.bind(originalFileUpload) : fallback.fetch,
-    rpc: originalTransport && originalTransport.rpc ? originalTransport.rpc : fallback.rpc
+    rpc: originalTransport && originalTransport.rpc ? originalTransport.rpc : fallback.rpc,
+    dispose: () => {
+      if (!originalTransport?.rpc) fallback.dispose();
+    }
   };
 }
-function buildCloudBackends(state, readState, customFactory) {
+function buildCloudBackends(state, readState, customFactory, opts = {}) {
   if (!state.signedIn || !state.proxyBaseUrl) return [];
   const spaceIds = /* @__PURE__ */ new Set();
   if (typeof state.activeSpaceId === "string" && state.activeSpaceId) {
@@ -3921,9 +4311,14 @@ function buildCloudBackends(state, readState, customFactory) {
     if (typeof customFactory === "function") {
       descriptors.push(customFactory(spaceId, state));
     } else {
-      descriptors.push(createHttpBackendDescriptor({
+      const encodedSpace = encodeURIComponent(spaceId);
+      descriptors.push(createHarnessRpcBackend({
         spaceId,
-        baseUrl: `${baseRoot}/spaces/${encodeURIComponent(spaceId)}`,
+        baseUrl: `${baseRoot}/${encodedSpace}/spaces/${encodedSpace}`,
+        credentials: "omit",
+        wsProtocols: ["wisle.v1"],
+        fetchImpl: opts.fetchImpl,
+        wsFactory: opts.wsFactory,
         isAvailable: () => {
           const cur = readState();
           return Boolean(
@@ -3954,8 +4349,7 @@ function bootstrapCloudMultiplexer(options = {}) {
       isActive: () => false,
       getMux: () => null,
       sync: async () => false,
-      dispose: () => {
-      }
+      dispose: () => void 0
     };
   }
   const original = {
@@ -3966,10 +4360,16 @@ function bootstrapCloudMultiplexer(options = {}) {
   };
   let latestState = store ? store.getSnapshot() : { signedIn: false, proxyBaseUrl: null, deviceState: normalizeDeviceState("unpaired") };
   let mux = null;
+  let activeLocalBackend = null;
+  let activeCloudBackends = [];
   let attachedSignature = "";
   let disposed = false;
   let offCloud = null;
-  const getEffectiveState = () => store ? store.getSnapshot() : latestState;
+  const getEffectiveState = () => {
+    if (!store) return latestState;
+    const snap = store.getSnapshot();
+    return snap.loaded ? snap : latestState;
+  };
   const triggerReconnect = () => {
     const conn = (typeof options.getConnection === "function" ? options.getConnection() : null) || options.connection || null;
     if (conn && typeof conn.reconnect === "function") {
@@ -3987,11 +4387,30 @@ function bootstrapCloudMultiplexer(options = {}) {
     ].filter(Boolean)));
     return `${state.activeSpaceId || ""}|${trimTrailingSlashes(state.proxyBaseUrl)}|${spaceIds.join(",")}`;
   };
+  const disposeBackends = (list) => {
+    for (const item of list) {
+      try {
+        item?.dispose?.();
+      } catch {
+      }
+    }
+  };
   const attachMux = (state) => {
-    const cloudList = buildCloudBackends(state, getEffectiveState, options.createCloudBackend);
+    const cloudList = buildCloudBackends(state, getEffectiveState, options.createCloudBackend, {
+      fetchImpl: options.fetchImpl,
+      wsFactory: options.wsFactory
+    });
     const primary = cloudList[0] || null;
     if (!mux) {
-      const localBackend = typeof options.createLocalBackend === "function" ? options.createLocalBackend(original.transport, original.fileUpload) : buildLocalBackend(original.transport, original.fileUpload, options.fetchImpl);
+      const localBackend = typeof options.createLocalBackend === "function" ? options.createLocalBackend(original.transport, original.fileUpload) : buildLocalBackend(
+        original.transport,
+        original.fileUpload,
+        options.fetchImpl,
+        options.wsFactory,
+        win?.location
+      );
+      activeLocalBackend = localBackend;
+      activeCloudBackends = cloudList;
       mux = createWisleCloudMultiplexer({
         local: localBackend,
         cloud: primary,
@@ -4009,19 +4428,29 @@ function bootstrapCloudMultiplexer(options = {}) {
             }
             return response;
           },
-          open: (channel, endpoint, payload, signal) => muxRpc.open(channel, endpoint, payload, signal)
+          open: (channel, endpoint, payload, signal, uplink) => muxRpc.open(channel, endpoint, payload, signal, uplink)
         };
         win.__DSH_TRANSPORT__ = { ...original.transport || {}, rpc: wrappedRpc };
         win.__DSH_FILE_UPLOAD__ = mux.fileUpload;
       }
       return;
     }
+    const prevClouds = activeCloudBackends;
+    activeCloudBackends = cloudList;
     mux.setCloud(primary, cloudList);
+    disposeBackends(prevClouds);
   };
   const detachMux = () => {
     if (!mux) return false;
     mux.dispose();
     mux = null;
+    disposeBackends(activeCloudBackends);
+    activeCloudBackends = [];
+    try {
+      activeLocalBackend?.dispose?.();
+    } catch {
+    }
+    activeLocalBackend = null;
     attachedSignature = "";
     restoreWindowGlobals(win, original);
     return true;
@@ -4307,13 +4736,29 @@ function CloudAccountSignedOut({ state, cloudStore, t }) {
   const [email, setEmail] = React2.useState("");
   const [secretInput, setSecretInput] = React2.useState("");
   const [displayName, setDisplayName] = React2.useState("");
+  const lastExternalModeRef = React2.useRef(state.serverMode || "official");
+  const lastExternalOriginRef = React2.useRef(typeof state.serverOrigin === "string" ? state.serverOrigin : "");
   React2.useEffect(() => {
-    if (state.serverMode) setServerMode(state.serverMode);
-    if (typeof state.serverOrigin === "string") setServerOrigin(state.serverOrigin);
+    if (state.serverMode && state.serverMode !== lastExternalModeRef.current) {
+      lastExternalModeRef.current = state.serverMode;
+      setServerMode(state.serverMode);
+    }
+    if (typeof state.serverOrigin === "string" && state.serverOrigin !== lastExternalOriginRef.current) {
+      lastExternalOriginRef.current = state.serverOrigin;
+      setServerOrigin(state.serverOrigin);
+    }
   }, [state.serverMode, state.serverOrigin]);
   React2.useEffect(() => {
     let active = true;
-    const origin = (serverOrigin || state.serverOrigin || "").trim();
+    const trimmedInputOrigin = serverOrigin.trim();
+    if (serverMode === "self-hosted" && !trimmedInputOrigin) {
+      setLocalProviders([]);
+      return () => {
+        active = false;
+      };
+    }
+    const fallbackOrigin = serverMode === state.serverMode && typeof state.serverOrigin === "string" ? state.serverOrigin.trim() : "";
+    const origin = trimmedInputOrigin || fallbackOrigin;
     const opts = origin ? { serverOrigin: origin } : void 0;
     const load = async () => {
       try {
@@ -4332,13 +4777,18 @@ function CloudAccountSignedOut({ state, cloudStore, t }) {
     return () => {
       active = false;
     };
-  }, [cloudStore, serverMode, state.serverOrigin]);
+  }, [cloudStore, serverMode, state.serverMode, state.serverOrigin]);
   const switchMode = (nextMode) => {
     setServerMode(nextMode);
-    void cloudStore.setServer({
-      mode: nextMode,
-      ...nextMode === "self-hosted" && serverOrigin.trim() ? { serverOrigin: serverOrigin.trim() } : {}
-    });
+    cloudStore.clearFeedback?.();
+    if (nextMode === "official") {
+      void cloudStore.setServer({ mode: "official" });
+      return;
+    }
+    const trimmed = serverOrigin.trim();
+    if (state.serverMode === "official" && trimmed === String(state.serverOrigin || "").trim()) {
+      setServerOrigin("");
+    }
   };
   const applyServer = () => {
     void cloudStore.setServer({
@@ -4364,7 +4814,8 @@ function CloudAccountSignedOut({ state, cloudStore, t }) {
     void globalThis?.window?.shell?.cloud?.signInExternalOAuth?.(payload);
   };
   const stateProviders = Array.isArray(state.authProviders) ? state.authProviders : [];
-  const authProviders = stateProviders.length > 0 ? stateProviders : localProviders;
+  const sameServerContext = serverMode === (state.serverMode || "official");
+  const authProviders = sameServerContext && stateProviders.length > 0 ? stateProviders : localProviders;
   const handlePasswordSubmit = (event) => {
     if (event && typeof event.preventDefault === "function") event.preventDefault();
     if (!email.trim() || !secretInput) return;
