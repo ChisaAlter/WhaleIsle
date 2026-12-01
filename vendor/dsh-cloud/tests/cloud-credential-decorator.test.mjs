@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {
+  INTERNAL_SECRETS_KEY,
+  storeInternalSecrets,
+} from '../../dsh-shared/lib/internal-secret.mjs';
 import { apply as applyHostPlugin } from '../lib/index.js';
 import {
   registerCloudCredentialDecorator,
@@ -257,14 +261,33 @@ test('cloud-credential-decorator throws in strict mode on outage and restores ow
   assert.equal(credObj.resolve, customResolve);
   assert.deepEqual(await credObj.resolve('api_key:openai'), { value: 'own:api_key:openai', source: 'own' });
 
-  // Verify apply(ctx) in lib/index.js invokes decorator when process.env is set
+  // Verify process.env.DSH_DESKTOP_INSTALL_TOKEN never falls back when internalSecret store is empty,
+  // and apply(ctx) in lib/index.js activates via storeInternalSecrets(...) instead.
   const prevUrl = process.env.DSH_DESKTOP_INSTALL_URL;
-  const prevToken = process.env.DSH_DESKTOP_INSTALL_TOKEN;
+  const prevEnvToken = process.env.DSH_DESKTOP_INSTALL_TOKEN;
   const prevIsolated = process.env.WISLE_RUNNER_ISOLATED;
+  const prevSecretsStore = globalThis[INTERNAL_SECRETS_KEY];
+
   process.env.DSH_DESKTOP_INSTALL_URL = 'http://127.0.0.1:43999';
-  process.env.DSH_DESKTOP_INSTALL_TOKEN = 'tok-apply';
+  process.env.DSH_DESKTOP_INSTALL_TOKEN = 'env-token-must-not-be-read';
   delete process.env.WISLE_RUNNER_ISOLATED;
   try {
+    storeInternalSecrets([]);
+    assert.equal(resolveCredentialControlConfig(), null);
+    assert.equal(resolveCredentialControlConfig({ env: process.env }), null);
+    const leakedCtx = createFakeCredsCtx({
+      resolve: customResolve,
+      describe: credObj.describe,
+      readRecord: credObj.readRecord,
+      listRecords: credObj.listRecords,
+    });
+    const deniedHandle = registerCloudCredentialDecorator(leakedCtx.ctx);
+    assert.equal(deniedHandle.active, false);
+    assert.equal(leakedCtx.injectedDeps.length, 0);
+    assert.equal(leakedCtx.ctx.credentials.resolve, customResolve);
+
+    delete process.env.DSH_DESKTOP_INSTALL_TOKEN;
+    storeInternalSecrets([['DSH_DESKTOP_INSTALL_TOKEN', 'tok-apply']]);
     const appCtx = createFakeCredsCtx({
       resolve: customResolve,
       describe: credObj.describe,
@@ -279,9 +302,11 @@ test('cloud-credential-decorator throws in strict mode on outage and restores ow
   } finally {
     if (prevUrl === undefined) delete process.env.DSH_DESKTOP_INSTALL_URL;
     else process.env.DSH_DESKTOP_INSTALL_URL = prevUrl;
-    if (prevToken === undefined) delete process.env.DSH_DESKTOP_INSTALL_TOKEN;
-    else process.env.DSH_DESKTOP_INSTALL_TOKEN = prevToken;
+    if (prevEnvToken === undefined) delete process.env.DSH_DESKTOP_INSTALL_TOKEN;
+    else process.env.DSH_DESKTOP_INSTALL_TOKEN = prevEnvToken;
     if (prevIsolated === undefined) delete process.env.WISLE_RUNNER_ISOLATED;
     else process.env.WISLE_RUNNER_ISOLATED = prevIsolated;
+    if (prevSecretsStore === undefined) delete globalThis[INTERNAL_SECRETS_KEY];
+    else globalThis[INTERNAL_SECRETS_KEY] = prevSecretsStore;
   }
 });

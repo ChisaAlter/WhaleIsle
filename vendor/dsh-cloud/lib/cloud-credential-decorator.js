@@ -2,8 +2,9 @@
  * Wisle Cloud — Mode A Host Credential Decorator (`cloud-credential-decorator.js`).
  *
  * When `DSH_DESKTOP_INSTALL_URL` and an internal control token (`DSH_DESKTOP_INSTALL_TOKEN`
- * from `internalSecret` or explicit/env fallback) are present, hot-decorates the host
- * `credentials` service without restart via `ctx.inject(['credentials'], ...)`:
+ * via `internalSecret` or explicit test `options.token` / `options.env`, never `process.env`)
+ * are present, hot-decorates the host `credentials` service without restart via
+ * `ctx.inject(['credentials'], ...)`:
  * - `resolve(ref)` / `describe(ref)` / `readRecord(key)` / `listRecords()` query
  *   `POST ${DSH_DESKTOP_INSTALL_URL}/desktop/cloud-credentials` with `Bearer ${token}`.
  * - On `{ ok: true, hit: true }`, returns Mode A cloud credentials while strictly
@@ -21,17 +22,23 @@ const FIVE_MINUTES_MS = 300_000;
 const REQUEST_TIMEOUT_MS = 10_000;
 
 /**
- * Resolve desktop control channel configuration from env and internal-secret store.
+ * Resolve desktop control channel configuration from `DSH_DESKTOP_INSTALL_URL` and
+ * in-process `internalSecret` store (or explicit test `options.token` / `options.env`).
+ * Never falls back to `process.env.DSH_DESKTOP_INSTALL_TOKEN` (issue #427 fail-closed).
  * @param {{ env?: Record<string, string | undefined>, token?: string }} [options]
  * @returns {{ url: string, token: string, strict: boolean } | null}
  */
 export function resolveCredentialControlConfig(options = {}) {
-  const env = options.env || process.env;
+  const hasExplicitEnv = Boolean(options.env && typeof options.env === 'object' && options.env !== process.env);
+  const env = hasExplicitEnv ? options.env : process.env;
   const rawUrl = typeof env?.DSH_DESKTOP_INSTALL_URL === 'string' ? env.DSH_DESKTOP_INSTALL_URL.trim() : '';
   const url = rawUrl.replace(/\/+$/, '');
+  const explicitEnvToken = hasExplicitEnv && typeof options.env?.DSH_DESKTOP_INSTALL_TOKEN === 'string'
+    ? options.env.DSH_DESKTOP_INSTALL_TOKEN.trim()
+    : '';
   const token = (typeof options.token === 'string' ? options.token.trim() : '')
     || internalSecret('DSH_DESKTOP_INSTALL_TOKEN').trim()
-    || (typeof env?.DSH_DESKTOP_INSTALL_TOKEN === 'string' ? env.DSH_DESKTOP_INSTALL_TOKEN.trim() : '');
+    || explicitEnvToken;
   if (!url || !token) return null;
   const strict = env?.WISLE_CLOUD_CREDENTIALS_STRICT === '1';
   return { url, token, strict };
