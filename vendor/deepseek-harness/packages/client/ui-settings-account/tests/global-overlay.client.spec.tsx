@@ -41,7 +41,7 @@ function makeOverlayProps(
   const light = themeOf('light')
   return {
     ...({} as GlobalStandardProps),
-    t: (key: AccountKey) => en[key],
+    t: key => key in en ? en[key as AccountKey] : key,
     useAccount: selector => selector(account),
     useTheme: selector => selector(light),
     useSettingsNavigation: selector => selector(navigation),

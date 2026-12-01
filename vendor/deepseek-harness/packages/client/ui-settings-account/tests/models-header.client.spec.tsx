@@ -40,7 +40,7 @@ function makeHeaderProps(
   const light = themeOf('light')
   return {
     ...({} as GlobalStandardProps),
-    t: (key: AccountKey) => dictionary[key],
+    t: key => key in dictionary ? dictionary[key as AccountKey] : key,
     avatarFailed: vi.fn(),
     useAccount: selector => selector(account),
     useTheme: selector => selector(light),
