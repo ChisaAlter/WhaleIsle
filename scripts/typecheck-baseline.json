@@ -51,6 +51,14 @@
         "Binding element 'actions' implicitly has an 'any[]' type.": 1
       }
     },
+    "mobile/web/app/cloud-connect.js": {
+      "TS2307": {
+        "Cannot find module '../ui/button-busy.js?v=20261021-button-feedback' or its corresponding type declarations.": 1,
+        "Cannot find module './chrome.js?v=20261117-app-split' or its corresponding type declarations.": 1,
+        "Cannot find module './context.js?v=20261117-app-split' or its corresponding type declarations.": 1,
+        "Cannot find module './nodes.js?v=20261117-app-split' or its corresponding type declarations.": 1
+      }
+    },
     "mobile/web/app/composer.js": {
       "TS18046": {
         "'error' is of type 'unknown'.": 1
@@ -92,6 +100,7 @@
       "TS2307": {
         "Cannot find module '../ui/button-busy.js?v=20261021-button-feedback' or its corresponding type declarations.": 1,
         "Cannot find module './chrome.js?v=20261117-app-split' or its corresponding type declarations.": 1,
+        "Cannot find module './cloud-connect.js?v=20261201-wisle-cloud' or its corresponding type declarations.": 1,
         "Cannot find module './composer.js?v=20261117-app-split' or its corresponding type declarations.": 1,
         "Cannot find module './context.js?v=20261117-app-split' or its corresponding type declarations.": 1,
         "Cannot find module './dialogs.js?v=20261117-app-split' or its corresponding type declarations.": 1,
@@ -153,6 +162,7 @@
     "mobile/web/app/connection-details.js": {
       "TS2307": {
         "Cannot find module './chrome.js?v=20261117-app-split' or its corresponding type declarations.": 1,
+        "Cannot find module './cloud-connect.js?v=20261201-wisle-cloud' or its corresponding type declarations.": 1,
         "Cannot find module './context.js?v=20261117-app-split' or its corresponding type declarations.": 1,
         "Cannot find module './nodes.js?v=20261117-app-split' or its corresponding type declarations.": 1
       }
