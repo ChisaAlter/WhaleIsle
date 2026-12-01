@@ -278,7 +278,7 @@ function SettingsPanel({ rows, renderSlot, renderFactorySlot, activeId, motionSt
 export function SettingsRoot(props: SettingsRootComponentProps) {
   const {
     wide, reconnect, openSettings, closeSettings, useConnectionState, useNavigation,
-    useSections, useOnboardingSteps, useSessions, renderSlot, renderFactorySlot, t,
+    useSections, useOnboardingSteps, useLauncherOccupied, useSessions, renderSlot, renderFactorySlot, t,
     useDesktopUpdate, openDesktopUpdate, useShortcuts,
   } = props
   const shortcut = useShortcuts(rows => rows.find(row => row.id === 'settings.open'))
@@ -294,13 +294,17 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
   const wasOpen = useRef(open)
   const { mounted, state } = usePresence(open)
   const close = useCallback(() => { closeSettings() }, [closeSettings])
-  const launcher = renderSlot('settings.launcher', {
-    wide,
-    settingsOpen: open,
-    openSettings: (sectionId?: string) => { openSettings(sectionId) },
-    ...(shortcut?.keys.length ? { settingsShortcut: { keys: shortcut.keys, aria: shortcut.aria } } : {}),
-    openOnboarding: (id: string) => { close(); setExplicitOnboarding(id) },
-  })
+  const hasLauncher = useLauncherOccupied(occupied => occupied)
+  const launcher = hasLauncher
+    ? renderSlot('settings.launcher', {
+      wide,
+      settingsOpen: open,
+      openSettings: (sectionId?: string) => { openSettings(sectionId) },
+      ...(shortcut?.keys.length ? { settingsShortcut: { keys: shortcut.keys, aria: shortcut.aria } } : {}),
+      openOnboarding: (id: string) => { close(); setExplicitOnboarding(id) },
+    })
+    : null
+  const showLauncher = hasLauncher && launcher != null
   // The wide layout opens from the account launcher row, which is not the
   // trigger button useModalLayer captured, so that case needs the shell's own
   // return target. Without a launcher the hook's generic restore is already
@@ -422,12 +426,12 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
 
   return (
     <div className={clsx(css.root, !wide && css.railRoot)}>
-      {launcher != null && <button type="button" hidden data-dsh-settings-trigger
+      {showLauncher && <button type="button" hidden data-dsh-settings-trigger
         aria-expanded={open} onClick={() => { openSettings() }} />}
       <div className={css.noticeRow} hidden={!wide}><div className={css.notice}>{renderSlot('settings.notice', { openSettings })}</div></div>
       <div className={clsx(css.triggerRow, !wide && css.railRow)}>
-        {launcher != null && <div ref={launcherRow} className={css.launcherRow}>{launcher}</div>}
-        {launcher == null && <Tooltip disabled={open} label={t('trigger')} shortcutKeys={shortcut?.keys}>
+        {showLauncher && <div ref={launcherRow} className={css.launcherRow}>{launcher}</div>}
+        {!showLauncher && <Tooltip disabled={open} label={t('trigger')} shortcutKeys={shortcut?.keys}>
           <button
             ref={triggerButton}
             type="button"

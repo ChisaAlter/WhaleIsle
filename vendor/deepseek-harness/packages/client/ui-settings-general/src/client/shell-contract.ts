@@ -61,6 +61,8 @@ export type SettingsRootInjected = {
     sections: HostObservable<readonly SettingsSectionRow[]>
     /** settings.onboarding ledger projected into coordinator order. */
     onboardingSteps: HostObservable<readonly SettingsOnboardingStep[]>
+    /** Whether a registrant currently occupies `settings.launcher`. */
+    launcherOccupied: HostObservable<boolean>
   }
 }
 

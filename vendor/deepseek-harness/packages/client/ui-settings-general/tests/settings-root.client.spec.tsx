@@ -4,7 +4,7 @@ import type { ShortcutCatalogEntry, ShortcutCommandId } from '@deepseek-ai/dsh-c
 import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useEffect, useState } from 'react'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { createSettingsShellStore } from '../src/client/shell-store.ts'
 import { allowAllAccess, bindSnapshotSelector, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
@@ -88,6 +88,7 @@ function mount({
   navigation = createNavigation(),
   mainView = true,
   launcher = false,
+  emptyLauncherSlot = false,
   rows = [
     { id: 'general', order: 0, label: 'General' },
     { id: 'models', order: 10, label: 'Models' },
@@ -107,6 +108,7 @@ function mount({
   navigation?: TestNavigation
   mainView?: boolean
   launcher?: boolean
+  emptyLauncherSlot?: boolean
   rows?: Row[]
   steps?: Step[]
 } = {}) {
@@ -121,6 +123,7 @@ function mount({
   const renderSlot = vi.fn(
     ((key: string, _owner: unknown, opts?: { only?: string; fallback?: import('react').ReactNode }) => {
       if (key === 'settings.launcher' && launcher) return <button type="button">Account</button>
+      if (key === 'settings.launcher' && emptyLauncherSlot) return <div data-slot="settings.launcher" />
       return SEAT_CONTENT[key] ?? opts?.fallback
     }) as SettingsRootComponentProps['renderSlot'],
   )
@@ -179,6 +182,7 @@ function mount({
       return select(currentConnectionState)
     },
     useOnboardingSteps: select => select(steps),
+    useLauncherOccupied: select => select(launcher),
     useSections: (select) => {
       const [, force] = useState(0)
       useEffect(() => {
@@ -673,7 +677,7 @@ describe('SettingsPanel navigation', () => {
 })
 
 it('explicitly reopens one onboarding editor during an existing session', () => {
-  const { renderSlot } = mount({ onboardingActive: false })
+  const { renderSlot } = mount({ launcher: true, onboardingActive: false })
   const launcher = renderSlot.mock.calls.find(call => call[0] === 'settings.launcher')
   act(() => { (launcher?.[1] as { openOnboarding: (id: string) => void }).openOnboarding('credential') })
   const call = renderSlot.mock.calls.filter(call => call[0] === 'settings.onboarding').at(-1)
@@ -684,19 +688,22 @@ it('explicitly reopens one onboarding editor during an existing session', () => 
 })
 
 it('opens Account from the contributed sidebar launcher', () => {
-  const { renderSlot } = mount({ rows: [{ id: 'account', order: -10, label: 'Account' }] })
+  const { renderSlot } = mount({ launcher: true, rows: [{ id: 'account', order: -10, label: 'Account' }] })
   const launcher = renderSlot.mock.calls.find(call => call[0] === 'settings.launcher')!
   expect(launcher[1]).toMatchObject({ settingsOpen: false })
   act(() => { (launcher[1] as { openSettings: () => void }).openSettings() })
   expect(screen.getByTestId('section-account')).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Account' }).querySelector('svg')).not.toBeNull()
+  expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Account' }).querySelector('svg')).not.toBeNull()
   expect(renderSlot.mock.calls.filter(call => call[0] === 'settings.launcher').at(-1)?.[1]).toMatchObject({ settingsOpen: true })
   fireEvent.keyDown(document, { key: 'Escape' })
   expect(renderSlot.mock.calls.filter(call => call[0] === 'settings.launcher').at(-1)?.[1]).toMatchObject({ settingsOpen: false })
 })
 
 it('opens the section requested by the contributed sidebar launcher', () => {
-  const { renderSlot } = mount({ rows: [{ id: 'general', order: 0, label: 'General' }, { id: 'account', order: 1, label: 'Account' }] })
+  const { renderSlot } = mount({
+    launcher: true,
+    rows: [{ id: 'general', order: 0, label: 'General' }, { id: 'account', order: 1, label: 'Account' }],
+  })
   const launcher = renderSlot.mock.calls.find(call => call[0] === 'settings.launcher')!
   act(() => { (launcher[1] as { openSettings: (sectionId?: string) => void }).openSettings('account') })
   expect(screen.getByTestId('section-account')).toBeTruthy()
@@ -713,7 +720,7 @@ it('shows the effective settings binding on focus and exposes it to assistive te
 
 it('passes current Settings key labels to the launcher and removes them when unbound', () => {
   const row: ShortcutCatalogEntry = { id: 'settings.open' as ShortcutCommandId, label: 'Open settings', aliases: [], keys: ['⌘', ','], aria: 'Meta+,', binding: { code: 'Comma', modifiers: ['meta'] }, modified: false, conflicts: [], issue: null }
-  const { renderSlot, setShortcuts } = mount({ shortcuts: [row] })
+  const { renderSlot, setShortcuts } = mount({ launcher: true, shortcuts: [row] })
   const launcher = () => renderSlot.mock.calls.filter(call => call[0] === 'settings.launcher').at(-1)?.[1]
   expect(launcher()).toMatchObject({ settingsShortcut: { keys: ['⌘', ','], aria: 'Meta+,' } })
 
@@ -743,4 +750,14 @@ it('hides the notice row in the collapsed rail and keeps the same node', () => {
   setWide(true)
   expect(screen.getByText('Account notice').parentElement).toBe(notice)
   expect(notice.hidden).toBe(false)
+})
+
+it('renders fallback Settings trigger when launcher is unoccupied even if renderSlot returns an outlet', () => {
+  const { renderSlot } = mount({ launcher: false, emptyLauncherSlot: true })
+  expect(renderSlot.mock.calls.some(call => call[0] === 'settings.launcher')).toBe(false)
+  expect(document.querySelector('[data-slot="settings.launcher"]')).toBeNull()
+  const trigger = screen.getByRole('button', { name: 'Settings' })
+  expect(trigger.hasAttribute('hidden')).toBe(false)
+  fireEvent.click(trigger)
+  expect(screen.getByTestId('section-general')).toBeTruthy()
 })

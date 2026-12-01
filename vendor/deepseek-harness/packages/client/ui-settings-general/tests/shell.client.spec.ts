@@ -140,6 +140,22 @@ describe('ui-settings-general shell', () => {
     expect(sections.getSnapshot().map(row => row.id)).toEqual(PRODUCT_SECTIONS)
   })
 
+  it('tracks settings.launcher occupancy reactively via launcherOccupied hook', async ({ start }) => {
+    const c = await start()
+    const { launcherOccupied } = injectedOf(c).hooks
+    expect(launcherOccupied.getSnapshot()).toBe(false)
+    const listener = vi.fn()
+    const off = launcherOccupied.subscribe(listener)
+    const unregister = c.ctx.slots.register({ name: 'settings.launcher' } as never, () => null)
+    await Promise.resolve()
+    expect(launcherOccupied.getSnapshot()).toBe(true)
+    expect(listener).toHaveBeenCalled()
+    unregister()
+    await Promise.resolve()
+    expect(launcherOccupied.getSnapshot()).toBe(false)
+    off()
+  })
+
   it('projects the roster Connection control without copying its state; reconnect opens a new $events generation', async ({ start }) => {
     const c = await start()
     const injected = injectedOf(c)

@@ -287,6 +287,10 @@ export function apply(ctx: ClientContext): void {
         },
         subscribe: listener => ctx.slots.subscribe('settings.onboarding', listener),
       },
+      launcherOccupied: {
+        getSnapshot: () => ctx.slots.entries('settings.launcher').length > 0,
+        subscribe: listener => ctx.slots.subscribe('settings.launcher', listener),
+      },
     },
   })
   // The settings shell reads this host's configuration, so it follows access to its description.

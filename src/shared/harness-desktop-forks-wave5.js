@@ -147,15 +147,32 @@ const WAVE5_FORK_FILE_MARKERS = [
   },
   // Cross-package contract tests updated because ui-settings-account yields `settings.launcher` and `settings.section('account')`.
   {
+    file: 'packages/client/ui-settings-general/src/client/shell-contract.ts',
+    includes: ['launcherOccupied: HostObservable<boolean>'],
+  },
+  {
+    file: 'packages/client/ui-settings-general/src/client/index.ts',
+    includes: ["launcherOccupied: {", "ctx.slots.entries('settings.launcher').length > 0"],
+  },
+  {
+    file: 'packages/client/ui-settings-general/src/client/SettingsRoot.tsx',
+    includes: ['useLauncherOccupied', 'const showLauncher = hasLauncher && launcher != null'],
+  },
+  {
     file: 'packages/client/ui-settings-general/tests/section-icon.client.spec.tsx',
     includes: ["screen.getByRole('button', { name: 'Settings' })"],
     excludes: ["screen.getByRole('button', { name: 'Account menu' })"],
+  },
+  {
+    file: 'packages/client/ui-settings-general/tests/settings-root.client.spec.tsx',
+    includes: ['useLauncherOccupied', 'emptyLauncherSlot'],
   },
   {
     file: 'packages/client/ui-settings-general/tests/shell.client.spec.ts',
     includes: [
       'leaves settings.section account free on account/watch and projects an explicit account section first',
       "{ name: 'settings.section', id: 'account', order: -10, label: 'Account' }",
+      'tracks settings.launcher occupancy reactively via launcherOccupied hook',
     ],
   },
 ];
