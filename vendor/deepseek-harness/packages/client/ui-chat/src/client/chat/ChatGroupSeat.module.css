@@ -7,7 +7,7 @@
   max-width: 100%;
   align-items: center;
   gap: 6px;
-  padding: 0;
+  padding: 8px 0;
   border: 0;
   background: none;
   color: var(--dsw-alias-label-tertiary);
@@ -95,9 +95,6 @@
   opacity: 1;
 }
 
-.title[aria-expanded="true"] {
-  padding-bottom: 8px;
-}
 
 .body {
   --dsh-chat-flow-gap: 4px;
