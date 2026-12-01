@@ -78,7 +78,14 @@ const CSS = `
   border-color: var(--dsw-alias-state-success-primary); color: var(--dsw-alias-state-success-primary);
 }
 .dshc-heroTarget { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
-.dshc-headerActions { display: inline-flex; align-items: center; gap: 6px; }
+.dshc-headerActions { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.dshc-statGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.dshc-statBox {
+  display: flex; flex-direction: column; gap: 3px; padding: 8px 10px;
+  border-radius: 6px; background: var(--dsw-alias-bg-surface-secondary);
+}
+.dshc-bundleFeedbackOk { font-size: 11px; color: var(--dsw-alias-state-success-primary); }
+.dshc-bundleFeedbackErr { font-size: 11px; color: var(--dsw-alias-state-error-primary); }
 `;
 
 /**

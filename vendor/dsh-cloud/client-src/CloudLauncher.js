@@ -108,6 +108,21 @@ function buildLauncherMenuItems({ actions, locale, settingsShortcut, hasCloudBri
 }
 
 /**
+ * Compute avatar glyph, label text, and connection dot state for launcher button.
+ * @param {Record<string, any>} state
+ * @param {Function} t
+ */
+function launcherDisplayMeta(state, t) {
+  const user = state.user;
+  const label = state.signedIn
+    ? (user?.displayName || user?.email || user?.id || user?.userId || t('launcher.account'))
+    : t('launcher.signIn');
+  const avatarText = state.signedIn ? (String(label).trim().slice(0, 1).toUpperCase() || 'W') : 'W';
+  const dotState = deviceStateNameOf(state) === 'active' && state.tunnelConnected ? 'done' : 'idle';
+  return { label, avatarText, dotState };
+}
+
+/**
  * Create the `settings.launcher` component bound to `ctx` and `cloudStore`.
  * @param {{ slots: any, locale: any, cloudStore: any, useCloudState: () => Record<string, any> }} deps
  */
@@ -142,12 +157,8 @@ export function createCloudLauncher({ slots, locale: localeService, cloudStore, 
       triggerRef.current?.focus?.();
     }, []);
 
-    const displayName = state.signedIn
-      ? (state.user?.displayName || state.user?.email || state.user?.id || state.user?.userId || t('launcher.account'))
-      : t('launcher.signIn');
-    const avatarText = state.signedIn ? String(displayName).trim().slice(0, 1).toUpperCase() || 'W' : 'W';
+    const { label: displayName, avatarText, dotState } = launcherDisplayMeta(state, t);
     const hasCloudBridge = cloudStore.isAvailable();
-    const devStateName = deviceStateNameOf(state);
 
     const triggerButton = h(
       'button',
@@ -167,9 +178,7 @@ export function createCloudLauncher({ slots, locale: localeService, cloudStore, 
         ? h('span', { className: 'dshc-avatar', 'aria-hidden': 'true' }, avatarText)
         : h(IconSettingsOutlineMedium, { size: 16 }),
       wide ? h('span', { className: 'dshc-launcherLabel' }, displayName) : null,
-      wide && state.signedIn
-        ? h(StateDot, { state: devStateName === 'active' && state.tunnelConnected ? 'done' : 'idle' })
-        : null,
+      wide && state.signedIn ? h(StateDot, { state: dotState }) : null,
     );
 
     const menuItems = buildLauncherMenuItems({

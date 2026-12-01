@@ -2,13 +2,45 @@
  * Signed-out panel for `settings.section('account')`:
  * - Server switcher (`Wisle 官方云 | 自建服务器`) via `window.shell.cloud.setServer`
  * - OAuth2 PKCE login (`window.shell.cloud.signInOAuth`)
+ * - Third-party SSO providers (`listAuthProviders` -> `signInExternalOAuth`)
  * - Self-hosted email/password sign-in and registration (`window.shell.cloud.signInPassword`)
  */
 
 import * as React from 'react';
 import { Button, Input } from '@deepseek-ai/dsh-client-ui-primitives';
+import { extractAuthProviders } from './cloud-store.js';
 
 const h = React.createElement;
+
+/**
+ * Render third-party OAuth sign-in buttons (GitHub / Google / OIDC) when configured.
+ * @param {{ providers: Array<{ id: string, name?: string }>, busy: boolean, onSelect: (providerId: string) => void, t: Function }} props
+ */
+function ExternalAuthCard({ providers, busy, onSelect, t }) {
+  if (!Array.isArray(providers) || providers.length === 0) return null;
+  return h(
+    'div',
+    { className: 'dshc-card', 'data-cloud-section': 'external-auth' },
+    h('div', { className: 'dshc-cardTitle' }, t('account.externalTitle')),
+    h(
+      'div',
+      { className: 'dshc-row' },
+      providers.map((provider) => h(
+        Button,
+        {
+          key: provider.id,
+          type: 'button',
+          variant: 'ghost',
+          size: 'sm',
+          'data-auth-provider': provider.id,
+          disabled: busy,
+          onClick: () => onSelect(provider.id),
+        },
+        t('account.externalSignIn', { provider: provider.name || provider.id }),
+      )),
+    ),
+  );
+}
 
 /**
  * Signed-out authentication card for Official Wisle Cloud and Self-Hosted servers.
@@ -17,6 +49,7 @@ const h = React.createElement;
 export function CloudAccountSignedOut({ state, cloudStore, t }) {
   const [serverMode, setServerMode] = React.useState(state.serverMode || 'official');
   const [serverOrigin, setServerOrigin] = React.useState(state.serverOrigin || '');
+  const [localProviders, setLocalProviders] = React.useState(/** @type {Array<{ id: string, name?: string }>} */ ([]));
   const [register, setRegister] = React.useState(false);
   const [email, setEmail] = React.useState('');
   const [secretInput, setSecretInput] = React.useState('');
@@ -26,6 +59,27 @@ export function CloudAccountSignedOut({ state, cloudStore, t }) {
     if (state.serverMode) setServerMode(state.serverMode);
     if (typeof state.serverOrigin === 'string') setServerOrigin(state.serverOrigin);
   }, [state.serverMode, state.serverOrigin]);
+
+  React.useEffect(() => {
+    let active = true;
+    const origin = (serverOrigin || state.serverOrigin || '').trim();
+    const opts = origin ? { serverOrigin: origin } : undefined;
+    const load = async () => {
+      try {
+        if (typeof cloudStore?.listAuthProviders === 'function') {
+          const res = await cloudStore.listAuthProviders(opts);
+          if (active && Array.isArray(res?.providers)) setLocalProviders(res.providers);
+          return;
+        }
+        const raw = await globalThis?.window?.shell?.cloud?.listAuthProviders?.(opts);
+        if (active && raw) setLocalProviders(extractAuthProviders(raw));
+      } catch {
+        if (active) setLocalProviders([]);
+      }
+    };
+    void load();
+    return () => { active = false; };
+  }, [cloudStore, serverMode, state.serverOrigin]);
 
   const switchMode = (nextMode) => {
     setServerMode(nextMode);
@@ -47,6 +101,22 @@ export function CloudAccountSignedOut({ state, cloudStore, t }) {
       ...(serverOrigin.trim() ? { serverOrigin: serverOrigin.trim() } : {}),
     });
   };
+
+  const handleExternalOAuth = (provider) => {
+    const trimmed = serverOrigin.trim();
+    const payload = {
+      provider,
+      ...(trimmed ? { serverOrigin: trimmed } : {}),
+    };
+    if (typeof cloudStore?.signInExternalOAuth === 'function') {
+      void cloudStore.signInExternalOAuth(payload);
+      return;
+    }
+    void globalThis?.window?.shell?.cloud?.signInExternalOAuth?.(payload);
+  };
+
+  const stateProviders = Array.isArray(state.authProviders) ? state.authProviders : [];
+  const authProviders = stateProviders.length > 0 ? stateProviders : localProviders;
 
   const handlePasswordSubmit = (event) => {
     if (event && typeof event.preventDefault === 'function') event.preventDefault();
@@ -186,5 +256,11 @@ export function CloudAccountSignedOut({ state, cloudStore, t }) {
           ),
         ),
       ),
+    h(ExternalAuthCard, {
+      providers: authProviders,
+      busy: Boolean(state.busy),
+      onSelect: handleExternalOAuth,
+      t,
+    }),
   );
 }

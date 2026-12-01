@@ -19,6 +19,7 @@ function createUiHarness(initialState) {
   const apiCalls = [];
   const stateListeners = new Set();
   let failNextCredentialSync = '';
+  let failNextBundleError = '';
 
   const cloudApi = {
     async getState() { return { ...state }; },
@@ -27,9 +28,21 @@ function createUiHarness(initialState) {
       state = { ...state, serverMode: payload.mode, serverOrigin: payload.serverOrigin ?? state.serverOrigin };
       return { ...state };
     },
+    async listAuthProviders(opts) {
+      apiCalls.push(['listAuthProviders', opts]);
+      return { providers: state.authProviders || [] };
+    },
     async signInOAuth(opts) {
       apiCalls.push(['signInOAuth', opts]);
       return { ok: true };
+    },
+    async signInExternalOAuth(payload) {
+      apiCalls.push(['signInExternalOAuth', payload]);
+      return { ok: true };
+    },
+    async getBillingSummary(opts) {
+      apiCalls.push(['getBillingSummary', opts]);
+      return state.billingSummary || { ok: false, error: 'billing disabled' };
     },
     async signInPassword(payload) {
       apiCalls.push(['signInPassword', payload]);
@@ -117,6 +130,24 @@ function createUiHarness(initialState) {
     },
     async handoffToLocal(payload) { apiCalls.push(['handoffToLocal', payload]); return { ok: true }; },
     async handoffToCloud(payload) { apiCalls.push(['handoffToCloud', payload]); return { ok: true }; },
+    async exportSessionToCloud(payload) {
+      apiCalls.push(['exportSessionToCloud', payload]);
+      if (failNextBundleError) {
+        const msg = failNextBundleError;
+        failNextBundleError = '';
+        return { ok: false, error: msg };
+      }
+      return { ok: true, cloudSessionId: 'ses-cloud-exported-1', bundleId: 'bnd-exported-1' };
+    },
+    async importSessionFromCloud(payload) {
+      apiCalls.push(['importSessionFromCloud', payload]);
+      if (failNextBundleError) {
+        const msg = failNextBundleError;
+        failNextBundleError = '';
+        return { ok: false, error: msg };
+      }
+      return { ok: true, localSessionId: 'loc-imported-9' };
+    },
     onStateChanged(listener) {
       stateListeners.add(listener);
       return () => stateListeners.delete(listener);
@@ -210,6 +241,7 @@ function createUiHarness(initialState) {
     primitivesMock,
     renderTree,
     failNextSync(msg) { failNextCredentialSync = msg; },
+    failNextBundle(msg) { failNextBundleError = msg; },
     resetHooks() {
       activeHookValues = [];
       activeRefs = [];
@@ -569,5 +601,180 @@ test('CloudAccountSection, ModelSyncExtras, HybridExecutionUi, and CloudNotices 
   await findAll(handoffTree, (n) => n.type === 'button' && textOf(n) === '开始接力')[0].props.onClick();
   assert.equal(h.apiCalls.some((c) => c[0] === 'handoffToLocal' && c[1].targetRepoPath === 'D:\\repo' && c[1].sessionId === 's-box'), true);
 
+  store.dispose();
+});
+
+test('Phase 2 UI renders third-party OAuth providers, billing summary, session bundle migration, and client reconnect', async () => {
+  const h = createUiHarness({
+    signedIn: false,
+    serverMode: 'official',
+    serverOrigin: 'https://cloud.wisle.dev',
+    authProviders: [
+      { id: 'github', name: 'GitHub', kind: 'github' },
+      { id: 'google', name: 'Google', kind: 'google' },
+      { id: 'oidc', name: 'Corp OIDC', kind: 'oidc' },
+    ],
+    user: null,
+    activeSpaceId: '',
+    spaces: [],
+    deviceState: { state: 'unpaired', canConnect: false, deviceId: null, reason: null },
+    trustMode: { mode: 'enforce', effectiveMode: 'enforce', sealIntact: true, tamperDetected: false, lockedToEnforce: false, canDowngrade: true, canIssueStandingGrant: true, reason: null },
+    standingGrants: [],
+    tunnelConnected: false,
+    activeTunnelTasks: [],
+    proxyBaseUrl: null,
+  });
+
+  const loaded = await loadClientWithMocks(h);
+  const store = createCloudStore({ cloudApi: h.cloudApi });
+  await store.start();
+  const useCloudState = () => store.getSnapshot();
+  const t = (k, v) => translateCloud('zh', k, v);
+
+  const AccountSection = loaded.createCloudAccountSection({ cloudStore: store, useCloudState });
+  const HandoffActions = loaded.createSessionHandoffActions({ cloudStore: store, useCloudState });
+
+  // 1) Signed-out external OAuth buttons render & invoke signInExternalOAuth
+  let accTree = h.renderTree(AccountSection, { t });
+  const githubBtn = findAll(accTree, (n) => n.type === 'button' && n.props['data-auth-provider'] === 'github')[0];
+  const googleBtn = findAll(accTree, (n) => n.type === 'button' && n.props['data-auth-provider'] === 'google')[0];
+  const oidcBtn = findAll(accTree, (n) => n.type === 'button' && n.props['data-auth-provider'] === 'oidc')[0];
+  assert.ok(githubBtn && googleBtn && oidcBtn);
+  githubBtn.props.onClick();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(
+    h.apiCalls.some((c) => c[0] === 'signInExternalOAuth' && c[1].provider === 'github' && c[1].serverOrigin === 'https://cloud.wisle.dev'),
+    true,
+  );
+
+  // 2) Signed-in billing card renders balance, usage/quota, and recent ledger entries
+  h.resetHooks();
+  h.setState({
+    signedIn: true,
+    user: { id: 'usr_2', displayName: 'Alice' },
+    activeSpaceId: 'sp-9',
+    spaces: [{ spaceId: 'sp-9', name: 'Prod Space' }],
+    deviceState: { state: 'active', canConnect: true, deviceId: 'dev-9', reason: null },
+    proxyBaseUrl: 'http://127.0.0.1:41999/spaces/sp-9',
+    billingSummary: {
+      account: {
+        balanceCents: 4250,
+        currency: 'USD',
+        quotaLimitCents: 10000,
+        usedThisPeriodCents: 1850,
+        status: 'active',
+      },
+      items: [
+        { id: 'led-1', kind: 'usage', amountCents: -150, description: 'Cloud Sandbox Run' },
+      ],
+    },
+  });
+  await store.refreshDetails();
+
+  accTree = h.renderTree(AccountSection, { t });
+  const billingCard = findAll(accTree, (n) => n.props['data-cloud-section'] === 'billing')[0];
+  assert.ok(billingCard);
+  assert.match(textOf(billingCard), /\$42\.50/);
+  assert.match(textOf(billingCard), /\$18\.50 \/ \$100\.00/);
+  assert.match(textOf(billingCard), /Cloud Sandbox Run/);
+  assert.match(textOf(billingCard), /-\$1\.50/);
+
+  findAll(accTree, (n) => n.props['data-cloud-action'] === 'refresh-billing')[0].props.onClick();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(h.apiCalls.some((c) => c[0] === 'getBillingSummary'), true);
+
+  // 3) HybridExecutionUi one-click exportSessionToCloud + error + importSessionFromCloud + panel modal
+  h.resetHooks();
+  let localActions = h.renderTree(HandoffActions, {
+    sessionId: 'loc-42',
+    useSessions: (sel) => sel({ byId: { 'loc-42': { cwd: 'D:\\repos\\demo' } } }),
+    t,
+  });
+  findAll(localActions, (n) => n.props['data-cloud-bundle'] === 'export')[0].props.onClick();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(
+    h.apiCalls.some((c) => c[0] === 'exportSessionToCloud' && c[1].sessionId === 'loc-42' && c[1].spaceId === 'sp-9'),
+    true,
+  );
+  localActions = h.renderTree(HandoffActions, { sessionId: 'loc-42', useSessions: (sel) => sel({ byId: {} }), t });
+  const exportOk = findAll(localActions, (n) => n.props['data-cloud-bundle-feedback'] === 'ok')[0];
+  assert.ok(exportOk);
+  assert.match(textOf(exportOk), /ses-cloud-exported-1/);
+
+  h.failNextBundle('quota exceeded');
+  findAll(localActions, (n) => n.props['data-cloud-bundle'] === 'export')[0].props.onClick();
+  await new Promise((r) => setTimeout(r, 10));
+  localActions = h.renderTree(HandoffActions, { sessionId: 'loc-42', useSessions: (sel) => sel({ byId: {} }), t });
+  const exportErr = findAll(localActions, (n) => n.props['data-cloud-bundle-feedback'] === 'error')[0];
+  assert.ok(exportErr);
+  assert.match(textOf(exportErr), /quota exceeded/);
+
+  // Open migration panel from local session and import an explicit cloud session ID
+  findAll(localActions, (n) => n.props['data-cloud-bundle'] === 'panel')[0].props.onClick();
+  localActions = h.renderTree(HandoffActions, { sessionId: 'loc-42', useSessions: (sel) => sel({ byId: {} }), t });
+  const cloudSessInput = findAll(localActions, (n) => n.type === 'input' && n.props['aria-label'] === '云端会话 ID')[0];
+  cloudSessInput.props.onChange({ target: { value: 'ses-remote-77' } });
+  localActions = h.renderTree(HandoffActions, { sessionId: 'loc-42', useSessions: (sel) => sel({ byId: {} }), t });
+  findAll(localActions, (n) => n.props['data-cloud-bundle-submit'] === 'import')[0].props.onClick();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(
+    h.apiCalls.some((c) => c[0] === 'importSessionFromCloud' && c[1].cloudSessionId === 'ses-remote-77' && c[1].spaceId === 'sp-9'),
+    true,
+  );
+
+  // Cloud session header one-click import
+  h.resetHooks();
+  const cloudActions = h.renderTree(HandoffActions, { sessionId: 'cloud:sp-9:ses-c9', useSessions: (sel) => sel({ byId: {} }), t });
+  findAll(cloudActions, (n) => n.props['data-cloud-bundle'] === 'import')[0].props.onClick();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(
+    h.apiCalls.some((c) => c[0] === 'importSessionFromCloud' && c[1].cloudSessionId === 'ses-c9' && c[1].spaceId === 'sp-9'),
+    true,
+  );
+
+  // 4) Compiled client bundle wires ctx.get('connection').reconnect() on bootstrap
+  const disposers = [];
+  let reconnectCalls = 0;
+  const fakeWindow = {
+    shell: { cloud: h.cloudApi },
+    __DSH_TRANSPORT__: { rpc: { call: async () => ({ ok: true }), open: () => (async function* () {})() } },
+    __ModuleLoader__: null,
+  };
+  let bundleLoaded = null;
+  fakeWindow.__ModuleLoader__ = { load(e) { bundleLoaded = e; } };
+  const clientCode = fs.readFileSync(path.join(PLUGIN_ROOT, 'client', 'client.js'), 'utf8');
+  vm.runInNewContext(clientCode, { window: fakeWindow, globalThis: fakeWindow, URL, TextDecoder, AbortController, Response, setTimeout, clearTimeout, console });
+  const clientMod = bundleLoaded.factory((spec) => {
+    if (spec === 'react') return h.reactMock;
+    if (spec === '@deepseek-ai/dsh-client-ui-primitives') return h.primitivesMock;
+    throw new Error(`Unexpected require ${spec}`);
+  });
+  const bootCtx = {
+    get(key) {
+      return key === 'connection' ? { reconnect: () => { reconnectCalls += 1; } } : null;
+    },
+    effect(fn) {
+      const cleanup = fn();
+      if (typeof cleanup === 'function') disposers.push(cleanup);
+      return cleanup;
+    },
+    locale: {
+      register: () => () => undefined,
+      bind: () => (k, v) => translateCloud('zh', k, v),
+      subscribe: () => () => undefined,
+      current: 'zh-CN',
+    },
+    slots: {
+      specDynamic: () => ({ kind: 'list', scope: 'root' }),
+      entries: () => [],
+      subscribe: () => () => undefined,
+      inject: (_n, f) => f(),
+      register: () => () => undefined,
+    },
+  };
+  clientMod.apply(bootCtx);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(reconnectCalls, 1);
+  disposers.forEach((d) => d());
   store.dispose();
 });

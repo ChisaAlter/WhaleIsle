@@ -23,6 +23,28 @@ function trimTrailingSlashes(url) {
 }
 
 /**
+ * Resolve active Space ID fallback from state.
+ * @param {Record<string, any>} state
+ */
+function pickSpaceId(state) {
+  if (state.activeSpaceId) return state.activeSpaceId;
+  const first = Array.isArray(state.spaces) ? state.spaces[0] : null;
+  return first?.spaceId || first?.id || '';
+}
+
+/**
+ * Resolve local device ID for `cloud-local-target` routing.
+ * @param {Record<string, any>} state
+ */
+function pickLocalDeviceId(state) {
+  if (state.deviceState?.deviceId) return state.deviceState.deviceId;
+  const localDev = Array.isArray(state.devices)
+    ? state.devices.find((d) => Boolean(d?.isCurrent || d?.current))
+    : null;
+  return localDev?.deviceId || localDev?.id || 'local-desktop';
+}
+
+/**
  * Resolve multiplexer `session/create` & `workspace/create` execution target
  * from the active cloud UI state.
  * @param {() => Record<string, any>} getState
@@ -34,22 +56,18 @@ export function createTargetResolver(getState) {
     if (!state.signedIn || !state.proxyBaseUrl || isDeviceBlocked(state) || target === 'local') {
       return { backend: 'local', mode: 'local' };
     }
-    const spaceId = state.activeSpaceId || (state.spaces?.[0]?.spaceId ?? state.spaces?.[0]?.id) || '';
+    const spaceId = pickSpaceId(state);
     if (!spaceId) {
       return { backend: 'local', mode: 'local' };
     }
     if (target === 'cloud-local-target') {
-      const localDev = Array.isArray(state.devices)
-        ? state.devices.find((d) => d && (d.isCurrent || d.current))
-        : null;
-      const deviceId = state.deviceState?.deviceId || localDev?.deviceId || localDev?.id || 'local-desktop';
       return {
         backend: 'cloud',
         spaceId,
         mode: 'local-target',
         executionTarget: {
           kind: 'local-daemon',
-          deviceId,
+          deviceId: pickLocalDeviceId(state),
         },
       };
     }
@@ -233,6 +251,8 @@ function restoreWindowGlobals(win, snapshot) {
  * @param {{
  *   cloudApi?: any,
  *   cloudStore?: any,
+ *   connection?: { reconnect?: () => void } | null,
+ *   getConnection?: () => ({ reconnect?: () => void } | null | undefined),
  *   windowObj?: any,
  *   createLocalBackend?: (origTransport: any, origUpload: any) => any,
  *   createCloudBackend?: (spaceId: string, state: Record<string, any>) => any,
@@ -262,11 +282,32 @@ export function bootstrapCloudMultiplexer(options = {}) {
 
   let latestState = store ? store.getSnapshot() : { signedIn: false, proxyBaseUrl: null, deviceState: normalizeDeviceState('unpaired') };
   let mux = null;
+  let attachedSignature = '';
   let disposed = false;
   /** @type {(() => void) | null} */
   let offCloud = null;
 
   const getEffectiveState = () => (store ? store.getSnapshot() : latestState);
+
+  const triggerReconnect = () => {
+    const conn = (typeof options.getConnection === 'function' ? options.getConnection() : null) || options.connection || null;
+    if (conn && typeof conn.reconnect === 'function') {
+      try {
+        conn.reconnect();
+      } catch {
+        /* Keep transport switch resilient if connection loop has not started yet. */
+      }
+    }
+  };
+
+  const computeSignature = (state) => {
+    const spaces = Array.isArray(state.spaces) ? state.spaces : [];
+    const spaceIds = Array.from(new Set([
+      typeof state.activeSpaceId === 'string' ? state.activeSpaceId : '',
+      ...spaces.map((sp) => (typeof sp === 'string' ? sp : (sp?.spaceId || sp?.id || ''))),
+    ].filter(Boolean)));
+    return `${state.activeSpaceId || ''}|${trimTrailingSlashes(state.proxyBaseUrl)}|${spaceIds.join(',')}`;
+  };
 
   const attachMux = (state) => {
     const cloudList = buildCloudBackends(state, getEffectiveState, options.createCloudBackend);
@@ -310,10 +351,12 @@ export function bootstrapCloudMultiplexer(options = {}) {
   };
 
   const detachMux = () => {
-    if (!mux) return;
+    if (!mux) return false;
     mux.dispose();
     mux = null;
+    attachedSignature = '';
     restoreWindowGlobals(win, original);
+    return true;
   };
 
   const applyState = (rawState) => {
@@ -332,10 +375,17 @@ export function bootstrapCloudMultiplexer(options = {}) {
       && !isDeviceBlocked(latestState)
     );
     if (!ready) {
-      detachMux();
+      if (detachMux()) triggerReconnect();
       return false;
     }
+    const wasActive = mux !== null;
+    const prevSignature = attachedSignature;
+    const nextSignature = computeSignature(latestState);
     attachMux(latestState);
+    attachedSignature = nextSignature;
+    if (!wasActive || prevSignature !== nextSignature) {
+      triggerReconnect();
+    }
     return true;
   };
 

@@ -38,9 +38,9 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 ));
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-// src/shared/cloud-multiplexer/id-routing.js
+// ../../src/shared/cloud-multiplexer/id-routing.js
 var require_id_routing = __commonJS({
-  "src/shared/cloud-multiplexer/id-routing.js"(exports, module2) {
+  "../../src/shared/cloud-multiplexer/id-routing.js"(exports, module2) {
     "use strict";
     var CLOUD_ID_PREFIX = "cloud:";
     var CLOUD_EVENT_ID_PREFIX = "cloud::";
@@ -526,9 +526,9 @@ var require_id_routing = __commonJS({
   }
 });
 
-// src/shared/cloud-multiplexer/wire-rewriter.js
+// ../../src/shared/cloud-multiplexer/wire-rewriter.js
 var require_wire_rewriter = __commonJS({
-  "src/shared/cloud-multiplexer/wire-rewriter.js"(exports, module2) {
+  "../../src/shared/cloud-multiplexer/wire-rewriter.js"(exports, module2) {
     "use strict";
     var {
       isPlainRecord,
@@ -759,9 +759,9 @@ var require_wire_rewriter = __commonJS({
   }
 });
 
-// src/shared/cloud-multiplexer/stream-utils.js
+// ../../src/shared/cloud-multiplexer/stream-utils.js
 var require_stream_utils = __commonJS({
-  "src/shared/cloud-multiplexer/stream-utils.js"(exports, module2) {
+  "../../src/shared/cloud-multiplexer/stream-utils.js"(exports, module2) {
     "use strict";
     var { isPlainRecord } = require_id_routing();
     function rpcError(code, message, details = {}) {
@@ -1030,9 +1030,9 @@ var require_stream_utils = __commonJS({
   }
 });
 
-// src/shared/cloud-multiplexer/events-mux.js
+// ../../src/shared/cloud-multiplexer/events-mux.js
 var require_events_mux = __commonJS({
-  "src/shared/cloud-multiplexer/events-mux.js"(exports, module2) {
+  "../../src/shared/cloud-multiplexer/events-mux.js"(exports, module2) {
     "use strict";
     var {
       decodeCloudEventId,
@@ -1499,9 +1499,9 @@ var require_events_mux = __commonJS({
   }
 });
 
-// src/shared/cloud-multiplexer/workspace-aggregator.js
+// ../../src/shared/cloud-multiplexer/workspace-aggregator.js
 var require_workspace_aggregator = __commonJS({
-  "src/shared/cloud-multiplexer/workspace-aggregator.js"(exports, module2) {
+  "../../src/shared/cloud-multiplexer/workspace-aggregator.js"(exports, module2) {
     "use strict";
     var { isPlainRecord } = require_id_routing();
     var { rewriteValueToVirtual } = require_wire_rewriter();
@@ -1781,9 +1781,9 @@ var require_workspace_aggregator = __commonJS({
   }
 });
 
-// src/shared/cloud-multiplexer/aggregators.js
+// ../../src/shared/cloud-multiplexer/aggregators.js
 var require_aggregators = __commonJS({
-  "src/shared/cloud-multiplexer/aggregators.js"(exports, module2) {
+  "../../src/shared/cloud-multiplexer/aggregators.js"(exports, module2) {
     "use strict";
     var {
       extractTargetFromCall,
@@ -2290,9 +2290,9 @@ var require_aggregators = __commonJS({
   }
 });
 
-// src/shared/cloud-multiplexer/transport-mux.js
+// ../../src/shared/cloud-multiplexer/transport-mux.js
 var require_transport_mux = __commonJS({
-  "src/shared/cloud-multiplexer/transport-mux.js"(exports, module2) {
+  "../../src/shared/cloud-multiplexer/transport-mux.js"(exports, module2) {
     "use strict";
     var {
       createIdRouter,
@@ -2598,9 +2598,9 @@ var require_transport_mux = __commonJS({
   }
 });
 
-// src/shared/cloud-multiplexer/upload-mux.js
+// ../../src/shared/cloud-multiplexer/upload-mux.js
 var require_upload_mux = __commonJS({
-  "src/shared/cloud-multiplexer/upload-mux.js"(exports, module2) {
+  "../../src/shared/cloud-multiplexer/upload-mux.js"(exports, module2) {
     "use strict";
     var { createIdRouter } = require_id_routing();
     var RELATIVE_DUMMY_ORIGIN = "http://wisle-upload.invalid";
@@ -2709,9 +2709,9 @@ var require_upload_mux = __commonJS({
   }
 });
 
-// src/shared/cloud-multiplexer/index.js
+// ../../src/shared/cloud-multiplexer/index.js
 var require_cloud_multiplexer = __commonJS({
-  "src/shared/cloud-multiplexer/index.js"(exports, module2) {
+  "../../src/shared/cloud-multiplexer/index.js"(exports, module2) {
     "use strict";
     var idRouting = require_id_routing();
     var wireRewriter = require_wire_rewriter();
@@ -2796,7 +2796,7 @@ var require_cloud_multiplexer = __commonJS({
   }
 });
 
-// vendor/dsh-cloud/client-src/index.js
+// client-src/index.js
 var index_exports = {};
 __export(index_exports, {
   NS: () => NS,
@@ -2818,7 +2818,7 @@ __export(index_exports, {
 module.exports = __toCommonJS(index_exports);
 var React6 = __toESM(require("react"), 1);
 
-// vendor/dsh-cloud/client-src/locales.js
+// client-src/locales.js
 var NS = "dsh-cloud";
 var zh = Object.freeze({
   "launcher.menu": "Wisle \u4E91\u8D26\u53F7\u4E0E\u8BBE\u7F6E",
@@ -2842,6 +2842,8 @@ var zh = Object.freeze({
   "account.serverOriginPlaceholder": "https://cloud.example.com",
   "account.saveServer": "\u5E94\u7528\u670D\u52A1\u5668",
   "account.oauthSignIn": "\u4F7F\u7528 Wisle OAuth2 PKCE \u767B\u5F55",
+  "account.externalTitle": "\u7B2C\u4E09\u65B9\u5355\u70B9\u767B\u5F55",
+  "account.externalSignIn": "\u4F7F\u7528 {provider} \u767B\u5F55",
   "account.passwordTabSignIn": "\u5BC6\u7801\u767B\u5F55",
   "account.passwordTabRegister": "\u6CE8\u518C\u81EA\u5EFA\u8D26\u53F7",
   "account.email": "\u90AE\u7BB1",
@@ -2857,6 +2859,14 @@ var zh = Object.freeze({
   "account.tunnelConnected": "\u8BBE\u5907\u96A7\u9053\u5DF2\u8FDE\u63A5",
   "account.tunnelDisconnected": "\u8BBE\u5907\u96A7\u9053\u672A\u8FDE\u63A5",
   "account.activeTasks": "\u6D3B\u8DC3\u96A7\u9053\u4EFB\u52A1\uFF1A{count}",
+  "account.billingTitle": "\u8D26\u6237\u4F59\u989D\u4E0E\u7528\u91CF\u914D\u989D",
+  "account.billingRefresh": "\u5237\u65B0\u8D26\u5355",
+  "account.billingBalance": "\u8D26\u6237\u4F59\u989D",
+  "account.billingUsage": "\u5468\u671F\u5DF2\u7528 / \u914D\u989D\u4E0A\u9650",
+  "account.billingQuotaUnlimited": "\u4E0D\u9650\u989D",
+  "account.billingLedgerTitle": "\u6700\u8FD1\u8D26\u672C\u6D41\u6C34",
+  "account.billingLedgerEmpty": "\u6682\u65E0\u8D26\u672C\u6D41\u6C34\u8BB0\u5F55",
+  "account.billingUnavailable": "\u6682\u672A\u83B7\u53D6\u5230\u8D26\u5355\u6458\u8981",
   "account.spacesTitle": "Spaces",
   "account.spacesEmpty": "\u6682\u65E0\u53EF\u7528 Space",
   "account.devicesTitle": "\u5DF2\u914D\u5BF9\u8BBE\u5907\u4E0E\u516D\u6001\u7BA1\u7406",
@@ -2933,6 +2943,23 @@ var zh = Object.freeze({
   "handoff.confirm": "\u5F00\u59CB\u63A5\u529B",
   "handoff.cancel": "\u53D6\u6D88",
   "handoff.success": "\u63A5\u529B\u8BF7\u6C42\u5DF2\u53D1\u8D77",
+  "bundle.export": "\u5BFC\u51FA\u8FC1\u79FB\u4E0A\u4E91",
+  "bundle.import": "\u8FC1\u79FB\u5230\u672C\u5730\u4F1A\u8BDD",
+  "bundle.panelToggle": "\u4F1A\u8BDD\u8FC1\u79FB\u9762\u677F",
+  "bundle.modalTitle": "Portable Session Bundle \u53CC\u5411\u8FC1\u79FB",
+  "bundle.modalExportDesc": "\u5C06\u5F53\u524D\u672C\u5730\u4F1A\u8BDD\u4E8B\u4EF6\u4E0E\u9644\u4EF6\u6253\u5305\u5BFC\u51FA\u81F3\u4E91\u7AEF Space\uFF0C\u4E0D\u62F7\u8D1D\u672C\u673A SQLite \u5E93\u3002",
+  "bundle.modalImportDesc": "\u5C06\u4E91\u7AEF\u4F1A\u8BDD\u6216 Bundle \u6821\u9A8C SHA-256 \u540E\u843D\u76D8\u4E3A\u672C\u673A\u72EC\u7ACB\u4F1A\u8BDD\u3002",
+  "bundle.cloudSessionId": "\u4E91\u7AEF\u4F1A\u8BDD ID",
+  "bundle.cloudSessionPlaceholder": "\u4F8B\u5982 ses_01J...\uFF08\u9ED8\u8BA4\u5F53\u524D\u4E91\u7AEF\u4F1A\u8BDD\uFF09",
+  "bundle.bundleId": "Bundle ID\uFF08\u53EF\u9009\uFF09",
+  "bundle.bundleIdPlaceholder": "\u53EF\u9009\u6307\u5B9A bundleId",
+  "bundle.targetWorkspace": "\u76EE\u6807\u672C\u673A\u5DE5\u4F5C\u533A\u8DEF\u5F84\uFF08\u53EF\u9009\uFF09",
+  "bundle.targetWorkspacePlaceholder": "\u4F8B\u5982 D:\\repos\\my-app\uFF08\u7559\u7A7A\u5219\u6309\u903B\u8F91\u4ED3\u5E93\u6620\u5C04\uFF09",
+  "bundle.confirmExport": "\u7ACB\u5373\u5BFC\u51FA\u4E0A\u4E91",
+  "bundle.confirmImport": "\u7ACB\u5373\u8FC1\u79FB\u843D\u76D8",
+  "bundle.exportSuccess": "\u5DF2\u5BFC\u51FA\u4E0A\u4E91\uFF1A{id}",
+  "bundle.importSuccess": "\u5DF2\u8FC1\u79FB\u4E3A\u672C\u673A\u4F1A\u8BDD\uFF1A{id}",
+  "bundle.failed": "\u8FC1\u79FB\u5931\u8D25\uFF1A{error}",
   "common.close": "\u5173\u95ED",
   "common.retry": "\u91CD\u8BD5"
 });
@@ -2958,6 +2985,8 @@ var en = Object.freeze({
   "account.serverOriginPlaceholder": "https://cloud.example.com",
   "account.saveServer": "Apply Server",
   "account.oauthSignIn": "Sign in with Wisle OAuth2 PKCE",
+  "account.externalTitle": "Third-Party Single Sign-On",
+  "account.externalSignIn": "Sign in with {provider}",
   "account.passwordTabSignIn": "Password Sign-In",
   "account.passwordTabRegister": "Register Account",
   "account.email": "Email",
@@ -2973,6 +3002,14 @@ var en = Object.freeze({
   "account.tunnelConnected": "Tunnel Connected",
   "account.tunnelDisconnected": "Tunnel Offline",
   "account.activeTasks": "Active tunnel tasks: {count}",
+  "account.billingTitle": "Billing Balance & Quota",
+  "account.billingRefresh": "Refresh",
+  "account.billingBalance": "Balance",
+  "account.billingUsage": "Period Usage / Quota Limit",
+  "account.billingQuotaUnlimited": "Unlimited",
+  "account.billingLedgerTitle": "Recent Ledger Entries",
+  "account.billingLedgerEmpty": "No ledger entries yet",
+  "account.billingUnavailable": "Billing summary unavailable",
   "account.spacesTitle": "Spaces",
   "account.spacesEmpty": "No Spaces available",
   "account.devicesTitle": "Paired Devices (6-State Lifecycle)",
@@ -3049,11 +3086,28 @@ var en = Object.freeze({
   "handoff.confirm": "Start Handoff",
   "handoff.cancel": "Cancel",
   "handoff.success": "Handoff started",
+  "bundle.export": "Export to Cloud",
+  "bundle.import": "Import to Local Session",
+  "bundle.panelToggle": "Session Migration",
+  "bundle.modalTitle": "Portable Session Bundle Migration",
+  "bundle.modalExportDesc": "Export the current local session events and attachments as a Portable Bundle to Wisle Cloud.",
+  "bundle.modalImportDesc": "Verify SHA-256 and materialize a cloud session or bundle as an independent local session.",
+  "bundle.cloudSessionId": "Cloud Session ID",
+  "bundle.cloudSessionPlaceholder": "e.g. ses_01J... (defaults to active cloud session)",
+  "bundle.bundleId": "Bundle ID (optional)",
+  "bundle.bundleIdPlaceholder": "Optional explicit bundleId",
+  "bundle.targetWorkspace": "Target Local Workspace (optional)",
+  "bundle.targetWorkspacePlaceholder": "e.g. D:\\repos\\my-app (or map from logicalRepoKey)",
+  "bundle.confirmExport": "Export to Cloud",
+  "bundle.confirmImport": "Import to Local",
+  "bundle.exportSuccess": "Exported to cloud: {id}",
+  "bundle.importSuccess": "Imported local session: {id}",
+  "bundle.failed": "Migration failed: {error}",
   "common.close": "Close",
   "common.retry": "Retry"
 });
 
-// vendor/dsh-cloud/client-src/styles.js
+// client-src/styles.js
 var STYLE_ID = "dsh-cloud";
 var CSS = `
 .dshc-launcherLayer { position: relative; flex: none; display: flex; align-items: center; width: 100%; }
@@ -3129,7 +3183,14 @@ var CSS = `
   border-color: var(--dsw-alias-state-success-primary); color: var(--dsw-alias-state-success-primary);
 }
 .dshc-heroTarget { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
-.dshc-headerActions { display: inline-flex; align-items: center; gap: 6px; }
+.dshc-headerActions { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.dshc-statGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.dshc-statBox {
+  display: flex; flex-direction: column; gap: 3px; padding: 8px 10px;
+  border-radius: 6px; background: var(--dsw-alias-bg-surface-secondary);
+}
+.dshc-bundleFeedbackOk { font-size: 11px; color: var(--dsw-alias-state-success-primary); }
+.dshc-bundleFeedbackErr { font-size: 11px; color: var(--dsw-alias-state-error-primary); }
 `;
 function installCloudStyles() {
   if (typeof document === "undefined" || !document.head) return () => {
@@ -3145,7 +3206,7 @@ function installCloudStyles() {
   return () => style.remove();
 }
 
-// vendor/dsh-cloud/client-src/cloud-store.js
+// client-src/cloud-store.js
 var EXECUTION_TARGETS = Object.freeze([
   "local",
   "cloud-sandbox",
@@ -3252,6 +3313,80 @@ function isDeviceBlocked(state) {
   }
   return false;
 }
+function normalizeProviderEntry(item) {
+  if (typeof item === "string") {
+    const id2 = item.trim();
+    return id2 ? { id: id2, name: id2, kind: id2 } : null;
+  }
+  if (!item || typeof item !== "object") return null;
+  const id = String(item.id || item.provider || "").trim();
+  if (!id) return null;
+  const kind = item.kind ? String(item.kind) : id;
+  const name2 = item.name ? String(item.name) : id;
+  const startUrl = typeof item.startUrl === "string" ? item.startUrl : void 0;
+  return { id, name: name2, kind, ...startUrl ? { startUrl } : {} };
+}
+function extractAuthProviders(raw) {
+  if (!raw) return [];
+  const root = typeof raw === "object" && !Array.isArray(raw) && "data" in /** @type {any} */
+  raw ? (
+    /** @type {any} */
+    raw.data
+  ) : raw;
+  const list = Array.isArray(root) ? root : root?.providers || root?.items || [];
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const item of list) {
+    const entry = normalizeProviderEntry(item);
+    if (!entry || seen.has(entry.id)) continue;
+    seen.add(entry.id);
+    out.push(entry);
+  }
+  return out;
+}
+function firstNonEmptyString(values, fallback) {
+  for (const v of values) {
+    if (typeof v === "string" && v.trim()) return v.trim();
+  }
+  return fallback;
+}
+function normalizeLedgerEntry(entry, idx) {
+  const rec = entry && typeof entry === "object" ? entry : {};
+  const id = firstNonEmptyString([String(rec.id || ""), String(rec.entryId || "")], String(idx));
+  const kind = firstNonEmptyString([rec.kind, rec.type], "usage");
+  const description = firstNonEmptyString([rec.description, rec.note, rec.reason, kind], "");
+  const amountCents = Number.isFinite(Number(rec.amountCents)) ? Number(rec.amountCents) : 0;
+  const createdAtMs = Number.isFinite(Number(rec.createdAtMs)) ? Number(rec.createdAtMs) : null;
+  return { id, kind, amountCents, description, createdAtMs };
+}
+function pickLedgerList(root) {
+  for (const cand of [root.ledger, root.items, root.ledgerItems, root.entries]) {
+    if (Array.isArray(cand)) return cand;
+  }
+  return [];
+}
+function normalizeBillingSummary(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const root = (
+    /** @type {Record<string, any>} */
+    "data" in raw && raw.data && typeof raw.data === "object" ? raw.data : raw
+  );
+  if (root.ok === false) return null;
+  const account = root.account && typeof root.account === "object" ? root.account : root;
+  const numOrNull = (v) => Number.isFinite(Number(v)) ? Number(v) : null;
+  const currency = firstNonEmptyString([account.currency], "USD").toUpperCase();
+  const status = firstNonEmptyString([account.status], "active");
+  return {
+    loaded: true,
+    balanceCents: numOrNull(account.balanceCents ?? account.balance),
+    currency,
+    quotaLimitCents: account.quotaLimitCents === null ? null : numOrNull(account.quotaLimitCents ?? account.quotaCents),
+    usedThisPeriodCents: numOrNull(account.usedThisPeriodCents ?? account.usedCents),
+    status,
+    ledger: pickLedgerList(root).map(normalizeLedgerEntry)
+  };
+}
 function createEmptyCloudState() {
   return {
     available: false,
@@ -3260,6 +3395,7 @@ function createEmptyCloudState() {
     serverOrigin: "",
     serverMode: "official",
     serverInfo: null,
+    authProviders: [],
     user: null,
     activeSpaceId: "",
     spaces: [],
@@ -3274,6 +3410,8 @@ function createEmptyCloudState() {
     devices: [],
     syncedCredentials: [],
     routingPolicy: { tierOrder: [...DEFAULT_ROUTING_POLICY.tierOrder], blockServerFallback: false },
+    billingSummary: null,
+    lastBundleMigration: null,
     executionTarget: "local",
     sessionTargets: {},
     busy: false,
@@ -3322,6 +3460,18 @@ function buildRoutingPolicy(preset) {
   }
   return { tierOrder: ["personal", "space", "server_default"], blockServerFallback: false };
 }
+function deviceKeyOf(dev) {
+  if (!dev || typeof dev !== "object") return "";
+  return dev.deviceId || dev.id || "";
+}
+function mergeDeviceEntry(prev, loc, id) {
+  return {
+    ...prev || {},
+    ...loc,
+    name: prev?.name || loc.name || id,
+    platform: prev?.platform || loc.platform
+  };
+}
 function mergeDevicesResponse(devRes) {
   if (Array.isArray(devRes)) {
     return { localDevices: [], serverDevices: devRes, merged: devRes };
@@ -3333,22 +3483,27 @@ function mergeDevicesResponse(devRes) {
   const serverDevices = Array.isArray(devRes.serverDevices) ? devRes.serverDevices : Array.isArray(devRes.devices) ? devRes.devices : [];
   const byId = /* @__PURE__ */ new Map();
   for (const srv of serverDevices) {
-    const id = srv?.deviceId || srv?.id;
+    const id = deviceKeyOf(srv);
     if (id) byId.set(id, { ...srv });
   }
   for (const loc of localDevices) {
-    const id = loc?.deviceId || loc?.id;
-    if (!id) continue;
-    const prev = byId.get(id) || {};
-    byId.set(id, {
-      ...prev,
-      ...loc,
-      name: prev.name || loc.name || id,
-      platform: prev.platform || loc.platform
-    });
+    const id = deviceKeyOf(loc);
+    if (id) byId.set(id, mergeDeviceEntry(byId.get(id), loc, id));
   }
   const merged = byId.size > 0 ? Array.from(byId.values()) : [...serverDevices, ...localDevices];
   return { localDevices, serverDevices, merged };
+}
+function pickServerMode(src, prevMode) {
+  if (src.serverMode === "self-hosted" || src.serverMode === "official") return src.serverMode;
+  return prevMode;
+}
+function resetSignedOutFields(next) {
+  next.localDevices = [];
+  next.serverDevices = [];
+  next.devices = [];
+  next.syncedCredentials = [];
+  next.billingSummary = null;
+  next.executionTarget = "local";
 }
 function mergeCloudState(prev, raw) {
   if (!raw || typeof raw !== "object") return prev;
@@ -3357,31 +3512,27 @@ function mergeCloudState(prev, raw) {
     raw
   );
   const signedIn = Boolean(src.signedIn);
+  const fallbackArr = (val, keep) => Array.isArray(val) ? val : keep;
+  const proxyRaw = typeof src.proxyBaseUrl === "string" ? src.proxyBaseUrl.trim() : "";
   const next = {
     ...prev,
     available: true,
     loaded: true,
     signedIn,
     serverOrigin: typeof src.serverOrigin === "string" ? src.serverOrigin : prev.serverOrigin,
-    serverMode: src.serverMode === "self-hosted" ? "self-hosted" : src.serverMode === "official" ? "official" : prev.serverMode,
+    serverMode: pickServerMode(src, prev.serverMode),
     serverInfo: src.serverInfo !== void 0 ? src.serverInfo : prev.serverInfo,
     user: src.user !== void 0 ? src.user : signedIn ? prev.user : null,
     activeSpaceId: typeof src.activeSpaceId === "string" ? src.activeSpaceId : signedIn ? prev.activeSpaceId : "",
-    spaces: Array.isArray(src.spaces) ? src.spaces : signedIn ? prev.spaces : [],
+    spaces: fallbackArr(src.spaces, signedIn ? prev.spaces : []),
     deviceState: src.deviceState !== void 0 ? normalizeDeviceState(src.deviceState, prev.deviceState) : signedIn ? prev.deviceState : normalizeDeviceState("signed-out"),
     trustMode: src.trustMode !== void 0 ? normalizeTrustMode(src.trustMode, prev.trustMode) : prev.trustMode,
-    standingGrants: Array.isArray(src.standingGrants) ? src.standingGrants : prev.standingGrants,
+    standingGrants: fallbackArr(src.standingGrants, prev.standingGrants),
     tunnelConnected: typeof src.tunnelConnected === "boolean" ? src.tunnelConnected : signedIn ? prev.tunnelConnected : false,
-    activeTunnelTasks: Array.isArray(src.activeTunnelTasks) ? src.activeTunnelTasks : signedIn ? prev.activeTunnelTasks : [],
-    proxyBaseUrl: typeof src.proxyBaseUrl === "string" && src.proxyBaseUrl.trim() ? src.proxyBaseUrl.trim() : null
+    activeTunnelTasks: fallbackArr(src.activeTunnelTasks, signedIn ? prev.activeTunnelTasks : []),
+    proxyBaseUrl: proxyRaw || null
   };
-  if (!next.signedIn) {
-    next.localDevices = [];
-    next.serverDevices = [];
-    next.devices = [];
-    next.syncedCredentials = [];
-    next.executionTarget = "local";
-  }
+  if (!next.signedIn) resetSignedOutFields(next);
   return next;
 }
 function createCloudStore(options = {}) {
@@ -3412,6 +3563,20 @@ function createCloudStore(options = {}) {
       listeners.delete(listener);
     };
   };
+  const applySignedInResponses = (base, devRes, credRes, billRes) => {
+    let updated = base;
+    if (devRes) {
+      const { localDevices, serverDevices, merged } = mergeDevicesResponse(devRes);
+      updated = { ...updated, localDevices, serverDevices, devices: merged };
+    }
+    if (credRes) {
+      const items = credRes.items || credRes.credentials || (Array.isArray(credRes) ? credRes : null);
+      if (Array.isArray(items)) updated = { ...updated, syncedCredentials: items };
+      if (credRes.routingPolicy) updated = { ...updated, routingPolicy: credRes.routingPolicy };
+    }
+    const normalizedBill = normalizeBillingSummary(billRes);
+    return normalizedBill ? { ...updated, billingSummary: normalizedBill } : updated;
+  };
   const refreshDetails = async () => {
     if (!bridge) return state;
     const gen = ++refreshGen;
@@ -3420,21 +3585,20 @@ function createCloudStore(options = {}) {
       if (gen !== refreshGen) return state;
       let nextState = mergeCloudState(state, nextRaw);
       if (nextState.signedIn) {
-        const spaceId = nextState.activeSpaceId || void 0;
-        const [devRes, credRes] = await Promise.all([
-          typeof bridge.listDevices === "function" ? bridge.listDevices(spaceId ? { spaceId } : void 0).catch(() => null) : null,
-          typeof bridge.listSyncedCredentials === "function" ? bridge.listSyncedCredentials(spaceId ? { spaceId } : void 0).catch(() => null) : null
+        const arg = nextState.activeSpaceId ? { spaceId: nextState.activeSpaceId } : void 0;
+        const call = (fn) => typeof fn === "function" ? fn(arg).catch(() => null) : null;
+        const [devRes, credRes, billRes] = await Promise.all([
+          call(bridge.listDevices),
+          call(bridge.listSyncedCredentials),
+          call(bridge.getBillingSummary)
         ]);
         if (gen !== refreshGen) return state;
-        if (devRes) {
-          const { localDevices, serverDevices, merged } = mergeDevicesResponse(devRes);
-          nextState = { ...nextState, localDevices, serverDevices, devices: merged };
-        }
-        if (credRes) {
-          const items = Array.isArray(credRes.items) ? credRes.items : Array.isArray(credRes.credentials) ? credRes.credentials : Array.isArray(credRes) ? credRes : null;
-          if (items) nextState = { ...nextState, syncedCredentials: items };
-          if (credRes.routingPolicy) nextState = { ...nextState, routingPolicy: credRes.routingPolicy };
-        }
+        nextState = applySignedInResponses(nextState, devRes, credRes, billRes);
+      } else if (typeof bridge.listAuthProviders === "function") {
+        const opts = nextState.serverOrigin ? { serverOrigin: nextState.serverOrigin } : void 0;
+        const provRes = await bridge.listAuthProviders(opts).catch(() => null);
+        if (gen !== refreshGen) return state;
+        if (provRes) nextState = { ...nextState, authProviders: extractAuthProviders(provRes) };
       }
       setState(() => nextState);
       return nextState;
@@ -3444,7 +3608,7 @@ function createCloudStore(options = {}) {
       return state;
     }
   };
-  const runBridgeCall = async (method, args = [], onSuccess) => {
+  const runBridgeCall = async (method, args = [], onSuccess, onFailure) => {
     if (!bridge || typeof bridge[method] !== "function") {
       return { ok: false, error: `${method} unavailable` };
     }
@@ -3453,6 +3617,7 @@ function createCloudStore(options = {}) {
       const result = await bridge[method](...args);
       if (result && typeof result === "object" && result.ok === false) {
         const message = typeof result.error === "string" ? result.error : result.error?.message || `${method} failed`;
+        if (onFailure) onFailure(message);
         setState((prev) => ({ ...prev, busy: false, error: message }));
         return { ok: false, error: message, raw: result };
       }
@@ -3462,8 +3627,39 @@ function createCloudStore(options = {}) {
       return result !== void 0 && result !== null ? { ok: true, result } : { ok: true };
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
+      if (onFailure) onFailure(message);
       setState((prev) => ({ ...prev, busy: false, error: message }));
       return { ok: false, error: message };
+    }
+  };
+  const listAuthProviders = async (opts) => {
+    if (!bridge || typeof bridge.listAuthProviders !== "function") {
+      return { ok: false, providers: [] };
+    }
+    try {
+      const res = await bridge.listAuthProviders(opts);
+      const providers = extractAuthProviders(res);
+      setState((prev) => ({ ...prev, authProviders: providers }));
+      return { ok: true, providers };
+    } catch {
+      return { ok: false, providers: state.authProviders || [] };
+    }
+  };
+  const getBillingSummary = async (opts) => {
+    if (!bridge || typeof bridge.getBillingSummary !== "function") {
+      return { ok: false, error: "getBillingSummary unavailable" };
+    }
+    try {
+      const res = await bridge.getBillingSummary(opts);
+      const summary = normalizeBillingSummary(res);
+      if (!summary) {
+        const message = typeof res?.error === "string" ? res.error : res?.error?.message || "getBillingSummary failed";
+        return { ok: false, error: message };
+      }
+      setState((prev) => ({ ...prev, billingSummary: summary }));
+      return { ok: true, summary };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
     }
   };
   const start = async () => {
@@ -3512,7 +3708,9 @@ function createCloudStore(options = {}) {
     setServer: (payload) => runBridgeCall("setServer", [payload], (res) => {
       if (res && typeof res === "object") setState((prev) => mergeCloudState(prev, res));
     }),
+    listAuthProviders,
     signInOAuth: (opts) => runBridgeCall("signInOAuth", opts ? [opts] : []),
+    signInExternalOAuth: (payload) => runBridgeCall("signInExternalOAuth", [payload]),
     signInPassword: (payload) => runBridgeCall("signInPassword", [payload]),
     signOut: () => runBridgeCall("signOut", [], () => {
       setState((prev) => mergeCloudState(prev, {
@@ -3541,20 +3739,55 @@ function createCloudStore(options = {}) {
       const nextPolicy = res?.tierOrder ? res : payload?.policy;
       if (nextPolicy) setState((prev) => ({ ...prev, routingPolicy: nextPolicy }));
     }),
+    getBillingSummary,
     handoffToLocal: (payload) => runBridgeCall("handoffToLocal", [payload], () => {
       setState((prev) => ({ ...prev, notice: "handoff-local-ok" }));
     }),
     handoffToCloud: (payload) => runBridgeCall("handoffToCloud", [payload], () => {
       setState((prev) => ({ ...prev, notice: "handoff-cloud-ok" }));
+    }),
+    exportSessionToCloud: (payload) => runBridgeCall("exportSessionToCloud", [payload], (res) => {
+      setState((prev) => ({
+        ...prev,
+        notice: "bundle-export-ok",
+        lastBundleMigration: { direction: "export", ok: true, ...res && typeof res === "object" ? res : {} }
+      }));
+    }, (error) => {
+      setState((prev) => ({
+        ...prev,
+        lastBundleMigration: { direction: "export", ok: false, error }
+      }));
+    }),
+    importSessionFromCloud: (payload) => runBridgeCall("importSessionFromCloud", [payload], (res) => {
+      setState((prev) => ({
+        ...prev,
+        notice: "bundle-import-ok",
+        lastBundleMigration: { direction: "import", ok: true, ...res && typeof res === "object" ? res : {} }
+      }));
+    }, (error) => {
+      setState((prev) => ({
+        ...prev,
+        lastBundleMigration: { direction: "import", ok: false, error }
+      }));
     })
   };
 }
 
-// vendor/dsh-cloud/client-src/multiplexer-boot.js
+// client-src/multiplexer-boot.js
 var import_cloud_multiplexer = __toESM(require_cloud_multiplexer(), 1);
 var { createWisleCloudMultiplexer, decodeCloudId } = import_cloud_multiplexer.default;
 function trimTrailingSlashes(url) {
   return String(url || "").replace(/\/+$/, "");
+}
+function pickSpaceId(state) {
+  if (state.activeSpaceId) return state.activeSpaceId;
+  const first = Array.isArray(state.spaces) ? state.spaces[0] : null;
+  return first?.spaceId || first?.id || "";
+}
+function pickLocalDeviceId(state) {
+  if (state.deviceState?.deviceId) return state.deviceState.deviceId;
+  const localDev = Array.isArray(state.devices) ? state.devices.find((d) => Boolean(d?.isCurrent || d?.current)) : null;
+  return localDev?.deviceId || localDev?.id || "local-desktop";
 }
 function createTargetResolver(getState) {
   return () => {
@@ -3563,20 +3796,18 @@ function createTargetResolver(getState) {
     if (!state.signedIn || !state.proxyBaseUrl || isDeviceBlocked(state) || target === "local") {
       return { backend: "local", mode: "local" };
     }
-    const spaceId = state.activeSpaceId || (state.spaces?.[0]?.spaceId ?? state.spaces?.[0]?.id) || "";
+    const spaceId = pickSpaceId(state);
     if (!spaceId) {
       return { backend: "local", mode: "local" };
     }
     if (target === "cloud-local-target") {
-      const localDev = Array.isArray(state.devices) ? state.devices.find((d) => d && (d.isCurrent || d.current)) : null;
-      const deviceId = state.deviceState?.deviceId || localDev?.deviceId || localDev?.id || "local-desktop";
       return {
         backend: "cloud",
         spaceId,
         mode: "local-target",
         executionTarget: {
           kind: "local-daemon",
-          deviceId
+          deviceId: pickLocalDeviceId(state)
         }
       };
     }
@@ -3735,9 +3966,27 @@ function bootstrapCloudMultiplexer(options = {}) {
   };
   let latestState = store ? store.getSnapshot() : { signedIn: false, proxyBaseUrl: null, deviceState: normalizeDeviceState("unpaired") };
   let mux = null;
+  let attachedSignature = "";
   let disposed = false;
   let offCloud = null;
   const getEffectiveState = () => store ? store.getSnapshot() : latestState;
+  const triggerReconnect = () => {
+    const conn = (typeof options.getConnection === "function" ? options.getConnection() : null) || options.connection || null;
+    if (conn && typeof conn.reconnect === "function") {
+      try {
+        conn.reconnect();
+      } catch {
+      }
+    }
+  };
+  const computeSignature = (state) => {
+    const spaces = Array.isArray(state.spaces) ? state.spaces : [];
+    const spaceIds = Array.from(new Set([
+      typeof state.activeSpaceId === "string" ? state.activeSpaceId : "",
+      ...spaces.map((sp) => typeof sp === "string" ? sp : sp?.spaceId || sp?.id || "")
+    ].filter(Boolean)));
+    return `${state.activeSpaceId || ""}|${trimTrailingSlashes(state.proxyBaseUrl)}|${spaceIds.join(",")}`;
+  };
   const attachMux = (state) => {
     const cloudList = buildCloudBackends(state, getEffectiveState, options.createCloudBackend);
     const primary = cloudList[0] || null;
@@ -3770,10 +4019,12 @@ function bootstrapCloudMultiplexer(options = {}) {
     mux.setCloud(primary, cloudList);
   };
   const detachMux = () => {
-    if (!mux) return;
+    if (!mux) return false;
     mux.dispose();
     mux = null;
+    attachedSignature = "";
     restoreWindowGlobals(win, original);
+    return true;
   };
   const applyState = (rawState) => {
     if (disposed || !rawState || typeof rawState !== "object") return false;
@@ -3786,10 +4037,17 @@ function bootstrapCloudMultiplexer(options = {}) {
       latestState.signedIn && typeof latestState.proxyBaseUrl === "string" && latestState.proxyBaseUrl.trim() !== "" && !isDeviceBlocked(latestState)
     );
     if (!ready) {
-      detachMux();
+      if (detachMux()) triggerReconnect();
       return false;
     }
+    const wasActive = mux !== null;
+    const prevSignature = attachedSignature;
+    const nextSignature = computeSignature(latestState);
     attachMux(latestState);
+    attachedSignature = nextSignature;
+    if (!wasActive || prevSignature !== nextSignature) {
+      triggerReconnect();
+    }
     return true;
   };
   const sync = async () => {
@@ -3822,7 +4080,7 @@ function bootstrapCloudMultiplexer(options = {}) {
   };
 }
 
-// vendor/dsh-cloud/client-src/CloudLauncher.js
+// client-src/CloudLauncher.js
 var React = __toESM(require("react"), 1);
 var import_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primitives");
 var h = React.createElement;
@@ -3884,6 +4142,13 @@ function buildLauncherMenuItems({ actions, locale, settingsShortcut, hasCloudBri
   }
   return [settingsItem, ...actionItems, ...authItems];
 }
+function launcherDisplayMeta(state, t) {
+  const user = state.user;
+  const label = state.signedIn ? user?.displayName || user?.email || user?.id || user?.userId || t("launcher.account") : t("launcher.signIn");
+  const avatarText = state.signedIn ? String(label).trim().slice(0, 1).toUpperCase() || "W" : "W";
+  const dotState = deviceStateNameOf(state) === "active" && state.tunnelConnected ? "done" : "idle";
+  return { label, avatarText, dotState };
+}
 function createCloudLauncher({ slots, locale: localeService, cloudStore, useCloudState }) {
   return function CloudLauncher(props) {
     const { wide = true, settingsOpen = false, settingsShortcut, openSettings, renderSlot, t } = props;
@@ -3914,10 +4179,8 @@ function createCloudLauncher({ slots, locale: localeService, cloudStore, useClou
       setSelectedAction(null);
       triggerRef.current?.focus?.();
     }, []);
-    const displayName = state.signedIn ? state.user?.displayName || state.user?.email || state.user?.id || state.user?.userId || t("launcher.account") : t("launcher.signIn");
-    const avatarText = state.signedIn ? String(displayName).trim().slice(0, 1).toUpperCase() || "W" : "W";
+    const { label: displayName, avatarText, dotState } = launcherDisplayMeta(state, t);
     const hasCloudBridge = cloudStore.isAvailable();
-    const devStateName = deviceStateNameOf(state);
     const triggerButton = h(
       "button",
       {
@@ -3934,7 +4197,7 @@ function createCloudLauncher({ slots, locale: localeService, cloudStore, useClou
       },
       state.signedIn ? h("span", { className: "dshc-avatar", "aria-hidden": "true" }, avatarText) : h(import_dsh_client_ui_primitives.IconSettingsOutlineMedium, { size: 16 }),
       wide ? h("span", { className: "dshc-launcherLabel" }, displayName) : null,
-      wide && state.signedIn ? h(import_dsh_client_ui_primitives.StateDot, { state: devStateName === "active" && state.tunnelConnected ? "done" : "idle" }) : null
+      wide && state.signedIn ? h(import_dsh_client_ui_primitives.StateDot, { state: dotState }) : null
     );
     const menuItems = buildLauncherMenuItems({
       actions,
@@ -4000,17 +4263,46 @@ function createCloudNotices({ useCloudState }) {
   };
 }
 
-// vendor/dsh-cloud/client-src/CloudAccountSection.js
+// client-src/CloudAccountSection.js
 var React3 = __toESM(require("react"), 1);
 var import_dsh_client_ui_primitives3 = require("@deepseek-ai/dsh-client-ui-primitives");
 
-// vendor/dsh-cloud/client-src/CloudAccountSignedOut.js
+// client-src/CloudAccountSignedOut.js
 var React2 = __toESM(require("react"), 1);
 var import_dsh_client_ui_primitives2 = require("@deepseek-ai/dsh-client-ui-primitives");
 var h2 = React2.createElement;
+function ExternalAuthCard({ providers, busy, onSelect, t }) {
+  if (!Array.isArray(providers) || providers.length === 0) return null;
+  return h2(
+    "div",
+    { className: "dshc-card", "data-cloud-section": "external-auth" },
+    h2("div", { className: "dshc-cardTitle" }, t("account.externalTitle")),
+    h2(
+      "div",
+      { className: "dshc-row" },
+      providers.map((provider) => h2(
+        import_dsh_client_ui_primitives2.Button,
+        {
+          key: provider.id,
+          type: "button",
+          variant: "ghost",
+          size: "sm",
+          "data-auth-provider": provider.id,
+          disabled: busy,
+          onClick: () => onSelect(provider.id)
+        },
+        t("account.externalSignIn", { provider: provider.name || provider.id })
+      ))
+    )
+  );
+}
 function CloudAccountSignedOut({ state, cloudStore, t }) {
   const [serverMode, setServerMode] = React2.useState(state.serverMode || "official");
   const [serverOrigin, setServerOrigin] = React2.useState(state.serverOrigin || "");
+  const [localProviders, setLocalProviders] = React2.useState(
+    /** @type {Array<{ id: string, name?: string }>} */
+    []
+  );
   const [register, setRegister] = React2.useState(false);
   const [email, setEmail] = React2.useState("");
   const [secretInput, setSecretInput] = React2.useState("");
@@ -4019,6 +4311,28 @@ function CloudAccountSignedOut({ state, cloudStore, t }) {
     if (state.serverMode) setServerMode(state.serverMode);
     if (typeof state.serverOrigin === "string") setServerOrigin(state.serverOrigin);
   }, [state.serverMode, state.serverOrigin]);
+  React2.useEffect(() => {
+    let active = true;
+    const origin = (serverOrigin || state.serverOrigin || "").trim();
+    const opts = origin ? { serverOrigin: origin } : void 0;
+    const load = async () => {
+      try {
+        if (typeof cloudStore?.listAuthProviders === "function") {
+          const res = await cloudStore.listAuthProviders(opts);
+          if (active && Array.isArray(res?.providers)) setLocalProviders(res.providers);
+          return;
+        }
+        const raw = await globalThis?.window?.shell?.cloud?.listAuthProviders?.(opts);
+        if (active && raw) setLocalProviders(extractAuthProviders(raw));
+      } catch {
+        if (active) setLocalProviders([]);
+      }
+    };
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [cloudStore, serverMode, state.serverOrigin]);
   const switchMode = (nextMode) => {
     setServerMode(nextMode);
     void cloudStore.setServer({
@@ -4037,6 +4351,20 @@ function CloudAccountSignedOut({ state, cloudStore, t }) {
       ...serverOrigin.trim() ? { serverOrigin: serverOrigin.trim() } : {}
     });
   };
+  const handleExternalOAuth = (provider) => {
+    const trimmed = serverOrigin.trim();
+    const payload = {
+      provider,
+      ...trimmed ? { serverOrigin: trimmed } : {}
+    };
+    if (typeof cloudStore?.signInExternalOAuth === "function") {
+      void cloudStore.signInExternalOAuth(payload);
+      return;
+    }
+    void globalThis?.window?.shell?.cloud?.signInExternalOAuth?.(payload);
+  };
+  const stateProviders = Array.isArray(state.authProviders) ? state.authProviders : [];
+  const authProviders = stateProviders.length > 0 ? stateProviders : localProviders;
   const handlePasswordSubmit = (event) => {
     if (event && typeof event.preventDefault === "function") event.preventDefault();
     if (!email.trim() || !secretInput) return;
@@ -4167,11 +4495,17 @@ function CloudAccountSignedOut({ state, cloudStore, t }) {
           t("account.oauthSignIn")
         )
       )
-    )
+    ),
+    h2(ExternalAuthCard, {
+      providers: authProviders,
+      busy: Boolean(state.busy),
+      onSelect: handleExternalOAuth,
+      t
+    })
   );
 }
 
-// vendor/dsh-cloud/client-src/CloudAccountSection.js
+// client-src/CloudAccountSection.js
 var h3 = React3.createElement;
 var DEVICE_STATE_KEYS = Object.freeze([
   "unpaired",
@@ -4475,6 +4809,120 @@ function TrustAndGrantsCard({ state, cloudStore, t }) {
     )
   );
 }
+function formatBillingMoney(cents, currency = "USD") {
+  if (cents === null || cents === void 0 || !Number.isFinite(Number(cents))) return "-";
+  const numeric = Number(cents);
+  const sign = numeric < 0 ? "-" : "";
+  const formatted = (Math.abs(numeric) / 100).toFixed(2);
+  const code = String(currency || "USD").toUpperCase();
+  if (code === "CNY") return `${sign}\xA5${formatted}`;
+  if (code === "USD") return `${sign}$${formatted}`;
+  return `${sign}${formatted} ${code}`;
+}
+function BillingLedgerList({ ledger, currency, t }) {
+  if (!Array.isArray(ledger) || ledger.length === 0) {
+    return h3("div", { className: "dshc-caption", "data-cloud-billing": "ledger-empty" }, t("account.billingLedgerEmpty"));
+  }
+  return h3(
+    "div",
+    { className: "dshc-list", "data-cloud-billing": "ledger" },
+    ledger.slice(0, 10).map((entry, idx) => {
+      const id = String(entry?.id || idx);
+      const desc = entry?.description || entry?.kind || id;
+      return h3(
+        "div",
+        { key: id, className: "dshc-listItem", "data-cloud-ledger-item": id },
+        h3(
+          "div",
+          { className: "dshc-col" },
+          h3("span", null, desc),
+          h3("span", { className: "dshc-caption dshc-mono" }, entry?.kind || "usage")
+        ),
+        h3("span", { className: "dshc-mono" }, formatBillingMoney(entry?.amountCents, currency))
+      );
+    })
+  );
+}
+function BillingSummaryCard({ state, cloudStore, t }) {
+  const [localBilling, setLocalBilling] = React3.useState(
+    /** @type {Record<string, any> | null} */
+    null
+  );
+  const [loading, setLoading] = React3.useState(false);
+  const loadBilling = async () => {
+    setLoading(true);
+    try {
+      if (typeof cloudStore?.getBillingSummary === "function") {
+        const res = await cloudStore.getBillingSummary();
+        if (res?.summary) setLocalBilling(res.summary);
+        return;
+      }
+      const raw = await globalThis?.window?.shell?.cloud?.getBillingSummary?.();
+      const normalized = normalizeBillingSummary(raw);
+      if (normalized) setLocalBilling(normalized);
+    } catch {
+      setLocalBilling(null);
+    } finally {
+      setLoading(false);
+    }
+  };
+  React3.useEffect(() => {
+    if (!state.signedIn || state.billingSummary?.loaded) return;
+    void loadBilling();
+  }, [state.signedIn, state.activeSpaceId]);
+  const rawSummary = state.billingSummary || localBilling;
+  const summary = rawSummary && rawSummary.loaded ? rawSummary : normalizeBillingSummary(rawSummary);
+  const currency = summary?.currency || "USD";
+  const quotaText = !summary ? "-" : `${formatBillingMoney(summary.usedThisPeriodCents, currency)} / ${summary.quotaLimitCents === null ? t("account.billingQuotaUnlimited") : formatBillingMoney(summary.quotaLimitCents, currency)}`;
+  return h3(
+    "div",
+    { className: "dshc-card", "data-cloud-section": "billing" },
+    h3(
+      "div",
+      { className: "dshc-rowBetween" },
+      h3(
+        "div",
+        { className: "dshc-cardTitle" },
+        h3("span", null, t("account.billingTitle")),
+        summary?.status ? h3(import_dsh_client_ui_primitives3.Tag, { tone: "outline" }, summary.status) : null
+      ),
+      h3(
+        import_dsh_client_ui_primitives3.Button,
+        {
+          variant: "ghost",
+          size: "sm",
+          "data-cloud-action": "refresh-billing",
+          loading,
+          disabled: state.busy || loading,
+          onClick: () => void loadBilling()
+        },
+        t("account.billingRefresh")
+      )
+    ),
+    !summary ? h3("div", { className: "dshc-caption", "data-cloud-billing": "unavailable" }, t("account.billingUnavailable")) : h3(
+      "div",
+      { className: "dshc-col" },
+      h3(
+        "div",
+        { className: "dshc-statGrid" },
+        h3(
+          "div",
+          { className: "dshc-statBox", "data-cloud-billing": "balance" },
+          h3("span", { className: "dshc-caption" }, t("account.billingBalance")),
+          h3("strong", { className: "dshc-mono" }, formatBillingMoney(summary.balanceCents, currency))
+        ),
+        h3(
+          "div",
+          { className: "dshc-statBox", "data-cloud-billing": "usage" },
+          h3("span", { className: "dshc-caption" }, t("account.billingUsage")),
+          h3("strong", { className: "dshc-mono" }, quotaText)
+        )
+      ),
+      h3("div", { className: "dshc-caption" }, t("account.billingLedgerTitle")),
+      h3(BillingLedgerList, { ledger: summary.ledger, currency, t })
+    )
+  );
+}
 function createCloudAccountSection({ cloudStore, useCloudState }) {
   return function CloudAccountSection({ indexOnly, t }) {
     const state = useCloudState();
@@ -4486,6 +4934,7 @@ function createCloudAccountSection({ cloudStore, useCloudState }) {
         h3("p", null, t("account.summary")),
         h3("span", null, t("launcher.officialCloud")),
         h3("span", null, t("launcher.selfHosted")),
+        h3("span", null, t("account.billingTitle")),
         h3("span", null, t("account.trustTitle")),
         h3("span", null, t("account.grantsTitle"))
       );
@@ -4500,6 +4949,7 @@ function createCloudAccountSection({ cloudStore, useCloudState }) {
         "div",
         { className: "dshc-col" },
         h3(IdentityCard, { state, cloudStore, t }),
+        h3(BillingSummaryCard, { state, cloudStore, t }),
         h3(SpacesCard, { state, t }),
         h3(DevicesCard, { state, cloudStore, t }),
         h3(TrustAndGrantsCard, { state, cloudStore, t })
@@ -4508,7 +4958,7 @@ function createCloudAccountSection({ cloudStore, useCloudState }) {
   };
 }
 
-// vendor/dsh-cloud/client-src/ModelSyncExtras.js
+// client-src/ModelSyncExtras.js
 var React4 = __toESM(require("react"), 1);
 var import_dsh_client_ui_primitives4 = require("@deepseek-ai/dsh-client-ui-primitives");
 var h4 = React4.createElement;
@@ -4751,7 +5201,7 @@ function createModelSyncExtras({ cloudStore, useCloudState }) {
   };
 }
 
-// vendor/dsh-cloud/client-src/HybridExecutionUi.js
+// client-src/HybridExecutionUi.js
 var React5 = __toESM(require("react"), 1);
 var import_dsh_client_ui_primitives5 = require("@deepseek-ai/dsh-client-ui-primitives");
 var import_cloud_multiplexer2 = __toESM(require_cloud_multiplexer(), 1);
@@ -4804,6 +5254,218 @@ function createHeroTargetSelector({ cloudStore, useCloudState }) {
     );
   };
 }
+async function invokeBundleBridge(cloudStore, method, payload) {
+  try {
+    if (typeof cloudStore?.[method] === "function") {
+      const res = await cloudStore[method](payload);
+      if (res && typeof res === "object") return res;
+    }
+    const bridgeFn = globalThis?.window?.shell?.cloud?.[method];
+    if (typeof bridgeFn === "function") {
+      const raw = await bridgeFn(payload);
+      return raw && typeof raw === "object" ? raw : { ok: true };
+    }
+    return { ok: false, error: `${method} unavailable` };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+function buildImportPayload({ decoded, activeSpaceId, cloudSessionInput, bundleIdInput, workspaceInput, cwd }) {
+  const trimmedSession = cloudSessionInput.trim();
+  const explicitDecoded = trimmedSession ? decodeCloudId2(trimmedSession) : null;
+  const targetSpaceId = explicitDecoded?.spaceId || decoded?.spaceId || activeSpaceId;
+  const targetCloudId = explicitDecoded?.rawId || trimmedSession || (decoded ? decoded.rawId : "");
+  const trimmedBundleId = bundleIdInput.trim();
+  if (!targetSpaceId || !targetCloudId && !trimmedBundleId) return null;
+  const targetWorkspace = workspaceInput.trim() || (typeof cwd === "string" ? cwd : "");
+  return {
+    targetCloudId,
+    trimmedBundleId,
+    payload: {
+      spaceId: targetSpaceId,
+      ...targetCloudId ? { sessionId: targetCloudId, cloudSessionId: targetCloudId } : {},
+      ...trimmedBundleId ? { bundleId: trimmedBundleId } : {},
+      ...targetWorkspace ? { targetWorkspacePath: targetWorkspace } : {}
+    }
+  };
+}
+function resolveBundleFeedback({ localFeedback, state, t }) {
+  if (localFeedback) return localFeedback;
+  const last = state?.lastBundleMigration;
+  if (!last || typeof last !== "object") return null;
+  if (last.ok === false) {
+    return { kind: "error", text: t("bundle.failed", { error: last.error || state.error || "failed" }) };
+  }
+  if (last.direction === "export") {
+    const id = last.cloudSessionId || last.sessionId || last.bundleId || "-";
+    return { kind: "ok", text: t("bundle.exportSuccess", { id }) };
+  }
+  if (last.direction === "import") {
+    const id = last.localSessionId || last.sessionId || "-";
+    return { kind: "ok", text: t("bundle.importSuccess", { id }) };
+  }
+  return null;
+}
+function HandoffModal({
+  modalMode,
+  repoPath,
+  setRepoPath,
+  snapshotId,
+  setSnapshotId,
+  buildCmd,
+  setBuildCmd,
+  busy,
+  onClose,
+  onConfirm,
+  t
+}) {
+  return h5(
+    import_dsh_client_ui_primitives5.Modal,
+    {
+      open: modalMode !== null,
+      onClose: () => {
+        if (!busy) onClose();
+      },
+      title: modalMode === "toLocal" ? t("handoff.modalLocalTitle") : t("handoff.modalCloudTitle"),
+      closeLabel: t("common.close"),
+      footer: h5(
+        React5.Fragment,
+        null,
+        h5(
+          import_dsh_client_ui_primitives5.Button,
+          { variant: "ghost", size: "sm", disabled: busy, onClick: onClose },
+          t("handoff.cancel")
+        ),
+        h5(
+          import_dsh_client_ui_primitives5.Button,
+          {
+            variant: "primary",
+            size: "sm",
+            disabled: busy || !repoPath.trim(),
+            loading: busy,
+            onClick: () => void onConfirm()
+          },
+          t("handoff.confirm")
+        )
+      )
+    },
+    h5(
+      "div",
+      { className: "dshc-col" },
+      h5(import_dsh_client_ui_primitives5.Input, {
+        value: repoPath,
+        onChange: (e) => setRepoPath(e?.target ? e.target.value : String(e || "")),
+        placeholder: t("handoff.targetRepoPlaceholder"),
+        "aria-label": t("handoff.targetRepo")
+      }),
+      modalMode === "toLocal" ? h5(import_dsh_client_ui_primitives5.Input, {
+        value: snapshotId,
+        onChange: (e) => setSnapshotId(e?.target ? e.target.value : String(e || "")),
+        placeholder: t("handoff.snapshotPlaceholder"),
+        "aria-label": t("handoff.snapshotId")
+      }) : null,
+      modalMode === "toLocal" ? h5(import_dsh_client_ui_primitives5.Input, {
+        value: buildCmd,
+        onChange: (e) => setBuildCmd(e?.target ? e.target.value : String(e || "")),
+        placeholder: t("handoff.buildCommandPlaceholder"),
+        "aria-label": t("handoff.buildCommand")
+      }) : null
+    )
+  );
+}
+function BundleMigrationModal({
+  open,
+  busy,
+  isCloudSession,
+  activeSpaceId,
+  cloudSessionInput,
+  setCloudSessionInput,
+  bundleIdInput,
+  setBundleIdInput,
+  workspaceInput,
+  setWorkspaceInput,
+  feedback,
+  onClose,
+  onExport,
+  onImport,
+  t
+}) {
+  return h5(
+    import_dsh_client_ui_primitives5.Modal,
+    {
+      open,
+      onClose: () => {
+        if (!busy) onClose();
+      },
+      title: t("bundle.modalTitle"),
+      closeLabel: t("common.close"),
+      footer: h5(
+        React5.Fragment,
+        null,
+        h5(
+          import_dsh_client_ui_primitives5.Button,
+          { variant: "ghost", size: "sm", disabled: busy, onClick: onClose },
+          t("handoff.cancel")
+        ),
+        !isCloudSession ? h5(
+          import_dsh_client_ui_primitives5.Button,
+          {
+            variant: "primary",
+            size: "sm",
+            "data-cloud-bundle-submit": "export",
+            disabled: busy || !activeSpaceId,
+            loading: busy,
+            onClick: () => void onExport()
+          },
+          t("bundle.confirmExport")
+        ) : null,
+        h5(
+          import_dsh_client_ui_primitives5.Button,
+          {
+            variant: isCloudSession ? "primary" : "ghost",
+            size: "sm",
+            "data-cloud-bundle-submit": "import",
+            disabled: busy || !activeSpaceId || !isCloudSession && !cloudSessionInput.trim() && !bundleIdInput.trim(),
+            loading: busy,
+            onClick: () => void onImport()
+          },
+          t("bundle.confirmImport")
+        )
+      )
+    },
+    h5(
+      "div",
+      { className: "dshc-col", "data-cloud-bundle-panel": "true" },
+      h5("div", { className: "dshc-caption" }, isCloudSession ? t("bundle.modalImportDesc") : t("bundle.modalExportDesc")),
+      h5(import_dsh_client_ui_primitives5.Input, {
+        value: cloudSessionInput,
+        onChange: (e) => setCloudSessionInput(e?.target ? e.target.value : String(e || "")),
+        placeholder: t("bundle.cloudSessionPlaceholder"),
+        "aria-label": t("bundle.cloudSessionId")
+      }),
+      h5(import_dsh_client_ui_primitives5.Input, {
+        value: bundleIdInput,
+        onChange: (e) => setBundleIdInput(e?.target ? e.target.value : String(e || "")),
+        placeholder: t("bundle.bundleIdPlaceholder"),
+        "aria-label": t("bundle.bundleId")
+      }),
+      h5(import_dsh_client_ui_primitives5.Input, {
+        value: workspaceInput,
+        onChange: (e) => setWorkspaceInput(e?.target ? e.target.value : String(e || "")),
+        placeholder: t("bundle.targetWorkspacePlaceholder"),
+        "aria-label": t("bundle.targetWorkspace")
+      }),
+      feedback ? h5(
+        "div",
+        {
+          className: feedback.kind === "error" ? "dshc-bundleFeedbackErr" : "dshc-bundleFeedbackOk",
+          "data-cloud-bundle-modal-feedback": feedback.kind
+        },
+        feedback.text
+      ) : null
+    )
+  );
+}
 function createSessionHandoffActions({ cloudStore, useCloudState }) {
   return function CloudSessionHeaderActions({ sessionId, useSessions, t }) {
     const state = useCloudState();
@@ -4812,17 +5474,33 @@ function createSessionHandoffActions({ cloudStore, useCloudState }) {
       /** @type {'toLocal' | 'toCloud' | null} */
       null
     );
+    const [bundleOpen, setBundleOpen] = React5.useState(false);
+    const [bundleBusy, setBundleBusy] = React5.useState(false);
     const [repoPath, setRepoPath] = React5.useState("");
     const [snapshotId, setSnapshotId] = React5.useState("latest");
     const [buildCmd, setBuildCmd] = React5.useState("");
+    const [cloudSessionInput, setCloudSessionInput] = React5.useState("");
+    const [bundleIdInput, setBundleIdInput] = React5.useState("");
+    const [workspaceInput, setWorkspaceInput] = React5.useState("");
+    const [localFeedback, setLocalFeedback] = React5.useState(
+      /** @type {{ kind: 'ok' | 'error', text: string } | null} */
+      null
+    );
     if (!cloudStore.isAvailable() || !state.signedIn || !sessionId) return null;
     const decoded = decodeCloudId2(sessionId);
     const activeSpaceId = decoded?.spaceId || state.activeSpaceId || "";
+    const isBusy = Boolean(state.busy || bundleBusy);
     const openDialog = (mode) => {
       setRepoPath(typeof cwd === "string" ? cwd : "");
       setSnapshotId("latest");
       setBuildCmd("");
       setModalMode(mode);
+    };
+    const openBundlePanel = () => {
+      setCloudSessionInput(decoded ? decoded.rawId : "");
+      setBundleIdInput("");
+      setWorkspaceInput(typeof cwd === "string" ? cwd : "");
+      setBundleOpen(true);
     };
     const submitHandoff = async () => {
       const trimmedPath = repoPath.trim();
@@ -4844,12 +5522,49 @@ function createSessionHandoffActions({ cloudStore, useCloudState }) {
       }
       setModalMode(null);
     };
+    const runExportBundle = async () => {
+      if (!activeSpaceId) return;
+      setLocalFeedback(null);
+      setBundleBusy(true);
+      const workspacePath = workspaceInput.trim() || (typeof cwd === "string" ? cwd : "");
+      const res = await invokeBundleBridge(cloudStore, "exportSessionToCloud", {
+        localSessionId: sessionId,
+        sessionId,
+        spaceId: activeSpaceId,
+        ...workspacePath ? { workspacePath } : {}
+      });
+      setBundleBusy(false);
+      if (res.ok === false) {
+        setLocalFeedback({ kind: "error", text: t("bundle.failed", { error: res.error || "export failed" }) });
+        return;
+      }
+      const data = res.result && typeof res.result === "object" ? res.result : res;
+      const exportedId = data.cloudSessionId || data.sessionId || data.bundleId || activeSpaceId;
+      setLocalFeedback({ kind: "ok", text: t("bundle.exportSuccess", { id: exportedId }) });
+      setBundleOpen(false);
+    };
+    const runImportBundle = async () => {
+      const built = buildImportPayload({ decoded, activeSpaceId, cloudSessionInput, bundleIdInput, workspaceInput, cwd });
+      if (!built) return;
+      setLocalFeedback(null);
+      setBundleBusy(true);
+      const res = await invokeBundleBridge(cloudStore, "importSessionFromCloud", built.payload);
+      setBundleBusy(false);
+      if (res.ok === false) {
+        setLocalFeedback({ kind: "error", text: t("bundle.failed", { error: res.error || "import failed" }) });
+        return;
+      }
+      const data = res.result && typeof res.result === "object" ? res.result : res;
+      const localId = data.localSessionId || data.sessionId || built.targetCloudId || built.trimmedBundleId;
+      setLocalFeedback({ kind: "ok", text: t("bundle.importSuccess", { id: localId }) });
+      setBundleOpen(false);
+    };
     const actionButton = decoded ? h5(
       import_dsh_client_ui_primitives5.Button,
       {
         variant: "ghost",
         size: "sm",
-        disabled: state.busy,
+        disabled: isBusy,
         "data-cloud-handoff": "to-local",
         onClick: () => openDialog("toLocal")
       },
@@ -4859,68 +5574,93 @@ function createSessionHandoffActions({ cloudStore, useCloudState }) {
       {
         variant: "ghost",
         size: "sm",
-        disabled: state.busy || !activeSpaceId,
+        disabled: isBusy || !activeSpaceId,
         "data-cloud-handoff": "to-cloud",
         onClick: () => openDialog("toCloud")
       },
       t("handoff.toCloud")
     );
+    const quickBundleButton = decoded ? h5(
+      import_dsh_client_ui_primitives5.Button,
+      {
+        variant: "ghost",
+        size: "sm",
+        disabled: isBusy || !activeSpaceId,
+        "data-cloud-bundle": "import",
+        onClick: () => void runImportBundle()
+      },
+      t("bundle.import")
+    ) : h5(
+      import_dsh_client_ui_primitives5.Button,
+      {
+        variant: "ghost",
+        size: "sm",
+        disabled: isBusy || !activeSpaceId,
+        "data-cloud-bundle": "export",
+        onClick: () => void runExportBundle()
+      },
+      t("bundle.export")
+    );
+    const feedback = resolveBundleFeedback({ localFeedback, state, t });
     return h5(
       "div",
       { className: "dshc-headerActions" },
       actionButton,
+      quickBundleButton,
       h5(
-        import_dsh_client_ui_primitives5.Modal,
+        import_dsh_client_ui_primitives5.Button,
         {
-          open: modalMode !== null,
-          onClose: () => {
-            if (!state.busy) setModalMode(null);
-          },
-          title: modalMode === "toLocal" ? t("handoff.modalLocalTitle") : t("handoff.modalCloudTitle"),
-          closeLabel: t("common.close"),
-          footer: h5(
-            React5.Fragment,
-            null,
-            h5(
-              import_dsh_client_ui_primitives5.Button,
-              { variant: "ghost", size: "sm", disabled: state.busy, onClick: () => setModalMode(null) },
-              t("handoff.cancel")
-            ),
-            h5(
-              import_dsh_client_ui_primitives5.Button,
-              { variant: "primary", size: "sm", disabled: state.busy || !repoPath.trim(), loading: state.busy, onClick: () => void submitHandoff() },
-              t("handoff.confirm")
-            )
-          )
+          variant: "ghost",
+          size: "sm",
+          disabled: isBusy,
+          "data-cloud-bundle": "panel",
+          onClick: openBundlePanel
         },
-        h5(
-          "div",
-          { className: "dshc-col" },
-          h5(import_dsh_client_ui_primitives5.Input, {
-            value: repoPath,
-            onChange: (e) => setRepoPath(e?.target ? e.target.value : String(e || "")),
-            placeholder: t("handoff.targetRepoPlaceholder"),
-            "aria-label": t("handoff.targetRepo")
-          }),
-          modalMode === "toLocal" ? h5(import_dsh_client_ui_primitives5.Input, {
-            value: snapshotId,
-            onChange: (e) => setSnapshotId(e?.target ? e.target.value : String(e || "")),
-            placeholder: t("handoff.snapshotPlaceholder"),
-            "aria-label": t("handoff.snapshotId")
-          }) : null,
-          modalMode === "toLocal" ? h5(import_dsh_client_ui_primitives5.Input, {
-            value: buildCmd,
-            onChange: (e) => setBuildCmd(e?.target ? e.target.value : String(e || "")),
-            placeholder: t("handoff.buildCommandPlaceholder"),
-            "aria-label": t("handoff.buildCommand")
-          }) : null
-        )
-      )
+        t("bundle.panelToggle")
+      ),
+      feedback ? h5(
+        "span",
+        {
+          className: feedback.kind === "error" ? "dshc-bundleFeedbackErr" : "dshc-bundleFeedbackOk",
+          "data-cloud-bundle-feedback": feedback.kind
+        },
+        feedback.text
+      ) : null,
+      h5(HandoffModal, {
+        modalMode,
+        repoPath,
+        setRepoPath,
+        snapshotId,
+        setSnapshotId,
+        buildCmd,
+        setBuildCmd,
+        busy: isBusy,
+        onClose: () => setModalMode(null),
+        onConfirm: submitHandoff,
+        t
+      }),
+      h5(BundleMigrationModal, {
+        open: bundleOpen,
+        busy: isBusy,
+        isCloudSession: Boolean(decoded),
+        activeSpaceId,
+        cloudSessionInput,
+        setCloudSessionInput,
+        bundleIdInput,
+        setBundleIdInput,
+        workspaceInput,
+        setWorkspaceInput,
+        feedback,
+        onClose: () => setBundleOpen(false),
+        onExport: runExportBundle,
+        onImport: runImportBundle,
+        t
+      })
     );
   };
 }
 
-// vendor/dsh-cloud/client-src/index.js
+// client-src/index.js
 var name = "dsh-cloud";
 var inject = ["slots", "locale"];
 function hasSlotSpec(slots, key) {
@@ -4935,7 +5675,11 @@ function apply(ctx) {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), "dsh-cloud: dictionaries");
   ctx.effect(installCloudStyles, "dsh-cloud: styles");
   const t = ctx.locale.bind(NS);
-  const muxBridge = bootstrapCloudMultiplexer({ cloudStore });
+  const muxBridge = bootstrapCloudMultiplexer({
+    cloudStore,
+    connection: typeof ctx.get === "function" ? ctx.get("connection") : null,
+    getConnection: () => typeof ctx.get === "function" ? ctx.get("connection") : null
+  });
   ctx.effect(() => {
     void cloudStore.start().then(() => muxBridge.sync());
     return () => {

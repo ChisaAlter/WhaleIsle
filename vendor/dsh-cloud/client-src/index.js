@@ -44,7 +44,11 @@ export function apply(ctx) {
   ctx.effect(installCloudStyles, 'dsh-cloud: styles');
 
   const t = ctx.locale.bind(NS);
-  const muxBridge = bootstrapCloudMultiplexer({ cloudStore });
+  const muxBridge = bootstrapCloudMultiplexer({
+    cloudStore,
+    connection: typeof ctx.get === 'function' ? ctx.get('connection') : null,
+    getConnection: () => (typeof ctx.get === 'function' ? ctx.get('connection') : null),
+  });
 
   ctx.effect(() => {
     void cloudStore.start().then(() => muxBridge.sync());

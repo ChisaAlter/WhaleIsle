@@ -132,6 +132,92 @@ export function isDeviceBlocked(state) {
   return false;
 }
 
+function normalizeProviderEntry(item) {
+  if (typeof item === 'string') {
+    const id = item.trim();
+    return id ? { id, name: id, kind: id } : null;
+  }
+  if (!item || typeof item !== 'object') return null;
+  const id = String(item.id || item.provider || '').trim();
+  if (!id) return null;
+  const kind = item.kind ? String(item.kind) : id;
+  const name = item.name ? String(item.name) : id;
+  const startUrl = typeof item.startUrl === 'string' ? item.startUrl : undefined;
+  return { id, name, kind, ...(startUrl ? { startUrl } : {}) };
+}
+
+/**
+ * Normalize third-party OAuth providers returned by `window.shell.cloud.listAuthProviders`.
+ * @param {unknown} raw
+ * @returns {Array<{ id: string, name: string, kind: string, startUrl?: string }>}
+ */
+export function extractAuthProviders(raw) {
+  if (!raw) return [];
+  const root = typeof raw === 'object' && !Array.isArray(raw) && 'data' in /** @type {any} */ (raw)
+    ? /** @type {any} */ (raw).data
+    : raw;
+  const list = Array.isArray(root) ? root : (root?.providers || root?.items || []);
+  if (!Array.isArray(list)) return [];
+  /** @type {Array<{ id: string, name: string, kind: string, startUrl?: string }>} */
+  const out = [];
+  const seen = new Set();
+  for (const item of list) {
+    const entry = normalizeProviderEntry(item);
+    if (!entry || seen.has(entry.id)) continue;
+    seen.add(entry.id);
+    out.push(entry);
+  }
+  return out;
+}
+
+function firstNonEmptyString(values, fallback) {
+  for (const v of values) {
+    if (typeof v === 'string' && v.trim()) return v.trim();
+  }
+  return fallback;
+}
+
+function normalizeLedgerEntry(entry, idx) {
+  const rec = entry && typeof entry === 'object' ? entry : {};
+  const id = firstNonEmptyString([String(rec.id || ''), String(rec.entryId || '')], String(idx));
+  const kind = firstNonEmptyString([rec.kind, rec.type], 'usage');
+  const description = firstNonEmptyString([rec.description, rec.note, rec.reason, kind], '');
+  const amountCents = Number.isFinite(Number(rec.amountCents)) ? Number(rec.amountCents) : 0;
+  const createdAtMs = Number.isFinite(Number(rec.createdAtMs)) ? Number(rec.createdAtMs) : null;
+  return { id, kind, amountCents, description, createdAtMs };
+}
+
+function pickLedgerList(root) {
+  for (const cand of [root.ledger, root.items, root.ledgerItems, root.entries]) {
+    if (Array.isArray(cand)) return cand;
+  }
+  return [];
+}
+
+/**
+ * Normalize billing summary returned by `window.shell.cloud.getBillingSummary`.
+ * @param {unknown} raw
+ * @returns {Record<string, any> | null}
+ */
+export function normalizeBillingSummary(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const root = /** @type {Record<string, any>} */ ('data' in raw && raw.data && typeof raw.data === 'object' ? raw.data : raw);
+  if (root.ok === false) return null;
+  const account = root.account && typeof root.account === 'object' ? root.account : root;
+  const numOrNull = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
+  const currency = firstNonEmptyString([account.currency], 'USD').toUpperCase();
+  const status = firstNonEmptyString([account.status], 'active');
+  return {
+    loaded: true,
+    balanceCents: numOrNull(account.balanceCents ?? account.balance),
+    currency,
+    quotaLimitCents: account.quotaLimitCents === null ? null : numOrNull(account.quotaLimitCents ?? account.quotaCents),
+    usedThisPeriodCents: numOrNull(account.usedThisPeriodCents ?? account.usedCents),
+    status,
+    ledger: pickLedgerList(root).map(normalizeLedgerEntry),
+  };
+}
+
 /**
  * Create a baseline empty cloud UI state (zero side effects for signed-out / web).
  * @returns {Record<string, any>}
@@ -144,6 +230,7 @@ export function createEmptyCloudState() {
     serverOrigin: '',
     serverMode: 'official',
     serverInfo: null,
+    authProviders: [],
     user: null,
     activeSpaceId: '',
     spaces: [],
@@ -158,6 +245,8 @@ export function createEmptyCloudState() {
     devices: [],
     syncedCredentials: [],
     routingPolicy: { tierOrder: [...DEFAULT_ROUTING_POLICY.tierOrder], blockServerFallback: false },
+    billingSummary: null,
+    lastBundleMigration: null,
     executionTarget: 'local',
     sessionTargets: {},
     busy: false,
@@ -219,6 +308,20 @@ export function buildRoutingPolicy(preset) {
   return { tierOrder: ['personal', 'space', 'server_default'], blockServerFallback: false };
 }
 
+function deviceKeyOf(dev) {
+  if (!dev || typeof dev !== 'object') return '';
+  return dev.deviceId || dev.id || '';
+}
+
+function mergeDeviceEntry(prev, loc, id) {
+  return {
+    ...(prev || {}),
+    ...loc,
+    name: prev?.name || loc.name || id,
+    platform: prev?.platform || loc.platform,
+  };
+}
+
 /**
  * Merge `{ localDevices, serverDevices }` into one normalized deduplicated device list.
  * @param {any} devRes
@@ -237,22 +340,29 @@ function mergeDevicesResponse(devRes) {
     : (Array.isArray(devRes.devices) ? devRes.devices : []);
   const byId = new Map();
   for (const srv of serverDevices) {
-    const id = srv?.deviceId || srv?.id;
+    const id = deviceKeyOf(srv);
     if (id) byId.set(id, { ...srv });
   }
   for (const loc of localDevices) {
-    const id = loc?.deviceId || loc?.id;
-    if (!id) continue;
-    const prev = byId.get(id) || {};
-    byId.set(id, {
-      ...prev,
-      ...loc,
-      name: prev.name || loc.name || id,
-      platform: prev.platform || loc.platform,
-    });
+    const id = deviceKeyOf(loc);
+    if (id) byId.set(id, mergeDeviceEntry(byId.get(id), loc, id));
   }
   const merged = byId.size > 0 ? Array.from(byId.values()) : [...serverDevices, ...localDevices];
   return { localDevices, serverDevices, merged };
+}
+
+function pickServerMode(src, prevMode) {
+  if (src.serverMode === 'self-hosted' || src.serverMode === 'official') return src.serverMode;
+  return prevMode;
+}
+
+function resetSignedOutFields(next) {
+  next.localDevices = [];
+  next.serverDevices = [];
+  next.devices = [];
+  next.syncedCredentials = [];
+  next.billingSummary = null;
+  next.executionTarget = 'local';
 }
 
 /**
@@ -265,35 +375,29 @@ function mergeCloudState(prev, raw) {
   if (!raw || typeof raw !== 'object') return prev;
   const src = /** @type {Record<string, any>} */ (raw);
   const signedIn = Boolean(src.signedIn);
+  const fallbackArr = (val, keep) => (Array.isArray(val) ? val : keep);
+  const proxyRaw = typeof src.proxyBaseUrl === 'string' ? src.proxyBaseUrl.trim() : '';
   const next = {
     ...prev,
     available: true,
     loaded: true,
     signedIn,
     serverOrigin: typeof src.serverOrigin === 'string' ? src.serverOrigin : prev.serverOrigin,
-    serverMode: src.serverMode === 'self-hosted' ? 'self-hosted' : (src.serverMode === 'official' ? 'official' : prev.serverMode),
+    serverMode: pickServerMode(src, prev.serverMode),
     serverInfo: src.serverInfo !== undefined ? src.serverInfo : prev.serverInfo,
     user: src.user !== undefined ? src.user : (signedIn ? prev.user : null),
     activeSpaceId: typeof src.activeSpaceId === 'string' ? src.activeSpaceId : (signedIn ? prev.activeSpaceId : ''),
-    spaces: Array.isArray(src.spaces) ? src.spaces : (signedIn ? prev.spaces : []),
+    spaces: fallbackArr(src.spaces, signedIn ? prev.spaces : []),
     deviceState: src.deviceState !== undefined
       ? normalizeDeviceState(src.deviceState, prev.deviceState)
       : (signedIn ? prev.deviceState : normalizeDeviceState('signed-out')),
     trustMode: src.trustMode !== undefined ? normalizeTrustMode(src.trustMode, prev.trustMode) : prev.trustMode,
-    standingGrants: Array.isArray(src.standingGrants) ? src.standingGrants : prev.standingGrants,
+    standingGrants: fallbackArr(src.standingGrants, prev.standingGrants),
     tunnelConnected: typeof src.tunnelConnected === 'boolean' ? src.tunnelConnected : (signedIn ? prev.tunnelConnected : false),
-    activeTunnelTasks: Array.isArray(src.activeTunnelTasks)
-      ? src.activeTunnelTasks
-      : (signedIn ? prev.activeTunnelTasks : []),
-    proxyBaseUrl: typeof src.proxyBaseUrl === 'string' && src.proxyBaseUrl.trim() ? src.proxyBaseUrl.trim() : null,
+    activeTunnelTasks: fallbackArr(src.activeTunnelTasks, signedIn ? prev.activeTunnelTasks : []),
+    proxyBaseUrl: proxyRaw || null,
   };
-  if (!next.signedIn) {
-    next.localDevices = [];
-    next.serverDevices = [];
-    next.devices = [];
-    next.syncedCredentials = [];
-    next.executionTarget = 'local';
-  }
+  if (!next.signedIn) resetSignedOutFields(next);
   return next;
 }
 
@@ -337,6 +441,21 @@ export function createCloudStore(options = {}) {
     return () => { listeners.delete(listener); };
   };
 
+  const applySignedInResponses = (base, devRes, credRes, billRes) => {
+    let updated = base;
+    if (devRes) {
+      const { localDevices, serverDevices, merged } = mergeDevicesResponse(devRes);
+      updated = { ...updated, localDevices, serverDevices, devices: merged };
+    }
+    if (credRes) {
+      const items = credRes.items || credRes.credentials || (Array.isArray(credRes) ? credRes : null);
+      if (Array.isArray(items)) updated = { ...updated, syncedCredentials: items };
+      if (credRes.routingPolicy) updated = { ...updated, routingPolicy: credRes.routingPolicy };
+    }
+    const normalizedBill = normalizeBillingSummary(billRes);
+    return normalizedBill ? { ...updated, billingSummary: normalizedBill } : updated;
+  };
+
   const refreshDetails = async () => {
     if (!bridge) return state;
     const gen = ++refreshGen;
@@ -345,23 +464,20 @@ export function createCloudStore(options = {}) {
       if (gen !== refreshGen) return state;
       let nextState = mergeCloudState(state, nextRaw);
       if (nextState.signedIn) {
-        const spaceId = nextState.activeSpaceId || undefined;
-        const [devRes, credRes] = await Promise.all([
-          typeof bridge.listDevices === 'function' ? bridge.listDevices(spaceId ? { spaceId } : undefined).catch(() => null) : null,
-          typeof bridge.listSyncedCredentials === 'function' ? bridge.listSyncedCredentials(spaceId ? { spaceId } : undefined).catch(() => null) : null,
+        const arg = nextState.activeSpaceId ? { spaceId: nextState.activeSpaceId } : undefined;
+        const call = (fn) => (typeof fn === 'function' ? fn(arg).catch(() => null) : null);
+        const [devRes, credRes, billRes] = await Promise.all([
+          call(bridge.listDevices),
+          call(bridge.listSyncedCredentials),
+          call(bridge.getBillingSummary),
         ]);
         if (gen !== refreshGen) return state;
-        if (devRes) {
-          const { localDevices, serverDevices, merged } = mergeDevicesResponse(devRes);
-          nextState = { ...nextState, localDevices, serverDevices, devices: merged };
-        }
-        if (credRes) {
-          const items = Array.isArray(credRes.items)
-            ? credRes.items
-            : (Array.isArray(credRes.credentials) ? credRes.credentials : (Array.isArray(credRes) ? credRes : null));
-          if (items) nextState = { ...nextState, syncedCredentials: items };
-          if (credRes.routingPolicy) nextState = { ...nextState, routingPolicy: credRes.routingPolicy };
-        }
+        nextState = applySignedInResponses(nextState, devRes, credRes, billRes);
+      } else if (typeof bridge.listAuthProviders === 'function') {
+        const opts = nextState.serverOrigin ? { serverOrigin: nextState.serverOrigin } : undefined;
+        const provRes = await bridge.listAuthProviders(opts).catch(() => null);
+        if (gen !== refreshGen) return state;
+        if (provRes) nextState = { ...nextState, authProviders: extractAuthProviders(provRes) };
       }
       setState(() => nextState);
       return nextState;
@@ -377,8 +493,9 @@ export function createCloudStore(options = {}) {
    * @param {string} method
    * @param {any[]} args
    * @param {(res: any) => void} [onSuccess]
+   * @param {(message: string) => void} [onFailure]
    */
-  const runBridgeCall = async (method, args = [], onSuccess) => {
+  const runBridgeCall = async (method, args = [], onSuccess, onFailure) => {
     if (!bridge || typeof bridge[method] !== 'function') {
       return { ok: false, error: `${method} unavailable` };
     }
@@ -389,6 +506,7 @@ export function createCloudStore(options = {}) {
         const message = typeof result.error === 'string'
           ? result.error
           : (result.error?.message || `${method} failed`);
+        if (onFailure) onFailure(message);
         setState((prev) => ({ ...prev, busy: false, error: message }));
         return { ok: false, error: message, raw: result };
       }
@@ -398,8 +516,41 @@ export function createCloudStore(options = {}) {
       return result !== undefined && result !== null ? { ok: true, result } : { ok: true };
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
+      if (onFailure) onFailure(message);
       setState((prev) => ({ ...prev, busy: false, error: message }));
       return { ok: false, error: message };
+    }
+  };
+
+  const listAuthProviders = async (opts) => {
+    if (!bridge || typeof bridge.listAuthProviders !== 'function') {
+      return { ok: false, providers: [] };
+    }
+    try {
+      const res = await bridge.listAuthProviders(opts);
+      const providers = extractAuthProviders(res);
+      setState((prev) => ({ ...prev, authProviders: providers }));
+      return { ok: true, providers };
+    } catch {
+      return { ok: false, providers: state.authProviders || [] };
+    }
+  };
+
+  const getBillingSummary = async (opts) => {
+    if (!bridge || typeof bridge.getBillingSummary !== 'function') {
+      return { ok: false, error: 'getBillingSummary unavailable' };
+    }
+    try {
+      const res = await bridge.getBillingSummary(opts);
+      const summary = normalizeBillingSummary(res);
+      if (!summary) {
+        const message = typeof res?.error === 'string' ? res.error : (res?.error?.message || 'getBillingSummary failed');
+        return { ok: false, error: message };
+      }
+      setState((prev) => ({ ...prev, billingSummary: summary }));
+      return { ok: true, summary };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
     }
   };
 
@@ -460,7 +611,9 @@ export function createCloudStore(options = {}) {
     setServer: (payload) => runBridgeCall('setServer', [payload], (res) => {
       if (res && typeof res === 'object') setState((prev) => mergeCloudState(prev, res));
     }),
+    listAuthProviders,
     signInOAuth: (opts) => runBridgeCall('signInOAuth', opts ? [opts] : []),
+    signInExternalOAuth: (payload) => runBridgeCall('signInExternalOAuth', [payload]),
     signInPassword: (payload) => runBridgeCall('signInPassword', [payload]),
     signOut: () => runBridgeCall('signOut', [], () => {
       setState((prev) => mergeCloudState(prev, {
@@ -489,11 +642,36 @@ export function createCloudStore(options = {}) {
       const nextPolicy = res?.tierOrder ? res : payload?.policy;
       if (nextPolicy) setState((prev) => ({ ...prev, routingPolicy: nextPolicy }));
     }),
+    getBillingSummary,
     handoffToLocal: (payload) => runBridgeCall('handoffToLocal', [payload], () => {
       setState((prev) => ({ ...prev, notice: 'handoff-local-ok' }));
     }),
     handoffToCloud: (payload) => runBridgeCall('handoffToCloud', [payload], () => {
       setState((prev) => ({ ...prev, notice: 'handoff-cloud-ok' }));
+    }),
+    exportSessionToCloud: (payload) => runBridgeCall('exportSessionToCloud', [payload], (res) => {
+      setState((prev) => ({
+        ...prev,
+        notice: 'bundle-export-ok',
+        lastBundleMigration: { direction: 'export', ok: true, ...(res && typeof res === 'object' ? res : {}) },
+      }));
+    }, (error) => {
+      setState((prev) => ({
+        ...prev,
+        lastBundleMigration: { direction: 'export', ok: false, error },
+      }));
+    }),
+    importSessionFromCloud: (payload) => runBridgeCall('importSessionFromCloud', [payload], (res) => {
+      setState((prev) => ({
+        ...prev,
+        notice: 'bundle-import-ok',
+        lastBundleMigration: { direction: 'import', ok: true, ...(res && typeof res === 'object' ? res : {}) },
+      }));
+    }, (error) => {
+      setState((prev) => ({
+        ...prev,
+        lastBundleMigration: { direction: 'import', ok: false, error },
+      }));
     }),
   };
 }

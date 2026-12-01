@@ -256,3 +256,92 @@ test('createHttpBackendDescriptor omits credentials and sends requests under pro
   assert.equal(requests[1].url, 'http://127.0.0.1:45555/spaces/sp-1/api/session/uploadFileBinary?sessionId=s1');
   assert.equal(requests[1].init.credentials, 'omit');
 });
+
+test('multiplexer-boot triggers connection.reconnect() on mount, Space switch, device block, and signOut restore', async () => {
+  const originalTransport = {
+    rpc: {
+      call: async () => ({ ok: true, value: { localOnly: true } }),
+      open: () => (async function* () {})(),
+    },
+  };
+  const fakeWin = { __DSH_TRANSPORT__: originalTransport };
+  let reconnectCount = 0;
+  let activeConnection = null;
+
+  const mock = createMockCloudApi({
+    signedIn: false,
+    user: null,
+    activeSpaceId: '',
+    spaces: [],
+    deviceState: { state: 'signed-out', canConnect: false, deviceId: null, reason: null },
+    proxyBaseUrl: null,
+  });
+  const store = createCloudStore({ cloudApi: mock.api });
+  const boot = bootstrapCloudMultiplexer({
+    cloudStore: store,
+    cloudApi: mock.api,
+    windowObj: fakeWin,
+    getConnection: () => activeConnection,
+    createCloudBackend: (spaceId) => createFakeStreamBackend(spaceId, async () => ({ ok: true, value: { spaceId } })),
+  });
+
+  // Still signed out: no attach and no reconnect
+  activeConnection = {
+    reconnect() {
+      reconnectCount += 1;
+    },
+  };
+  await boot.sync();
+  assert.equal(boot.isActive(), false);
+  assert.equal(reconnectCount, 0);
+
+  // Initial mount triggers reconnect once
+  mock.emit({
+    signedIn: true,
+    user: { id: 'usr-1' },
+    activeSpaceId: 'sp-alpha',
+    spaces: [{ spaceId: 'sp-alpha' }, { spaceId: 'sp-beta' }],
+    deviceState: { state: 'active', canConnect: true, deviceId: 'dev-1', reason: null },
+    proxyBaseUrl: 'http://127.0.0.1:41000/spaces/sp-alpha',
+  });
+  assert.equal(boot.isActive(), true);
+  assert.equal(reconnectCount, 1);
+
+  // Non-routing state update keeps current multiplexer without redundant reconnect
+  mock.emit({
+    tunnelConnected: true,
+    activeTunnelTasks: [{ id: 'task-1' }],
+  });
+  assert.equal(reconnectCount, 1);
+
+  // Switching Space triggers hot reconnect
+  mock.emit({
+    activeSpaceId: 'sp-beta',
+    proxyBaseUrl: 'http://127.0.0.1:41000/spaces/sp-beta',
+  });
+  assert.equal(reconnectCount, 2);
+
+  // Device block restores global transport and triggers reconnect
+  mock.emit({
+    deviceState: { state: 'tombstone', canConnect: false, deviceId: 'dev-1', reason: 'revoked' },
+  });
+  assert.equal(boot.isActive(), false);
+  assert.equal(fakeWin.__DSH_TRANSPORT__, originalTransport);
+  assert.equal(reconnectCount, 3);
+
+  // Recover active -> re-mounts and triggers reconnect
+  mock.emit({
+    deviceState: { state: 'active', canConnect: true, deviceId: 'dev-1', reason: null },
+  });
+  assert.equal(boot.isActive(), true);
+  assert.equal(reconnectCount, 4);
+
+  // Sign out -> restores original globals and triggers reconnect
+  await store.signOut();
+  assert.equal(boot.isActive(), false);
+  assert.equal(fakeWin.__DSH_TRANSPORT__, originalTransport);
+  assert.equal(reconnectCount, 5);
+
+  boot.dispose();
+  store.dispose();
+});

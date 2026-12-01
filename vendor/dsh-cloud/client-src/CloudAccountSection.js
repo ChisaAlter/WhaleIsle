@@ -10,7 +10,7 @@
 import * as React from 'react';
 import { Button, Input, SettingsSelect, StateDot, Tag } from '@deepseek-ai/dsh-client-ui-primitives';
 import { CloudAccountSignedOut } from './CloudAccountSignedOut.js';
-import { TRUST_MODES, deviceStateNameOf } from './cloud-store.js';
+import { TRUST_MODES, deviceStateNameOf, normalizeBillingSummary } from './cloud-store.js';
 
 const h = React.createElement;
 
@@ -345,6 +345,136 @@ function TrustAndGrantsCard({ state, cloudStore, t }) {
 }
 
 /**
+ * Format cents amount as currency string.
+ * @param {number | null | undefined} cents
+ * @param {string} [currency]
+ * @returns {string}
+ */
+function formatBillingMoney(cents, currency = 'USD') {
+  if (cents === null || cents === undefined || !Number.isFinite(Number(cents))) return '-';
+  const numeric = Number(cents);
+  const sign = numeric < 0 ? '-' : '';
+  const formatted = (Math.abs(numeric) / 100).toFixed(2);
+  const code = String(currency || 'USD').toUpperCase();
+  if (code === 'CNY') return `${sign}¥${formatted}`;
+  if (code === 'USD') return `${sign}$${formatted}`;
+  return `${sign}${formatted} ${code}`;
+}
+
+/** @param {{ ledger: Array<Record<string, any>>, currency: string, t: Function }} props */
+function BillingLedgerList({ ledger, currency, t }) {
+  if (!Array.isArray(ledger) || ledger.length === 0) {
+    return h('div', { className: 'dshc-caption', 'data-cloud-billing': 'ledger-empty' }, t('account.billingLedgerEmpty'));
+  }
+  return h(
+    'div',
+    { className: 'dshc-list', 'data-cloud-billing': 'ledger' },
+    ledger.slice(0, 10).map((entry, idx) => {
+      const id = String(entry?.id || idx);
+      const desc = entry?.description || entry?.kind || id;
+      return h(
+        'div',
+        { key: id, className: 'dshc-listItem', 'data-cloud-ledger-item': id },
+        h(
+          'div',
+          { className: 'dshc-col' },
+          h('span', null, desc),
+          h('span', { className: 'dshc-caption dshc-mono' }, entry?.kind || 'usage'),
+        ),
+        h('span', { className: 'dshc-mono' }, formatBillingMoney(entry?.amountCents, currency)),
+      );
+    }),
+  );
+}
+
+/** @param {{ state: Record<string, any>, cloudStore: any, t: Function }} props */
+function BillingSummaryCard({ state, cloudStore, t }) {
+  const [localBilling, setLocalBilling] = React.useState(/** @type {Record<string, any> | null} */ (null));
+  const [loading, setLoading] = React.useState(false);
+
+  const loadBilling = async () => {
+    setLoading(true);
+    try {
+      if (typeof cloudStore?.getBillingSummary === 'function') {
+        const res = await cloudStore.getBillingSummary();
+        if (res?.summary) setLocalBilling(res.summary);
+        return;
+      }
+      const raw = await globalThis?.window?.shell?.cloud?.getBillingSummary?.();
+      const normalized = normalizeBillingSummary(raw);
+      if (normalized) setLocalBilling(normalized);
+    } catch {
+      setLocalBilling(null);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  React.useEffect(() => {
+    if (!state.signedIn || state.billingSummary?.loaded) return;
+    void loadBilling();
+  }, [state.signedIn, state.activeSpaceId]);
+
+  const rawSummary = state.billingSummary || localBilling;
+  const summary = rawSummary && rawSummary.loaded ? rawSummary : normalizeBillingSummary(rawSummary);
+  const currency = summary?.currency || 'USD';
+  const quotaText = !summary
+    ? '-'
+    : `${formatBillingMoney(summary.usedThisPeriodCents, currency)} / ${summary.quotaLimitCents === null ? t('account.billingQuotaUnlimited') : formatBillingMoney(summary.quotaLimitCents, currency)}`;
+
+  return h(
+    'div',
+    { className: 'dshc-card', 'data-cloud-section': 'billing' },
+    h(
+      'div',
+      { className: 'dshc-rowBetween' },
+      h(
+        'div',
+        { className: 'dshc-cardTitle' },
+        h('span', null, t('account.billingTitle')),
+        summary?.status ? h(Tag, { tone: 'outline' }, summary.status) : null,
+      ),
+      h(
+        Button,
+        {
+          variant: 'ghost',
+          size: 'sm',
+          'data-cloud-action': 'refresh-billing',
+          loading,
+          disabled: state.busy || loading,
+          onClick: () => void loadBilling(),
+        },
+        t('account.billingRefresh'),
+      ),
+    ),
+    !summary
+      ? h('div', { className: 'dshc-caption', 'data-cloud-billing': 'unavailable' }, t('account.billingUnavailable'))
+      : h(
+        'div',
+        { className: 'dshc-col' },
+        h(
+          'div',
+          { className: 'dshc-statGrid' },
+          h(
+            'div',
+            { className: 'dshc-statBox', 'data-cloud-billing': 'balance' },
+            h('span', { className: 'dshc-caption' }, t('account.billingBalance')),
+            h('strong', { className: 'dshc-mono' }, formatBillingMoney(summary.balanceCents, currency)),
+          ),
+          h(
+            'div',
+            { className: 'dshc-statBox', 'data-cloud-billing': 'usage' },
+            h('span', { className: 'dshc-caption' }, t('account.billingUsage')),
+            h('strong', { className: 'dshc-mono' }, quotaText),
+          ),
+        ),
+        h('div', { className: 'dshc-caption' }, t('account.billingLedgerTitle')),
+        h(BillingLedgerList, { ledger: summary.ledger, currency, t }),
+      ),
+  );
+}
+
+/**
  * Create the `settings.section` ('account', order -10) component bound to `cloudStore`.
  * @param {{ cloudStore: any, useCloudState: () => Record<string, any> }} deps
  */
@@ -360,6 +490,7 @@ export function createCloudAccountSection({ cloudStore, useCloudState }) {
         h('p', null, t('account.summary')),
         h('span', null, t('launcher.officialCloud')),
         h('span', null, t('launcher.selfHosted')),
+        h('span', null, t('account.billingTitle')),
         h('span', null, t('account.trustTitle')),
         h('span', null, t('account.grantsTitle')),
       );
@@ -379,6 +510,7 @@ export function createCloudAccountSection({ cloudStore, useCloudState }) {
             'div',
             { className: 'dshc-col' },
             h(IdentityCard, { state, cloudStore, t }),
+            h(BillingSummaryCard, { state, cloudStore, t }),
             h(SpacesCard, { state, t }),
             h(DevicesCard, { state, cloudStore, t }),
             h(TrustAndGrantsCard, { state, cloudStore, t }),
