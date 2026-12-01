@@ -2880,12 +2880,16 @@ var zh = Object.freeze({
   "account.trust.enforce": "\u4E25\u683C\u6821\u9A8C (enforce)",
   "account.trust.observe": "\u4EC5\u89C2\u5BDF (observe)",
   "account.trust.off": "\u5173\u95ED\u6821\u9A8C (off)",
+  "account.sealIntact": ".seal \u5B8C\u6574",
+  "account.sealTampered": "\u68C0\u6D4B\u5230 .seal \u7BE1\u6539\u6216\u635F\u574F\uFF0C\u5DF2\u9501\u5B9A\u4E25\u683C\u6821\u9A8C",
+  "account.lockedEnforce": "\u5F53\u524D\u5B89\u5168\u7B56\u7565\u5DF2\u9501\u5B9A\u4E3A enforce\uFF0C\u7981\u6B62\u964D\u7EA7\u6216\u65B0\u5EFA\u957F\u671F\u6388\u6743",
   "account.grantsTitle": "30 \u5929\u6301\u7EED\u6388\u6743 (standing-grant)",
   "account.grantsEmpty": "\u5F53\u524D\u6CA1\u6709\u6709\u6548\u6388\u6743",
-  "account.grantScope": "\u6388\u6743\u8303\u56F4",
-  "account.grantScopeWorkspace": "\u5DE5\u4F5C\u533A",
-  "account.grantScopeRepo": "\u903B\u8F91\u4ED3\u5E93",
-  "account.grantPathPlaceholder": "\u5DE5\u4F5C\u533A\u8DEF\u5F84\u6216 logicalRepoKey",
+  "account.grantScope": "\u6388\u6743\u6743\u9650\u7EA7\u522B",
+  "account.grantScopeReadOnly": "\u53EA\u8BFB (read-only)",
+  "account.grantScopeRun": "\u8FD0\u884C\u4E0E\u5199\u5165 (run)",
+  "account.grantPathPlaceholder": "\u5DE5\u4F5C\u533A\u7EDD\u5BF9\u8DEF\u5F84\uFF08workspacePath\uFF09",
+  "account.grantRepoPlaceholder": "\u903B\u8F91\u4ED3\u5E93\u952E\uFF08\u53EF\u9009 logicalRepoKey\uFF09",
   "account.grantLabelPlaceholder": "\u5907\u6CE8\u6807\u7B7E\uFF08\u53EF\u9009\uFF09",
   "account.grantTtlPlaceholder": "\u5929\u6570 (1-30)",
   "account.grantAdd": "\u6388\u4E88 30 \u5929\u6301\u7EED\u6388\u6743",
@@ -2894,13 +2898,21 @@ var zh = Object.freeze({
   "modelSync.toggleLabel": "\u540C\u6B65\u5230\u4E91\u7AEF",
   "modelSync.toggleDesc": "\u9ED8\u8BA4\u5173\u95ED\uFF1B\u5173\u95ED\u540E\u4EC5\u6E05\u9664\u4E91\u7AEF\u5BC6\u6587\u526F\u672C\uFF0C\u4E0D\u4F1A\u540A\u9500\u6216\u5220\u9664\u672C\u673A\u53CA\u4E0A\u6E38\u6A21\u578B\u4EE4\u724C\u3002",
   "modelSync.offNotice": "\u4EC5\u6E05\u9664\u4E91\u7AEF\u5BC6\u6587\uFF0C\u4E0D\u540A\u9500\u672C\u673A/\u4E0A\u6E38\u4EE4\u724C\u3002",
+  "modelSync.onNotice": "\u5DF2\u52A0\u5BC6\u4E0A\u4F20\u81F3 Wisle \u4E91\u5E76\u542F\u7528\u540C\u6B65\u3002",
+  "modelSync.secretPlaceholder": "\u8F93\u5165\u8981\u52A0\u5BC6\u540C\u6B65\u7684 API Key\uFF08\u4E0D\u4F1A\u626B\u63CF\u672C\u5730\u73AF\u5883\u53D8\u91CF\uFF09",
+  "modelSync.secretLabel": "API Key",
+  "modelSync.baseUrlPlaceholder": "\u53EF\u9009\u81EA\u5B9A\u4E49\u7AEF\u70B9 Base URL\uFF08https://...\uFF09",
+  "modelSync.baseUrlLabel": "\u7AEF\u70B9 Base URL",
+  "modelSync.confirmUpload": "\u52A0\u5BC6\u5E76\u540C\u6B65\u5230\u4E91\u7AEF",
+  "modelSync.cancelUpload": "\u53D6\u6D88",
   "modelSync.scopeLabel": "\u540C\u6B65\u4F5C\u7528\u57DF",
   "modelSync.scopePersonal": "\u4E2A\u4EBA\u8FDE\u63A5",
   "modelSync.scopeSpace": "Space \u5171\u4EAB",
   "modelSync.routingLabel": "\u8DEF\u7531\u7B56\u7565",
   "modelSync.policyPersonalFirst": "\u4E2A\u4EBA\u8FDE\u63A5 > Space \u5171\u4EAB > \u670D\u52A1\u7AEF\u9ED8\u8BA4",
   "modelSync.policySpaceFirst": "Space \u5171\u4EAB > \u4E2A\u4EBA\u8FDE\u63A5 > \u670D\u52A1\u7AEF\u9ED8\u8BA4",
-  "modelSync.policyServerOnly": "\u4EC5\u4F7F\u7528\u670D\u52A1\u7AEF\u9ED8\u8BA4",
+  "modelSync.policyServerFirst": "\u670D\u52A1\u7AEF\u9ED8\u8BA4 > \u4E2A\u4EBA\u8FDE\u63A5 > Space \u5171\u4EAB",
+  "modelSync.policyPersonalNoFallback": "\u4E2A\u4EBA\u8FDE\u63A5 > Space \u5171\u4EAB\uFF08\u7981\u6B62\u56DE\u9000\u670D\u52A1\u7AEF\u9ED8\u8BA4\uFF09",
   "badge.cloudSandbox": "\u4E91\u7AEF\u6C99\u7BB1",
   "badge.cloudLocal": "\u4E91\u7AEF\xB7\u672C\u673A\u8FD0\u884C",
   "badge.local": "\u672C\u5730",
@@ -2984,12 +2996,16 @@ var en = Object.freeze({
   "account.trust.enforce": "Enforce (enforce)",
   "account.trust.observe": "Observe (observe)",
   "account.trust.off": "Off (off)",
+  "account.sealIntact": ".seal intact",
+  "account.sealTampered": ".seal tampering detected; locked to enforce",
+  "account.lockedEnforce": "Trust mode is locked to enforce; downgrades and new standing grants are disabled.",
   "account.grantsTitle": "30-Day Standing Grants",
   "account.grantsEmpty": "No active standing grants",
-  "account.grantScope": "Scope",
-  "account.grantScopeWorkspace": "Workspace",
-  "account.grantScopeRepo": "Logical Repo",
-  "account.grantPathPlaceholder": "Workspace path or logicalRepoKey",
+  "account.grantScope": "Permission Tier",
+  "account.grantScopeReadOnly": "Read-Only (read-only)",
+  "account.grantScopeRun": "Run & Write (run)",
+  "account.grantPathPlaceholder": "Workspace path (workspacePath)",
+  "account.grantRepoPlaceholder": "Logical repo key (optional)",
   "account.grantLabelPlaceholder": "Label (optional)",
   "account.grantTtlPlaceholder": "Days (1-30)",
   "account.grantAdd": "Grant 30-Day Access",
@@ -2998,13 +3014,21 @@ var en = Object.freeze({
   "modelSync.toggleLabel": "Sync to Cloud",
   "modelSync.toggleDesc": "Off by default. Turning off clears only cloud ciphertext and never revokes local or upstream tokens.",
   "modelSync.offNotice": "Clears only cloud ciphertext; local/upstream tokens are not revoked.",
+  "modelSync.onNotice": "Encrypted and synced to Wisle Cloud.",
+  "modelSync.secretPlaceholder": "Enter API Key to encrypt & sync (no local env scan)",
+  "modelSync.secretLabel": "API Key",
+  "modelSync.baseUrlPlaceholder": "Optional endpoint Base URL (https://...)",
+  "modelSync.baseUrlLabel": "Endpoint Base URL",
+  "modelSync.confirmUpload": "Encrypt & Sync",
+  "modelSync.cancelUpload": "Cancel",
   "modelSync.scopeLabel": "Sync Scope",
   "modelSync.scopePersonal": "Personal",
   "modelSync.scopeSpace": "Space Shared",
   "modelSync.routingLabel": "Routing Policy",
   "modelSync.policyPersonalFirst": "Personal > Space Shared > Server Default",
   "modelSync.policySpaceFirst": "Space Shared > Personal > Server Default",
-  "modelSync.policyServerOnly": "Server Default Only",
+  "modelSync.policyServerFirst": "Server Default > Personal > Space Shared",
+  "modelSync.policyPersonalNoFallback": "Personal > Space Shared (Block Server Fallback)",
   "badge.cloudSandbox": "Cloud Sandbox",
   "badge.cloudLocal": "Cloud \xB7 Local Run",
   "badge.local": "Local",
@@ -3129,9 +3153,105 @@ var EXECUTION_TARGETS = Object.freeze([
 ]);
 var TRUST_MODES = Object.freeze(["enforce", "observe", "off"]);
 var DEFAULT_ROUTING_POLICY = Object.freeze({
-  preset: "personal-first",
-  order: ["personal", "space", "server-default"]
+  tierOrder: Object.freeze(["personal", "space", "server_default"]),
+  blockServerFallback: false
 });
+var BLOCKED_DEVICE_STATES = /* @__PURE__ */ new Set(["tombstone", "foreign", "broken", "orphaned"]);
+function normalizeDeviceState(raw, prev) {
+  if (typeof raw === "string" && raw) {
+    return {
+      state: raw,
+      reason: null,
+      canConnect: raw === "active",
+      deviceId: prev?.deviceId || null,
+      foreignUserId: null,
+      minClientVersion: null
+    };
+  }
+  if (raw && typeof raw === "object") {
+    const rec = (
+      /** @type {Record<string, any>} */
+      raw
+    );
+    const name2 = typeof rec.state === "string" && rec.state ? rec.state : "unpaired";
+    return {
+      state: name2,
+      reason: typeof rec.reason === "string" ? rec.reason : null,
+      canConnect: typeof rec.canConnect === "boolean" ? rec.canConnect : name2 === "active",
+      deviceId: typeof rec.deviceId === "string" ? rec.deviceId : null,
+      foreignUserId: typeof rec.foreignUserId === "string" ? rec.foreignUserId : null,
+      minClientVersion: typeof rec.minClientVersion === "string" ? rec.minClientVersion : null
+    };
+  }
+  return prev || {
+    state: "unpaired",
+    reason: null,
+    canConnect: false,
+    deviceId: null,
+    foreignUserId: null,
+    minClientVersion: null
+  };
+}
+function normalizeTrustMode(raw, prev) {
+  if (typeof raw === "string" && raw) {
+    return {
+      mode: raw,
+      effectiveMode: raw,
+      sealIntact: true,
+      tamperDetected: false,
+      keychainUnavailable: false,
+      lockedToEnforce: false,
+      canDowngrade: true,
+      canIssueStandingGrant: true,
+      reason: null
+    };
+  }
+  if (raw && typeof raw === "object") {
+    const rec = (
+      /** @type {Record<string, any>} */
+      raw
+    );
+    const mode = typeof rec.mode === "string" && rec.mode ? rec.mode : "enforce";
+    const effectiveMode = typeof rec.effectiveMode === "string" && rec.effectiveMode ? rec.effectiveMode : mode;
+    const lockedToEnforce = Boolean(rec.lockedToEnforce);
+    return {
+      mode,
+      effectiveMode,
+      sealIntact: typeof rec.sealIntact === "boolean" ? rec.sealIntact : true,
+      tamperDetected: Boolean(rec.tamperDetected),
+      keychainUnavailable: Boolean(rec.keychainUnavailable),
+      lockedToEnforce,
+      canDowngrade: typeof rec.canDowngrade === "boolean" ? rec.canDowngrade : !lockedToEnforce,
+      canIssueStandingGrant: typeof rec.canIssueStandingGrant === "boolean" ? rec.canIssueStandingGrant : !lockedToEnforce,
+      reason: typeof rec.reason === "string" ? rec.reason : null
+    };
+  }
+  return prev || {
+    mode: "enforce",
+    effectiveMode: "enforce",
+    sealIntact: true,
+    tamperDetected: false,
+    keychainUnavailable: false,
+    lockedToEnforce: false,
+    canDowngrade: true,
+    canIssueStandingGrant: true,
+    reason: null
+  };
+}
+function deviceStateNameOf(state) {
+  const ds = state?.deviceState;
+  if (typeof ds === "string" && ds) return ds;
+  if (ds && typeof ds.state === "string" && ds.state) return ds.state;
+  return "unpaired";
+}
+function isDeviceBlocked(state) {
+  const name2 = deviceStateNameOf(state);
+  if (BLOCKED_DEVICE_STATES.has(name2)) return true;
+  if (state?.deviceState && typeof state.deviceState === "object" && state.deviceState.canConnect === false) {
+    return true;
+  }
+  return false;
+}
 function createEmptyCloudState() {
   return {
     available: false,
@@ -3143,15 +3263,17 @@ function createEmptyCloudState() {
     user: null,
     activeSpaceId: "",
     spaces: [],
-    deviceState: "unpaired",
-    trustMode: "enforce",
+    deviceState: normalizeDeviceState("unpaired"),
+    trustMode: normalizeTrustMode("enforce"),
     standingGrants: [],
     tunnelConnected: false,
-    activeTunnelTasks: 0,
+    activeTunnelTasks: [],
     proxyBaseUrl: null,
+    localDevices: [],
+    serverDevices: [],
     devices: [],
     syncedCredentials: [],
-    routingPolicy: { ...DEFAULT_ROUTING_POLICY },
+    routingPolicy: { tierOrder: [...DEFAULT_ROUTING_POLICY.tierOrder], blockServerFallback: false },
     executionTarget: "local",
     sessionTargets: {},
     busy: false,
@@ -3174,28 +3296,59 @@ function resolveCloudBridge(explicitBridge) {
   return null;
 }
 function routingPresetOf(policy) {
-  if (typeof policy === "string" && policy) return policy;
   if (policy && typeof policy === "object") {
     const rec = (
-      /** @type {{ preset?: unknown, order?: unknown }} */
+      /** @type {{ tierOrder?: unknown, order?: unknown, blockServerFallback?: unknown }} */
       policy
     );
-    if (typeof rec.preset === "string" && rec.preset) return rec.preset;
-    if (Array.isArray(rec.order)) {
-      if (rec.order[0] === "space") return "space-first";
-      if (rec.order[0] === "server-default") return "server-only";
+    const list = Array.isArray(rec.tierOrder) ? rec.tierOrder : Array.isArray(rec.order) ? rec.order : null;
+    if (list) {
+      if (list[0] === "personal" && rec.blockServerFallback === true) return "personal-no-fallback";
+      if (list[0] === "space") return "space-first";
+      if (list[0] === "server_default" || list[0] === "server-default") return "server-first";
     }
   }
   return "personal-first";
 }
 function buildRoutingPolicy(preset) {
   if (preset === "space-first") {
-    return { preset: "space-first", order: ["space", "personal", "server-default"] };
+    return { tierOrder: ["space", "personal", "server_default"], blockServerFallback: false };
   }
-  if (preset === "server-only") {
-    return { preset: "server-only", order: ["server-default"] };
+  if (preset === "server-first") {
+    return { tierOrder: ["server_default", "personal", "space"], blockServerFallback: false };
   }
-  return { preset: "personal-first", order: ["personal", "space", "server-default"] };
+  if (preset === "personal-no-fallback") {
+    return { tierOrder: ["personal", "space", "server_default"], blockServerFallback: true };
+  }
+  return { tierOrder: ["personal", "space", "server_default"], blockServerFallback: false };
+}
+function mergeDevicesResponse(devRes) {
+  if (Array.isArray(devRes)) {
+    return { localDevices: [], serverDevices: devRes, merged: devRes };
+  }
+  if (!devRes || typeof devRes !== "object") {
+    return { localDevices: [], serverDevices: [], merged: [] };
+  }
+  const localDevices = Array.isArray(devRes.localDevices) ? devRes.localDevices : [];
+  const serverDevices = Array.isArray(devRes.serverDevices) ? devRes.serverDevices : Array.isArray(devRes.devices) ? devRes.devices : [];
+  const byId = /* @__PURE__ */ new Map();
+  for (const srv of serverDevices) {
+    const id = srv?.deviceId || srv?.id;
+    if (id) byId.set(id, { ...srv });
+  }
+  for (const loc of localDevices) {
+    const id = loc?.deviceId || loc?.id;
+    if (!id) continue;
+    const prev = byId.get(id) || {};
+    byId.set(id, {
+      ...prev,
+      ...loc,
+      name: prev.name || loc.name || id,
+      platform: prev.platform || loc.platform
+    });
+  }
+  const merged = byId.size > 0 ? Array.from(byId.values()) : [...serverDevices, ...localDevices];
+  return { localDevices, serverDevices, merged };
 }
 function mergeCloudState(prev, raw) {
   if (!raw || typeof raw !== "object") return prev;
@@ -3203,25 +3356,28 @@ function mergeCloudState(prev, raw) {
     /** @type {Record<string, any>} */
     raw
   );
+  const signedIn = Boolean(src.signedIn);
   const next = {
     ...prev,
     available: true,
     loaded: true,
-    signedIn: Boolean(src.signedIn),
+    signedIn,
     serverOrigin: typeof src.serverOrigin === "string" ? src.serverOrigin : prev.serverOrigin,
     serverMode: src.serverMode === "self-hosted" ? "self-hosted" : src.serverMode === "official" ? "official" : prev.serverMode,
     serverInfo: src.serverInfo !== void 0 ? src.serverInfo : prev.serverInfo,
-    user: src.user !== void 0 ? src.user : src.signedIn ? prev.user : null,
-    activeSpaceId: typeof src.activeSpaceId === "string" ? src.activeSpaceId : src.signedIn ? prev.activeSpaceId : "",
-    spaces: Array.isArray(src.spaces) ? src.spaces : src.signedIn ? prev.spaces : [],
-    deviceState: typeof src.deviceState === "string" ? src.deviceState : src.signedIn ? prev.deviceState : "unpaired",
-    trustMode: typeof src.trustMode === "string" ? src.trustMode : prev.trustMode,
+    user: src.user !== void 0 ? src.user : signedIn ? prev.user : null,
+    activeSpaceId: typeof src.activeSpaceId === "string" ? src.activeSpaceId : signedIn ? prev.activeSpaceId : "",
+    spaces: Array.isArray(src.spaces) ? src.spaces : signedIn ? prev.spaces : [],
+    deviceState: src.deviceState !== void 0 ? normalizeDeviceState(src.deviceState, prev.deviceState) : signedIn ? prev.deviceState : normalizeDeviceState("signed-out"),
+    trustMode: src.trustMode !== void 0 ? normalizeTrustMode(src.trustMode, prev.trustMode) : prev.trustMode,
     standingGrants: Array.isArray(src.standingGrants) ? src.standingGrants : prev.standingGrants,
-    tunnelConnected: typeof src.tunnelConnected === "boolean" ? src.tunnelConnected : src.signedIn ? prev.tunnelConnected : false,
-    activeTunnelTasks: Number.isFinite(src.activeTunnelTasks) ? Number(src.activeTunnelTasks) : 0,
+    tunnelConnected: typeof src.tunnelConnected === "boolean" ? src.tunnelConnected : signedIn ? prev.tunnelConnected : false,
+    activeTunnelTasks: Array.isArray(src.activeTunnelTasks) ? src.activeTunnelTasks : signedIn ? prev.activeTunnelTasks : [],
     proxyBaseUrl: typeof src.proxyBaseUrl === "string" && src.proxyBaseUrl.trim() ? src.proxyBaseUrl.trim() : null
   };
   if (!next.signedIn) {
+    next.localDevices = [];
+    next.serverDevices = [];
     next.devices = [];
     next.syncedCredentials = [];
     next.executionTarget = "local";
@@ -3256,28 +3412,6 @@ function createCloudStore(options = {}) {
       listeners.delete(listener);
     };
   };
-  const runBridgeCall = async (method, args = [], onSuccess) => {
-    if (!bridge || typeof bridge[method] !== "function") {
-      return null;
-    }
-    setState((prev) => ({ ...prev, busy: true, error: "", notice: "" }));
-    try {
-      const result = await bridge[method](...args);
-      if (result && typeof result === "object" && result.ok === false) {
-        const message = typeof result.error === "string" ? result.error : result.error?.message || `${method} failed`;
-        setState((prev) => ({ ...prev, busy: false, error: message }));
-        return result;
-      }
-      if (onSuccess) onSuccess(result);
-      await refreshDetails();
-      setState((prev) => ({ ...prev, busy: false }));
-      return result;
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      setState((prev) => ({ ...prev, busy: false, error: message }));
-      return null;
-    }
-  };
   const refreshDetails = async () => {
     if (!bridge) return state;
     const gen = ++refreshGen;
@@ -3293,12 +3427,12 @@ function createCloudStore(options = {}) {
         ]);
         if (gen !== refreshGen) return state;
         if (devRes) {
-          const list = Array.isArray(devRes) ? devRes : Array.isArray(devRes.devices) ? devRes.devices : null;
-          if (list) nextState = { ...nextState, devices: list };
+          const { localDevices, serverDevices, merged } = mergeDevicesResponse(devRes);
+          nextState = { ...nextState, localDevices, serverDevices, devices: merged };
         }
         if (credRes) {
-          const creds = Array.isArray(credRes) ? credRes : Array.isArray(credRes.credentials) ? credRes.credentials : null;
-          if (creds) nextState = { ...nextState, syncedCredentials: creds };
+          const items = Array.isArray(credRes.items) ? credRes.items : Array.isArray(credRes.credentials) ? credRes.credentials : Array.isArray(credRes) ? credRes : null;
+          if (items) nextState = { ...nextState, syncedCredentials: items };
           if (credRes.routingPolicy) nextState = { ...nextState, routingPolicy: credRes.routingPolicy };
         }
       }
@@ -3308,6 +3442,28 @@ function createCloudStore(options = {}) {
       const message = err instanceof Error ? err.message : String(err);
       setState((prev) => ({ ...prev, error: message }));
       return state;
+    }
+  };
+  const runBridgeCall = async (method, args = [], onSuccess) => {
+    if (!bridge || typeof bridge[method] !== "function") {
+      return { ok: false, error: `${method} unavailable` };
+    }
+    setState((prev) => ({ ...prev, busy: true, error: "", notice: "" }));
+    try {
+      const result = await bridge[method](...args);
+      if (result && typeof result === "object" && result.ok === false) {
+        const message = typeof result.error === "string" ? result.error : result.error?.message || `${method} failed`;
+        setState((prev) => ({ ...prev, busy: false, error: message }));
+        return { ok: false, error: message, raw: result };
+      }
+      if (onSuccess) onSuccess(result);
+      await refreshDetails();
+      setState((prev) => ({ ...prev, busy: false }));
+      return result !== void 0 && result !== null ? { ok: true, result } : { ok: true };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      setState((prev) => ({ ...prev, busy: false, error: message }));
+      return { ok: false, error: message };
     }
   };
   const start = async () => {
@@ -3359,20 +3515,31 @@ function createCloudStore(options = {}) {
     signInOAuth: (opts) => runBridgeCall("signInOAuth", opts ? [opts] : []),
     signInPassword: (payload) => runBridgeCall("signInPassword", [payload]),
     signOut: () => runBridgeCall("signOut", [], () => {
-      setState((prev) => mergeCloudState(prev, { signedIn: false, user: null, activeSpaceId: "", spaces: [], deviceState: "signed-out", proxyBaseUrl: null }));
+      setState((prev) => mergeCloudState(prev, {
+        signedIn: false,
+        user: null,
+        activeSpaceId: "",
+        spaces: [],
+        deviceState: normalizeDeviceState("signed-out"),
+        proxyBaseUrl: null
+      }));
     }),
     confirmForeignDevice: (payload) => runBridgeCall("confirmForeignDevice", [payload]),
     listDevices: (opts) => runBridgeCall("listDevices", opts ? [opts] : []),
-    revokeDevice: (payload) => runBridgeCall("revokeDevice", [payload]),
-    setTrustMode: (payload) => runBridgeCall("setTrustMode", [payload], () => {
-      if (payload?.mode) setState((prev) => ({ ...prev, trustMode: payload.mode }));
+    revokeDevice: (payload) => runBridgeCall("revokeDevice", [{
+      deviceId: payload.deviceId,
+      reason: payload.reason === "second-factor" ? "second-factor" : "revoked"
+    }]),
+    setTrustMode: (payload) => runBridgeCall("setTrustMode", [payload], (res) => {
+      if (res?.trustMode) setState((prev) => ({ ...prev, trustMode: normalizeTrustMode(res.trustMode, prev.trustMode) }));
     }),
     grantStanding: (payload) => runBridgeCall("grantStanding", [payload]),
     revokeStanding: (payload) => runBridgeCall("revokeStanding", [payload]),
     listSyncedCredentials: (opts) => runBridgeCall("listSyncedCredentials", opts ? [opts] : []),
     setCredentialSync: (payload) => runBridgeCall("setCredentialSync", [{ ...payload, revokeUpstream: false }]),
-    setModelRouting: (payload) => runBridgeCall("setModelRouting", [payload], () => {
-      if (payload?.policy) setState((prev) => ({ ...prev, routingPolicy: payload.policy }));
+    setModelRouting: (payload) => runBridgeCall("setModelRouting", [payload], (res) => {
+      const nextPolicy = res?.tierOrder ? res : payload?.policy;
+      if (nextPolicy) setState((prev) => ({ ...prev, routingPolicy: nextPolicy }));
     }),
     handoffToLocal: (payload) => runBridgeCall("handoffToLocal", [payload], () => {
       setState((prev) => ({ ...prev, notice: "handoff-local-ok" }));
@@ -3393,7 +3560,7 @@ function createTargetResolver(getState) {
   return () => {
     const state = getState();
     const target = state.executionTarget;
-    if (!state.signedIn || !state.proxyBaseUrl || target === "local") {
+    if (!state.signedIn || !state.proxyBaseUrl || isDeviceBlocked(state) || target === "local") {
       return { backend: "local", mode: "local" };
     }
     const spaceId = state.activeSpaceId || (state.spaces?.[0]?.spaceId ?? state.spaces?.[0]?.id) || "";
@@ -3402,13 +3569,14 @@ function createTargetResolver(getState) {
     }
     if (target === "cloud-local-target") {
       const localDev = Array.isArray(state.devices) ? state.devices.find((d) => d && (d.isCurrent || d.current)) : null;
+      const deviceId = state.deviceState?.deviceId || localDev?.deviceId || localDev?.id || "local-desktop";
       return {
         backend: "cloud",
         spaceId,
         mode: "local-target",
         executionTarget: {
           kind: "local-daemon",
-          deviceId: localDev?.deviceId || localDev?.id || "local-desktop"
+          deviceId
         }
       };
     }
@@ -3528,7 +3696,7 @@ function buildCloudBackends(state, readState, customFactory) {
         isAvailable: () => {
           const cur = readState();
           return Boolean(
-            cur.signedIn && cur.proxyBaseUrl && cur.deviceState !== "tombstone" && cur.deviceState !== "foreign"
+            cur.signedIn && cur.proxyBaseUrl && !isDeviceBlocked(cur)
           );
         }
       }));
@@ -3565,7 +3733,7 @@ function bootstrapCloudMultiplexer(options = {}) {
     hadFileUpload: Boolean(win && Object.prototype.hasOwnProperty.call(win, "__DSH_FILE_UPLOAD__")),
     fileUpload: win ? win.__DSH_FILE_UPLOAD__ : void 0
   };
-  let latestState = store ? store.getSnapshot() : { signedIn: false, proxyBaseUrl: null };
+  let latestState = store ? store.getSnapshot() : { signedIn: false, proxyBaseUrl: null, deviceState: normalizeDeviceState("unpaired") };
   let mux = null;
   let disposed = false;
   let offCloud = null;
@@ -3609,9 +3777,13 @@ function bootstrapCloudMultiplexer(options = {}) {
   };
   const applyState = (rawState) => {
     if (disposed || !rawState || typeof rawState !== "object") return false;
-    latestState = { ...latestState, ...rawState };
+    latestState = {
+      ...latestState,
+      ...rawState,
+      deviceState: rawState.deviceState !== void 0 ? normalizeDeviceState(rawState.deviceState, latestState.deviceState) : latestState.deviceState
+    };
     const ready = Boolean(
-      latestState.signedIn && typeof latestState.proxyBaseUrl === "string" && latestState.proxyBaseUrl.trim() !== ""
+      latestState.signedIn && typeof latestState.proxyBaseUrl === "string" && latestState.proxyBaseUrl.trim() !== "" && !isDeviceBlocked(latestState)
     );
     if (!ready) {
       detachMux();
@@ -3691,9 +3863,30 @@ function useLauncherActions(slots, localeService) {
   );
   return { entries: sorted, locale: snap.locale };
 }
+function buildLauncherMenuItems({ actions, locale, settingsShortcut, hasCloudBridge, state, t }) {
+  const settingsItem = {
+    id: "settings",
+    label: t("launcher.settings"),
+    icon: h(import_dsh_client_ui_primitives.IconSettingsOutlineRegular, { size: 14 }),
+    ...settingsShortcut === void 0 ? {} : { shortcut: settingsShortcut }
+  };
+  const actionItems = actions.map((entry) => {
+    const actionId = entry?.options?.id;
+    return {
+      id: `action:${actionId}`,
+      label: resolveActionLabel(entry, locale),
+      icon: actionId === "remote" ? h(import_dsh_client_ui_primitives.IconDeviceOutline16, { size: 16 }) : h(import_dsh_client_ui_primitives.IconSettingsOutlineMedium, { size: 16 })
+    };
+  });
+  const authItems = [];
+  if (hasCloudBridge) {
+    authItems.push(state.signedIn ? { id: "signout", label: t("launcher.signOut"), icon: h(import_dsh_client_ui_primitives.IconUserOutlineRegular, { size: 14 }), disabled: state.busy } : { id: "signin", label: t("launcher.signIn"), icon: h(import_dsh_client_ui_primitives.IconUserOutlineRegular, { size: 14 }), disabled: state.busy });
+  }
+  return [settingsItem, ...actionItems, ...authItems];
+}
 function createCloudLauncher({ slots, locale: localeService, cloudStore, useCloudState }) {
   return function CloudLauncher(props) {
-    const { wide = true, openSettings, renderSlot, t } = props;
+    const { wide = true, settingsOpen = false, settingsShortcut, openSettings, renderSlot, t } = props;
     const state = useCloudState();
     const { entries: actions, locale } = useLauncherActions(slots, localeService);
     const [menuOpen, setMenuOpen] = React.useState(false);
@@ -3705,111 +3898,82 @@ function createCloudLauncher({ slots, locale: localeService, cloudStore, useClou
       /** @type {HTMLButtonElement | null} */
       null
     );
+    const settingsWasOpen = React.useRef(false);
+    React.useEffect(() => {
+      if (settingsOpen && !settingsWasOpen.current) {
+        void cloudStore.refreshDetails();
+      }
+      settingsWasOpen.current = settingsOpen;
+    }, [settingsOpen]);
+    React.useEffect(() => {
+      if (selectedAction !== null && !actions.some((a) => a?.options?.id === selectedAction)) {
+        setSelectedAction(null);
+      }
+    }, [actions, selectedAction]);
     const closeAction = React.useCallback(() => {
       setSelectedAction(null);
-      if (triggerRef.current && typeof triggerRef.current.focus === "function") {
-        triggerRef.current.focus();
-      }
+      triggerRef.current?.focus?.();
     }, []);
-    const displayName = state.signedIn ? state.user?.displayName || state.user?.email || state.user?.username || t("launcher.account") : t("launcher.signIn");
+    const displayName = state.signedIn ? state.user?.displayName || state.user?.email || state.user?.id || state.user?.userId || t("launcher.account") : t("launcher.signIn");
     const avatarText = state.signedIn ? String(displayName).trim().slice(0, 1).toUpperCase() || "W" : "W";
     const hasCloudBridge = cloudStore.isAvailable();
+    const devStateName = deviceStateNameOf(state);
     const triggerButton = h(
       "button",
       {
         ref: triggerRef,
         type: "button",
         className: "dshc-launcherTrigger",
+        "data-collapsed": !wide,
+        "data-signed-out": !state.signedIn,
         "aria-haspopup": "menu",
         "aria-expanded": menuOpen,
         "aria-label": t("launcher.menu"),
         "data-cloud-launcher": state.signedIn ? "signed-in" : "signed-out",
         onClick: () => setMenuOpen((prev) => !prev)
       },
-      h(
-        "span",
-        { className: state.signedIn ? "dshc-avatar" : "dshc-avatar dshc-avatarOff", "aria-hidden": "true" },
-        avatarText
-      ),
+      state.signedIn ? h("span", { className: "dshc-avatar", "aria-hidden": "true" }, avatarText) : h(import_dsh_client_ui_primitives.IconSettingsOutlineMedium, { size: 16 }),
       wide ? h("span", { className: "dshc-launcherLabel" }, displayName) : null,
-      wide && state.signedIn ? h(import_dsh_client_ui_primitives.StateDot, { state: state.deviceState === "active" && state.tunnelConnected ? "done" : "idle" }) : null
+      wide && state.signedIn ? h(import_dsh_client_ui_primitives.StateDot, { state: devStateName === "active" && state.tunnelConnected ? "done" : "idle" }) : null
     );
-    const menuItems = [
-      h(
-        import_dsh_client_ui_primitives.Button,
-        {
-          key: "__settings",
-          variant: "ghost",
-          size: "sm",
-          role: "menuitem",
-          onClick: () => {
-            setMenuOpen(false);
-            openSettings();
-          }
-        },
-        t("launcher.settings")
-      ),
-      ...actions.map((entry) => {
-        const actionId = entry?.options?.id;
-        return h(
-          import_dsh_client_ui_primitives.Button,
-          {
-            key: `action:${actionId}`,
-            variant: "ghost",
-            size: "sm",
-            role: "menuitem",
-            onClick: () => {
-              setMenuOpen(false);
-              setSelectedAction(actionId);
-            }
-          },
-          resolveActionLabel(entry, locale)
-        );
-      }),
-      hasCloudBridge ? h(
-        import_dsh_client_ui_primitives.Button,
-        {
-          key: "__cloud_account",
-          variant: "ghost",
-          size: "sm",
-          role: "menuitem",
-          onClick: () => {
-            setMenuOpen(false);
-            openSettings("account");
-          }
-        },
-        state.signedIn ? t("launcher.account") : t("launcher.signIn")
-      ) : null,
-      hasCloudBridge && state.signedIn ? h(
-        import_dsh_client_ui_primitives.Button,
-        {
-          key: "__cloud_signout",
-          variant: "ghost",
-          size: "sm",
-          role: "menuitem",
-          onClick: () => {
-            setMenuOpen(false);
-            void cloudStore.signOut();
-          }
-        },
-        t("launcher.signOut")
-      ) : null
-    ].filter(Boolean);
+    const menuItems = buildLauncherMenuItems({
+      actions,
+      locale,
+      settingsShortcut,
+      hasCloudBridge,
+      state,
+      t
+    });
+    const handleSelect = (id) => {
+      setMenuOpen(false);
+      if (id === "settings") {
+        triggerRef.current?.focus?.();
+        openSettings();
+      } else if (typeof id === "string" && id.startsWith("action:")) {
+        setSelectedAction(id.slice("action:".length));
+      } else if (id === "signin") {
+        void cloudStore.signInOAuth();
+      } else if (id === "signout") {
+        void cloudStore.signOut();
+      }
+    };
     return h(
       "div",
-      { className: wide ? "dshc-launcherLayer" : "dshc-launcherLayer dshc-launcherRail" },
-      h(
-        import_dsh_client_ui_primitives.Menu,
-        {
-          open: menuOpen,
-          onClose: () => setMenuOpen(false),
-          portal: true,
-          autoFocus: true,
-          className: wide ? "dshc-launcherLayer" : "dshc-launcherLayer dshc-launcherRail",
-          anchor: triggerButton
-        },
-        ...menuItems
-      ),
+      {
+        className: wide ? "dshc-launcherLayer" : "dshc-launcherLayer dshc-launcherRail",
+        "data-inset": state.signedIn && wide
+      },
+      h(import_dsh_client_ui_primitives.Menu, {
+        open: menuOpen,
+        side: "top",
+        portal: true,
+        autoFocus: true,
+        className: wide ? "dshc-launcherLayer" : "dshc-launcherLayer dshc-launcherRail",
+        anchor: triggerButton,
+        items: menuItems,
+        onClose: () => setMenuOpen(false),
+        onSelect: handleSelect
+      }),
       selectedAction !== null && typeof renderSlot === "function" ? renderSlot("settings.launcher.action", { close: closeAction }, { only: selectedAction }) : null
     );
   };
@@ -3818,7 +3982,8 @@ function createCloudNotices({ useCloudState }) {
   return function CloudNotices({ openSettings, t }) {
     const state = useCloudState();
     if (!state.signedIn) return null;
-    const noticeKey = state.deviceState === "foreign" ? "launcher.noticeForeign" : state.deviceState === "tombstone" ? "launcher.noticeTombstone" : state.deviceState === "broken" ? "launcher.noticeBroken" : state.deviceState === "orphaned" ? "launcher.noticeOrphaned" : "";
+    const devStateName = deviceStateNameOf(state);
+    const noticeKey = devStateName === "foreign" ? "launcher.noticeForeign" : devStateName === "tombstone" ? "launcher.noticeTombstone" : devStateName === "broken" ? "launcher.noticeBroken" : devStateName === "orphaned" ? "launcher.noticeOrphaned" : "";
     if (!noticeKey) return null;
     return h(
       "button",
@@ -3826,7 +3991,7 @@ function createCloudNotices({ useCloudState }) {
         type: "button",
         className: "dshc-noticeCard",
         role: "status",
-        "data-cloud-notice": state.deviceState,
+        "data-cloud-notice": devStateName,
         onClick: () => openSettings("account")
       },
       h(import_dsh_client_ui_primitives.StateDot, { state: "error" }),
@@ -4024,8 +4189,9 @@ function formatDeviceState(t, stateName) {
 }
 function IdentityCard({ state, cloudStore, t }) {
   const user = state.user || {};
-  const label = user.displayName || user.username || user.email || user.userId || "-";
+  const label = user.displayName || user.username || user.email || user.id || user.userId || "-";
   const serverLabel = state.serverMode === "self-hosted" ? t("launcher.selfHosted") : t("launcher.officialCloud");
+  const taskCount = Array.isArray(state.activeTunnelTasks) ? state.activeTunnelTasks.length : Number(state.activeTunnelTasks || 0);
   return h3(
     "div",
     { className: "dshc-card", "data-cloud-section": "identity" },
@@ -4051,7 +4217,7 @@ function IdentityCard({ state, cloudStore, t }) {
       "div",
       { className: "dshc-row dshc-caption" },
       h3("span", null, state.tunnelConnected ? t("account.tunnelConnected") : t("account.tunnelDisconnected")),
-      h3("span", null, t("account.activeTasks", { count: Number(state.activeTunnelTasks || 0) }))
+      h3("span", null, t("account.activeTasks", { count: taskCount }))
     )
   );
 }
@@ -4081,9 +4247,11 @@ function SpacesCard({ state, t }) {
 function DevicesCard({ state, cloudStore, t }) {
   const devices = Array.isArray(state.devices) ? state.devices : [];
   const spaceId = state.activeSpaceId || "";
+  const currentDevState = deviceStateNameOf(state);
+  const deviceReason = state.deviceState?.reason || "";
   return h3(
     "div",
-    { className: state.deviceState === "foreign" ? "dshc-card dshc-cardWarn" : "dshc-card", "data-cloud-section": "devices" },
+    { className: currentDevState === "foreign" ? "dshc-card dshc-cardWarn" : "dshc-card", "data-cloud-section": "devices" },
     h3(
       "div",
       { className: "dshc-rowBetween" },
@@ -4091,7 +4259,7 @@ function DevicesCard({ state, cloudStore, t }) {
         "div",
         { className: "dshc-cardTitle" },
         h3("span", null, t("account.devicesTitle")),
-        h3(import_dsh_client_ui_primitives3.Tag, { tone: "outline" }, formatDeviceState(t, state.deviceState))
+        h3(import_dsh_client_ui_primitives3.Tag, { tone: "outline" }, formatDeviceState(t, currentDevState))
       ),
       h3(
         import_dsh_client_ui_primitives3.Button,
@@ -4104,7 +4272,8 @@ function DevicesCard({ state, cloudStore, t }) {
         t("account.devicesRefresh")
       )
     ),
-    state.deviceState === "foreign" ? h3(
+    deviceReason ? h3("div", { className: "dshc-caption" }, deviceReason) : null,
+    currentDevState === "foreign" ? h3(
       "div",
       { className: "dshc-col", "data-foreign-device-banner": "true" },
       h3("strong", null, t("account.foreignTitle")),
@@ -4156,7 +4325,7 @@ function DevicesCard({ state, cloudStore, t }) {
               variant: "ghost",
               size: "sm",
               disabled: state.busy || devState === "tombstone",
-              onClick: () => void cloudStore.revokeDevice({ deviceId, reason: "user-revoked" })
+              onClick: () => void cloudStore.revokeDevice({ deviceId, reason: "revoked" })
             },
             t("account.revokeDevice")
           )
@@ -4166,30 +4335,49 @@ function DevicesCard({ state, cloudStore, t }) {
   );
 }
 function TrustAndGrantsCard({ state, cloudStore, t }) {
-  const [scope, setScope] = React3.useState("workspace");
-  const [targetPath, setTargetPath] = React3.useState("");
+  const [scope, setScope] = React3.useState("read-only");
+  const [workspacePath, setWorkspacePath] = React3.useState("");
+  const [logicalRepoKey, setLogicalRepoKey] = React3.useState("");
   const [label, setLabel] = React3.useState("");
   const [ttlDays, setTtlDays] = React3.useState("30");
   const grants = Array.isArray(state.standingGrants) ? state.standingGrants : [];
+  const trust = state.trustMode || {};
+  const effectiveTrustMode = trust.effectiveMode || trust.mode || "enforce";
+  const downgradeLocked = Boolean(trust.lockedToEnforce || trust.canDowngrade === false);
+  const grantsLocked = trust.canIssueStandingGrant === false;
   const handleGrant = () => {
+    if (grantsLocked) return;
     const parsed = Number.parseInt(ttlDays, 10);
     const clampedDays = Number.isFinite(parsed) ? Math.min(30, Math.max(1, parsed)) : 30;
-    const trimmed = targetPath.trim();
-    if (!trimmed) return;
+    const trimmedPath = workspacePath.trim();
+    const trimmedRepo = logicalRepoKey.trim();
+    if (!trimmedPath && !trimmedRepo) return;
     void cloudStore.grantStanding({
-      scope,
-      ...scope === "workspace" ? { workspacePath: trimmed } : { logicalRepoKey: trimmed },
+      scope: scope === "run" ? "run" : "read-only",
+      ...trimmedPath ? { workspacePath: trimmedPath } : {},
+      ...trimmedRepo ? { logicalRepoKey: trimmedRepo } : {},
       ttlDays: clampedDays,
       ...label.trim() ? { label: label.trim() } : {}
     });
-    setTargetPath("");
+    setWorkspacePath("");
+    setLogicalRepoKey("");
     setLabel("");
   };
   return h3(
     "div",
-    { className: "dshc-card", "data-cloud-section": "trust-grants" },
-    h3("div", { className: "dshc-cardTitle" }, t("account.trustTitle")),
+    { className: trust.tamperDetected ? "dshc-card dshc-cardWarn" : "dshc-card", "data-cloud-section": "trust-grants" },
+    h3(
+      "div",
+      { className: "dshc-rowBetween" },
+      h3("div", { className: "dshc-cardTitle" }, t("account.trustTitle")),
+      h3(
+        import_dsh_client_ui_primitives3.Tag,
+        { tone: "outline", "data-seal-status": trust.sealIntact === false ? "tampered" : "intact" },
+        trust.tamperDetected || trust.sealIntact === false ? t("account.sealTampered") : t("account.sealIntact")
+      )
+    ),
     h3("div", { className: "dshc-caption" }, t("account.trustDesc")),
+    downgradeLocked ? h3("div", { className: "dshc-error", "data-trust-locked": "true" }, trust.reason || t("account.lockedEnforce")) : null,
     h3(
       "div",
       { className: "dshc-row", role: "group", "aria-label": t("account.trustTitle") },
@@ -4197,10 +4385,10 @@ function TrustAndGrantsCard({ state, cloudStore, t }) {
         import_dsh_client_ui_primitives3.Button,
         {
           key: mode,
-          variant: state.trustMode === mode ? "primary" : "ghost",
+          variant: effectiveTrustMode === mode ? "primary" : "ghost",
           size: "sm",
-          "aria-pressed": state.trustMode === mode,
-          disabled: state.busy,
+          "aria-pressed": effectiveTrustMode === mode,
+          disabled: state.busy || downgradeLocked && mode !== "enforce",
           onClick: () => void cloudStore.setTrustMode({ mode })
         },
         t(`account.trust.${mode}`)
@@ -4212,7 +4400,8 @@ function TrustAndGrantsCard({ state, cloudStore, t }) {
       { className: "dshc-list" },
       grants.map((grant, idx) => {
         const grantId = grant?.grantId || grant?.id || String(idx);
-        const desc = grant?.label || grant?.workspacePath || grant?.logicalRepoKey || grantId;
+        const desc = grant?.label || grant?.pathPrefixes?.[0] || grant?.logicalRepoKey || grantId;
+        const tier = grant?.allowedTier || grant?.scope || "read-only";
         return h3(
           "div",
           { key: grantId, className: "dshc-listItem" },
@@ -4220,7 +4409,7 @@ function TrustAndGrantsCard({ state, cloudStore, t }) {
             "div",
             { className: "dshc-col" },
             h3("span", null, desc),
-            h3("span", { className: "dshc-caption dshc-mono" }, `${grant?.scope || "workspace"} \xB7 ${grantId}`)
+            h3("span", { className: "dshc-caption dshc-mono" }, `${tier} \xB7 ${grantId}`)
           ),
           h3(
             import_dsh_client_ui_primitives3.Button,
@@ -4243,17 +4432,23 @@ function TrustAndGrantsCard({ state, cloudStore, t }) {
         portal: true,
         value: scope,
         options: [
-          { id: "workspace", label: t("account.grantScopeWorkspace") },
-          { id: "repo", label: t("account.grantScopeRepo") }
+          { id: "read-only", label: t("account.grantScopeReadOnly") },
+          { id: "run", label: t("account.grantScopeRun") }
         ],
         onChange: (next) => setScope(next),
         "aria-label": t("account.grantScope")
       }),
       h3(import_dsh_client_ui_primitives3.Input, {
         className: "dshc-grow",
-        value: targetPath,
-        onChange: (e) => setTargetPath(e?.target ? e.target.value : String(e || "")),
+        value: workspacePath,
+        onChange: (e) => setWorkspacePath(e?.target ? e.target.value : String(e || "")),
         placeholder: t("account.grantPathPlaceholder")
+      }),
+      h3(import_dsh_client_ui_primitives3.Input, {
+        style: { width: 140 },
+        value: logicalRepoKey,
+        onChange: (e) => setLogicalRepoKey(e?.target ? e.target.value : String(e || "")),
+        placeholder: t("account.grantRepoPlaceholder")
       }),
       h3(import_dsh_client_ui_primitives3.Input, {
         style: { width: 120 },
@@ -4272,7 +4467,7 @@ function TrustAndGrantsCard({ state, cloudStore, t }) {
         {
           variant: "ghost",
           size: "sm",
-          disabled: state.busy || !targetPath.trim(),
+          disabled: state.busy || grantsLocked || !workspacePath.trim() && !logicalRepoKey.trim(),
           onClick: handleGrant
         },
         t("account.grantAdd")
@@ -4321,12 +4516,118 @@ function providerKeyOf(provider) {
   if (!provider || typeof provider !== "object") return "";
   return String(provider.provider || provider.id || "");
 }
+function buildUserSecretPayload(fields) {
+  if (fields.authKind === "oauth") {
+    const accessToken = fields.credentialInput.trim();
+    const refreshToken = fields.refreshInput.trim();
+    const parsedExp = Number.parseInt(fields.expiresAtInput, 10);
+    if (!accessToken || !refreshToken) return null;
+    const expiresAtMs = Number.isFinite(parsedExp) && parsedExp > 0 ? parsedExp : Date.now() + 36e5;
+    return { accessToken, refreshToken, expiresAtMs };
+  }
+  const apiKey = fields.credentialInput.trim();
+  if (!apiKey) return null;
+  const trimmedBase = fields.baseUrlInput.trim();
+  return {
+    apiKey,
+    ...trimmedBase ? { baseUrl: trimmedBase } : {}
+  };
+}
+function SecretUploadForm({ providerId, busy, onSubmit, onCancel, t }) {
+  const [authKind, setAuthKind] = React4.useState("api_key");
+  const [credentialInput, setCredentialInput] = React4.useState("");
+  const [refreshInput, setRefreshInput] = React4.useState("");
+  const [expiresAtInput, setExpiresAtInput] = React4.useState("");
+  const [baseUrlInput, setBaseUrlInput] = React4.useState("");
+  const secretPayload = buildUserSecretPayload({
+    authKind,
+    credentialInput,
+    baseUrlInput,
+    refreshInput,
+    expiresAtInput
+  });
+  return h4(
+    "div",
+    { className: "dshc-col", "data-cloud-secret-form": providerId },
+    h4(
+      "div",
+      { className: "dshc-row" },
+      h4(import_dsh_client_ui_primitives4.SettingsSelect, {
+        variant: "inline",
+        portal: true,
+        value: authKind,
+        options: [
+          { id: "api_key", label: "API Key" },
+          { id: "oauth", label: "OAuth Token" }
+        ],
+        onChange: (next) => setAuthKind(next),
+        "aria-label": "Credential Type"
+      })
+    ),
+    h4(import_dsh_client_ui_primitives4.Input, {
+      type: "password",
+      value: credentialInput,
+      onChange: (e) => setCredentialInput(e?.target ? e.target.value : String(e || "")),
+      placeholder: authKind === "oauth" ? "Access Token" : t("modelSync.secretPlaceholder"),
+      "aria-label": authKind === "oauth" ? "Access Token" : t("modelSync.secretLabel")
+    }),
+    authKind === "oauth" ? h4(import_dsh_client_ui_primitives4.Input, {
+      type: "password",
+      value: refreshInput,
+      onChange: (e) => setRefreshInput(e?.target ? e.target.value : String(e || "")),
+      placeholder: "Refresh Token",
+      "aria-label": "Refresh Token"
+    }) : h4(import_dsh_client_ui_primitives4.Input, {
+      value: baseUrlInput,
+      onChange: (e) => setBaseUrlInput(e?.target ? e.target.value : String(e || "")),
+      placeholder: t("modelSync.baseUrlPlaceholder"),
+      "aria-label": t("modelSync.baseUrlLabel")
+    }),
+    authKind === "oauth" ? h4(import_dsh_client_ui_primitives4.Input, {
+      value: expiresAtInput,
+      onChange: (e) => setExpiresAtInput(e?.target ? e.target.value : String(e || "")),
+      placeholder: "expiresAtMs (epoch ms, optional)",
+      "aria-label": "expiresAtMs"
+    }) : null,
+    h4(
+      "div",
+      { className: "dshc-row" },
+      h4(
+        import_dsh_client_ui_primitives4.Button,
+        {
+          variant: "primary",
+          size: "sm",
+          disabled: busy || !secretPayload,
+          loading: busy,
+          onClick: () => {
+            if (secretPayload) onSubmit(secretPayload);
+          }
+        },
+        t("modelSync.confirmUpload")
+      ),
+      h4(
+        import_dsh_client_ui_primitives4.Button,
+        {
+          variant: "ghost",
+          size: "sm",
+          disabled: busy,
+          onClick: onCancel
+        },
+        t("modelSync.cancelUpload")
+      )
+    )
+  );
+}
 function createModelSyncExtras({ cloudStore, useCloudState }) {
   return function ModelSyncExtras({ provider, t }) {
     const state = useCloudState();
     const providerId = providerKeyOf(provider);
     const [scope, setScope] = React4.useState("personal");
-    const [disabledHint, setDisabledHint] = React4.useState(false);
+    const [secretPromptOpen, setSecretPromptOpen] = React4.useState(false);
+    const [feedback, setFeedback] = React4.useState(
+      /** @type {{ kind: 'ok' | 'error', text: string } | null} */
+      null
+    );
     if (!cloudStore.isAvailable() || !state.signedIn || !providerId) {
       return null;
     }
@@ -4334,16 +4635,49 @@ function createModelSyncExtras({ cloudStore, useCloudState }) {
     const matching = creds.find(
       (item) => item && item.provider === providerId && (item.scope || "personal") === scope
     );
-    const enabled = Boolean(matching?.enabled);
+    const enabled = matching ? matching.enabled !== false : false;
     const routingPreset = routingPresetOf(state.routingPolicy);
-    const handleToggle = (nextEnabled) => {
-      setDisabledHint(!nextEnabled);
-      void cloudStore.setCredentialSync({
+    const disableSync = async () => {
+      setFeedback(null);
+      const res = await cloudStore.setCredentialSync({
         provider: providerId,
         scope,
-        enabled: Boolean(nextEnabled),
+        enabled: false,
+        revokeUpstream: false,
+        ...matching?.id ? { credentialId: matching.id } : {},
+        ...scope === "space" && state.activeSpaceId ? { spaceId: state.activeSpaceId } : {}
+      });
+      if (res && res.ok !== false) {
+        setSecretPromptOpen(false);
+        setFeedback({ kind: "ok", text: t("modelSync.offNotice") });
+      } else {
+        setFeedback({ kind: "error", text: res?.error || "Credential unsync failed" });
+      }
+    };
+    const handleToggle = (nextEnabled) => {
+      setFeedback(null);
+      if (nextEnabled) {
+        setSecretPromptOpen(true);
+        return;
+      }
+      void disableSync();
+    };
+    const submitSecretUpload = async (secret) => {
+      setFeedback(null);
+      const res = await cloudStore.setCredentialSync({
+        provider: providerId,
+        scope,
+        enabled: true,
+        ...scope === "space" && state.activeSpaceId ? { spaceId: state.activeSpaceId } : {},
+        secret,
         revokeUpstream: false
       });
+      if (res && res.ok !== false) {
+        setSecretPromptOpen(false);
+        setFeedback({ kind: "ok", text: t("modelSync.onNotice") });
+      } else {
+        setFeedback({ kind: "error", text: res?.error || "Credential sync failed" });
+      }
     };
     const handlePolicyChange = (preset) => {
       void cloudStore.setModelRouting({
@@ -4367,9 +4701,21 @@ function createModelSyncExtras({ cloudStore, useCloudState }) {
       ),
       h4(
         "div",
-        { className: disabledHint ? "dshc-ok" : "dshc-caption", "data-cloud-sync-notice": "true" },
-        disabledHint ? t("modelSync.offNotice") : t("modelSync.toggleDesc")
+        {
+          className: feedback?.kind === "error" ? "dshc-error" : feedback?.kind === "ok" ? "dshc-ok" : "dshc-caption",
+          "data-cloud-sync-notice": feedback?.kind || "default"
+        },
+        feedback ? feedback.text : t("modelSync.toggleDesc")
       ),
+      secretPromptOpen ? h4(SecretUploadForm, {
+        providerId,
+        busy: state.busy,
+        onSubmit: (secret) => {
+          void submitSecretUpload(secret);
+        },
+        onCancel: () => setSecretPromptOpen(false),
+        t
+      }) : null,
       h4(
         "div",
         { className: "dshc-row" },
@@ -4381,7 +4727,10 @@ function createModelSyncExtras({ cloudStore, useCloudState }) {
             { id: "personal", label: t("modelSync.scopePersonal") },
             { id: "space", label: t("modelSync.scopeSpace") }
           ],
-          onChange: (next) => setScope(next),
+          onChange: (next) => {
+            setScope(next);
+            setFeedback(null);
+          },
           "aria-label": t("modelSync.scopeLabel")
         }),
         h4(import_dsh_client_ui_primitives4.SettingsSelect, {
@@ -4391,7 +4740,8 @@ function createModelSyncExtras({ cloudStore, useCloudState }) {
           options: [
             { id: "personal-first", label: t("modelSync.policyPersonalFirst") },
             { id: "space-first", label: t("modelSync.policySpaceFirst") },
-            { id: "server-only", label: t("modelSync.policyServerOnly") }
+            { id: "server-first", label: t("modelSync.policyServerFirst") },
+            { id: "personal-no-fallback", label: t("modelSync.policyPersonalNoFallback") }
           ],
           onChange: handlePolicyChange,
           "aria-label": t("modelSync.routingLabel")

@@ -1,17 +1,25 @@
 /**
  * Sidebar account launcher (`settings.launcher`) and notice banner (`settings.notice`).
  *
- * Preserves every `docs/features/account-settings-entry.md` invariant:
+ * Strictly mirrors `AccountMenu.tsx` & `docs/features/account-settings-entry.md`:
+ * - Uses `<Menu>` with `side: 'top'`, `portal: true`, `autoFocus: true`, `items`, `onSelect`, `onClose`.
  * - Declares `settings.launcher.action` child slot and renders contributed items (e.g. `remote`).
- * - Single Settings entry in menu (`openSettings()`).
- * - Focus returns synchronously to the launcher trigger `<button>` when an action modal closes
- *   and via `.launcherRow button` selector when Settings closes.
- * - Keeps status-icon seat width independent of account state.
+ * - Single Settings menu entry (`id: 'settings'`), synchronously restoring focus to `triggerRef.current`
+ *   before calling `openSettings()`.
+ * - `closeAction` synchronously restores focus to `triggerRef.current`.
  */
 
 import * as React from 'react';
-import { Button, Menu, StateDot } from '@deepseek-ai/dsh-client-ui-primitives';
+import {
+  IconDeviceOutline16,
+  IconSettingsOutlineMedium,
+  IconSettingsOutlineRegular,
+  IconUserOutlineRegular,
+  Menu,
+  StateDot,
+} from '@deepseek-ai/dsh-client-ui-primitives';
 import { NS } from './locales.js';
+import { deviceStateNameOf } from './cloud-store.js';
 
 const h = React.createElement;
 
@@ -70,33 +78,76 @@ function useLauncherActions(slots, localeService) {
 }
 
 /**
+ * Build `<Menu items={...}>` entries preserving the single Settings entry invariant.
+ * @param {Record<string, any>} params
+ */
+function buildLauncherMenuItems({ actions, locale, settingsShortcut, hasCloudBridge, state, t }) {
+  const settingsItem = {
+    id: 'settings',
+    label: t('launcher.settings'),
+    icon: h(IconSettingsOutlineRegular, { size: 14 }),
+    ...(settingsShortcut === undefined ? {} : { shortcut: settingsShortcut }),
+  };
+  const actionItems = actions.map((entry) => {
+    const actionId = entry?.options?.id;
+    return {
+      id: `action:${actionId}`,
+      label: resolveActionLabel(entry, locale),
+      icon: actionId === 'remote'
+        ? h(IconDeviceOutline16, { size: 16 })
+        : h(IconSettingsOutlineMedium, { size: 16 }),
+    };
+  });
+  const authItems = [];
+  if (hasCloudBridge) {
+    authItems.push(state.signedIn
+      ? { id: 'signout', label: t('launcher.signOut'), icon: h(IconUserOutlineRegular, { size: 14 }), disabled: state.busy }
+      : { id: 'signin', label: t('launcher.signIn'), icon: h(IconUserOutlineRegular, { size: 14 }), disabled: state.busy });
+  }
+  return [settingsItem, ...actionItems, ...authItems];
+}
+
+/**
  * Create the `settings.launcher` component bound to `ctx` and `cloudStore`.
  * @param {{ slots: any, locale: any, cloudStore: any, useCloudState: () => Record<string, any> }} deps
  */
 export function createCloudLauncher({ slots, locale: localeService, cloudStore, useCloudState }) {
   /**
-   * @param {{ wide?: boolean, settingsOpen?: boolean, openSettings: (sectionId?: string) => void, renderSlot: Function, t: Function }} props
+   * @param {{ wide?: boolean, settingsOpen?: boolean, settingsShortcut?: { keys: readonly string[], aria?: string }, openSettings: (sectionId?: string) => void, renderSlot: Function, t: Function }} props
    */
   return function CloudLauncher(props) {
-    const { wide = true, openSettings, renderSlot, t } = props;
+    const { wide = true, settingsOpen = false, settingsShortcut, openSettings, renderSlot, t } = props;
     const state = useCloudState();
     const { entries: actions, locale } = useLauncherActions(slots, localeService);
     const [menuOpen, setMenuOpen] = React.useState(false);
     const [selectedAction, setSelectedAction] = React.useState(/** @type {string | null} */ (null));
     const triggerRef = React.useRef(/** @type {HTMLButtonElement | null} */ (null));
+    const settingsWasOpen = React.useRef(false);
+
+    React.useEffect(() => {
+      if (settingsOpen && !settingsWasOpen.current) {
+        void cloudStore.refreshDetails();
+      }
+      settingsWasOpen.current = settingsOpen;
+    }, [settingsOpen]);
+
+    React.useEffect(() => {
+      if (selectedAction !== null && !actions.some((a) => a?.options?.id === selectedAction)) {
+        setSelectedAction(null);
+      }
+    }, [actions, selectedAction]);
 
     const closeAction = React.useCallback(() => {
       setSelectedAction(null);
-      if (triggerRef.current && typeof triggerRef.current.focus === 'function') {
-        triggerRef.current.focus();
-      }
+      triggerRef.current?.focus?.();
     }, []);
 
     const displayName = state.signedIn
-      ? (state.user?.displayName || state.user?.email || state.user?.username || t('launcher.account'))
+      ? (state.user?.displayName || state.user?.email || state.user?.id || state.user?.userId || t('launcher.account'))
       : t('launcher.signIn');
     const avatarText = state.signedIn ? String(displayName).trim().slice(0, 1).toUpperCase() || 'W' : 'W';
     const hasCloudBridge = cloudStore.isAvailable();
+    const devStateName = deviceStateNameOf(state);
 
     const triggerButton = h(
       'button',
@@ -104,104 +155,63 @@ export function createCloudLauncher({ slots, locale: localeService, cloudStore, 
         ref: triggerRef,
         type: 'button',
         className: 'dshc-launcherTrigger',
+        'data-collapsed': !wide,
+        'data-signed-out': !state.signedIn,
         'aria-haspopup': 'menu',
         'aria-expanded': menuOpen,
         'aria-label': t('launcher.menu'),
         'data-cloud-launcher': state.signedIn ? 'signed-in' : 'signed-out',
         onClick: () => setMenuOpen((prev) => !prev),
       },
-      h(
-        'span',
-        { className: state.signedIn ? 'dshc-avatar' : 'dshc-avatar dshc-avatarOff', 'aria-hidden': 'true' },
-        avatarText,
-      ),
+      state.signedIn
+        ? h('span', { className: 'dshc-avatar', 'aria-hidden': 'true' }, avatarText)
+        : h(IconSettingsOutlineMedium, { size: 16 }),
       wide ? h('span', { className: 'dshc-launcherLabel' }, displayName) : null,
       wide && state.signedIn
-        ? h(StateDot, { state: state.deviceState === 'active' && state.tunnelConnected ? 'done' : 'idle' })
+        ? h(StateDot, { state: devStateName === 'active' && state.tunnelConnected ? 'done' : 'idle' })
         : null,
     );
 
-    const menuItems = [
-      h(
-        Button,
-        {
-          key: '__settings',
-          variant: 'ghost',
-          size: 'sm',
-          role: 'menuitem',
-          onClick: () => {
-            setMenuOpen(false);
-            openSettings();
-          },
-        },
-        t('launcher.settings'),
-      ),
-      ...actions.map((entry) => {
-        const actionId = entry?.options?.id;
-        return h(
-          Button,
-          {
-            key: `action:${actionId}`,
-            variant: 'ghost',
-            size: 'sm',
-            role: 'menuitem',
-            onClick: () => {
-              setMenuOpen(false);
-              setSelectedAction(actionId);
-            },
-          },
-          resolveActionLabel(entry, locale),
-        );
-      }),
-      hasCloudBridge
-        ? h(
-          Button,
-          {
-            key: '__cloud_account',
-            variant: 'ghost',
-            size: 'sm',
-            role: 'menuitem',
-            onClick: () => {
-              setMenuOpen(false);
-              openSettings('account');
-            },
-          },
-          state.signedIn ? t('launcher.account') : t('launcher.signIn'),
-        )
-        : null,
-      hasCloudBridge && state.signedIn
-        ? h(
-          Button,
-          {
-            key: '__cloud_signout',
-            variant: 'ghost',
-            size: 'sm',
-            role: 'menuitem',
-            onClick: () => {
-              setMenuOpen(false);
-              void cloudStore.signOut();
-            },
-          },
-          t('launcher.signOut'),
-        )
-        : null,
-    ].filter(Boolean);
+    const menuItems = buildLauncherMenuItems({
+      actions,
+      locale,
+      settingsShortcut,
+      hasCloudBridge,
+      state,
+      t,
+    });
+
+    const handleSelect = (id) => {
+      setMenuOpen(false);
+      if (id === 'settings') {
+        triggerRef.current?.focus?.();
+        openSettings();
+      } else if (typeof id === 'string' && id.startsWith('action:')) {
+        setSelectedAction(id.slice('action:'.length));
+      } else if (id === 'signin') {
+        void cloudStore.signInOAuth();
+      } else if (id === 'signout') {
+        void cloudStore.signOut();
+      }
+    };
 
     return h(
       'div',
-      { className: wide ? 'dshc-launcherLayer' : 'dshc-launcherLayer dshc-launcherRail' },
-      h(
-        Menu,
-        {
-          open: menuOpen,
-          onClose: () => setMenuOpen(false),
-          portal: true,
-          autoFocus: true,
-          className: wide ? 'dshc-launcherLayer' : 'dshc-launcherLayer dshc-launcherRail',
-          anchor: triggerButton,
-        },
-        ...menuItems,
-      ),
+      {
+        className: wide ? 'dshc-launcherLayer' : 'dshc-launcherLayer dshc-launcherRail',
+        'data-inset': state.signedIn && wide,
+      },
+      h(Menu, {
+        open: menuOpen,
+        side: 'top',
+        portal: true,
+        autoFocus: true,
+        className: wide ? 'dshc-launcherLayer' : 'dshc-launcherLayer dshc-launcherRail',
+        anchor: triggerButton,
+        items: menuItems,
+        onClose: () => setMenuOpen(false),
+        onSelect: handleSelect,
+      }),
       selectedAction !== null && typeof renderSlot === 'function'
         ? renderSlot('settings.launcher.action', { close: closeAction }, { only: selectedAction })
         : null,
@@ -219,13 +229,14 @@ export function createCloudNotices({ useCloudState }) {
   return function CloudNotices({ openSettings, t }) {
     const state = useCloudState();
     if (!state.signedIn) return null;
-    const noticeKey = state.deviceState === 'foreign'
+    const devStateName = deviceStateNameOf(state);
+    const noticeKey = devStateName === 'foreign'
       ? 'launcher.noticeForeign'
-      : state.deviceState === 'tombstone'
+      : devStateName === 'tombstone'
         ? 'launcher.noticeTombstone'
-        : state.deviceState === 'broken'
+        : devStateName === 'broken'
           ? 'launcher.noticeBroken'
-          : state.deviceState === 'orphaned'
+          : devStateName === 'orphaned'
             ? 'launcher.noticeOrphaned'
             : '';
     if (!noticeKey) return null;
@@ -235,7 +246,7 @@ export function createCloudNotices({ useCloudState }) {
         type: 'button',
         className: 'dshc-noticeCard',
         role: 'status',
-        'data-cloud-notice': state.deviceState,
+        'data-cloud-notice': devStateName,
         onClick: () => openSettings('account'),
       },
       h(StateDot, { state: 'error' }),

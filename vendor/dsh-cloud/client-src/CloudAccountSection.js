@@ -1,14 +1,16 @@
 /**
  * Permanent `settings.section('account')` UI (`order: -10`):
  * - Signed out: delegates to `CloudAccountSignedOut` (Official vs Self-Hosted + PKCE / password).
- * - Signed in: identity, Space list, paired devices + Capy 6-state controls (`foreign` replace/cancel,
- *   device revoke), `.seal` trust policy switcher, and 30-day `standing-grant` manager.
+ * - Signed in: identity (`user.id` + `activeTunnelTasks` array), Space list, paired devices
+ *   (`{ localDevices, serverDevices }` + 6-state lifecycle + `foreign` replace/cancel + `'revoked'`),
+ *   `.seal` trust policy (`trustMode` object guard + `lockedToEnforce`), and 30-day `standing-grant`
+ *   management (`scope: 'read-only' | 'run'`).
  */
 
 import * as React from 'react';
 import { Button, Input, SettingsSelect, StateDot, Tag } from '@deepseek-ai/dsh-client-ui-primitives';
 import { CloudAccountSignedOut } from './CloudAccountSignedOut.js';
-import { TRUST_MODES } from './cloud-store.js';
+import { TRUST_MODES, deviceStateNameOf } from './cloud-store.js';
 
 const h = React.createElement;
 
@@ -37,10 +39,13 @@ function formatDeviceState(t, stateName) {
 /** @param {{ state: Record<string, any>, cloudStore: any, t: Function }} props */
 function IdentityCard({ state, cloudStore, t }) {
   const user = state.user || {};
-  const label = user.displayName || user.username || user.email || user.userId || '-';
+  const label = user.displayName || user.username || user.email || user.id || user.userId || '-';
   const serverLabel = state.serverMode === 'self-hosted'
     ? t('launcher.selfHosted')
     : t('launcher.officialCloud');
+  const taskCount = Array.isArray(state.activeTunnelTasks)
+    ? state.activeTunnelTasks.length
+    : Number(state.activeTunnelTasks || 0);
   return h(
     'div',
     { className: 'dshc-card', 'data-cloud-section': 'identity' },
@@ -66,7 +71,7 @@ function IdentityCard({ state, cloudStore, t }) {
       'div',
       { className: 'dshc-row dshc-caption' },
       h('span', null, state.tunnelConnected ? t('account.tunnelConnected') : t('account.tunnelDisconnected')),
-      h('span', null, t('account.activeTasks', { count: Number(state.activeTunnelTasks || 0) })),
+      h('span', null, t('account.activeTasks', { count: taskCount })),
     ),
   );
 }
@@ -102,10 +107,12 @@ function SpacesCard({ state, t }) {
 function DevicesCard({ state, cloudStore, t }) {
   const devices = Array.isArray(state.devices) ? state.devices : [];
   const spaceId = state.activeSpaceId || '';
+  const currentDevState = deviceStateNameOf(state);
+  const deviceReason = state.deviceState?.reason || '';
 
   return h(
     'div',
-    { className: state.deviceState === 'foreign' ? 'dshc-card dshc-cardWarn' : 'dshc-card', 'data-cloud-section': 'devices' },
+    { className: currentDevState === 'foreign' ? 'dshc-card dshc-cardWarn' : 'dshc-card', 'data-cloud-section': 'devices' },
     h(
       'div',
       { className: 'dshc-rowBetween' },
@@ -113,7 +120,7 @@ function DevicesCard({ state, cloudStore, t }) {
         'div',
         { className: 'dshc-cardTitle' },
         h('span', null, t('account.devicesTitle')),
-        h(Tag, { tone: 'outline' }, formatDeviceState(t, state.deviceState)),
+        h(Tag, { tone: 'outline' }, formatDeviceState(t, currentDevState)),
       ),
       h(
         Button,
@@ -126,7 +133,8 @@ function DevicesCard({ state, cloudStore, t }) {
         t('account.devicesRefresh'),
       ),
     ),
-    state.deviceState === 'foreign'
+    deviceReason ? h('div', { className: 'dshc-caption' }, deviceReason) : null,
+    currentDevState === 'foreign'
       ? h(
         'div',
         { className: 'dshc-col', 'data-foreign-device-banner': 'true' },
@@ -182,7 +190,7 @@ function DevicesCard({ state, cloudStore, t }) {
                 variant: 'ghost',
                 size: 'sm',
                 disabled: state.busy || devState === 'tombstone',
-                onClick: () => void cloudStore.revokeDevice({ deviceId, reason: 'user-revoked' }),
+                onClick: () => void cloudStore.revokeDevice({ deviceId, reason: 'revoked' }),
               },
               t('account.revokeDevice'),
             ),
@@ -194,32 +202,48 @@ function DevicesCard({ state, cloudStore, t }) {
 
 /** @param {{ state: Record<string, any>, cloudStore: any, t: Function }} props */
 function TrustAndGrantsCard({ state, cloudStore, t }) {
-  const [scope, setScope] = React.useState('workspace');
-  const [targetPath, setTargetPath] = React.useState('');
+  const [scope, setScope] = React.useState('read-only');
+  const [workspacePath, setWorkspacePath] = React.useState('');
+  const [logicalRepoKey, setLogicalRepoKey] = React.useState('');
   const [label, setLabel] = React.useState('');
   const [ttlDays, setTtlDays] = React.useState('30');
   const grants = Array.isArray(state.standingGrants) ? state.standingGrants : [];
+  const trust = state.trustMode || {};
+  const effectiveTrustMode = trust.effectiveMode || trust.mode || 'enforce';
+  const downgradeLocked = Boolean(trust.lockedToEnforce || trust.canDowngrade === false);
+  const grantsLocked = trust.canIssueStandingGrant === false;
 
   const handleGrant = () => {
+    if (grantsLocked) return;
     const parsed = Number.parseInt(ttlDays, 10);
     const clampedDays = Number.isFinite(parsed) ? Math.min(30, Math.max(1, parsed)) : 30;
-    const trimmed = targetPath.trim();
-    if (!trimmed) return;
+    const trimmedPath = workspacePath.trim();
+    const trimmedRepo = logicalRepoKey.trim();
+    if (!trimmedPath && !trimmedRepo) return;
     void cloudStore.grantStanding({
-      scope,
-      ...(scope === 'workspace' ? { workspacePath: trimmed } : { logicalRepoKey: trimmed }),
+      scope: scope === 'run' ? 'run' : 'read-only',
+      ...(trimmedPath ? { workspacePath: trimmedPath } : {}),
+      ...(trimmedRepo ? { logicalRepoKey: trimmedRepo } : {}),
       ttlDays: clampedDays,
       ...(label.trim() ? { label: label.trim() } : {}),
     });
-    setTargetPath('');
+    setWorkspacePath('');
+    setLogicalRepoKey('');
     setLabel('');
   };
 
   return h(
     'div',
-    { className: 'dshc-card', 'data-cloud-section': 'trust-grants' },
-    h('div', { className: 'dshc-cardTitle' }, t('account.trustTitle')),
+    { className: trust.tamperDetected ? 'dshc-card dshc-cardWarn' : 'dshc-card', 'data-cloud-section': 'trust-grants' },
+    h(
+      'div',
+      { className: 'dshc-rowBetween' },
+      h('div', { className: 'dshc-cardTitle' }, t('account.trustTitle')),
+      h(Tag, { tone: 'outline', 'data-seal-status': trust.sealIntact === false ? 'tampered' : 'intact' },
+        trust.tamperDetected || trust.sealIntact === false ? t('account.sealTampered') : t('account.sealIntact')),
+    ),
     h('div', { className: 'dshc-caption' }, t('account.trustDesc')),
+    downgradeLocked ? h('div', { className: 'dshc-error', 'data-trust-locked': 'true' }, trust.reason || t('account.lockedEnforce')) : null,
     h(
       'div',
       { className: 'dshc-row', role: 'group', 'aria-label': t('account.trustTitle') },
@@ -227,10 +251,10 @@ function TrustAndGrantsCard({ state, cloudStore, t }) {
         Button,
         {
           key: mode,
-          variant: state.trustMode === mode ? 'primary' : 'ghost',
+          variant: effectiveTrustMode === mode ? 'primary' : 'ghost',
           size: 'sm',
-          'aria-pressed': state.trustMode === mode,
-          disabled: state.busy,
+          'aria-pressed': effectiveTrustMode === mode,
+          disabled: state.busy || (downgradeLocked && mode !== 'enforce'),
           onClick: () => void cloudStore.setTrustMode({ mode }),
         },
         t(`account.trust.${mode}`),
@@ -244,7 +268,8 @@ function TrustAndGrantsCard({ state, cloudStore, t }) {
         { className: 'dshc-list' },
         grants.map((grant, idx) => {
           const grantId = grant?.grantId || grant?.id || String(idx);
-          const desc = grant?.label || grant?.workspacePath || grant?.logicalRepoKey || grantId;
+          const desc = grant?.label || grant?.pathPrefixes?.[0] || grant?.logicalRepoKey || grantId;
+          const tier = grant?.allowedTier || grant?.scope || 'read-only';
           return h(
             'div',
             { key: grantId, className: 'dshc-listItem' },
@@ -252,7 +277,7 @@ function TrustAndGrantsCard({ state, cloudStore, t }) {
               'div',
               { className: 'dshc-col' },
               h('span', null, desc),
-              h('span', { className: 'dshc-caption dshc-mono' }, `${grant?.scope || 'workspace'} · ${grantId}`),
+              h('span', { className: 'dshc-caption dshc-mono' }, `${tier} · ${grantId}`),
             ),
             h(
               Button,
@@ -275,17 +300,23 @@ function TrustAndGrantsCard({ state, cloudStore, t }) {
         portal: true,
         value: scope,
         options: [
-          { id: 'workspace', label: t('account.grantScopeWorkspace') },
-          { id: 'repo', label: t('account.grantScopeRepo') },
+          { id: 'read-only', label: t('account.grantScopeReadOnly') },
+          { id: 'run', label: t('account.grantScopeRun') },
         ],
         onChange: (next) => setScope(next),
         'aria-label': t('account.grantScope'),
       }),
       h(Input, {
         className: 'dshc-grow',
-        value: targetPath,
-        onChange: (e) => setTargetPath(e?.target ? e.target.value : String(e || '')),
+        value: workspacePath,
+        onChange: (e) => setWorkspacePath(e?.target ? e.target.value : String(e || '')),
         placeholder: t('account.grantPathPlaceholder'),
+      }),
+      h(Input, {
+        style: { width: 140 },
+        value: logicalRepoKey,
+        onChange: (e) => setLogicalRepoKey(e?.target ? e.target.value : String(e || '')),
+        placeholder: t('account.grantRepoPlaceholder'),
       }),
       h(Input, {
         style: { width: 120 },
@@ -304,7 +335,7 @@ function TrustAndGrantsCard({ state, cloudStore, t }) {
         {
           variant: 'ghost',
           size: 'sm',
-          disabled: state.busy || !targetPath.trim(),
+          disabled: state.busy || grantsLocked || (!workspacePath.trim() && !logicalRepoKey.trim()),
           onClick: handleGrant,
         },
         t('account.grantAdd'),

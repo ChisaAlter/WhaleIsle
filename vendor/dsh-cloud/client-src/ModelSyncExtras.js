@@ -4,13 +4,16 @@
  *
  * Contract guarantees:
  * - "同步到云端" is OFF by default.
- * - Disabling sync explicitly notifies the user that only cloud ciphertext is
- *   cleared and passes `revokeUpstream: false` so local & upstream tokens remain valid.
- * - Exposes the 3-tier routing policy ("个人连接 > Space 共享 > 服务端默认").
+ * - Enabling sync requires explicit user-submitted `secret` (`api_key` or `oauth`);
+ *   never silently scans env vars or `~/.claude`/`~/.codex`.
+ * - Disabling sync calls `setCredentialSync({ enabled: false, revokeUpstream: false })`
+ *   and updates UI notice ONLY after confirmed success from runtime.
+ * - Exposes the 3-tier routing policy aligned to `credential-broker.js`
+ *   (`{ tierOrder: ['personal', 'space', 'server_default'], blockServerFallback }`).
  */
 
 import * as React from 'react';
-import { SettingsSelect, Switch } from '@deepseek-ai/dsh-client-ui-primitives';
+import { Button, Input, SettingsSelect, Switch } from '@deepseek-ai/dsh-client-ui-primitives';
 import { buildRoutingPolicy, routingPresetOf } from './cloud-store.js';
 
 const h = React.createElement;
@@ -26,6 +29,119 @@ function providerKeyOf(provider) {
 }
 
 /**
+ * Build explicit user-entered `secret` object matching `UpsertCredentialSchema`.
+ * @param {{ authKind: string, credentialInput: string, baseUrlInput: string, refreshInput: string, expiresAtInput: string }} fields
+ */
+function buildUserSecretPayload(fields) {
+  if (fields.authKind === 'oauth') {
+    const accessToken = fields.credentialInput.trim();
+    const refreshToken = fields.refreshInput.trim();
+    const parsedExp = Number.parseInt(fields.expiresAtInput, 10);
+    if (!accessToken || !refreshToken) return null;
+    const expiresAtMs = Number.isFinite(parsedExp) && parsedExp > 0 ? parsedExp : Date.now() + 3600_000;
+    return { accessToken, refreshToken, expiresAtMs };
+  }
+  const apiKey = fields.credentialInput.trim();
+  if (!apiKey) return null;
+  const trimmedBase = fields.baseUrlInput.trim();
+  return {
+    apiKey,
+    ...(trimmedBase ? { baseUrl: trimmedBase } : {}),
+  };
+}
+
+/** @param {{ providerId: string, busy: boolean, onSubmit: (secret: Record<string, any>) => void, onCancel: () => void, t: Function }} props */
+function SecretUploadForm({ providerId, busy, onSubmit, onCancel, t }) {
+  const [authKind, setAuthKind] = React.useState('api_key');
+  const [credentialInput, setCredentialInput] = React.useState('');
+  const [refreshInput, setRefreshInput] = React.useState('');
+  const [expiresAtInput, setExpiresAtInput] = React.useState('');
+  const [baseUrlInput, setBaseUrlInput] = React.useState('');
+
+  const secretPayload = buildUserSecretPayload({
+    authKind,
+    credentialInput,
+    baseUrlInput,
+    refreshInput,
+    expiresAtInput,
+  });
+
+  return h(
+    'div',
+    { className: 'dshc-col', 'data-cloud-secret-form': providerId },
+    h(
+      'div',
+      { className: 'dshc-row' },
+      h(SettingsSelect, {
+        variant: 'inline',
+        portal: true,
+        value: authKind,
+        options: [
+          { id: 'api_key', label: 'API Key' },
+          { id: 'oauth', label: 'OAuth Token' },
+        ],
+        onChange: (next) => setAuthKind(next),
+        'aria-label': 'Credential Type',
+      }),
+    ),
+    h(Input, {
+      type: 'password',
+      value: credentialInput,
+      onChange: (e) => setCredentialInput(e?.target ? e.target.value : String(e || '')),
+      placeholder: authKind === 'oauth' ? 'Access Token' : t('modelSync.secretPlaceholder'),
+      'aria-label': authKind === 'oauth' ? 'Access Token' : t('modelSync.secretLabel'),
+    }),
+    authKind === 'oauth'
+      ? h(Input, {
+        type: 'password',
+        value: refreshInput,
+        onChange: (e) => setRefreshInput(e?.target ? e.target.value : String(e || '')),
+        placeholder: 'Refresh Token',
+        'aria-label': 'Refresh Token',
+      })
+      : h(Input, {
+        value: baseUrlInput,
+        onChange: (e) => setBaseUrlInput(e?.target ? e.target.value : String(e || '')),
+        placeholder: t('modelSync.baseUrlPlaceholder'),
+        'aria-label': t('modelSync.baseUrlLabel'),
+      }),
+    authKind === 'oauth'
+      ? h(Input, {
+        value: expiresAtInput,
+        onChange: (e) => setExpiresAtInput(e?.target ? e.target.value : String(e || '')),
+        placeholder: 'expiresAtMs (epoch ms, optional)',
+        'aria-label': 'expiresAtMs',
+      })
+      : null,
+    h(
+      'div',
+      { className: 'dshc-row' },
+      h(
+        Button,
+        {
+          variant: 'primary',
+          size: 'sm',
+          disabled: busy || !secretPayload,
+          loading: busy,
+          onClick: () => { if (secretPayload) onSubmit(secretPayload); },
+        },
+        t('modelSync.confirmUpload'),
+      ),
+      h(
+        Button,
+        {
+          variant: 'ghost',
+          size: 'sm',
+          disabled: busy,
+          onClick: onCancel,
+        },
+        t('modelSync.cancelUpload'),
+      ),
+    ),
+  );
+}
+
+/**
  * Create `ModelSyncExtras` bound to `cloudStore`.
  * @param {{ cloudStore: any, useCloudState: () => Record<string, any> }} deps
  */
@@ -35,7 +151,8 @@ export function createModelSyncExtras({ cloudStore, useCloudState }) {
     const state = useCloudState();
     const providerId = providerKeyOf(provider);
     const [scope, setScope] = React.useState('personal');
-    const [disabledHint, setDisabledHint] = React.useState(false);
+    const [secretPromptOpen, setSecretPromptOpen] = React.useState(false);
+    const [feedback, setFeedback] = React.useState(/** @type {{ kind: 'ok' | 'error', text: string } | null} */ (null));
 
     if (!cloudStore.isAvailable() || !state.signedIn || !providerId) {
       return null;
@@ -45,17 +162,52 @@ export function createModelSyncExtras({ cloudStore, useCloudState }) {
     const matching = creds.find(
       (item) => item && item.provider === providerId && (item.scope || 'personal') === scope,
     );
-    const enabled = Boolean(matching?.enabled);
+    const enabled = matching ? matching.enabled !== false : false;
     const routingPreset = routingPresetOf(state.routingPolicy);
 
-    const handleToggle = (nextEnabled) => {
-      setDisabledHint(!nextEnabled);
-      void cloudStore.setCredentialSync({
+    const disableSync = async () => {
+      setFeedback(null);
+      const res = await cloudStore.setCredentialSync({
         provider: providerId,
         scope,
-        enabled: Boolean(nextEnabled),
+        enabled: false,
+        revokeUpstream: false,
+        ...(matching?.id ? { credentialId: matching.id } : {}),
+        ...(scope === 'space' && state.activeSpaceId ? { spaceId: state.activeSpaceId } : {}),
+      });
+      if (res && res.ok !== false) {
+        setSecretPromptOpen(false);
+        setFeedback({ kind: 'ok', text: t('modelSync.offNotice') });
+      } else {
+        setFeedback({ kind: 'error', text: res?.error || 'Credential unsync failed' });
+      }
+    };
+
+    const handleToggle = (nextEnabled) => {
+      setFeedback(null);
+      if (nextEnabled) {
+        setSecretPromptOpen(true);
+        return;
+      }
+      void disableSync();
+    };
+
+    const submitSecretUpload = async (secret) => {
+      setFeedback(null);
+      const res = await cloudStore.setCredentialSync({
+        provider: providerId,
+        scope,
+        enabled: true,
+        ...(scope === 'space' && state.activeSpaceId ? { spaceId: state.activeSpaceId } : {}),
+        secret,
         revokeUpstream: false,
       });
+      if (res && res.ok !== false) {
+        setSecretPromptOpen(false);
+        setFeedback({ kind: 'ok', text: t('modelSync.onNotice') });
+      } else {
+        setFeedback({ kind: 'error', text: res?.error || 'Credential sync failed' });
+      }
     };
 
     const handlePolicyChange = (preset) => {
@@ -81,9 +233,23 @@ export function createModelSyncExtras({ cloudStore, useCloudState }) {
       ),
       h(
         'div',
-        { className: disabledHint ? 'dshc-ok' : 'dshc-caption', 'data-cloud-sync-notice': 'true' },
-        disabledHint ? t('modelSync.offNotice') : t('modelSync.toggleDesc'),
+        {
+          className: feedback?.kind === 'error'
+            ? 'dshc-error'
+            : (feedback?.kind === 'ok' ? 'dshc-ok' : 'dshc-caption'),
+          'data-cloud-sync-notice': feedback?.kind || 'default',
+        },
+        feedback ? feedback.text : t('modelSync.toggleDesc'),
       ),
+      secretPromptOpen
+        ? h(SecretUploadForm, {
+          providerId,
+          busy: state.busy,
+          onSubmit: (secret) => { void submitSecretUpload(secret); },
+          onCancel: () => setSecretPromptOpen(false),
+          t,
+        })
+        : null,
       h(
         'div',
         { className: 'dshc-row' },
@@ -95,7 +261,10 @@ export function createModelSyncExtras({ cloudStore, useCloudState }) {
             { id: 'personal', label: t('modelSync.scopePersonal') },
             { id: 'space', label: t('modelSync.scopeSpace') },
           ],
-          onChange: (next) => setScope(next),
+          onChange: (next) => {
+            setScope(next);
+            setFeedback(null);
+          },
           'aria-label': t('modelSync.scopeLabel'),
         }),
         h(SettingsSelect, {
@@ -105,7 +274,8 @@ export function createModelSyncExtras({ cloudStore, useCloudState }) {
           options: [
             { id: 'personal-first', label: t('modelSync.policyPersonalFirst') },
             { id: 'space-first', label: t('modelSync.policySpaceFirst') },
-            { id: 'server-only', label: t('modelSync.policyServerOnly') },
+            { id: 'server-first', label: t('modelSync.policyServerFirst') },
+            { id: 'personal-no-fallback', label: t('modelSync.policyPersonalNoFallback') },
           ],
           onChange: handlePolicyChange,
           'aria-label': t('modelSync.routingLabel'),

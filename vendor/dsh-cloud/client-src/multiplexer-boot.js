@@ -4,12 +4,12 @@
  * When Wisle Cloud is signed in and `proxyBaseUrl` is ready, initializes and
  * dynamically updates `createWisleCloudMultiplexer` on `window.__DSH_TRANSPORT__`
  * and `window.__DSH_FILE_UPLOAD__`.
- * When signed out or lacking `window.shell.cloud`, performs zero mutations so
- * pure local `dsh web` keeps working unchanged.
+ * Enforces `deviceState` tombstone/foreign/broken/canConnect isolation, and
+ * performs zero mutations in signed-out desktop or pure local `dsh web`.
  */
 
 import muxPkg from '../../../src/shared/cloud-multiplexer/index.js';
-import { resolveCloudBridge } from './cloud-store.js';
+import { isDeviceBlocked, normalizeDeviceState, resolveCloudBridge } from './cloud-store.js';
 
 const { createWisleCloudMultiplexer, decodeCloudId } = muxPkg;
 
@@ -31,7 +31,7 @@ export function createTargetResolver(getState) {
   return () => {
     const state = getState();
     const target = state.executionTarget;
-    if (!state.signedIn || !state.proxyBaseUrl || target === 'local') {
+    if (!state.signedIn || !state.proxyBaseUrl || isDeviceBlocked(state) || target === 'local') {
       return { backend: 'local', mode: 'local' };
     }
     const spaceId = state.activeSpaceId || (state.spaces?.[0]?.spaceId ?? state.spaces?.[0]?.id) || '';
@@ -42,13 +42,14 @@ export function createTargetResolver(getState) {
       const localDev = Array.isArray(state.devices)
         ? state.devices.find((d) => d && (d.isCurrent || d.current))
         : null;
+      const deviceId = state.deviceState?.deviceId || localDev?.deviceId || localDev?.id || 'local-desktop';
       return {
         backend: 'cloud',
         spaceId,
         mode: 'local-target',
         executionTarget: {
           kind: 'local-daemon',
-          deviceId: localDev?.deviceId || localDev?.id || 'local-desktop',
+          deviceId,
         },
       };
     }
@@ -204,8 +205,7 @@ function buildCloudBackends(state, readState, customFactory) {
           return Boolean(
             cur.signedIn
             && cur.proxyBaseUrl
-            && cur.deviceState !== 'tombstone'
-            && cur.deviceState !== 'foreign'
+            && !isDeviceBlocked(cur)
           );
         },
       }));
@@ -260,7 +260,7 @@ export function bootstrapCloudMultiplexer(options = {}) {
     fileUpload: win ? win.__DSH_FILE_UPLOAD__ : undefined,
   };
 
-  let latestState = store ? store.getSnapshot() : { signedIn: false, proxyBaseUrl: null };
+  let latestState = store ? store.getSnapshot() : { signedIn: false, proxyBaseUrl: null, deviceState: normalizeDeviceState('unpaired') };
   let mux = null;
   let disposed = false;
   /** @type {(() => void) | null} */
@@ -318,11 +318,18 @@ export function bootstrapCloudMultiplexer(options = {}) {
 
   const applyState = (rawState) => {
     if (disposed || !rawState || typeof rawState !== 'object') return false;
-    latestState = { ...latestState, ...rawState };
+    latestState = {
+      ...latestState,
+      ...rawState,
+      deviceState: rawState.deviceState !== undefined
+        ? normalizeDeviceState(rawState.deviceState, latestState.deviceState)
+        : latestState.deviceState,
+    };
     const ready = Boolean(
       latestState.signedIn
       && typeof latestState.proxyBaseUrl === 'string'
       && latestState.proxyBaseUrl.trim() !== ''
+      && !isDeviceBlocked(latestState)
     );
     if (!ready) {
       detachMux();

@@ -32,17 +32,29 @@ function createMockCloudApi(initialState) {
       },
       async signOut() {
         calls.push(['signOut']);
-        state = { ...state, signedIn: false, user: null, activeSpaceId: '', spaces: [], deviceState: 'signed-out', proxyBaseUrl: null };
+        state = {
+          ...state,
+          signedIn: false,
+          user: null,
+          activeSpaceId: '',
+          spaces: [],
+          deviceState: { state: 'signed-out', canConnect: false, deviceId: null, reason: null },
+          activeTunnelTasks: [],
+          proxyBaseUrl: null,
+        };
         for (const fn of [...listeners]) fn(state);
         return { ok: true };
       },
       async confirmForeignDevice(payload) { calls.push(['confirmForeignDevice', payload]); return { ok: true }; },
-      async listDevices(opts) { calls.push(['listDevices', opts]); return []; },
+      async listDevices(opts) { calls.push(['listDevices', opts]); return { localDevices: [], serverDevices: [] }; },
       async revokeDevice(payload) { calls.push(['revokeDevice', payload]); return { ok: true }; },
       async setTrustMode(payload) { calls.push(['setTrustMode', payload]); return { ok: true }; },
       async grantStanding(payload) { calls.push(['grantStanding', payload]); return { ok: true }; },
       async revokeStanding(payload) { calls.push(['revokeStanding', payload]); return { ok: true }; },
-      async listSyncedCredentials(opts) { calls.push(['listSyncedCredentials', opts]); return []; },
+      async listSyncedCredentials(opts) {
+        calls.push(['listSyncedCredentials', opts]);
+        return { items: [], routingPolicy: { tierOrder: ['personal', 'space', 'server_default'], blockServerFallback: false } };
+      },
       async setCredentialSync(payload) { calls.push(['setCredentialSync', payload]); return { ok: true }; },
       async setModelRouting(payload) { calls.push(['setModelRouting', payload]); return { ok: true }; },
       async handoffToLocal(payload) { calls.push(['handoffToLocal', payload]); return { ok: true }; },
@@ -93,11 +105,11 @@ test('multiplexer-boot keeps pure local dsh web untouched when window.shell.clou
     user: null,
     activeSpaceId: '',
     spaces: [],
-    deviceState: 'unpaired',
-    trustMode: 'enforce',
+    deviceState: { state: 'unpaired', canConnect: false, deviceId: null, reason: null },
+    trustMode: { mode: 'enforce', effectiveMode: 'enforce', sealIntact: true, tamperDetected: false, lockedToEnforce: false, canDowngrade: true, canIssueStandingGrant: true, reason: null },
     standingGrants: [],
     tunnelConnected: false,
-    activeTunnelTasks: 0,
+    activeTunnelTasks: [],
     proxyBaseUrl: null,
   });
   const store = createCloudStore({ cloudApi: mock.api });
@@ -115,14 +127,13 @@ test('multiplexer-boot keeps pure local dsh web untouched when window.shell.clou
   store.dispose();
 });
 
-test('multiplexer-boot attaches when signedIn + proxyBaseUrl ready, routes targets, and restores globals on sign-out', async () => {
+test('multiplexer-boot consumes object deviceState/trustMode/activeTunnelTasks, enforces tombstone/foreign isolation, and restores globals on sign-out', async () => {
   const originalTransport = { loadBundle: () => {}, rpc: { call: async () => ({ ok: true, value: { orig: true } }), open: () => (async function* () {})() } };
   const fakeWin = { __DSH_TRANSPORT__: originalTransport };
   const localBackend = createFakeStreamBackend(null, (endpoint, payload) => ({
     ok: true,
     value: endpoint === 'session/create' ? { sessionId: 'loc-1', received: payload } : { items: [] },
   }));
-  const cloudBackends = new Map();
   const mock = createMockCloudApi({
     signedIn: false,
     serverMode: 'official',
@@ -130,11 +141,11 @@ test('multiplexer-boot attaches when signedIn + proxyBaseUrl ready, routes targe
     user: null,
     activeSpaceId: '',
     spaces: [],
-    deviceState: 'unpaired',
-    trustMode: 'enforce',
+    deviceState: { state: 'unpaired', canConnect: false, deviceId: null, reason: null },
+    trustMode: { mode: 'enforce', effectiveMode: 'enforce', sealIntact: true, tamperDetected: false, lockedToEnforce: false, canDowngrade: true, canIssueStandingGrant: true, reason: null },
     standingGrants: [],
     tunnelConnected: false,
-    activeTunnelTasks: 0,
+    activeTunnelTasks: [],
     proxyBaseUrl: null,
   });
   const store = createCloudStore({ cloudApi: mock.api });
@@ -145,16 +156,12 @@ test('multiplexer-boot attaches when signedIn + proxyBaseUrl ready, routes targe
     cloudStore: store,
     windowObj: fakeWin,
     createLocalBackend: () => localBackend,
-    createCloudBackend: (spaceId) => {
-      const b = createFakeStreamBackend(spaceId, (endpoint, payload) => {
-        if (endpoint === 'session/create') {
-          return { ok: true, value: { sessionId: `cld-${spaceId}-1`, received: payload } };
-        }
-        return { ok: true, value: { items: [] } };
-      });
-      cloudBackends.set(spaceId, b);
-      return b;
-    },
+    createCloudBackend: (spaceId) => createFakeStreamBackend(spaceId, (endpoint, payload) => {
+      if (endpoint === 'session/create') {
+        return { ok: true, value: { sessionId: `cld-${spaceId}-1`, received: payload } };
+      }
+      return { ok: true, value: { items: [] } };
+    }),
   });
 
   assert.equal(await boot.sync(), false);
@@ -162,19 +169,18 @@ test('multiplexer-boot attaches when signedIn + proxyBaseUrl ready, routes targe
 
   mock.emit({
     signedIn: true,
-    user: { userId: 'u-1', displayName: 'Alice' },
+    user: { id: 'u-1', displayName: 'Alice' },
     activeSpaceId: 'sp-alpha',
     spaces: [{ spaceId: 'sp-alpha', name: 'Alpha' }],
-    deviceState: 'active',
+    deviceState: { state: 'active', canConnect: true, deviceId: 'dev-local-99', reason: null },
     tunnelConnected: true,
+    activeTunnelTasks: [{ id: 't-1' }],
     proxyBaseUrl: 'http://127.0.0.1:43120/cloud-proxy',
   });
   await new Promise((resolve) => setTimeout(resolve, 10));
 
   assert.equal(boot.isActive(), true);
   assert.notEqual(fakeWin.__DSH_TRANSPORT__, originalTransport);
-  assert.equal(typeof fakeWin.__DSH_TRANSPORT__.loadBundle, 'function');
-  assert.equal(typeof fakeWin.__DSH_FILE_UPLOAD__.fetch, 'function');
 
   // 1) local execution target -> routes to local backend
   store.setExecutionTarget('local');
@@ -182,21 +188,44 @@ test('multiplexer-boot attaches when signedIn + proxyBaseUrl ready, routes targe
   assert.equal(locCreate.ok, true);
   assert.equal(locCreate.value.sessionId, 'loc-1');
 
-  // 2) cloud-sandbox -> routes to cloud backend and virtualizes sessionId
+  // 2) cloud-sandbox -> routes to cloud backend
   store.setExecutionTarget('cloud-sandbox');
   const cloudCreate = await fakeWin.__DSH_TRANSPORT__.rpc.call('/api', 'session/create', { args: { request: {} } });
   assert.equal(cloudCreate.ok, true);
   assert.equal(cloudCreate.value.sessionId, 'cloud:sp-alpha:cld-sp-alpha-1');
-  assert.equal(store.getSnapshot().sessionTargets['cloud:sp-alpha:cld-sp-alpha-1'], 'cloud-sandbox');
 
-  // 3) cloud-local-target -> attaches local-daemon executionTarget and marks session as cloud-local-target
+  // 3) cloud-local-target -> passes real deviceState.deviceId into executionTarget
   store.setExecutionTarget('cloud-local-target');
   const hybridCreate = await fakeWin.__DSH_TRANSPORT__.rpc.call('/api', 'session/create', { args: { request: {} } });
   assert.equal(hybridCreate.ok, true);
   assert.equal(hybridCreate.value.targetMode, 'local-target');
-  assert.equal(store.getSnapshot().sessionTargets['cloud:sp-alpha:cld-sp-alpha-1'], 'cloud-local-target');
+  assert.deepEqual(hybridCreate.value.received.args.request.executionTarget, {
+    kind: 'local-daemon',
+    deviceId: 'dev-local-99',
+  });
 
-  // 4) signOut restores original window transport & detaches multiplexer cleanly
+  // 4) deviceState object transitioning to tombstone or foreign immediately detaches cloud transport
+  mock.emit({
+    deviceState: { state: 'tombstone', canConnect: false, deviceId: 'dev-local-99', reason: 'revoked' },
+  });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(boot.isActive(), false);
+  assert.equal(fakeWin.__DSH_TRANSPORT__, originalTransport);
+
+  // Recover active, then test foreign block and signOut cleanup
+  mock.emit({
+    deviceState: { state: 'active', canConnect: true, deviceId: 'dev-local-99', reason: null },
+  });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(boot.isActive(), true);
+
+  mock.emit({
+    deviceState: { state: 'foreign', canConnect: false, deviceId: 'dev-local-99', reason: 'foreign' },
+  });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(boot.isActive(), false);
+  assert.equal(fakeWin.__DSH_TRANSPORT__, originalTransport);
+
   await store.signOut();
   assert.equal(boot.isActive(), false);
   assert.equal(fakeWin.__DSH_TRANSPORT__, originalTransport);

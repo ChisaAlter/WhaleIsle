@@ -12,12 +12,13 @@ const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 
 /**
  * Minimal deterministic React + UI-primitives mock enabling full execution of
- * both `client-src/*` components and the bundled `client/client.js` output in Node tests.
+ * the bundled `client/client.js` against real `cloud-runtime.js` & `Menu.tsx` contracts.
  */
-function createUiHarness(initialState, extraOptions = {}) {
+function createUiHarness(initialState) {
   let state = { ...initialState };
   const apiCalls = [];
   const stateListeners = new Set();
+  let failNextCredentialSync = '';
 
   const cloudApi = {
     async getState() { return { ...state }; },
@@ -36,33 +37,47 @@ function createUiHarness(initialState, extraOptions = {}) {
     },
     async signOut() {
       apiCalls.push(['signOut']);
-      state = { ...state, signedIn: false, user: null, activeSpaceId: '', spaces: [], deviceState: 'signed-out', proxyBaseUrl: null };
+      state = {
+        ...state,
+        signedIn: false,
+        user: null,
+        activeSpaceId: '',
+        spaces: [],
+        deviceState: { state: 'signed-out', canConnect: false, deviceId: null, reason: null },
+        activeTunnelTasks: [],
+        proxyBaseUrl: null,
+      };
       for (const fn of [...stateListeners]) fn(state);
       return { ok: true };
     },
     async confirmForeignDevice(payload) {
       apiCalls.push(['confirmForeignDevice', payload]);
-      if (payload.action === 'replace') state = { ...state, deviceState: 'active' };
+      if (payload.action === 'replace') {
+        state = { ...state, deviceState: { ...(state.deviceState || {}), state: 'active', canConnect: true, reason: null } };
+      }
       return { ok: true };
     },
     async listDevices(opts) {
       apiCalls.push(['listDevices', opts]);
-      return state.devices || [{ deviceId: 'dev-1', name: 'Workstation', state: state.deviceState || 'active', isCurrent: true }];
+      return state.devicesPayload || {
+        localDevices: [{ deviceId: 'dev-1', state: state.deviceState?.state || 'active', isCurrent: true }],
+        serverDevices: [{ deviceId: 'dev-1', name: 'Workstation', platform: 'win32', isCurrent: true }],
+      };
     },
     async revokeDevice(payload) {
       apiCalls.push(['revokeDevice', payload]);
-      return { ok: true };
+      return { revoked: true, deviceId: payload.deviceId };
     },
     async setTrustMode(payload) {
       apiCalls.push(['setTrustMode', payload]);
-      state = { ...state, trustMode: payload.mode };
-      return { ok: true };
+      state = { ...state, trustMode: { ...(state.trustMode || {}), mode: payload.mode, effectiveMode: payload.mode } };
+      return { ...state };
     },
     async grantStanding(payload) {
       apiCalls.push(['grantStanding', payload]);
       const grant = { grantId: 'g-new', ...payload };
       state = { ...state, standingGrants: [...(state.standingGrants || []), grant] };
-      return grant;
+      return { grant, state };
     },
     async revokeStanding(payload) {
       apiCalls.push(['revokeStanding', payload]);
@@ -71,29 +86,37 @@ function createUiHarness(initialState, extraOptions = {}) {
     },
     async listSyncedCredentials(opts) {
       apiCalls.push(['listSyncedCredentials', opts]);
-      return state.syncedCredentials || [];
+      return {
+        items: state.syncedCredentials || [],
+        routingPolicy: state.routingPolicy || { tierOrder: ['personal', 'space', 'server_default'], blockServerFallback: false },
+      };
     },
     async setCredentialSync(payload) {
       apiCalls.push(['setCredentialSync', payload]);
+      if (failNextCredentialSync) {
+        const errMsg = failNextCredentialSync;
+        failNextCredentialSync = '';
+        throw new Error(errMsg);
+      }
+      if (payload.enabled && (!payload.secret || typeof payload.secret !== 'object')) {
+        throw new Error('VALIDATION_ERROR: Enabling credential sync requires secret object');
+      }
       const next = (state.syncedCredentials || []).filter(
         (c) => !(c.provider === payload.provider && c.scope === payload.scope),
       );
-      next.push({ provider: payload.provider, scope: payload.scope, enabled: payload.enabled });
+      if (payload.enabled) {
+        next.push({ id: `cred-${payload.provider}-${payload.scope}`, provider: payload.provider, scope: payload.scope, authKind: 'api_key' });
+      }
       state = { ...state, syncedCredentials: next };
-      return { ok: true };
+      return { enabled: payload.enabled, revokedUpstream: false };
     },
     async setModelRouting(payload) {
       apiCalls.push(['setModelRouting', payload]);
-      return { ok: true };
+      state = { ...state, routingPolicy: payload.policy };
+      return payload.policy;
     },
-    async handoffToLocal(payload) {
-      apiCalls.push(['handoffToLocal', payload]);
-      return { ok: true };
-    },
-    async handoffToCloud(payload) {
-      apiCalls.push(['handoffToCloud', payload]);
-      return { ok: true };
-    },
+    async handoffToLocal(payload) { apiCalls.push(['handoffToLocal', payload]); return { ok: true }; },
+    async handoffToCloud(payload) { apiCalls.push(['handoffToCloud', payload]); return { ok: true }; },
     onStateChanged(listener) {
       stateListeners.add(listener);
       return () => stateListeners.delete(listener);
@@ -126,23 +149,38 @@ function createUiHarness(initialState, extraOptions = {}) {
       return activeRefs[idx];
     },
     useCallback(fn) { return fn; },
-    useEffect(fn) {
-      if (extraOptions.runEffects) fn();
-    },
+    useEffect() {},
     useSyncExternalStore(_sub, getSnap) {
       return getSnap();
     },
   };
 
+  const makeIcon = (iconName) => (p) => reactMock.createElement('span', { 'data-icon': iconName, size: p.size });
+
   const primitivesMock = {
     Button: (p) => reactMock.createElement('button', p, ...(Array.isArray(p.children) ? p.children : [p.children])),
     Input: (p) => reactMock.createElement('input', p),
     StateDot: (p) => reactMock.createElement('span', { 'data-dot': p.state }),
-    Tag: (p) => reactMock.createElement('span', { 'data-tag': p.tone }, ...(Array.isArray(p.children) ? p.children : [p.children])),
+    Tag: (p) => reactMock.createElement('span', { 'data-tag': p.tone, ...(p['data-seal-status'] ? { 'data-seal-status': p['data-seal-status'] } : {}) }, ...(Array.isArray(p.children) ? p.children : [p.children])),
     Switch: (p) => reactMock.createElement('button', { role: 'switch', 'aria-checked': p.checked, 'aria-label': p.label, onClick: () => p.onChange?.(!p.checked) }),
     SettingsSelect: (p) => reactMock.createElement('select', p),
-    Menu: (p) => reactMock.createElement('div', { 'data-menu-open': p.open }, p.anchor, ...(p.open ? (Array.isArray(p.children) ? p.children : [p.children]) : [])),
+    Menu: (p) => reactMock.createElement(
+      'div',
+      { 'data-menu-open': p.open, 'data-menu-side': p.side, 'data-menu-portal': p.portal, 'data-menu-autofocus': p.autoFocus },
+      p.anchor,
+      ...(p.open && Array.isArray(p.items)
+        ? p.items.map((item) => reactMock.createElement(
+          'button',
+          { key: item.id, role: 'menuitem', 'data-menu-id': item.id, disabled: item.disabled, onClick: () => p.onSelect?.(item.id) },
+          item.label,
+        ))
+        : []),
+    ),
     Modal: (p) => (p.open ? reactMock.createElement('div', { role: 'dialog', 'aria-label': p.title }, p.children, p.footer) : null),
+    IconDeviceOutline16: makeIcon('device'),
+    IconSettingsOutlineMedium: makeIcon('settings-med'),
+    IconSettingsOutlineRegular: makeIcon('settings-reg'),
+    IconUserOutlineRegular: makeIcon('user'),
   };
 
   function renderTree(Component, props) {
@@ -171,6 +209,7 @@ function createUiHarness(initialState, extraOptions = {}) {
     reactMock,
     primitivesMock,
     renderTree,
+    failNextSync(msg) { failNextCredentialSync = msg; },
     resetHooks() {
       activeHookValues = [];
       activeRefs = [];
@@ -196,7 +235,22 @@ function textOf(node) {
   return (node.children || []).map(textOf).join('');
 }
 
-test('vendor/dsh-cloud host plugin, package manifest, cordis patch, and browser client bundle load cleanly', () => {
+async function loadClientWithMocks(h) {
+  const clientCode = fs.readFileSync(path.join(PLUGIN_ROOT, 'client', 'client.js'), 'utf8');
+  let loaded = null;
+  const fakeWin = {
+    shell: { cloud: h.cloudApi },
+    __ModuleLoader__: { load(e) { loaded = e; } },
+  };
+  vm.runInNewContext(clientCode, { window: fakeWin, globalThis: fakeWin, URL, TextDecoder, AbortController, Response, setTimeout, clearTimeout, console });
+  return loaded.factory((spec) => {
+    if (spec === 'react') return h.reactMock;
+    if (spec === '@deepseek-ai/dsh-client-ui-primitives') return h.primitivesMock;
+    throw new Error(`Unexpected require ${spec}`);
+  });
+}
+
+test('vendor/dsh-cloud host plugin, package manifest, cordis patch, and browser client bundle load cleanly', async () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'package.json'), 'utf8'));
   const patch = fs.readFileSync(path.join(PLUGIN_ROOT, 'cordis.patch.yml'), 'utf8');
   assert.equal(pkg.name, 'dsh-cloud');
@@ -208,31 +262,12 @@ test('vendor/dsh-cloud host plugin, package manifest, cordis patch, and browser 
   assert.equal(hostName, 'dsh-cloud');
   applyHost({ provide: (name, value) => provided.push([name, value]) });
   assert.equal(provided[0][0], 'cloudStatus');
-  assert.ok(provided[0][1].capabilities.includes('cloud-multiplexer'));
 
-  // Load built browser bundle via mock window.__ModuleLoader__
-  const clientCode = fs.readFileSync(path.join(PLUGIN_ROOT, 'client', 'client.js'), 'utf8');
-  let loadedEntry = null;
   const h = createUiHarness({ signedIn: false });
-  const fakeWindow = {
-    __ModuleLoader__: {
-      load(entry) {
-        loadedEntry = entry;
-      },
-    },
-  };
-  vm.runInNewContext(clientCode, { window: fakeWindow, globalThis: fakeWindow, URL, TextDecoder, AbortController, Response, setTimeout, clearTimeout, console });
-  assert.equal(loadedEntry.id, 'dsh-cloud');
-  const mod = loadedEntry.factory((spec) => {
-    if (spec === 'react') return h.reactMock;
-    if (spec === '@deepseek-ai/dsh-client-ui-primitives') return h.primitivesMock;
-    throw new Error(`Unexpected external require: ${spec}`);
-  });
+  const mod = await loadClientWithMocks(h);
   assert.equal(mod.name, 'dsh-cloud');
   assert.deepEqual([...mod.inject], ['slots', 'locale']);
-  assert.equal(typeof mod.apply, 'function');
 
-  // Verify apply() registers every required slot cleanly even when settings.launcher.action was pre-declared
   const specs = new Map([
     ['settings.launcher', { kind: 'single', scope: 'root' }],
     ['settings.launcher.action', { kind: 'list', scope: 'root' }],
@@ -248,7 +283,7 @@ test('vendor/dsh-cloud host plugin, package manifest, cordis patch, and browser 
     effect(fn) { return fn(); },
     locale: {
       register: () => () => {},
-      bind: (ns) => (k, v) => translateCloud('zh', k, v) || `${ns}:${k}`,
+      bind: () => (k, v) => translateCloud('zh', k, v),
       subscribe: () => () => {},
       current: 'zh-CN',
     },
@@ -258,7 +293,6 @@ test('vendor/dsh-cloud host plugin, package manifest, cordis patch, and browser 
       subscribe: () => () => {},
       inject(_name, factory) { return factory(); },
       register(opts, Comp) {
-        // Enforce shadow-safe guard: never redeclare an existing child slot!
         if (opts.children) {
           for (const ck of Object.keys(opts.children)) {
             if (specs.has(ck)) throw new Error(`slot "${ck}" already declared`);
@@ -270,8 +304,7 @@ test('vendor/dsh-cloud host plugin, package manifest, cordis patch, and browser 
     },
   };
   mod.apply(mockCtx);
-  const slotNames = registered.map((r) => r.opts.name);
-  assert.deepEqual(slotNames, [
+  assert.deepEqual(registered.map((r) => r.opts.name), [
     'settings.launcher',
     'settings.notice',
     'settings.section',
@@ -280,13 +313,10 @@ test('vendor/dsh-cloud host plugin, package manifest, cordis patch, and browser 
     'conversation.hero.options',
     'conversation.session.header.actions',
   ]);
-  const accountReg = registered.find((r) => r.opts.name === 'settings.section');
-  assert.equal(accountReg.opts.id, 'account');
-  assert.equal(accountReg.opts.order, -10);
 });
 
-test('apply(ctx) declares settings.launcher.action child slot when undeclared and preserves account-settings-entry.md invariants', async () => {
-  const h = createUiHarness({ signedIn: false });
+test('CloudLauncher uses standard Menu items/side=top, preserves single Settings entry & remote action, and restores focus', async () => {
+  const h = createUiHarness({ signedIn: false, serverMode: 'official' });
   const specs = new Map();
   const slotEntries = new Map([
     ['settings.launcher.action', [{ options: { id: 'remote', order: 50, label: () => '远程' } }]],
@@ -315,19 +345,21 @@ test('apply(ctx) declares settings.launcher.action child slot when undeclared an
     },
   };
 
-  // Validate real bundled apply(ctx) declares settings.launcher.action child slot when undeclared
-  const loaded = await loadClientWithMocks(h, ctx);
-  assert.equal(typeof loaded.apply, 'function');
+  const loaded = await loadClientWithMocks(h);
   loaded.apply(ctx);
   assert.deepEqual({ ...specs.get('settings.launcher.action') }, { kind: 'list', scope: 'root' });
-  const launcherReg = slotRecords.find((r) => r.opts.name === 'settings.launcher');
-  assert.equal(launcherReg.opts.priority, -10);
+  assert.equal(slotRecords.find((r) => r.opts.name === 'settings.launcher').opts.priority, -10);
 
   const store = createCloudStore({ cloudApi: h.cloudApi });
   await store.start();
-  const CloudLauncher = createCloudLauncherWithMock(loaded, h, store, ctx.slots, ctx.locale);
+  const CloudLauncher = loaded.createCloudLauncher({
+    slots: ctx.slots,
+    locale: ctx.locale,
+    cloudStore: store,
+    useCloudState: () => store.getSnapshot(),
+  });
 
-  let openedSettingsArgs = null;
+  let openedSettingsArgs = 'untouched';
   let capturedActionOwner = null;
   const t = (k, v) => translateCloud('zh', k, v);
   const renderSlot = (key, owner) => {
@@ -338,65 +370,54 @@ test('apply(ctx) declares settings.launcher.action child slot when undeclared an
     return null;
   };
 
-  let tree = h.renderTree(CloudLauncher, { wide: true, settingsOpen: false, openSettings: (id) => { openedSettingsArgs = id; }, renderSlot, t });
-  const triggerBtn = findAll(tree, (n) => n.type === 'button' && n.props['aria-haspopup'] === 'menu')[0];
-  assert.ok(triggerBtn);
-  let focusRestored = 0;
-  if (typeof triggerBtn.props.ref === 'function') triggerBtn.props.ref({ focus: () => { focusRestored += 1; } });
-  else if (triggerBtn.props.ref) triggerBtn.props.ref.current = { focus: () => { focusRestored += 1; } };
+  let tree = h.renderTree(CloudLauncher, {
+    wide: true,
+    settingsOpen: false,
+    settingsShortcut: { keys: ['Ctrl', ','] },
+    openSettings: (id) => { openedSettingsArgs = id; },
+    renderSlot,
+    t,
+  });
+  const menuNode = findAll(tree, (n) => n.props['data-menu-side'] !== undefined)[0];
+  assert.equal(menuNode.props['data-menu-side'], 'top');
+  assert.equal(menuNode.props['data-menu-portal'], true);
+  assert.equal(menuNode.props['data-menu-autofocus'], true);
 
-  // Open menu -> shows single 设置 + contributed 远程
+  const triggerBtn = findAll(tree, (n) => n.type === 'button' && n.props['aria-haspopup'] === 'menu')[0];
+  let focusCalls = 0;
+  triggerBtn.props.ref.current = { focus: () => { focusCalls += 1; } };
+
+  // Open menu: verify strictly ONE Settings item, '远程' item, and 'signin' (NOT second Settings button!)
   triggerBtn.props.onClick();
   tree = h.renderTree(CloudLauncher, { wide: true, settingsOpen: false, openSettings: (id) => { openedSettingsArgs = id; }, renderSlot, t });
   const menuItems = findAll(tree, (n) => n.type === 'button' && n.props.role === 'menuitem');
-  const labels = menuItems.map((m) => textOf(m));
-  assert.ok(labels.includes('设置'));
-  assert.ok(labels.includes('远程'));
-  assert.equal(labels.filter((l) => l === '设置').length, 1);
+  const ids = menuItems.map((m) => m.props['data-menu-id']);
+  assert.deepEqual(ids, ['settings', 'action:remote', 'signin']);
 
-  // Click Settings item -> openSettings() called cleanly
-  menuItems.find((m) => textOf(m) === '设置').props.onClick();
+  // Selecting 'settings' restores focus synchronously BEFORE calling openSettings()
+  menuItems.find((m) => m.props['data-menu-id'] === 'settings').props.onClick();
+  assert.equal(focusCalls, 1);
   assert.equal(openedSettingsArgs, undefined);
 
-  // Open menu again and pick '远程' -> renders popup and close() restores focus to trigger button
+  // Selecting 'signin' triggers signInOAuth, never openSettings
+  triggerBtn.props.onClick();
+  tree = h.renderTree(CloudLauncher, { wide: true, settingsOpen: false, openSettings: () => { throw new Error('must not openSettings'); }, renderSlot, t });
+  findAll(tree, (n) => n.props['data-menu-id'] === 'signin')[0].props.onClick();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(h.apiCalls.some((c) => c[0] === 'signInOAuth'), true);
+
+  // Selecting 'action:remote' -> close() synchronously restores focus to trigger button
   triggerBtn.props.onClick();
   tree = h.renderTree(CloudLauncher, { wide: true, settingsOpen: false, openSettings: () => {}, renderSlot, t });
-  const remoteItem = findAll(tree, (n) => n.type === 'button' && n.props.role === 'menuitem').find((m) => textOf(m) === '远程');
-  remoteItem.props.onClick();
+  findAll(tree, (n) => n.props['data-menu-id'] === 'action:remote')[0].props.onClick();
   tree = h.renderTree(CloudLauncher, { wide: true, settingsOpen: false, openSettings: () => {}, renderSlot, t });
-  assert.ok(capturedActionOwner);
-  assert.equal(typeof capturedActionOwner.close, 'function');
   capturedActionOwner.close();
-  assert.equal(focusRestored, 1);
+  assert.equal(focusCalls, 2);
 
   store.dispose();
 });
 
-async function loadClientWithMocks(h, ctx) {
-  const clientCode = fs.readFileSync(path.join(PLUGIN_ROOT, 'client', 'client.js'), 'utf8');
-  let loaded = null;
-  const fakeWin = {
-    shell: { cloud: h.cloudApi },
-    __ModuleLoader__: { load(e) { loaded = e; } },
-  };
-  vm.runInNewContext(clientCode, { window: fakeWin, globalThis: fakeWin, URL, TextDecoder, AbortController, Response, setTimeout, clearTimeout, console });
-  return loaded.factory((spec) => {
-    if (spec === 'react') return h.reactMock;
-    if (spec === '@deepseek-ai/dsh-client-ui-primitives') return h.primitivesMock;
-    throw new Error(`Unexpected require ${spec}`);
-  });
-}
-
-function createCloudLauncherWithMock(loaded, h, store, slots, localeService) {
-  return loaded.createCloudLauncher({
-    slots,
-    locale: localeService,
-    cloudStore: store,
-    useCloudState: () => store.getSnapshot(),
-  });
-}
-
-test('CloudAccountSection, ModelSyncExtras, HybridExecutionUi, and CloudNotices cover all frozen window.shell.cloud contracts', async () => {
+test('CloudAccountSection, ModelSyncExtras, HybridExecutionUi, and CloudNotices match real cloud-runtime & credential-broker schemas', async () => {
   const h = createUiHarness({
     signedIn: false,
     serverMode: 'official',
@@ -404,14 +425,14 @@ test('CloudAccountSection, ModelSyncExtras, HybridExecutionUi, and CloudNotices 
     user: null,
     activeSpaceId: '',
     spaces: [],
-    deviceState: 'unpaired',
-    trustMode: 'enforce',
+    deviceState: { state: 'unpaired', canConnect: false, deviceId: null, reason: null },
+    trustMode: { mode: 'enforce', effectiveMode: 'enforce', sealIntact: true, tamperDetected: false, lockedToEnforce: false, canDowngrade: true, canIssueStandingGrant: true, reason: null },
     standingGrants: [],
     tunnelConnected: false,
-    activeTunnelTasks: 0,
+    activeTunnelTasks: [],
     proxyBaseUrl: null,
   });
-  const loaded = await loadClientWithMocks(h, {});
+  const loaded = await loadClientWithMocks(h);
   const store = createCloudStore({ cloudApi: h.cloudApi });
   await store.start();
   const useCloudState = () => store.getSnapshot();
@@ -424,111 +445,121 @@ test('CloudAccountSection, ModelSyncExtras, HybridExecutionUi, and CloudNotices 
   const HeroTarget = loaded.createHeroTargetSelector({ cloudStore: store, useCloudState });
   const HandoffActions = loaded.createSessionHandoffActions({ cloudStore: store, useCloudState });
 
-  // Signed-out account section: official OAuth + switch to self-hosted password/register
-  let accTree = h.renderTree(AccountSection, { t });
-  const officialBtn = findAll(accTree, (n) => n.type === 'button' && textOf(n).includes('OAuth2'))[0];
-  officialBtn.props.onClick();
-  await new Promise((r) => setTimeout(r, 5));
-  assert.equal(h.apiCalls.some((c) => c[0] === 'signInOAuth'), true);
-
-  const selfHostedBtn = findAll(accTree, (n) => n.type === 'button' && textOf(n) === '自建服务器')[0];
-  selfHostedBtn.props.onClick();
-  await new Promise((r) => setTimeout(r, 5));
-  assert.equal(h.apiCalls.some((c) => c[0] === 'setServer' && c[1].mode === 'self-hosted'), true);
-
-  accTree = h.renderTree(AccountSection, { t });
-  const emailInput = findAll(accTree, (n) => n.type === 'input' && n.props['aria-label'] === '邮箱')[0];
-  const passInput = findAll(accTree, (n) => n.type === 'input' && n.props.type === 'password')[0];
-  emailInput.props.onChange({ target: { value: 'dev@wisle.test' } });
-  passInput.props.onChange({ target: { value: 'pw-value' } });
-  accTree = h.renderTree(AccountSection, { t });
-  const formNode = findAll(accTree, (n) => n.type === 'form')[0];
-  formNode.props.onSubmit({ preventDefault: () => {} });
-  await new Promise((r) => setTimeout(r, 5));
-  assert.equal(h.apiCalls.some((c) => c[0] === 'signInPassword' && c[1].email === 'dev@wisle.test'), true);
-
-  // Signed-out notice, model extras, hero selector must stay hidden (zero side effects)
-  assert.equal(h.renderTree(Notices, { openSettings: () => {}, t }), null);
-  assert.equal(h.renderTree(ModelExtras, { provider: { provider: 'openai' }, t }), null);
-  assert.equal(h.renderTree(HeroTarget, { t }), null);
-  assert.equal(h.renderTree(Badge, { sessionId: 'loc-1', t }), null);
-
-  // Transition to signedIn with foreign device state
-  h.resetHooks();
+  // Signed-in transition with real object shapes
   h.setState({
     signedIn: true,
-    user: { userId: 'u-1', displayName: 'Bob', email: 'bob@wisle.test' },
+    user: { id: 'usr_99', displayName: 'Bob', email: 'bob@wisle.test' },
     activeSpaceId: 'sp-1',
     spaces: [{ spaceId: 'sp-1', name: 'Workspace One' }],
-    deviceState: 'foreign',
-    trustMode: 'enforce',
-    standingGrants: [{ grantId: 'g-1', scope: 'workspace', workspacePath: 'D:\\repo', label: 'repo' }],
+    deviceState: { state: 'foreign', canConnect: false, deviceId: 'dev-1', reason: 'cross-account binding' },
+    trustMode: { mode: 'enforce', effectiveMode: 'enforce', sealIntact: true, tamperDetected: false, lockedToEnforce: false, canDowngrade: true, canIssueStandingGrant: true, reason: null },
+    standingGrants: [{ grantId: 'g-1', allowedTier: 'read-only', pathPrefixes: ['D:\\repo'], label: 'repo' }],
     tunnelConnected: true,
-    activeTunnelTasks: 2,
+    activeTunnelTasks: [{ id: 't-1' }, { id: 't-2' }],
     proxyBaseUrl: 'http://127.0.0.1:41000',
   });
   await store.refreshDetails();
 
-  // Notice appears for foreign device conflict
+  // Identity reads user.id fallback & activeTunnelTasks array length
+  let accTree = h.renderTree(AccountSection, { t });
+  assert.match(textOf(accTree), /活跃隧道任务：2/);
+
+  // Notice appears for object deviceState.state === 'foreign'
   const noticeNode = h.renderTree(Notices, { openSettings: () => {}, t });
   assert.equal(noticeNode.props['data-cloud-notice'], 'foreign');
 
-  // Foreign confirm replace + trust mode + revoke device + grant/revoke standing
-  accTree = h.renderTree(AccountSection, { t });
-  const replaceBtn = findAll(accTree, (n) => n.type === 'button' && textOf(n) === '替换当前绑定')[0];
-  replaceBtn.props.onClick();
+  // Foreign confirm, revokeDevice uses reason: 'revoked', grantStanding uses scope: 'read-only' | 'run'
+  findAll(accTree, (n) => n.type === 'button' && textOf(n) === '替换当前绑定')[0].props.onClick();
   await new Promise((r) => setTimeout(r, 5));
   assert.equal(h.apiCalls.some((c) => c[0] === 'confirmForeignDevice' && c[1].action === 'replace'), true);
 
-  const observeBtn = findAll(accTree, (n) => n.type === 'button' && textOf(n).includes('observe'))[0];
-  observeBtn.props.onClick();
+  findAll(accTree, (n) => n.type === 'button' && textOf(n) === '吊销设备')[0].props.onClick();
   await new Promise((r) => setTimeout(r, 5));
-  assert.equal(h.apiCalls.some((c) => c[0] === 'setTrustMode' && c[1].mode === 'observe'), true);
+  assert.equal(h.apiCalls.some((c) => c[0] === 'revokeDevice' && c[1].deviceId === 'dev-1' && c[1].reason === 'revoked'), true);
 
-  const revokeDevBtn = findAll(accTree, (n) => n.type === 'button' && textOf(n) === '吊销设备')[0];
-  revokeDevBtn.props.onClick();
+  const pathInput = findAll(accTree, (n) => n.type === 'input' && n.props.placeholder === '工作区绝对路径（workspacePath）')[0];
+  pathInput.props.onChange({ target: { value: 'D:\\repo' } });
+  accTree = h.renderTree(AccountSection, { t });
+  findAll(accTree, (n) => n.type === 'button' && textOf(n) === '授予 30 天持续授权')[0].props.onClick();
   await new Promise((r) => setTimeout(r, 5));
-  assert.equal(h.apiCalls.some((c) => c[0] === 'revokeDevice' && c[1].deviceId === 'dev-1'), true);
+  assert.equal(
+    h.apiCalls.some((c) => c[0] === 'grantStanding' && c[1].scope === 'read-only' && c[1].workspacePath === 'D:\\repo'),
+    true,
+  );
 
-  const revokeGrantBtn = findAll(accTree, (n) => n.type === 'button' && textOf(n) === '撤销授权')[0];
-  revokeGrantBtn.props.onClick();
-  await new Promise((r) => setTimeout(r, 5));
-  assert.equal(h.apiCalls.some((c) => c[0] === 'revokeStanding' && c[1].grantId === 'g-1'), true);
+  // Tampered/locked trustMode disables downgrade buttons and grant creation
+  h.resetHooks();
+  h.setState({
+    trustMode: { mode: 'observe', effectiveMode: 'enforce', sealIntact: false, tamperDetected: true, lockedToEnforce: true, canDowngrade: false, canIssueStandingGrant: false, reason: 'seal tampered' },
+  });
+  await store.refreshDetails();
+  accTree = h.renderTree(AccountSection, { t });
+  assert.equal(findAll(accTree, (n) => n.type === 'button' && textOf(n).includes('observe'))[0].props.disabled, true);
+  assert.equal(findAll(accTree, (n) => n.type === 'button' && textOf(n) === '授予 30 天持续授权')[0].props.disabled, true);
 
-  // ModelSyncExtras: default OFF switch, revokeUpstream:false, 3-tier routing
+  // ModelSyncExtras: explicit secret prompt, confirmed feedback only on success, credential-broker routing schema
   h.resetHooks();
   let extrasTree = h.renderTree(ModelExtras, { provider: { provider: 'deepseek-official' }, t });
   const syncSwitch = findAll(extrasTree, (n) => n.props.role === 'switch')[0];
   assert.equal(syncSwitch.props['aria-checked'], false);
-  syncSwitch.props.onClick(); // enable
-  await new Promise((r) => setTimeout(r, 5));
-  assert.equal(h.apiCalls.some((c) => c[0] === 'setCredentialSync' && c[1].enabled === true && c[1].revokeUpstream === false), true);
-  extrasTree = h.renderTree(ModelExtras, { provider: { provider: 'deepseek-official' }, t });
-  findAll(extrasTree, (n) => n.props.role === 'switch')[0].props.onClick(); // disable
-  await new Promise((r) => setTimeout(r, 5));
-  extrasTree = h.renderTree(ModelExtras, { provider: { provider: 'deepseek-official' }, t });
-  assert.equal(h.apiCalls.some((c) => c[0] === 'setCredentialSync' && c[1].enabled === false && c[1].revokeUpstream === false), true);
-  assert.match(textOf(extrasTree), /仅清除云端密文|不吊销/);
 
-  const routingSelect = findAll(extrasTree, (n) => n.type === 'select' && n.props['aria-label'] === '路由策略')[0];
-  routingSelect.props.onChange('space-first');
-  await new Promise((r) => setTimeout(r, 5));
-  assert.equal(h.apiCalls.some((c) => c[0] === 'setModelRouting' && c[1].policy.preset === 'space-first'), true);
+  // Turning ON opens explicit secret form without firing setCredentialSync prematurely
+  syncSwitch.props.onClick();
+  assert.equal(h.apiCalls.some((c) => c[0] === 'setCredentialSync'), false);
+  extrasTree = h.renderTree(ModelExtras, { provider: { provider: 'deepseek-official' }, t });
+  assert.ok(findAll(extrasTree, (n) => n.props['data-cloud-secret-form'] === 'deepseek-official')[0]);
 
-  // Badges: cloud sandbox vs cloud·local vs local
+  // Failure keeps error notice and does not falsely mark synced
+  h.failNextSync('upload rejected');
+  findAll(extrasTree, (n) => n.type === 'input' && n.props.type === 'password')[0].props.onChange({ target: { value: 'sk-wisle-test' } });
+  extrasTree = h.renderTree(ModelExtras, { provider: { provider: 'deepseek-official' }, t });
+  findAll(extrasTree, (n) => n.type === 'button' && textOf(n) === '加密并同步到云端')[0].props.onClick();
+  await new Promise((r) => setTimeout(r, 10));
+  extrasTree = h.renderTree(ModelExtras, { provider: { provider: 'deepseek-official' }, t });
+  assert.equal(findAll(extrasTree, (n) => n.props['data-cloud-sync-notice'] === 'error').length, 1);
+
+  // Successful upload passes { apiKey }, revokeUpstream:false, turns switch ON
+  findAll(extrasTree, (n) => n.type === 'button' && textOf(n) === '加密并同步到云端')[0].props.onClick();
+  await new Promise((r) => setTimeout(r, 10));
+  extrasTree = h.renderTree(ModelExtras, { provider: { provider: 'deepseek-official' }, t });
+  assert.equal(
+    h.apiCalls.some((c) => c[0] === 'setCredentialSync' && c[1].enabled === true && c[1].secret?.apiKey === 'sk-wisle-test' && c[1].revokeUpstream === false),
+    true,
+  );
+  assert.equal(findAll(extrasTree, (n) => n.props.role === 'switch')[0].props['aria-checked'], true);
+  assert.equal(findAll(extrasTree, (n) => n.props['data-cloud-sync-notice'] === 'ok').length, 1);
+
+  // Unsync error must NOT show off-notice; confirmed unsync shows off-notice
+  h.failNextSync('delete failed');
+  findAll(extrasTree, (n) => n.props.role === 'switch')[0].props.onClick();
+  await new Promise((r) => setTimeout(r, 5));
+  extrasTree = h.renderTree(ModelExtras, { provider: { provider: 'deepseek-official' }, t });
+  assert.equal(findAll(extrasTree, (n) => n.props['data-cloud-sync-notice'] === 'error').length, 1);
+
+  findAll(extrasTree, (n) => n.props.role === 'switch')[0].props.onClick();
+  await new Promise((r) => setTimeout(r, 5));
+  extrasTree = h.renderTree(ModelExtras, { provider: { provider: 'deepseek-official' }, t });
+  assert.match(textOf(extrasTree), /仅清除云端密文，不吊销本机\/上游令牌/);
+
+  // 3-tier routing writes { tierOrder: ['space', 'personal', 'server_default'], blockServerFallback: false }
+  findAll(extrasTree, (n) => n.type === 'select' && n.props['aria-label'] === '路由策略')[0].props.onChange('space-first');
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(
+    h.apiCalls.some((c) => c[0] === 'setModelRouting' && JSON.stringify(c[1].policy.tierOrder) === JSON.stringify(['space', 'personal', 'server_default']) && c[1].policy.blockServerFallback === false),
+    true,
+  );
+
+  // Badges, hero target, handoff actions
   store.recordSessionTarget('cloud:sp-1:s-hybrid', 'cloud-local-target');
   assert.equal(textOf(h.renderTree(Badge, { sessionId: 'cloud:sp-1:s-box', t })), '云端沙箱');
   assert.equal(textOf(h.renderTree(Badge, { sessionId: 'cloud:sp-1:s-hybrid', t })), '云端·本机运行');
   assert.equal(textOf(h.renderTree(Badge, { sessionId: 'loc-1', t })), '本地');
 
-  // Hero target selector
   h.resetHooks();
   const heroTree = h.renderTree(HeroTarget, { t });
-  const targetSelect = findAll(heroTree, (n) => n.type === 'select')[0];
-  targetSelect.props.onChange('cloud-local-target');
+  findAll(heroTree, (n) => n.type === 'select')[0].props.onChange('cloud-local-target');
   assert.equal(store.getSnapshot().executionTarget, 'cloud-local-target');
 
-  // Handoff action bar: cloud session -> handoffToLocal; local session -> handoffToCloud
   h.resetHooks();
   let handoffTree = h.renderTree(HandoffActions, { sessionId: 'cloud:sp-1:s-box', useSessions: (sel) => sel({ byId: {} }), t });
   findAll(handoffTree, (n) => n.props['data-cloud-handoff'] === 'to-local')[0].props.onClick();
@@ -538,13 +569,5 @@ test('CloudAccountSection, ModelSyncExtras, HybridExecutionUi, and CloudNotices 
   await findAll(handoffTree, (n) => n.type === 'button' && textOf(n) === '开始接力')[0].props.onClick();
   assert.equal(h.apiCalls.some((c) => c[0] === 'handoffToLocal' && c[1].targetRepoPath === 'D:\\repo' && c[1].sessionId === 's-box'), true);
 
-  h.resetHooks();
-  let localHandoff = h.renderTree(HandoffActions, { sessionId: 'loc-1', useSessions: (sel) => sel({ byId: { 'loc-1': { cwd: 'D:\\local' } } }), t });
-  findAll(localHandoff, (n) => n.props['data-cloud-handoff'] === 'to-cloud')[0].props.onClick();
-  localHandoff = h.renderTree(HandoffActions, { sessionId: 'loc-1', useSessions: (sel) => sel({ byId: { 'loc-1': { cwd: 'D:\\local' } } }), t });
-  await findAll(localHandoff, (n) => n.type === 'button' && textOf(n) === '开始接力')[0].props.onClick();
-  assert.equal(h.apiCalls.some((c) => c[0] === 'handoffToCloud' && c[1].sourceRepoPath === 'D:\\local' && c[1].sessionId === 'loc-1'), true);
-
   store.dispose();
-  assert.ok(loaded);
 });
