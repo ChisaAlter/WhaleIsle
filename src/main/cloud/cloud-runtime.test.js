@@ -128,6 +128,10 @@ test('cloud-runtime coordinates server switch, password sign-in, foreign device 
     /** @type {any[]} */
     const nativePrompts = [];
     let allowNative = false;
+    /** @type {any} */
+    let activeSocket = null;
+    /** @type {any[]} */
+    const socketSent = [];
     const authority = createWorkspaceAuthority({ workspace: sourceRepo, extraWorkspaces: [targetRepo] });
 
     const runtime = createCloudRuntime({
@@ -138,8 +142,9 @@ test('cloud-runtime coordinates server switch, password sign-in, foreign device 
       webSocketFactory: () => {
         const EventEmitter = require('node:events');
         const ws = new EventEmitter();
+        activeSocket = ws;
         /** @type {any} */ (ws).readyState = 1;
-        /** @type {any} */ (ws).send = () => {};
+        /** @type {any} */ (ws).send = (/** @type {string} */ raw) => socketSent.push(JSON.parse(raw));
         /** @type {any} */ (ws).close = () => ws.emit('close', 1000, 'closed');
         setImmediate(() => {
           ws.emit('open');
@@ -207,6 +212,34 @@ test('cloud-runtime coordinates server switch, password sign-in, foreign device 
       assert.equal(fs.readFileSync(path.join(targetRepo, 'new-file.txt'), 'utf8'), 'untracked-ok');
       assert.equal(toLocal.buildResult?.exitCode, 0);
       assert.match(toLocal.buildResult?.stdout || '', /build-verified/);
+
+      // Inbound rpc.request with actorUserId='u_alice' (no botId) must hit default grantStanding('space-actor')
+      // even when native fallback is declined; explicit wrong botId must remain denied.
+      allowNative = false;
+      activeSocket.emit('message', JSON.stringify({
+        type: 'rpc.request',
+        rpcId: 'rpc-sg-ok',
+        spaceId: 'sp_1',
+        actorUserId: 'u_alice',
+        method: 'fs.write',
+        params: { workspacePath: targetRepo, targetPath: 'sg-ok.txt', content: 'from-standing-grant' },
+      }));
+      activeSocket.emit('message', JSON.stringify({
+        type: 'rpc.request',
+        rpcId: 'rpc-sg-wrong-bot',
+        spaceId: 'sp_1',
+        actorUserId: 'u_alice',
+        botId: 'bot_other',
+        method: 'fs.write',
+        params: { workspacePath: targetRepo, targetPath: 'sg-nope.txt', content: 'blocked' },
+      }));
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      const sgOkReply = socketSent.find((m) => m.rpcId === 'rpc-sg-ok');
+      const sgDeniedReply = socketSent.find((m) => m.rpcId === 'rpc-sg-wrong-bot');
+      assert.equal(sgOkReply?.ok, true);
+      assert.equal(fs.readFileSync(path.join(targetRepo, 'sg-ok.txt'), 'utf8'), 'from-standing-grant');
+      assert.equal(sgDeniedReply?.ok, false);
+      assert.equal(sgDeniedReply?.error?.code, 'DEVICE_TRUST_DENIED');
 
       // Sign out clears proxy + session while keeping slot, then another user triggers `foreign`.
       const signedOut = await runtime.signOut();

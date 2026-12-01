@@ -144,6 +144,39 @@ test('tunnel dispatcher enforces deviceTrust gate, workspace-authority, audit re
       assert.equal(writeRes.ok, true);
       assert.equal(fs.readFileSync(path.join(workspaceDir, 'out.txt'), 'utf8'), 'written-by-tunnel');
 
+      // 3b. Default/UI standing-grant uses botId='space-actor'; inbound rpc.request from Wisle-Cloud carries
+      // actorUserId='usr_real_123' without botId and must match 'space-actor', while explicit wrong botId stays blocked.
+      await deviceTrust.issueStandingGrant({
+        allowedTier: 'run',
+        spaceId: 'sp_1',
+        botId: 'space-actor',
+        toolAllowlist: ['fs.write'],
+        pathPrefixes: ['.'],
+        ttlMs: 86400_000,
+      });
+      const defaultGrantRes = await dispatcher.dispatch({
+        rpcId: 'rpc-write-space-actor',
+        spaceId: 'sp_1',
+        actorUserId: 'usr_real_123',
+        method: 'fs.write',
+        params: { workspacePath: workspaceDir, targetPath: 'space-actor.txt', content: 'via-space-actor' },
+      });
+      assert.equal(defaultGrantRes.ok, true);
+      assert.equal(fs.readFileSync(path.join(workspaceDir, 'space-actor.txt'), 'utf8'), 'via-space-actor');
+      assert.ok(audits.some((e) => e.rpcId === 'rpc-write-space-actor' && e.actorUserId === 'usr_real_123'));
+
+      await assert.rejects(
+        () => dispatcher.dispatch({
+          rpcId: 'rpc-write-wrong-bot',
+          spaceId: 'sp_1',
+          actorUserId: 'usr_real_123',
+          botId: 'bot_other',
+          method: 'fs.write',
+          params: { workspacePath: workspaceDir, targetPath: 'blocked.txt', content: 'nope' },
+        }),
+        { code: 'DEVICE_TRUST_DENIED' },
+      );
+
       // 4. Dev loop updates shellWork dynamically.
       const loopStart = await dispatcher.dispatch({
         rpcId: 'rpc-loop-start',
