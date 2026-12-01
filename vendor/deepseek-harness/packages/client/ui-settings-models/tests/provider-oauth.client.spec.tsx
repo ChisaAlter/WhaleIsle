@@ -511,6 +511,15 @@ describe('ProviderEditor and ModelsSection OAuth integration', () => {
     await controller.load()
 
     const slotSpy = vi.fn((_name: string, _owner: object) => undefined)
+    const slotCalls = () => slotSpy.mock.calls.map(([name, owner]) => {
+      const card = owner as { provider?: { provider?: string }; configured?: boolean; oauthConfigured?: boolean }
+      return {
+        name,
+        ...(card.provider?.provider === undefined ? {} : { provider: card.provider.provider }),
+        ...(card.configured === undefined ? {} : { configured: card.configured }),
+        ...(card.oauthConfigured === undefined ? {} : { oauthConfigured: card.oauthConfigured }),
+      }
+    })
     const renderSlot: ModelsSectionProps['renderSlot'] = (name, owner) => {
       slotSpy(name, owner)
       if (name === 'settings.models.header') return <div data-testid="models-header-slot" />
@@ -528,14 +537,12 @@ describe('ProviderEditor and ModelsSection OAuth integration', () => {
     render(<ModelsSection {...injected} />)
 
     expect(screen.getByTestId('models-header-slot')).toBeTruthy()
-    expect(slotSpy).toHaveBeenCalledWith(
-      'settings.models.provider-card.extras',
-      expect.objectContaining({
-        provider: expect.objectContaining({ provider: 'openai' }),
-        configured: false,
-        oauthConfigured: false,
-      }),
-    )
+    expect(slotCalls()).toContainEqual({
+      name: 'settings.models.provider-card.extras',
+      provider: 'openai',
+      configured: false,
+      oauthConfigured: false,
+    })
     expect(screen.getByRole('heading', { name: en.oauthChatGptSubscription })).toBeTruthy()
     const signIn = screen.getByRole('button', { name: en.oauthSignInChatGpt })
     fireEvent.click(screen.getByRole('button', { name: en.add }))
@@ -559,14 +566,12 @@ describe('ProviderEditor and ModelsSection OAuth integration', () => {
       expect(within(rowItem!).getByText(en.accountSignedIn)).toBeTruthy()
       expect(screen.getByText(en.oauthConnectedChatGpt)).toBeTruthy()
       expect(screen.getByRole('button', { name: en.oauthManageUsage })).toBeTruthy()
-      expect(slotSpy).toHaveBeenCalledWith(
-        'settings.models.provider-card.extras',
-        expect.objectContaining({
-          provider: expect.objectContaining({ provider: 'openai' }),
-          configured: true,
-          oauthConfigured: true,
-        }),
-      )
+      expect(slotCalls()).toContainEqual({
+        name: 'settings.models.provider-card.extras',
+        provider: 'openai',
+        configured: true,
+        oauthConfigured: true,
+      })
       expect(screen.getAllByTestId('provider-extras-slot').length).toBeGreaterThanOrEqual(2)
     })
   })

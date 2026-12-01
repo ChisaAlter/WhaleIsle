@@ -58,7 +58,11 @@ function makeOverlayProps(
 it('refreshes account state once on Settings entry and again only when switching into Models', () => {
   const refreshAccount = vi.fn(async () => undefined)
   const snapshot: AccountSnapshot = { view: signedOutView, details: undefined, avatar: undefined, failed: false, loginVisible: false }
-  const view = render(<DeepSeekAccountGlobalOverlay {...makeOverlayProps(snapshot, { open: false, sectionId: undefined }, { refreshAccount })} />)
+  const view = render(
+    <DeepSeekAccountGlobalOverlay
+      {...makeOverlayProps(snapshot, { open: false, sectionId: undefined }, { refreshAccount })}
+    />,
+  )
   expect(refreshAccount).not.toHaveBeenCalled()
 
   // Entering Settings triggers one refresh; re-renders inside the same section do not.
@@ -113,7 +117,14 @@ it('renders SignInDialog when loginVisible outside onboarding and wires feedback
   const showLogin = vi.fn()
   const openApiKeySettings = vi.fn()
   const contactUs = vi.fn()
-  const snapshot: AccountSnapshot = { view: signedOutView, details: undefined, avatar: undefined, failed: false, loginVisible: true, onboarding: false }
+  const snapshot: AccountSnapshot = {
+    view: signedOutView,
+    details: undefined,
+    avatar: undefined,
+    failed: false,
+    loginVisible: true,
+    onboarding: false,
+  }
 
   const view = render(
     <DeepSeekAccountGlobalOverlay
@@ -134,7 +145,11 @@ it('renders SignInDialog when loginVisible outside onboarding and wires feedback
   // Yield dialog ownership while onboarding owns the login dialog.
   view.rerender(
     <DeepSeekAccountGlobalOverlay
-      {...makeOverlayProps({ ...snapshot, onboarding: true }, { open: false, sectionId: undefined }, { showLogin, openApiKeySettings, contactUs })}
+      {...makeOverlayProps(
+        { ...snapshot, onboarding: true },
+        { open: false, sectionId: undefined },
+        { showLogin, openApiKeySettings, contactUs },
+      )}
     />,
   )
   expect(screen.queryByRole('dialog')).toBeNull()

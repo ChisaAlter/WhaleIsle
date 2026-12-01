@@ -88,7 +88,7 @@ it('registers account sign-in in a plain browser without the Desktop-only surfac
   }
 }, 60_000)
 
-it('registers account and sign-in UI through the DSHD shell preload without taking over primary launcher slots', async ({ start, mock }) => {
+it('registers account UI through the DSHD shell preload without taking over launcher slots', async ({ start, mock }) => {
   vi.stubGlobal('shell', { getConfig: vi.fn(), saveConfig: vi.fn() })
   const c = await start()
   expect(c.ctx.slots.entries('settings.launcher')).toHaveLength(0)
@@ -195,11 +195,10 @@ it('shares account actions across seats, publishes dialog ownership, and opens c
   expect(headerInjected.hooks.account).toBe(actions.hooks.account)
   expect(runtimeInjected.contactUs).toBe(actions.contactUs)
   expect(headerInjected.contactUs).toBe(actions.contactUs)
-  const settingsNav = c.ctx.get('settingsNavigation' as never) as { open(sectionId?: string): void } | undefined
-  if (settingsNav !== undefined) {
+  await vi.waitFor(() => {
     runtimeInjected.openApiKeySettings()
     expect(runtimeInjected.hooks.settingsNavigation.getSnapshot()).toEqual({ open: true, sectionId: 'models' })
-  }
+  })
   headerInjected.contactUs()
   const support = new URL(String(open.mock.calls.at(-1)![0]))
   expect(support.searchParams.get('prefill_uid')).toBe('account-user')

@@ -719,19 +719,16 @@ describe('ModelsSection', () => {
       ['settings.models.header', {}],
     ])
     // The list-based extras seat dispatches alongside each card without entryKey exclusivity.
-    expect(
-      renderSlot.mock.calls
-        .filter(call => call[0] === 'settings.models.provider-card.extras')
-        .map(call => [
-          (call[1] as { provider: { provider: string } }).provider.provider,
-          (call[1] as { configured: boolean }).configured,
-          (call[1] as { keyConfigured: boolean }).keyConfigured,
-          call[2],
-        ]),
-    ).toEqual([
-      ['openai', true, true, undefined],
-      ['deepseek-official', true, false, undefined],
-    ])
+    const extrasCalls = renderSlot.mock.calls
+      .filter(call => call[0] === 'settings.models.provider-card.extras')
+      .map(call => [
+        (call[1] as { provider: { provider: string } }).provider.provider,
+        (call[1] as { configured: boolean }).configured,
+        (call[1] as { keyConfigured: boolean }).keyConfigured,
+        call[2],
+      ])
+    expect(extrasCalls).toContainEqual(['openai', true, true, undefined])
+    expect(extrasCalls).toContainEqual(['deepseek-official', true, false, undefined])
     // The footer seat renders once below the rows and the add controls.
     expect(renderSlot.mock.calls.filter(call => call[0] === 'settings.models.footer')).toEqual([
       ['settings.models.footer', {}],

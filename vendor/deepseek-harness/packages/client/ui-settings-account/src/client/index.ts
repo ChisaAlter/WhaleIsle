@@ -59,7 +59,9 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap { 'settings.account': AccountKey }
 }
 
-type MaybeContextMethods = Partial<Pick<Context, 'get' | 'inject'>>
+type MaybeContextServices = Partial<Pick<Context, 'inject'>> & {
+  get?: (name: 'settingsNavigation') => SettingsNavigationServiceLike | undefined
+}
 
 interface SettingsNavigationServiceLike extends HostObservable<SettingsNavigationState> {
   open(sectionId?: string): void
@@ -80,7 +82,12 @@ export function apply(ctx: Context): void {
   const page = globalThis as Partial<Record<typeof CONTACT_CONFIG_GLOBAL, unknown>>
   const config = ContactConfig(page[CONTACT_CONFIG_GLOBAL] ?? {})
   let snapshot: AccountSnapshot = {
-    view: undefined, details: undefined, avatar: undefined, failed: false, loginVisible: false, desktopOnboardingVisible: automaticOnboarding,
+    view: undefined,
+    details: undefined,
+    avatar: undefined,
+    failed: false,
+    loginVisible: false,
+    desktopOnboardingVisible: automaticOnboarding,
   }
   // Desktop main opens the authorization page natively; a plain browser opens it in a tab it owns.
   const browser = new BrowserLogin(url => authorizeUrlWithTheme(url, ctx.theme.getTheme().active.colorScheme))
@@ -211,46 +218,39 @@ export function apply(ctx: Context): void {
       onClose(reason)
       if (reason === 'returned' && page === 'top-up') void refreshAfterReturn(refreshing, reRead)
     })
-  const readSettingsNavigation = (): SettingsNavigationServiceLike | undefined => {
-    const maybeCtx = ctx as MaybeContextMethods
-    if (typeof maybeCtx.get !== 'function') return undefined
-    // Cast the optional service name to `never` so Cordis resolves the typed `this[never]` overload instead of `any`.
-    return maybeCtx.get('settingsNavigation' as never) as SettingsNavigationServiceLike | undefined
+  const readSettingsNavigation = (host: MaybeContextServices): SettingsNavigationServiceLike | undefined => {
+    if (typeof host.get !== 'function') return undefined
+    return host.get('settingsNavigation')
   }
   let settingsNavSnapshot: SettingsNavigationState = CLOSED_SETTINGS_NAVIGATION
   const settingsNavListeners = new Set<() => void>()
   let detachSettingsNav: (() => void) | undefined
-  const syncSettingsNavigation = (): void => {
-    const next = readSettingsNavigation()?.getSnapshot() ?? CLOSED_SETTINGS_NAVIGATION
+  const syncSettingsNavigation = (service?: SettingsNavigationServiceLike): void => {
+    const next = service?.getSnapshot() ?? CLOSED_SETTINGS_NAVIGATION
     if (next.open === settingsNavSnapshot.open && next.sectionId === settingsNavSnapshot.sectionId) return
     settingsNavSnapshot = next
     for (const listener of settingsNavListeners) listener()
   }
-  const bindSettingsNavigation = (service: SettingsNavigationServiceLike | undefined): (() => void) | undefined => {
+  const bindSettingsNavigation = (service: SettingsNavigationServiceLike | undefined): (() => void) => {
     detachSettingsNav?.()
-    detachSettingsNav = service?.subscribe(syncSettingsNavigation)
-    syncSettingsNavigation()
-    if (detachSettingsNav === undefined) return undefined
+    detachSettingsNav = service?.subscribe(() => { syncSettingsNavigation(service) })
+    syncSettingsNavigation(service)
     return () => {
       detachSettingsNav?.()
       detachSettingsNav = undefined
       syncSettingsNavigation()
     }
   }
-  const maybeCtx = ctx as MaybeContextMethods
+  const maybeCtx: MaybeContextServices = ctx
   if (typeof maybeCtx.inject === 'function') {
-    maybeCtx.inject(['settingsNavigation' as never], (scope) => {
-      scope.effect(() => {
-        const maybeScope = scope as MaybeContextMethods
-        const service = typeof maybeScope.get === 'function'
-          ? maybeScope.get('settingsNavigation' as never) as SettingsNavigationServiceLike | undefined
-          : readSettingsNavigation()
-        return bindSettingsNavigation(service)
-      }, 'account: settings navigation bridge')
+    maybeCtx.inject(['settingsNavigation'], (scope) => {
+      scope.effect(
+        () => bindSettingsNavigation(readSettingsNavigation(scope)),
+        'account: settings navigation bridge',
+      )
     })
   } else {
-    const cleanup = bindSettingsNavigation(readSettingsNavigation())
-    if (cleanup !== undefined) ctx.effect(() => cleanup, 'account: settings navigation bridge')
+    ctx.effect(() => bindSettingsNavigation(readSettingsNavigation(ctx)), 'account: settings navigation bridge')
   }
   const settingsNavigationObservable: HostObservable<SettingsNavigationState> = {
     getSnapshot: () => settingsNavSnapshot,
@@ -265,7 +265,7 @@ export function apply(ctx: Context): void {
     ctx.remote.$on('deepseek-account/model-sign-in-required', listener)
   const openPlatformPage = nativePlatform === undefined ? undefined : platformPageOpener(refreshAccount)
   const openApiKeySettings = (): void => {
-    readSettingsNavigation()?.open('models')
+    readSettingsNavigation(ctx)?.open('models')
   }
   const operations: AccountSectionInjected = {
     avatarFailed: (value) => { avatar.failed(value) },

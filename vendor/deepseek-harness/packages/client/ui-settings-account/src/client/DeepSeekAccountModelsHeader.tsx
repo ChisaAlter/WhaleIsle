@@ -143,9 +143,9 @@ export function DeepSeekAccountModelsHeader({
     }
   }
 
-  const platformLink = (label: string, className: string) => (
+  const platformLink = (label: string, className: string | undefined) => (
     <a
-      className={className}
+      {...className === undefined ? {} : { className }}
       href={state?.links.usageUrl}
       aria-disabled={state === undefined}
       target="_blank"

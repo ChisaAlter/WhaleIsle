@@ -22,13 +22,15 @@ export function isAttemptActive(attempt: AccountView['attempt'] | undefined): at
     && ['initializing', 'waiting-browser', 'exchanging', 'committing'].includes(attempt.phase)
 }
 
+type ReadyAccountBalance = Extract<NonNullable<AccountDetails['balance']>, { status: 'ready' }>
+
 /**
  * Derive positive granted-balance wallets to display alongside the primary balance.
  * @param details - latest loaded account details, if available.
  * @returns non-zero bonus wallets and whether the bonus row should render.
  */
 export function selectBonusWallets(details: Partial<AccountDetails> | undefined): {
-  readonly wallets: readonly NonNullable<AccountDetails['balance']>['bonusWallets'][number][]
+  readonly wallets: readonly ReadyAccountBalance['bonusWallets'][number][]
   readonly showRow: boolean
 } {
   const wallets = details?.balance?.status === 'ready'

@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-/** DeepSeek account Models header: signed-out search billing prompt, signed-in balance, embedded Platform host, and sign-out confirmation. */
+/** DeepSeek account Models header: search billing prompt, balances, Platform host, and sign-out dialog. */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots'
-import type { AccountDetails, AccountUserId, AccountView, SignInAttemptId } from '@deepseek-ai/dsh-deepseek-account/types'
+import type { AccountDetails, AccountUserId, SignInAttemptId } from '@deepseek-ai/dsh-deepseek-account/types'
 import type { ThemeSnapshot } from '@deepseek-ai/dsh-client-ui-theme/client'
 import { DEFAULT_FONT_SIZES, DEFAULT_THEME_SETTINGS } from '@deepseek-ai/dsh-client-ui-theme/src/theme-settings.ts'
 import type { AccountSnapshot } from '../src/client/AccountSection.tsx'
