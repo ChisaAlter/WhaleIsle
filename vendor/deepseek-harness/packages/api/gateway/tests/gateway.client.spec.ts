@@ -717,6 +717,118 @@ describe('Client Remote transport readiness', () => {
     }
   })
 
+  it('suspends and restarts RemoteStreamMuxClient cleanly when rpc.open hot-switches across reconnects', async () => {
+    await withFakeWebSocket('https://harness.example', async () => {
+      FakeWebSocket.autoOpen = false
+      const call = vi.fn<ConnectionHandle['rpc']['call']>()
+      const rpc: {
+        call: ConnectionHandle['rpc']['call']
+        open?: ConnectionHandle['rpc']['open']
+      } = { call }
+      const generation = new GenerationHarness()
+      const liveGen: { snapshot: ConnectionGeneration | undefined } = {
+        snapshot: { id: 1, host: { home: '/local' } },
+      }
+      const start = vi.fn<ConnectionHandle['start']>(() => ({ stop: () => {} }))
+      const ctx = new Context()
+      await ctx.plugin(TypertRegistry)
+      ctx.provide('connection', {
+        interactions: 'answer',
+        openWebSocket: openConnectionWebSocket,
+        isLoopback: true,
+        generation: { getSnapshot: () => liveGen.snapshot, subscribe: () => () => {} },
+        state: { getSnapshot: () => undefined, subscribe: () => () => {} },
+        reconnect: () => {},
+        rpc,
+        registerGenerationSource: generation.register,
+        start,
+      } satisfies ConnectionHandle)
+      const client = ctx.plugin({ inject, apply })
+      await client
+      await ctx.remote.$mount({ package: '@fixture/hot-switch', descriptors: [streamDescriptor()] })
+
+      let cloudAbort: (() => void) | undefined
+      const cloudOpen = vi.fn<NonNullable<ConnectionHandle['rpc']['open']>>(
+        (_channel, _endpoint, _payload, signal) => (async function *(): AsyncGenerator<string> {
+          yield 'from-cloud'
+          await new Promise<void>((resolve, reject) => {
+            const onAbort = (): void => {
+              signal.removeEventListener('abort', onAbort)
+              resolve()
+            }
+            cloudAbort = () => {
+              signal.removeEventListener('abort', onAbort)
+              reject(new RemoteStreamCarrierError('cloud switched back'))
+            }
+            signal.addEventListener('abort', onAbort, { once: true })
+          })
+        })(),
+      )
+
+      const stream = ctx.remote.$stream<string>({
+        name: 'hot-switch',
+        open: signal => ctx.remote.probe.watch('topic', signal),
+        ended: () => new RemoteStreamCarrierError('hot-switch stream ended'),
+      })
+
+      try {
+        expect(FakeWebSocket.sockets).toHaveLength(1)
+        const ws1 = FakeWebSocket.sockets[0]!
+        ws1.open()
+
+        const iter = stream[Symbol.asyncIterator]()
+        const firstPending = iter.next()
+        await vi.waitFor(() => { expect(ws1.sent).toHaveLength(1) })
+        const open1 = JSON.parse(ws1.sent[0]!) as { streamId: string }
+        ws1.receive({ type: 'item', streamId: open1.streamId, value: 'from-ws-1' })
+        const first = await firstPending
+        expect(first.done).toBe(false)
+        if (!first.done) {
+          expect(first.value.value).toBe('from-ws-1')
+          first.value.accept()
+        }
+
+        // Switch rpc.open to an in-process opener and trigger reconnect: old WS suspends without maintain(),
+        // and the active stream reopens via rpc.open.
+        const secondPending = iter.next()
+        rpc.open = cloudOpen
+        start.mock.calls[0]![0].onReconnectRequested?.()
+        expect(ws1.closedWith).toContainEqual({ code: 4000, reason: 'carrier suspended' })
+        expect(FakeWebSocket.sockets).toHaveLength(1)
+        const second = await secondPending
+        expect(second.done).toBe(false)
+        if (!second.done) {
+          expect(second.value.value).toBe('from-cloud')
+          second.value.accept()
+        }
+        expect(cloudOpen).toHaveBeenCalledOnce()
+        expect(FakeWebSocket.sockets).toHaveLength(1)
+
+        // Reverse transition back to WebSocket carrier restarts RemoteStreamMuxClient cleanly.
+        const thirdPending = iter.next()
+        await vi.waitFor(() => { expect(cloudAbort).toBeDefined() })
+        rpc.open = undefined
+        start.mock.calls[0]![0].onReconnectRequested?.()
+        await vi.waitFor(() => { expect(FakeWebSocket.sockets).toHaveLength(2) })
+        cloudAbort?.()
+        const ws2 = FakeWebSocket.sockets[1]!
+        ws2.open()
+        await vi.waitFor(() => { expect(ws2.sent).toHaveLength(1) })
+        const open2 = JSON.parse(ws2.sent[0]!) as { streamId: string }
+        ws2.receive({ type: 'item', streamId: open2.streamId, value: 'from-ws-2' })
+        const third = await thirdPending
+        expect(third.done).toBe(false)
+        if (!third.done) {
+          expect(third.value.value).toBe('from-ws-2')
+          third.value.accept()
+        }
+      } finally {
+        await stream.dispose()
+        await client.dispose()
+      }
+    })
+  })
+
   it('starts after Loader settlement and stops the owned loop on disposal', async () => {
     const readiness = deferredReadiness()
     const { client, start, stop } = await loaderReadinessBench(readiness.promise)
@@ -3195,6 +3307,46 @@ describe('Remote stream client carrier lifecycle', () => {
       await client.close()
       await Promise.resolve()
       expect(FakeWebSocket.sockets).toHaveLength(2)
+    })
+  })
+
+  it('suspends active and candidate sockets with carrier error without restarting maintain', async () => {
+    await withFakeWebSocket('https://harness.example', async () => {
+      FakeWebSocket.autoOpen = false
+      const client = new RemoteStreamMuxClient()
+      expect(client.active).toBe(false)
+      client.start()
+      expect(client.active).toBe(true)
+
+      const candidate = FakeWebSocket.sockets[0]!
+      const waitingPending = client.open('feed/follow', {}, new AbortController().signal)[Symbol.asyncIterator]().next()
+      client.suspend()
+      expect(client.active).toBe(false)
+      expect(candidate.closedWith).toContainEqual({})
+      await expect(waitingPending).rejects.toMatchObject({
+        name: 'RemoteStreamCarrierError',
+        message: 'api gateway: Remote stream carrier suspended',
+      })
+      await Promise.resolve()
+      expect(FakeWebSocket.sockets).toHaveLength(1)
+
+      client.start()
+      expect(client.active).toBe(true)
+      await vi.waitFor(() => { expect(FakeWebSocket.sockets).toHaveLength(2) })
+      const openSocket = FakeWebSocket.sockets[1]!
+      openSocket.open()
+      const streamPending = client.open('feed/follow', {}, new AbortController().signal)[Symbol.asyncIterator]().next()
+      await vi.waitFor(() => { expect(openSocket.sent).toHaveLength(1) })
+      client.suspend()
+      expect(client.active).toBe(false)
+      expect(openSocket.closedWith).toContainEqual({ code: 4000, reason: 'carrier suspended' })
+      await expect(streamPending).rejects.toMatchObject({
+        name: 'RemoteStreamCarrierError',
+        message: 'api gateway: Remote stream carrier suspended',
+      })
+      await Promise.resolve()
+      expect(FakeWebSocket.sockets).toHaveLength(2)
+      await client.close()
     })
   })
 

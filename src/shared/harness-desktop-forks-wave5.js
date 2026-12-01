@@ -190,6 +190,43 @@ const WAVE5_FORK_FILE_MARKERS = [
       'dynamically tracks __DSH_TRANSPORT__ changes across reconnect() and preserves explicit transport',
     ],
   },
+  // Gateway RemoteStreamMuxClient suspend/restart & workspace-controller generation-change restart for Bug 8.
+  {
+    file: 'packages/api/gateway/src/client/stream-client.ts',
+    includes: [
+      'get active(): boolean',
+      'suspend(): void',
+      "'api gateway: Remote stream carrier suspended'",
+    ],
+  },
+  {
+    file: 'packages/api/gateway/src/client/index.ts',
+    includes: [
+      'if (this.streams.active) this.streams.reconnect()',
+      'else this.streams.start()',
+      'this.streams.suspend()',
+    ],
+  },
+  {
+    file: 'packages/api/gateway/tests/gateway.client.spec.ts',
+    includes: [
+      'suspends and restarts RemoteStreamMuxClient cleanly when rpc.open hot-switches across reconnects',
+      'suspends active and candidate sockets with carrier error without restarting maintain',
+    ],
+  },
+  {
+    file: 'packages/api/workspace-controller/src/client/index.ts',
+    includes: [
+      'workspace-controller.client.generation',
+      'control.restart()',
+    ],
+  },
+  {
+    file: 'packages/api/workspace-controller/tests/transport.client.spec.ts',
+    includes: [
+      'restarts workspace/follow and applies the replacement baseline on new Connection generation',
+    ],
+  },
 ];
 
 module.exports = { WAVE5_FORK_FILE_MARKERS };

@@ -144,6 +144,33 @@ describe('Workspace Controller Client apply', () => {
     expect(carrierFailure).toHaveBeenCalledOnce()
     expect(streamFailure).toHaveBeenCalledOnce()
   })
+
+  pluginTest('restarts workspace/follow and applies the replacement baseline on new Connection generation', async ({ mock, start }) => {
+    const client = await pluginClient(mock, start, followGenerations([
+      openStream([baseline('local-only')]),
+      openStream([baseline('cloud-mixed')]),
+    ]))
+    await vi.waitFor(() => {
+      expect(client.ctx.workspaces.list.getSnapshot()).toMatchObject({
+        phase: 'ready',
+        items: [{ workspaceId: 'local-only' }],
+      })
+    })
+    expect(client.connection.generation.getSnapshot()?.id).toBe(1)
+
+    client.connection.reconnect()
+    await vi.waitFor(() => {
+      expect(client.connection.generation.getSnapshot()?.id).toBe(2)
+    })
+    await vi.waitFor(() => {
+      expect(client.ctx.workspaces.list.getSnapshot()).toMatchObject({
+        phase: 'ready',
+        state: 'idle',
+        items: [{ workspaceId: 'cloud-mixed' }],
+      })
+    })
+    expect(streamStates(client.mock)).toEqual(['cancelled', 'open'])
+  })
 })
 
 describe('Workspace state stream', () => {
