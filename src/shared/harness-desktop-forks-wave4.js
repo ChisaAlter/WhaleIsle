@@ -70,6 +70,8 @@ const WAVE4_FORK_FILE_MARKERS = [
   { file: 'packages/test-support/client-runtime/src/assembly/remote-default-responses.ts', includes: ["'account/getState'"] },
   { file: 'packages/client/ui-settings-account/tests/account.client.spec.tsx', includes: ['refreshes the account when the menu opens', 'switches the launcher from sign-in to the stored account profile and sign-out'] },
   { file: 'packages/client/ui-settings-account/tests/apply.client.spec.ts', includes: ['re-reads account state in a coalesced refresh and publishes a stored session the watch missed', 'function pushAccount'] },
+  { file: 'packages/client/ui-settings-account/src/client/locales.ts', includes: ["signIn: 'Sign in to DeepSeek'", "signIn: '登录 DeepSeek 账号'", 'DeepSeek にログイン'] },
+  { file: 'packages/client/ui-settings-account/tests/expected/menu-signed-out-zh.txt', includes: ['登录 DeepSeek 账号'] },
   // DesktopUpdateIndicator stays a fixed 36x36 icon-only seat with full copy in its tooltip; upstream's inline label span overflows the 36px box.
   { file: 'packages/client/ui-settings-general/src/client/DesktopUpdateIndicator.tsx', includes: ['Render one fixed-size update action with complete localized status in its tooltip.', 'aria-label={label}'], excludes: ['>{label}</span>', 'css.progress'] },
   { file: 'packages/client/ui-settings-general/src/client/DesktopUpdateIndicator.module.css', includes: ['width: 36px;', 'height: 36px;'], excludes: ['.progress {'] },
