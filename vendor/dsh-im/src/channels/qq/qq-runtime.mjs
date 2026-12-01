@@ -5,6 +5,7 @@ import {
   connectionTestTargetUnavailable,
 } from '../shared/connection-test.mjs';
 import { getActiveBotOutboundBridge } from '../shared/bot-outbound-bridge.mjs';
+import { guardRuntimeStart } from '../shared/channel-ownership.mjs';
 import { t } from '../shared/i18n.mjs';
 import { createQqBridgeStatus, QqHarnessBridge } from './qq-bridge.mjs';
 
@@ -45,6 +46,10 @@ export class QqRuntime {
   #abortController = null;
   #runTask = null;
   #starting = null;
+  #ownership;
+  #ownershipStore;
+  #runtimeMode;
+  #instanceId;
 
   constructor({
     config,
@@ -52,6 +57,10 @@ export class QqRuntime {
     harness,
     state,
     outboundBridge,
+    ownership,
+    ownershipStore,
+    runtimeMode = 'local',
+    instanceId = null,
     logger = console,
     replyTimeoutMs = 600_000,
     connectTimeoutMs = 20_000,
@@ -66,6 +75,10 @@ export class QqRuntime {
     this.#harness = harness;
     this.#state = state;
     this.#outboundBridge = outboundBridge === undefined ? getActiveBotOutboundBridge() : outboundBridge;
+    this.#ownership = ownership;
+    this.#ownershipStore = ownershipStore ?? null;
+    this.#runtimeMode = runtimeMode;
+    this.#instanceId = instanceId;
     this.#logger = logger;
     this.#replyTimeoutMs = replyTimeoutMs;
     this.#connectTimeoutMs = connectTimeoutMs;
@@ -113,6 +126,17 @@ export class QqRuntime {
     this.#status.startedAt = new Date().toISOString();
     this.#status.qqConnectionState = 'connecting';
     this.#status.lastError = null;
+    await guardRuntimeStart({
+      channel: 'qq',
+      botId: this.#config.botId,
+      config: this.#config,
+      ownership: this.#ownership,
+      ownershipStore: this.#ownershipStore,
+      runtimeMode: this.#runtimeMode,
+      instanceId: this.#instanceId,
+      status: this.#status,
+      connectionStateKey: 'qqConnectionState',
+    });
     await this.#harness.ensureRunning();
     this.#status.harnessReachable = true;
 

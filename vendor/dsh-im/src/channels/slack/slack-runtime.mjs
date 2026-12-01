@@ -1,5 +1,6 @@
 import { splitMessageText } from '../shared/editable-message-stream.mjs';
 import { getActiveBotOutboundBridge } from '../shared/bot-outbound-bridge.mjs';
+import { guardRuntimeStart } from '../shared/channel-ownership.mjs';
 import { t } from '../shared/i18n.mjs';
 import { SlackApi } from './slack-api.mjs';
 import { createSlackBridgeStatus, SlackHarnessBridge } from './slack-bridge.mjs';
@@ -365,6 +366,10 @@ export class SlackRuntime {
   #generation = 0;
   #stopped = true;
   #starting = null;
+  #ownership;
+  #ownershipStore;
+  #runtimeMode;
+  #instanceId;
 
   constructor({
     config,
@@ -373,6 +378,10 @@ export class SlackRuntime {
     harness,
     state,
     outboundBridge,
+    ownership,
+    ownershipStore,
+    runtimeMode = 'local',
+    instanceId = null,
     logger = console,
     replyTimeoutMs = 600_000,
     connectTimeoutMs = 20_000,
@@ -389,6 +398,10 @@ export class SlackRuntime {
     this.#harness = harness;
     this.#state = state;
     this.#outboundBridge = outboundBridge === undefined ? getActiveBotOutboundBridge() : outboundBridge;
+    this.#ownership = ownership;
+    this.#ownershipStore = ownershipStore ?? null;
+    this.#runtimeMode = runtimeMode;
+    this.#instanceId = instanceId;
     this.#logger = logger;
     this.#replyTimeoutMs = replyTimeoutMs;
     this.#connectTimeoutMs = connectTimeoutMs;
@@ -425,6 +438,17 @@ export class SlackRuntime {
     this.#status.startedAt = new Date().toISOString();
     this.#status.connectionState = 'connecting';
     this.#status.lastError = null;
+    await guardRuntimeStart({
+      channel: 'slack',
+      botId: this.#config.botId,
+      config: this.#config,
+      ownership: this.#ownership,
+      ownershipStore: this.#ownershipStore,
+      runtimeMode: this.#runtimeMode,
+      instanceId: this.#instanceId,
+      status: this.#status,
+      connectionStateKey: 'connectionState',
+    });
     await this.#harness.ensureRunning();
     this.#status.harnessReachable = true;
     const controller = new AbortController();

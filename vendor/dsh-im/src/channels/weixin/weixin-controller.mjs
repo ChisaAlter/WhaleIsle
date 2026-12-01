@@ -6,6 +6,7 @@ import {
   WeixinApiError,
 } from './weixin-api.mjs';
 import { deriveWeixinBotIdentity, maskWeixinAccountId } from './config-store.mjs';
+import { ownershipSafeError } from '../shared/channel-ownership.mjs';
 import {
   connectionTestMessage,
   connectionTestTargetUnavailable,
@@ -164,7 +165,7 @@ export class WeixinController {
         } catch (error) {
           this.#errors.set(
             latest.botId,
-            safeAccountError('connection-failed', t('微信连接未就绪，插件会自动重试。')),
+            ownershipSafeError(error, 'connection-failed', t('微信连接未就绪，插件会自动重试。')),
           );
           this.#logger.warn?.(`[dsh-weixin] account ${latest.botId} failed to initialize:`, error);
         } finally {
@@ -276,7 +277,10 @@ export class WeixinController {
         await this.#startRuntime(config, token);
         this.#errors.delete(botId);
       } catch (error) {
-        this.#errors.set(botId, safeAccountError('connection-failed', t('微信连接仍未就绪，请稍后重试。')));
+        this.#errors.set(
+          botId,
+          ownershipSafeError(error, 'connection-failed', t('微信连接仍未就绪，请稍后重试。')),
+        );
         throw error;
       } finally {
         this.#touch();

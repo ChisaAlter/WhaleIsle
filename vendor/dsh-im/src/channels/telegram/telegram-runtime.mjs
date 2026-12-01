@@ -3,6 +3,7 @@ import { randomInt } from 'node:crypto';
 import { createEditableMessageStream, splitMessageText } from '../shared/editable-message-stream.mjs';
 import { createTextDeliveryBlock } from '../shared/semantic/delivery.mjs';
 import { getActiveBotOutboundBridge } from '../shared/bot-outbound-bridge.mjs';
+import { guardRuntimeStart } from '../shared/channel-ownership.mjs';
 import { t } from '../shared/i18n.mjs';
 import { COMMANDS_MENU_BUTTON, TelegramApi } from './telegram-api.mjs';
 import { createTelegramBridgeStatus, TelegramHarnessBridge } from './telegram-bridge.mjs';
@@ -673,6 +674,10 @@ export class TelegramRuntime {
   #abortController = null;
   #pollTask = null;
   #starting = null;
+  #ownership;
+  #ownershipStore;
+  #runtimeMode;
+  #instanceId;
 
   constructor({
     config,
@@ -680,6 +685,10 @@ export class TelegramRuntime {
     harness,
     state,
     outboundBridge,
+    ownership,
+    ownershipStore,
+    runtimeMode = 'local',
+    instanceId = null,
     logger = console,
     replyTimeoutMs = 600_000,
     createApi = (options) => new TelegramApi(options),
@@ -692,6 +701,10 @@ export class TelegramRuntime {
     this.#harness = harness;
     this.#state = state;
     this.#outboundBridge = outboundBridge === undefined ? getActiveBotOutboundBridge() : outboundBridge;
+    this.#ownership = ownership;
+    this.#ownershipStore = ownershipStore ?? null;
+    this.#runtimeMode = runtimeMode;
+    this.#instanceId = instanceId;
     this.#logger = logger;
     this.#replyTimeoutMs = replyTimeoutMs;
     this.#createApi = createApi;
@@ -727,6 +740,17 @@ export class TelegramRuntime {
     this.#status.startedAt = new Date().toISOString();
     this.#status.connectionState = 'connecting';
     this.#status.lastError = null;
+    await guardRuntimeStart({
+      channel: 'telegram',
+      botId: this.#config.botId,
+      config: this.#config,
+      ownership: this.#ownership,
+      ownershipStore: this.#ownershipStore,
+      runtimeMode: this.#runtimeMode,
+      instanceId: this.#instanceId,
+      status: this.#status,
+      connectionStateKey: 'connectionState',
+    });
     await this.#harness.ensureRunning();
     this.#status.harnessReachable = true;
 

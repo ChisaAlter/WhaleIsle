@@ -1,417 +1,148 @@
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
-import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
-import { t } from './i18n.mjs';
+import {
+  EMPTY_DOCUMENT,
+  MAX_PENDING_PAIRINGS,
+  OWNER_KEY_PATTERN,
+  PAIRING_TTL_MS,
+  SINGLE_OWNER_CHANNELS,
+  WHALE_RESTRICTED_COMMAND_PATTERN,
+  assertSupportedChannel,
+  attachImmutableSpeaker,
+  canonicalSenderId,
+  cleanDisplayName,
+  cleanString,
+  createSpeakerMetadata,
+  deriveOwnerSenderKey,
+  derivePairingRequestId,
+  errorCode,
+  formatSpeakerRpcId,
+  generatePairingCode,
+  isObjectRecord,
+  isSingleOwnerChannel,
+  isWhaleEnforcedForHarness,
+  isWhalePolicyEnforced,
+  isWhaleRestrictedCommand,
+  normalizeDocument,
+  normalizeSpeakerMetadata,
+  parseSpeakerFromRpcId,
+  publicOwner,
+  publicPending,
+  resolveLegacyOwnerCandidates,
+  whaleRestrictedCommandReply,
+} from './single-owner-policy.mjs';
+import {
+  createBotGateFacade,
+  matchesAnySenderId,
+  matchesOwner,
+  pruneExpiredPending,
+  resolveInboundDecision,
+  syncMigratedOwner,
+} from './single-owner-inbound.mjs';
 
-export const SINGLE_OWNER_CHANNELS = Object.freeze([
-  'weixin',
-  'whatsapp',
-  'telegram',
-  'feishu',
-  'qq',
-  'dingtalk',
-  'wecom',
-  'slack',
-  'discord',
-]);
-
-const CHANNEL_SET = new Set(SINGLE_OWNER_CHANNELS);
-
-export const PAIRING_TTL_MS = 60 * 60 * 1000;
-export const MAX_PENDING_PAIRINGS = 20;
-
-const PAIRING_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const PAIRING_CODE_LENGTH = 6;
-const OWNER_KEY_PATTERN = /^im_owner_[a-f0-9]{32}$/;
-const REQUEST_ID_PATTERN = /^im_pair_[a-f0-9]{32}$/;
-
-const VALID_ROLES = new Set(['owner', 'guest', 'none']);
-const VALID_CHATS = new Set(['private', 'group']);
-
-export const WHALE_RESTRICTED_COMMAND_PATTERN = /^\/(?:workspace|workspacelist|sessionlist|session|preset|presetlist|new)(?=$|\s)/iu;
-
-const EMPTY_DOCUMENT = Object.freeze({ version: 1, bots: Object.freeze({}) });
-
-function cleanString(value) {
-  return typeof value === 'string' && value.trim() ? value.trim() : null;
-}
-
-function cleanDisplayName(value, fallback = 'IM 用户') {
-  const cleaned = cleanString(value);
-  return (cleaned ?? t(fallback)).replace(/[\r\n\t]+/g, ' ').slice(0, 80);
-}
-
-function assertSupportedChannel(channel) {
-  if (typeof channel !== 'string' || !CHANNEL_SET.has(channel)) {
-    throw new TypeError(`Unsupported single-owner IM channel: ${String(channel)}`);
-  }
-}
-
-export function isSingleOwnerChannel(channel) {
-  return typeof channel === 'string' && CHANNEL_SET.has(channel);
-}
-
-export function deriveOwnerSenderKey() {
-  return `im_owner_${randomUUID().replaceAll('-', '')}`;
-}
-
-export function derivePairingRequestId() {
-  return `im_pair_${randomUUID().replaceAll('-', '')}`;
-}
-
-export function generatePairingCode() {
-  let code = '';
-  for (let i = 0; i < PAIRING_CODE_LENGTH; i += 1) {
-    code += PAIRING_CODE_ALPHABET[randomInt(0, PAIRING_CODE_ALPHABET.length)];
-  }
-  return code;
-}
-
-export function isWhaleRestrictedCommand(text) {
-  return typeof text === 'string' && WHALE_RESTRICTED_COMMAND_PATTERN.test(text.trim());
-}
-
-export function whaleRestrictedCommandReply(text = '') {
-  const normalized = typeof text === 'string' ? text.trim().toLowerCase() : '';
-  if (/^\/new(?=$|\s)/u.test(normalized)) {
-    return t('鲸鱼娘只有一条常驻对话，继续发送消息即可。');
-  }
-  return t('鲸鱼娘单人私人助理模式下，IM 仅支持直接对话与基础控制，不支持通过斜杠命令切换工作区、会话或预设，请在桌面端设置中调整。');
-}
-
-export function createSpeakerMetadata({ role = 'none', chat = 'private' } = {}) {
-  const safeRole = VALID_ROLES.has(role) ? role : 'none';
-  const safeChat = VALID_CHATS.has(chat) ? chat : 'private';
-  return Object.freeze({ role: safeRole, chat: safeChat });
-}
-
-export function normalizeSpeakerMetadata(speaker) {
-  if (!speaker || typeof speaker !== 'object') return null;
-  if (!VALID_ROLES.has(speaker.role) || !VALID_CHATS.has(speaker.chat)) return null;
-  return Object.freeze({ role: speaker.role, chat: speaker.chat });
-}
-
-const ROLE_RANK = Object.freeze({ none: 0, guest: 1, owner: 2 });
+export {
+  MAX_PENDING_PAIRINGS,
+  PAIRING_TTL_MS,
+  SINGLE_OWNER_CHANNELS,
+  WHALE_RESTRICTED_COMMAND_PATTERN,
+  attachImmutableSpeaker,
+  createSpeakerMetadata,
+  deriveOwnerSenderKey,
+  derivePairingRequestId,
+  formatSpeakerRpcId,
+  generatePairingCode,
+  isSingleOwnerChannel,
+  isWhaleEnforcedForHarness,
+  isWhalePolicyEnforced,
+  isWhaleRestrictedCommand,
+  normalizeSpeakerMetadata,
+  parseSpeakerFromRpcId,
+  resolveLegacyOwnerCandidates,
+  whaleRestrictedCommandReply,
+};
 
 /**
- * Attach irreversible speaker taint metadata to an inbound message or options
- * object. Once stamped, a lower-trust role cannot be upgraded in place.
+ * @typedef {import('./single-owner-policy.mjs').BotGateRecord} BotGateRecord
+ * @typedef {import('./single-owner-policy.mjs').PolicyOverrideOptions} PolicyOverrideOptions
+ * @typedef {import('./single-owner-policy.mjs').PublicOwner} PublicOwner
+ * @typedef {import('./single-owner-policy.mjs').PublicPending} PublicPending
+ * @typedef {import('./single-owner-policy.mjs').SingleOwnerDocument} SingleOwnerDocument
+ * @typedef {import('./single-owner-policy.mjs').StoredOwner} StoredOwner
+ * @typedef {import('./single-owner-inbound.mjs').BotGatePublicStatus} BotGatePublicStatus
+ * @typedef {import('./single-owner-inbound.mjs').InboundEvaluationResult} InboundEvaluationResult
  */
-export function attachImmutableSpeaker(target, speaker) {
-  if (!target || typeof target !== 'object') return target;
-  const next = createSpeakerMetadata(speaker);
-  const existing = normalizeSpeakerMetadata(target.speaker);
-  if (existing && ROLE_RANK[next.role] > ROLE_RANK[existing.role]) {
-    throw new Error(`Refusing to upgrade immutable speaker role from ${existing.role} to ${next.role}`);
-  }
-  const existingDescriptor = Object.getOwnPropertyDescriptor(target, 'speaker');
-  if (existingDescriptor && existingDescriptor.configurable === false) {
-    return target;
-  }
-  Object.defineProperty(target, 'speaker', {
-    value: next,
-    writable: false,
-    configurable: false,
-    enumerable: true,
-  });
-  return target;
-}
-
-export function formatSpeakerRpcId(prefix, speaker, uuid = randomUUID()) {
-  const safePrefix = cleanString(prefix) ?? 'im';
-  const normalized = normalizeSpeakerMetadata(speaker);
-  if (!normalized) return `${safePrefix}-${uuid}`;
-  return `${safePrefix}-${normalized.role}-${normalized.chat}-${uuid}`;
-}
-
-export function parseSpeakerFromRpcId(rpcId) {
-  if (typeof rpcId !== 'string' || !rpcId) return null;
-  const match = /^[a-z0-9_]+-(owner|guest|none)-(private|group)-[a-f0-9-]+$/i.exec(rpcId.trim());
-  if (!match) return null;
-  return createSpeakerMetadata({
-    role: match[1].toLowerCase(),
-    chat: match[2].toLowerCase(),
-  });
-}
-
-function readWhalePolicy(home = process.env.DSH_HOME) {
-  let enabled = true;
-  let imDefault = false;
-  if (typeof home === 'string' && home) {
-    try {
-      const cfg = JSON.parse(readFileSync(join(dirname(home), 'config.json'), 'utf8'));
-      enabled = cfg?.whaleAssistantEnabled !== false;
-    } catch (error) {
-      if (error?.code !== 'ENOENT') enabled = true;
-    }
-    try {
-      const settings = JSON.parse(readFileSync(join(home, 'data', 'whale', 'settings.json'), 'utf8'));
-      imDefault = settings?.imDefault === true;
-    } catch (error) {
-      if (error?.code !== 'ENOENT') imDefault = false;
-    }
-  }
-  return { enabled, imDefault };
-}
-
-const WHALE_MANAGED_PRESETS = new Set(['whale-girl', 'dsh-bot', 'dsh-bot-worker']);
 
 /**
- * Determine whether a bot is subject to Whale single-owner private-assistant
- * enforcement. Bots explicitly bound to a non-whale-girl / non-dsh-bot preset
- * retain their original channel policy.
+ * @typedef {Object} OwnerChangeEvent
+ * @property {'approve' | 'revoke'} action
+ * @property {string} channel
+ * @property {string} botId
+ * @property {string | undefined} [platformUserId]
+ * @property {string | null} senderKey
  */
-export function isWhalePolicyEnforced({ preset = null, home = process.env.DSH_HOME } = {}) {
-  const normalizedPreset = cleanString(preset);
-  if (normalizedPreset && !WHALE_MANAGED_PRESETS.has(normalizedPreset)) return false;
-  if (WHALE_MANAGED_PRESETS.has(normalizedPreset)) return true;
-  const { enabled, imDefault } = readWhalePolicy(home);
-  return enabled && imDefault;
-}
-
-export async function isWhaleEnforcedForHarness(harness, { home } = {}) {
-  if (typeof harness?.accessGate?.isWhaleEnforced === 'function') {
-    return harness.accessGate.isWhaleEnforced(harness);
-  }
-  let preset = null;
-  if (typeof harness?.agentPresetSettings === 'function') {
-    try {
-      preset = (await harness.agentPresetSettings())?.agentPreset ?? null;
-    } catch {
-      preset = null;
-    }
-  }
-  return isWhalePolicyEnforced({ preset, home: home ?? process.env.DSH_HOME });
-}
-
-function normalizeWhatsappComparableId(value) {
-  const cleaned = cleanString(value);
-  if (!cleaned) return null;
-  if (cleaned === '*') return '*';
-  const stripped = cleaned.toLowerCase().replace(/^\+/, '');
-  const atIndex = stripped.indexOf('@');
-  const local = atIndex >= 0 ? stripped.slice(0, atIndex) : stripped;
-  const colonIndex = local.indexOf(':');
-  const digits = colonIndex >= 0 ? local.slice(0, colonIndex) : local;
-  return digits || stripped;
-}
-
-function canonicalSenderId(channel, value) {
-  const cleaned = cleanString(value);
-  if (!cleaned) return null;
-  if (cleaned === '*') return '*';
-  if (channel === 'whatsapp') return normalizeWhatsappComparableId(cleaned);
-  return cleaned;
-}
-
-/**
- * Extract legacy allowlist candidates for smooth single-owner migration.
- * - Exactly 1 explicit non-'*' ID -> smooth auto-upgrade as sole owner.
- * - '*', multiple IDs, or empty -> fail-closed (singleCandidate: null).
- */
-export function resolveLegacyOwnerCandidates(channel, botConfig = {}) {
-  assertSupportedChannel(channel);
-  const config = botConfig && typeof botConfig === 'object' ? botConfig : {};
-  const raw = [];
-  let hadWildcard = false;
-
-  const pushCandidate = (value) => {
-    const id = cleanString(value);
-    if (!id) return;
-    if (id === '*') {
-      hadWildcard = true;
-      return;
-    }
-    raw.push(id);
-  };
-
-  if (channel === 'weixin') {
-    pushCandidate(config.ownerUserId);
-  } else if (channel === 'feishu') {
-    const list = Array.isArray(config.ownerOpenIds)
-      ? config.ownerOpenIds
-      : (config.ownerOpenId ? [config.ownerOpenId] : []);
-    for (const entry of list) pushCandidate(entry);
-  } else if (channel === 'qq') {
-    pushCandidate(config.ownerUserOpenid);
-  } else if (channel === 'dingtalk') {
-    const entries = Array.isArray(config.approvedSenders)
-      ? config.approvedSenders
-      : (config.approvedSenders instanceof Set ? [...config.approvedSenders] : []);
-    for (const entry of entries) {
-      pushCandidate(typeof entry === 'string' ? entry : entry?.staffId);
-    }
-  } else if (channel === 'telegram') {
-    const mode = cleanString(config.accessMode) ?? 'compatible';
-    if (mode === 'private-allowlist' && Array.isArray(config.allowedUsers)) {
-      for (const entry of config.allowedUsers) pushCandidate(String(entry));
-    } else if (mode === 'compatible') {
-      hadWildcard = true;
-    }
-  } else if (channel === 'whatsapp') {
-    const mode = cleanString(config.accessMode) ?? 'self-only';
-    if (mode === 'open') {
-      hadWildcard = true;
-    } else if (mode === 'self-only') {
-      pushCandidate(config.accountJid);
-    } else if (mode === 'private-allowlist' && Array.isArray(config.allowedNumbers)) {
-      for (const entry of config.allowedNumbers) pushCandidate(entry);
-    }
-  } else {
-    // wecom, slack, discord have no legacy allowlist unless explicitly provided.
-    const explicit = Array.isArray(config.allowedSenders)
-      ? config.allowedSenders
-      : (config.ownerUserId ? [config.ownerUserId] : []);
-    for (const entry of explicit) pushCandidate(entry);
-  }
-
-  const deduped = [];
-  const seen = new Set();
-  for (const id of raw) {
-    const comparable = canonicalSenderId(channel, id);
-    if (!comparable || comparable === '*') {
-      hadWildcard = true;
-      continue;
-    }
-    if (!seen.has(comparable)) {
-      seen.add(comparable);
-      deduped.push(id);
-    }
-  }
-  const singleCandidate = !hadWildcard && deduped.length === 1 ? deduped[0] : null;
-  return Object.freeze({
-    candidates: Object.freeze(deduped),
-    hadWildcard,
-    singleCandidate,
-  });
-}
-
-function publicOwner(owner) {
-  if (!owner) return null;
-  return Object.freeze({
-    senderKey: owner.senderKey,
-    displayName: owner.displayName,
-    pairedAt: owner.pairedAt,
-    source: owner.source,
-  });
-}
-
-function publicPending(entry) {
-  return Object.freeze({
-    requestId: entry.requestId,
-    code: entry.code,
-    displayName: entry.displayName,
-    requestedAt: entry.requestedAt,
-    lastSeenAt: entry.lastSeenAt,
-    expiresAt: entry.expiresAt,
-  });
-}
-
-function normalizeStoredOwner(value) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const senderKey = cleanString(value.senderKey);
-  const platformUserId = cleanString(value.platformUserId);
-  if (!senderKey || !OWNER_KEY_PATTERN.test(senderKey) || !platformUserId || platformUserId === '*') {
-    return null;
-  }
-  return {
-    senderKey,
-    platformUserId,
-    displayName: cleanDisplayName(value.displayName, '已配对主人'),
-    pairedAt: cleanString(value.pairedAt) ?? new Date().toISOString(),
-    source: ['migrated', 'paired', 'manual'].includes(value.source) ? value.source : 'paired',
-  };
-}
-
-function normalizeStoredPending(value) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const requestId = cleanString(value.requestId);
-  const code = cleanString(value.code)?.toUpperCase();
-  const platformUserId = cleanString(value.platformUserId);
-  const requestedAt = cleanString(value.requestedAt);
-  const lastSeenAt = cleanString(value.lastSeenAt) ?? requestedAt;
-  const expiresAt = cleanString(value.expiresAt);
-  if (!requestId || !REQUEST_ID_PATTERN.test(requestId) || !code
-    || !platformUserId || platformUserId === '*' || !requestedAt || !expiresAt) {
-    return null;
-  }
-  return {
-    requestId,
-    code,
-    platformUserId,
-    displayName: cleanDisplayName(value.displayName),
-    requestedAt,
-    lastSeenAt,
-    expiresAt,
-  };
-}
-
-function normalizeDocument(value) {
-  if (!value || value.version !== 1 || !value.bots || typeof value.bots !== 'object' || Array.isArray(value.bots)) {
-    return structuredClone(EMPTY_DOCUMENT);
-  }
-  const bots = {};
-  for (const [key, entry] of Object.entries(value.bots)) {
-    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
-    const channel = cleanString(entry.channel);
-    const botId = cleanString(entry.botId);
-    if (!channel || !CHANNEL_SET.has(channel) || !botId) continue;
-    const owner = normalizeStoredOwner(entry.owner);
-    const pending = Array.isArray(entry.pending)
-      ? entry.pending.map(normalizeStoredPending).filter(Boolean).slice(0, MAX_PENDING_PAIRINGS)
-      : [];
-    bots[key] = {
-      channel,
-      botId,
-      owner,
-      revoked: entry.revoked === true,
-      pending,
-    };
-  }
-  return { version: 1, bots };
-}
-
-function pairingGuideText(code) {
-  return t(
-    '此机器人已启用单人私人助理模式，尚未绑定唯一主人。请在桌面端「IM机器人」设置中核对并确认配对码 {code}（1 小时内有效）。',
-    { code },
-  );
-}
 
 /**
  * Centralized single-owner private-assistant access gate and cross-channel
  * pending-pairing store for all 9 IM channels (excluding AI Office Connector).
  */
 export class SingleOwnerAccessGate {
+  /** @type {string | null} */
   #path;
+  /** @type {number} */
   #ttlMs;
+  /** @type {number} */
   #maxPending;
+  /** @type {() => number} */
   #clock;
+  /** @type {string | undefined} */
   #defaultHome;
+  /** @type {PolicyOverrideOptions} */
+  #policyOptions;
+  /** @type {SingleOwnerDocument} */
   #state = structuredClone(EMPTY_DOCUMENT);
+  /** @type {Promise<void>} */
   #writeQueue = Promise.resolve();
+  /** @type {Set<(event: OwnerChangeEvent) => unknown>} */
   #ownerListeners = new Set();
+  /** @type {Map<string, string>} */
   #migratedKeys = new Map();
+  /** @type {Map<string, () => unknown>} */
   #botConfigSources = new Map();
 
-  constructor({
-    path = null,
-    ttlMs = PAIRING_TTL_MS,
-    maxPending = MAX_PENDING_PAIRINGS,
-    clock = () => Date.now(),
-    home,
-  } = {}) {
-    this.#path = cleanString(path);
-    this.#ttlMs = Number.isFinite(ttlMs) && ttlMs > 0 ? Math.floor(ttlMs) : PAIRING_TTL_MS;
+  /**
+   * @param {PolicyOverrideOptions & {
+   *   path?: string | null,
+   *   ttlMs?: number,
+   *   maxPending?: number,
+   *   clock?: () => number,
+   *   home?: string | undefined,
+   * }} [options]
+   */
+  constructor(options = {}) {
+    const ttl = options.ttlMs ?? PAIRING_TTL_MS;
+    const maxPending = options.maxPending ?? MAX_PENDING_PAIRINGS;
+    this.#path = cleanString(options.path);
+    this.#ttlMs = Number.isFinite(ttl) && ttl > 0 ? Math.floor(ttl) : PAIRING_TTL_MS;
     this.#maxPending = Number.isInteger(maxPending) && maxPending > 0
       ? maxPending
       : MAX_PENDING_PAIRINGS;
-    this.#clock = typeof clock === 'function' ? clock : () => Date.now();
-    this.#defaultHome = home;
+    this.#clock = typeof options.clock === 'function' ? options.clock : () => Date.now();
+    this.#defaultHome = options.home;
+    this.#policyOptions = {
+      whaleAssistantEnabled: options.whaleAssistantEnabled,
+      config: options.config,
+      env: options.env,
+      cloudIsolatedHome: options.cloudIsolatedHome,
+    };
   }
 
+  /**
+   * @param {string} channel
+   * @param {(() => unknown) | null | undefined} listBotConfigs
+   * @returns {() => void}
+   */
   registerBotConfigSource(channel, listBotConfigs) {
     assertSupportedChannel(channel);
     if (typeof listBotConfigs !== 'function') {
@@ -426,6 +157,13 @@ export class SingleOwnerAccessGate {
     };
   }
 
+  /**
+   * @param {string} channel
+   * @param {string} botId
+   * @param {string} candidateId
+   * @param {string | null} [existingKey]
+   * @returns {string}
+   */
   #stableMigratedKey(channel, botId, candidateId, existingKey = null) {
     const comparable = canonicalSenderId(channel, candidateId) ?? candidateId;
     const cacheKey = `${channel}:${botId}:${comparable}`;
@@ -433,42 +171,54 @@ export class SingleOwnerAccessGate {
       this.#migratedKeys.set(cacheKey, existingKey);
       return existingKey;
     }
-    if (!this.#migratedKeys.has(cacheKey)) {
-      this.#migratedKeys.set(cacheKey, deriveOwnerSenderKey());
-    }
-    return this.#migratedKeys.get(cacheKey);
+    const existing = this.#migratedKeys.get(cacheKey);
+    if (existing) return existing;
+    const created = deriveOwnerSenderKey();
+    this.#migratedKeys.set(cacheKey, created);
+    return created;
   }
 
+  /**
+   * @param {string} channel
+   * @param {string | null} botId
+   * @returns {Record<string, unknown> | undefined}
+   */
   #lookupRegisteredBotConfig(channel, botId) {
     const listFn = this.#botConfigSources.get(channel);
-    if (typeof listFn !== 'function') return undefined;
-    try {
-      const rows = listFn();
-      if (!Array.isArray(rows)) return undefined;
-      return rows.find((row) => cleanString(row?.botId ?? row?.id) === botId);
-    } catch {
-      return undefined;
-    }
+    const rows = typeof listFn === 'function' ? safeCallRows(listFn) : null;
+    if (!rows) return undefined;
+    const found = rows.find((row) => isObjectRecord(row) && cleanString(row.botId ?? row.id) === botId);
+    return isObjectRecord(found) ? found : undefined;
   }
 
+  /**
+   * @param {(event: OwnerChangeEvent) => unknown} listener
+   * @returns {() => boolean}
+   */
   onOwnerChange(listener) {
     if (typeof listener !== 'function') throw new TypeError('listener must be a function');
     this.#ownerListeners.add(listener);
     return () => this.#ownerListeners.delete(listener);
   }
 
+  /** @returns {Promise<this>} */
   async load() {
     if (!this.#path) return this;
     try {
       const raw = JSON.parse(await readFile(this.#path, 'utf8'));
       this.#state = normalizeDocument(raw);
     } catch (error) {
-      if (error?.code !== 'ENOENT') throw error;
+      if (errorCode(error) !== 'ENOENT') throw error;
       this.#state = structuredClone(EMPTY_DOCUMENT);
     }
     return this;
   }
 
+  /**
+   * @param {unknown} channel
+   * @param {unknown} botId
+   * @returns {string}
+   */
   botKey(channel, botId) {
     assertSupportedChannel(channel);
     const id = cleanString(botId);
@@ -476,16 +226,37 @@ export class SingleOwnerAccessGate {
     return `${channel}:${id}`;
   }
 
-  isWhaleEnforced({ preset = null, home = this.#defaultHome ?? process.env.DSH_HOME } = {}) {
-    return isWhalePolicyEnforced({ preset, home });
+  /**
+   * @param {PolicyOverrideOptions & { preset?: string | null, home?: string | undefined }} [options]
+   * @returns {boolean}
+   */
+  isWhaleEnforced(options = {}) {
+    return isWhalePolicyEnforced({
+      preset: options.preset ?? null,
+      home: options.home !== undefined ? options.home : (this.#defaultHome ?? process.env.DSH_HOME),
+      whaleAssistantEnabled: options.whaleAssistantEnabled !== undefined
+        ? options.whaleAssistantEnabled
+        : this.#policyOptions.whaleAssistantEnabled,
+      config: options.config !== undefined ? options.config : this.#policyOptions.config,
+      env: options.env !== undefined ? options.env : this.#policyOptions.env,
+      cloudIsolatedHome: options.cloudIsolatedHome !== undefined
+        ? options.cloudIsolatedHome
+        : this.#policyOptions.cloudIsolatedHome,
+    });
   }
 
+  /**
+   * @param {string} channel
+   * @param {unknown} botId
+   * @returns {BotGateRecord}
+   */
   #ensureRecord(channel, botId) {
     const key = this.botKey(channel, botId);
+    const id = cleanString(botId) ?? '';
     if (!this.#state.bots[key]) {
       this.#state.bots[key] = {
         channel,
-        botId: cleanString(botId),
+        botId: id,
         owner: null,
         revoked: false,
         pending: [],
@@ -494,92 +265,67 @@ export class SingleOwnerAccessGate {
     return this.#state.bots[key];
   }
 
-  #pruneExpired(record, nowMs) {
-    const before = record.pending.length;
-    record.pending = record.pending.filter((entry) => {
-      const exp = Date.parse(entry.expiresAt);
-      return Number.isFinite(exp) && exp > nowMs;
-    });
-    return record.pending.length !== before;
-  }
-
-  #syncMigratedOwner(record, channel, botConfig, nowMs) {
-    // Explicit paired/manual owners or explicit revocations are authoritative
-    // and never overwritten by legacy config.
-    if (record.revoked) return false;
-    if (record.owner && record.owner.source !== 'migrated') return false;
-    if (!botConfig || typeof botConfig !== 'object') return false;
-
-    const legacy = resolveLegacyOwnerCandidates(channel, botConfig);
-    if (!legacy.singleCandidate) {
-      if (record.owner?.source === 'migrated') {
-        record.owner = null;
-        return true;
-      }
-      return false;
-    }
-    const existingComparable = record.owner
-      ? canonicalSenderId(channel, record.owner.platformUserId)
-      : null;
-    const candidateComparable = canonicalSenderId(channel, legacy.singleCandidate);
-    if (existingComparable && existingComparable === candidateComparable) return false;
-
-    record.owner = {
-      senderKey: this.#stableMigratedKey(channel, record.botId, legacy.singleCandidate, record.owner?.senderKey),
-      platformUserId: legacy.singleCandidate,
-      displayName: cleanDisplayName(botConfig.ownerDisplayName, '已迁移主人'),
-      pairedAt: new Date(nowMs).toISOString(),
-      source: 'migrated',
-    };
-    record.pending = [];
-    return true;
-  }
-
-  #matchesOwner(channel, owner, senderId) {
-    if (!owner || !owner.platformUserId || owner.platformUserId === '*') return false;
-    const ownerComparable = canonicalSenderId(channel, owner.platformUserId);
-    const senderComparable = canonicalSenderId(channel, senderId);
-    if (!ownerComparable || !senderComparable || ownerComparable === '*' || senderComparable === '*') {
-      return false;
-    }
-    return ownerComparable === senderComparable;
-  }
-
-  /** Fast check of whether senderId is the sole owner of this bot. Never allows '*'. */
-  isOwner({ channel, botId, botConfig, senderId, now = this.#clock() } = {}) {
+  /** Fast check of whether senderId is the sole owner of this bot. Never allows '*'.
+   *
+   * @param {{
+   *   channel?: string,
+   *   botId?: string,
+   *   botConfig?: Record<string, unknown> | null,
+   *   senderId?: unknown,
+   *   now?: number,
+   * }} [options]
+   * @returns {boolean}
+   */
+  isOwner(options = {}) {
+    const channel = options.channel;
     assertSupportedChannel(channel);
-    const normalizedSender = cleanString(senderId);
+    const normalizedSender = cleanString(options.senderId);
     if (!normalizedSender || normalizedSender === '*') return false;
-    const key = this.botKey(channel, botId);
-    const record = this.#state.bots[key]
-      ?? { channel, botId: cleanString(botId), owner: null, revoked: false, pending: [] };
-    if (record.revoked) return false;
-    if (record.owner && record.owner.source !== 'migrated') {
-      return this.#matchesOwner(channel, record.owner, normalizedSender);
+    const key = this.botKey(channel, options.botId);
+    const record = this.#state.bots[key];
+    if (record?.revoked) return false;
+    if (record?.owner && record.owner.source !== 'migrated') {
+      return matchesOwner(channel, record.owner, normalizedSender);
     }
-    if (botConfig && typeof botConfig === 'object') {
-      const legacy = resolveLegacyOwnerCandidates(channel, botConfig);
+    if (isObjectRecord(options.botConfig)) {
+      const legacy = resolveLegacyOwnerCandidates(channel, options.botConfig);
       if (!legacy.singleCandidate) return false;
-      return this.#matchesOwner(channel, { platformUserId: legacy.singleCandidate }, normalizedSender);
+      return matchesOwner(channel, { platformUserId: legacy.singleCandidate }, normalizedSender);
     }
-    return this.#matchesOwner(channel, record.owner, normalizedSender);
+    return matchesOwner(channel, record?.owner, normalizedSender);
   }
 
-  async evaluateInbound({
-    channel,
-    botId,
-    botConfig,
-    senderId,
-    senderAlternateIds = [],
-    displayName,
-    chatType = 'private',
-    preset = null,
-    home = this.#defaultHome ?? process.env.DSH_HOME,
-    now = this.#clock(),
-  }) {
+  /**
+   * @param {{
+   *   channel: string,
+   *   botId: string,
+   *   botConfig?: Record<string, unknown> | null,
+   *   senderId?: unknown,
+   *   senderAlternateIds?: unknown[],
+   *   displayName?: unknown,
+   *   chatType?: string,
+   *   preset?: string | null,
+   *   home?: string | undefined,
+   *   whaleAssistantEnabled?: boolean,
+   *   config?: { whaleAssistantEnabled?: unknown } | null,
+   *   env?: Record<string, string | undefined> | NodeJS.ProcessEnv,
+   *   cloudIsolatedHome?: boolean,
+   *   now?: number,
+   * }} params
+   * @returns {Promise<Readonly<InboundEvaluationResult>>}
+   */
+  async evaluateInbound(params) {
+    const channel = params.channel;
     assertSupportedChannel(channel);
-    const chat = chatType === 'group' ? 'group' : 'private';
-    const enforced = this.isWhaleEnforced({ preset, home });
+    const chat = params.chatType === 'group' ? 'group' : 'private';
+    const enforced = this.isWhaleEnforced({
+      preset: params.preset ?? null,
+      home: params.home ?? this.#defaultHome ?? process.env.DSH_HOME,
+      ...(params.whaleAssistantEnabled !== undefined ? { whaleAssistantEnabled: params.whaleAssistantEnabled } : {}),
+      ...(params.config !== undefined ? { config: params.config } : {}),
+      ...(params.env !== undefined ? { env: params.env } : {}),
+      ...(params.cloudIsolatedHome !== undefined ? { cloudIsolatedHome: params.cloudIsolatedHome } : {}),
+    });
     if (!enforced) {
       return Object.freeze({
         enforced: false,
@@ -590,7 +336,7 @@ export class SingleOwnerAccessGate {
       });
     }
 
-    const normalizedSender = cleanString(senderId);
+    const normalizedSender = cleanString(params.senderId);
     if (!normalizedSender || normalizedSender === '*') {
       return Object.freeze({
         enforced: true,
@@ -601,122 +347,49 @@ export class SingleOwnerAccessGate {
       });
     }
 
-    const record = this.#ensureRecord(channel, botId);
-    let dirty = this.#pruneExpired(record, now);
-    if (this.#syncMigratedOwner(record, channel, botConfig, now)) dirty = true;
+    const now = params.now ?? this.#clock();
+    const record = this.#ensureRecord(channel, params.botId);
+    let dirty = pruneExpiredPending(record, now);
+    const synced = syncMigratedOwner(
+      record,
+      channel,
+      params.botConfig,
+      now,
+      (candidateId, existingKey) => this.#stableMigratedKey(channel, record.botId, candidateId, existingKey),
+    );
+    if (synced) dirty = true;
 
-    const candidateSenderIds = [
+    const matchedOwner = matchesAnySenderId(channel, record.owner, normalizedSender, params.senderAlternateIds);
+    return resolveInboundDecision({
+      record,
+      channel,
+      chat,
+      matchedOwner,
       normalizedSender,
-      ...(Array.isArray(senderAlternateIds) ? senderAlternateIds.map(cleanString).filter(Boolean) : []),
-    ];
-    const matchedOwner = candidateSenderIds.some(
-      (candidate) => candidate !== '*' && this.#matchesOwner(channel, record.owner, candidate),
-    );
-
-    // Whale private-assistant mode is strictly P2P private DM only.
-    if (chat === 'group') {
-      if (dirty) await this.#persist();
-      return Object.freeze({
-        enforced: true,
-        allowed: false,
-        reason: 'group-forbidden',
-        speaker: createSpeakerMetadata({ role: matchedOwner ? 'owner' : 'none', chat: 'group' }),
-        replyText: null,
-      });
-    }
-
-    if (matchedOwner) {
-      if (dirty) await this.#persist();
-      return Object.freeze({
-        enforced: true,
-        allowed: true,
-        reason: 'owner',
-        speaker: createSpeakerMetadata({ role: 'owner', chat: 'private' }),
-        owner: publicOwner(record.owner),
-        replyText: null,
-      });
-    }
-
-    // Strict single-owner: once an owner is bound, reject all other senders silently.
-    if (record.owner) {
-      if (dirty) await this.#persist();
-      return Object.freeze({
-        enforced: true,
-        allowed: false,
-        reason: 'not-owner',
-        speaker: createSpeakerMetadata({ role: 'none', chat: 'private' }),
-        replyText: null,
-      });
-    }
-
-    // Fail-closed with first-DM pending pairing (short code + 1h TTL + maxPending cap).
-    const senderComparable = canonicalSenderId(channel, normalizedSender);
-    const isoNow = new Date(now).toISOString();
-    const isoExpires = new Date(now + this.#ttlMs).toISOString();
-    let entry = record.pending.find(
-      (item) => canonicalSenderId(channel, item.platformUserId) === senderComparable,
-    );
-    if (entry) {
-      entry.lastSeenAt = isoNow;
-      entry.expiresAt = isoExpires;
-      if (cleanString(displayName)) entry.displayName = cleanDisplayName(displayName);
-      dirty = true;
-    } else {
-      if (record.pending.length >= this.#maxPending) {
-        if (dirty) await this.#persist();
-        return Object.freeze({
-          enforced: true,
-          allowed: false,
-          reason: 'pairing-flood-limit',
-          speaker: createSpeakerMetadata({ role: 'none', chat: 'private' }),
-          replyText: null,
-        });
-      }
-      const usedCodes = new Set(record.pending.map((item) => item.code));
-      let code = generatePairingCode();
-      for (let attempt = 0; attempt < 8 && usedCodes.has(code); attempt += 1) {
-        code = generatePairingCode();
-      }
-      entry = {
-        requestId: derivePairingRequestId(),
-        code,
-        platformUserId: normalizedSender,
-        displayName: cleanDisplayName(displayName),
-        requestedAt: isoNow,
-        lastSeenAt: isoNow,
-        expiresAt: isoExpires,
-      };
-      record.pending.push(entry);
-      dirty = true;
-    }
-    if (dirty) await this.#persist();
-    return Object.freeze({
-      enforced: true,
-      allowed: false,
-      reason: 'pairing-required',
-      speaker: createSpeakerMetadata({ role: 'none', chat: 'private' }),
-      pairing: publicPending(entry),
-      replyText: pairingGuideText(entry.code),
+      displayName: params.displayName,
+      now,
+      ttlMs: this.#ttlMs,
+      maxPending: this.#maxPending,
+      dirty,
+      persist: () => this.#persist(),
     });
   }
 
-  async approvePairing({
-    channel,
-    botId,
-    requestId,
-    code,
-    now = this.#clock(),
-  }) {
-    const record = this.#ensureRecord(channel, botId);
-    this.#pruneExpired(record, now);
-    const reqId = cleanString(requestId);
-    const normCode = cleanString(code)?.toUpperCase() ?? null;
+  /**
+   * @param {{ channel: string, botId: string, requestId?: string, code?: string, now?: number }} params
+   * @returns {Promise<Readonly<BotGatePublicStatus>>}
+   */
+  async approvePairing(params) {
+    const now = params.now ?? this.#clock();
+    const record = this.#ensureRecord(params.channel, params.botId);
+    pruneExpiredPending(record, now);
+    const reqId = cleanString(params.requestId);
+    const normCode = cleanString(params.code)?.toUpperCase() ?? null;
     if (!reqId && !normCode) {
       throw Object.assign(new Error('Pairing requestId or code is required.'), { code: 'bad-request' });
     }
     const match = record.pending.find((entry) => (
-      (reqId && entry.requestId === reqId)
-      || (normCode && entry.code === normCode)
+      Boolean(reqId && entry.requestId === reqId) || Boolean(normCode && entry.code === normCode)
     ));
     if (!match) {
       throw Object.assign(
@@ -724,6 +397,7 @@ export class SingleOwnerAccessGate {
         { code: 'pairing-not-found' },
       );
     }
+    /** @type {StoredOwner} */
     const owner = {
       senderKey: deriveOwnerSenderKey(),
       platformUserId: match.platformUserId,
@@ -737,18 +411,23 @@ export class SingleOwnerAccessGate {
     await this.#persist();
     await this.#notifyOwnerChange({
       action: 'approve',
-      channel,
+      channel: params.channel,
       botId: record.botId,
       platformUserId: owner.platformUserId,
       senderKey: owner.senderKey,
     });
-    return this.publicStatus({ channel, botId, now });
+    return this.publicStatus({ channel: params.channel, botId: params.botId, now });
   }
 
-  async rejectPairing({ channel, botId, requestId, now = this.#clock() }) {
-    const record = this.#ensureRecord(channel, botId);
-    this.#pruneExpired(record, now);
-    const reqId = cleanString(requestId);
+  /**
+   * @param {{ channel: string, botId: string, requestId?: string, now?: number }} params
+   * @returns {Promise<Readonly<BotGatePublicStatus>>}
+   */
+  async rejectPairing(params) {
+    const now = params.now ?? this.#clock();
+    const record = this.#ensureRecord(params.channel, params.botId);
+    pruneExpiredPending(record, now);
+    const reqId = cleanString(params.requestId);
     if (!reqId) {
       throw Object.assign(new Error('requestId is required.'), { code: 'bad-request' });
     }
@@ -758,13 +437,18 @@ export class SingleOwnerAccessGate {
       throw Object.assign(new Error('配对请求不存在或已过期。'), { code: 'pairing-not-found' });
     }
     await this.#persist();
-    return this.publicStatus({ channel, botId, now });
+    return this.publicStatus({ channel: params.channel, botId: params.botId, now });
   }
 
-  async revokeOwner({ channel, botId, senderKey, now = this.#clock() }) {
-    const record = this.#ensureRecord(channel, botId);
-    this.#pruneExpired(record, now);
-    const key = cleanString(senderKey);
+  /**
+   * @param {{ channel: string, botId: string, senderKey?: string, now?: number }} params
+   * @returns {Promise<Readonly<BotGatePublicStatus>>}
+   */
+  async revokeOwner(params) {
+    const now = params.now ?? this.#clock();
+    const record = this.#ensureRecord(params.channel, params.botId);
+    pruneExpiredPending(record, now);
+    const key = cleanString(params.senderKey);
     if (key && record.owner && record.owner.senderKey !== key) {
       throw Object.assign(new Error('已配对主人标识不匹配。'), { code: 'owner-mismatch' });
     }
@@ -774,32 +458,41 @@ export class SingleOwnerAccessGate {
     await this.#persist();
     await this.#notifyOwnerChange({
       action: 'revoke',
-      channel,
+      channel: params.channel,
       botId: record.botId,
       senderKey: previousKey,
     });
-    return this.publicStatus({ channel, botId, now });
+    return this.publicStatus({ channel: params.channel, botId: params.botId, now });
   }
 
-  async setOwner({
-    channel,
-    botId,
-    platformUserId,
-    displayName,
-    source = 'manual',
-    now = this.#clock(),
-  }) {
-    const userId = cleanString(platformUserId);
+  /**
+   * @param {{
+   *   channel: string,
+   *   botId: string,
+   *   platformUserId?: unknown,
+   *   displayName?: unknown,
+   *   source?: string,
+   *   now?: number,
+   * }} params
+   * @returns {Promise<Readonly<BotGatePublicStatus>>}
+   */
+  async setOwner(params) {
+    const now = params.now ?? this.#clock();
+    const userId = cleanString(params.platformUserId);
     if (!userId || userId === '*') {
       throw Object.assign(new Error('Owner user id cannot be empty or wildcard (*).'), { code: 'invalid-owner' });
     }
-    const record = this.#ensureRecord(channel, botId);
+    const record = this.#ensureRecord(params.channel, params.botId);
+    const src = params.source;
+    /** @type {StoredOwner['source']} */
+    const normalizedSource = src === 'migrated' || src === 'paired' || src === 'manual' ? src : 'manual';
+    /** @type {StoredOwner} */
     const owner = {
       senderKey: deriveOwnerSenderKey(),
       platformUserId: userId,
-      displayName: cleanDisplayName(displayName, '已配对主人'),
+      displayName: cleanDisplayName(params.displayName, '已配对主人'),
       pairedAt: new Date(now).toISOString(),
-      source: ['migrated', 'paired', 'manual'].includes(source) ? source : 'manual',
+      source: normalizedSource,
     };
     record.owner = owner;
     record.revoked = false;
@@ -807,29 +500,32 @@ export class SingleOwnerAccessGate {
     await this.#persist();
     await this.#notifyOwnerChange({
       action: 'approve',
-      channel,
+      channel: params.channel,
       botId: record.botId,
       platformUserId: owner.platformUserId,
       senderKey: owner.senderKey,
     });
-    return this.publicStatus({ channel, botId, now });
+    return this.publicStatus({ channel: params.channel, botId: params.botId, now });
   }
 
   /**
    * Internal same-process lookup for host adapters (e.g. Feishu task binding)
    * to sync the paired owner without ever exposing raw platform IDs via RPC.
+   *
+   * @param {{ channel: string, botId: string, botConfig?: Record<string, unknown> | null }} params
+   * @returns {string | null}
    */
-  ownerPlatformUserId({ channel, botId, botConfig }) {
-    const key = this.botKey(channel, botId);
-    const id = cleanString(botId);
-    const effectiveConfig = botConfig ?? this.#lookupRegisteredBotConfig(channel, id);
+  ownerPlatformUserId(params) {
+    const key = this.botKey(params.channel, params.botId);
+    const id = cleanString(params.botId);
+    const effectiveConfig = params.botConfig ?? this.#lookupRegisteredBotConfig(params.channel, id);
     const record = this.#state.bots[key];
     if (record?.revoked) return null;
     if (record?.owner?.platformUserId && record.owner.source !== 'migrated') {
       return record.owner.platformUserId;
     }
-    if (effectiveConfig) {
-      const legacy = resolveLegacyOwnerCandidates(channel, effectiveConfig);
+    if (isObjectRecord(effectiveConfig)) {
+      const legacy = resolveLegacyOwnerCandidates(params.channel, effectiveConfig);
       if (legacy.singleCandidate) return legacy.singleCandidate;
     }
     if (record?.owner?.platformUserId && record.owner.source === 'migrated' && !effectiveConfig) {
@@ -838,152 +534,115 @@ export class SingleOwnerAccessGate {
     return null;
   }
 
-  publicStatus({ channel, botId, botConfig, now = this.#clock() }) {
-    const key = this.botKey(channel, botId);
-    const id = cleanString(botId);
-    const effectiveConfig = botConfig ?? this.#lookupRegisteredBotConfig(channel, id);
+  /**
+   * @param {{
+   *   channel: string,
+   *   botId: string,
+   *   botConfig?: Record<string, unknown> | null,
+   *   now?: number,
+   * }} params
+   * @returns {Readonly<BotGatePublicStatus>}
+   */
+  publicStatus(params) {
+    const now = params.now ?? this.#clock();
+    const key = this.botKey(params.channel, params.botId);
+    const id = cleanString(params.botId);
+    const effectiveConfig = params.botConfig ?? this.#lookupRegisteredBotConfig(params.channel, id);
     const record = this.#state.bots[key]
-      ? this.#state.bots[key]
-      : { channel, botId: id, owner: null, revoked: false, pending: [] };
-    const clone = {
-      ...record,
-      pending: record.pending.filter((entry) => {
-        const exp = Date.parse(entry.expiresAt);
-        return Number.isFinite(exp) && exp > now;
-      }),
-    };
-    if (!clone.revoked && (!clone.owner || clone.owner.source === 'migrated') && effectiveConfig) {
-      const legacy = resolveLegacyOwnerCandidates(channel, effectiveConfig);
-      if (legacy.singleCandidate) {
-        clone.owner = clone.owner && this.#matchesOwner(channel, clone.owner, legacy.singleCandidate)
-          ? clone.owner
-          : {
-              senderKey: this.#stableMigratedKey(channel, id, legacy.singleCandidate, clone.owner?.senderKey),
-              platformUserId: legacy.singleCandidate,
-              displayName: cleanDisplayName(effectiveConfig.ownerDisplayName, '已迁移主人'),
-              pairedAt: new Date(now).toISOString(),
-              source: 'migrated',
-            };
-      } else if (clone.owner?.source === 'migrated') {
-        clone.owner = null;
-      }
-    }
+      ?? { channel: params.channel, botId: id ?? '', owner: null, revoked: false, pending: [] };
+    const pending = record.pending.filter((entry) => {
+      const exp = Date.parse(entry.expiresAt);
+      return Number.isFinite(exp) && exp > now;
+    });
+    const owner = this.#resolveEffectivePublicOwner(record, params.channel, id, effectiveConfig, now);
     return Object.freeze({
-      channel,
+      channel: params.channel,
       botId: id,
-      mode: 'single-owner',
-      owner: publicOwner(clone.owner),
-      pending: Object.freeze(clone.pending.map(publicPending)),
+      mode: /** @type {const} */ ('single-owner'),
+      owner: publicOwner(owner),
+      pending: Object.freeze(pending.map(publicPending)),
       ttlMs: this.#ttlMs,
       maxPending: this.#maxPending,
     });
   }
 
-  listPublicStatuses({ now = this.#clock() } = {}) {
+  /**
+   * @param {BotGateRecord} record
+   * @param {string} channel
+   * @param {string | null} id
+   * @param {Record<string, unknown> | undefined | null} effectiveConfig
+   * @param {number} now
+   * @returns {StoredOwner | null}
+   */
+  #resolveEffectivePublicOwner(record, channel, id, effectiveConfig, now) {
+    const owner = record.owner;
+    if (record.revoked || (owner && owner.source !== 'migrated') || !isObjectRecord(effectiveConfig)) {
+      return owner;
+    }
+    const legacy = resolveLegacyOwnerCandidates(channel, effectiveConfig);
+    if (!legacy.singleCandidate) {
+      return owner?.source === 'migrated' ? null : owner;
+    }
+    if (owner && matchesOwner(channel, owner, legacy.singleCandidate)) {
+      return owner;
+    }
+    return {
+      senderKey: this.#stableMigratedKey(channel, id ?? '', legacy.singleCandidate, owner?.senderKey ?? null),
+      platformUserId: legacy.singleCandidate,
+      displayName: cleanDisplayName(effectiveConfig.ownerDisplayName, '已迁移主人'),
+      pairedAt: new Date(now).toISOString(),
+      source: 'migrated',
+    };
+  }
+
+  /**
+   * @param {{ now?: number }} [options]
+   * @returns {Readonly<BotGatePublicStatus>[]}
+   */
+  listPublicStatuses(options = {}) {
+    const now = options.now ?? this.#clock();
+    /** @type {Set<string>} */
     const seenKeys = new Set();
+    /** @type {Readonly<BotGatePublicStatus>[]} */
     const statuses = [];
     for (const record of Object.values(this.#state.bots)) {
-      const key = `${record.channel}:${record.botId}`;
-      seenKeys.add(key);
-      statuses.push(this.publicStatus({
-        channel: record.channel,
-        botId: record.botId,
-        now,
-      }));
+      seenKeys.add(`${record.channel}:${record.botId}`);
+      statuses.push(this.publicStatus({ channel: record.channel, botId: record.botId, now }));
     }
     for (const [channel, listFn] of this.#botConfigSources.entries()) {
-      let rows;
-      try {
-        rows = listFn();
-      } catch {
-        rows = null;
-      }
-      if (!Array.isArray(rows)) continue;
+      const rows = safeCallRows(listFn);
+      if (!rows) continue;
       for (const row of rows) {
-        const id = cleanString(row?.botId ?? row?.id);
-        if (!id) continue;
-        const key = `${channel}:${id}`;
-        if (seenKeys.has(key)) continue;
-        seenKeys.add(key);
-        statuses.push(this.publicStatus({
-          channel,
-          botId: id,
-          botConfig: row,
-          now,
-        }));
+        if (!isObjectRecord(row)) continue;
+        const id = cleanString(row.botId ?? row.id);
+        if (!id || seenKeys.has(`${channel}:${id}`)) continue;
+        seenKeys.add(`${channel}:${id}`);
+        statuses.push(this.publicStatus({ channel, botId: id, botConfig: row, now }));
       }
     }
     return statuses;
   }
 
   /**
-   * Bind a lightweight per-bot gate facade for bridges, runtimes, and slash
-   * command guards.
+   * Bind a lightweight per-bot gate facade for bridges, runtimes, and slash command guards.
+   *
+   * @param {PolicyOverrideOptions & {
+   *   channel: string,
+   *   botId: string,
+   *   botConfig?: Record<string, unknown> | null,
+   *   getBotConfig?: () => (Record<string, unknown> | null | undefined),
+   *   getPreset?: () => (string | null | undefined),
+   *   home?: string | undefined,
+   * }} params
    */
-  createBotGate({
-    channel,
-    botId,
-    botConfig,
-    getBotConfig,
-    getPreset,
-    home = this.#defaultHome,
-  }) {
-    assertSupportedChannel(channel);
-    const id = cleanString(botId);
-    if (!id) throw new TypeError('botId is required');
-    const resolveConfig = () => (typeof getBotConfig === 'function' ? getBotConfig() : botConfig);
-    const resolvePreset = async (harness) => {
-      if (typeof getPreset === 'function') return getPreset();
-      if (typeof harness?.agentPresetSettings === 'function') {
-        return (await harness.agentPresetSettings())?.agentPreset ?? null;
-      }
-      return null;
-    };
-    return Object.freeze({
-      channel,
-      botId: id,
-      gate: this,
-      isWhaleEnforcedSync: (preset = null) => this.isWhaleEnforced({
-        preset: preset ?? (typeof getPreset === 'function' ? getPreset() : null),
-        home: home ?? process.env.DSH_HOME,
-      }),
-      isWhaleEnforced: async (harness) => this.isWhaleEnforced({
-        preset: await resolvePreset(harness),
-        home: home ?? process.env.DSH_HOME,
-      }),
-      isOwner: (senderId) => this.isOwner({
-        channel,
-        botId: id,
-        botConfig: resolveConfig(),
-        senderId,
-      }),
-      getOwnerPlatformUserId: () => this.ownerPlatformUserId({
-        channel,
-        botId: id,
-        botConfig: resolveConfig(),
-      }),
-      evaluateInbound: async ({ senderId, senderAlternateIds, displayName, chatType, harness, preset } = {}) => {
-        const effectivePreset = preset !== undefined ? preset : await resolvePreset(harness);
-        return this.evaluateInbound({
-          channel,
-          botId: id,
-          botConfig: resolveConfig(),
-          senderId,
-          senderAlternateIds,
-          displayName,
-          chatType,
-          preset: effectivePreset,
-          home: home ?? process.env.DSH_HOME,
-        });
-      },
-      publicStatus: () => this.publicStatus({
-        channel,
-        botId: id,
-        botConfig: resolveConfig(),
-      }),
-    });
+  createBotGate(params) {
+    return createBotGateFacade(this, this.#defaultHome, params);
   }
 
+  /**
+   * @param {OwnerChangeEvent} event
+   * @returns {Promise<void>}
+   */
   async #notifyOwnerChange(event) {
     for (const listener of [...this.#ownerListeners]) {
       try {
@@ -994,33 +653,53 @@ export class SingleOwnerAccessGate {
     }
   }
 
+  /** @returns {Promise<void>} */
   async #persist() {
-    if (!this.#path) return;
-    const snapshot = JSON.stringify(this.#state, null, 2) + '\n';
+    const targetPath = this.#path;
+    if (!targetPath) return;
+    const snapshot = `${JSON.stringify(this.#state, null, 2)}\n`;
     const operation = this.#writeQueue.then(async () => {
-      await mkdir(dirname(this.#path), { recursive: true, mode: 0o700 });
-      const tempPath = `${this.#path}.${process.pid}.${randomUUID()}.tmp`;
+      await mkdir(dirname(targetPath), { recursive: true, mode: 0o700 });
+      const tempPath = `${targetPath}.${process.pid}.${randomUUID()}.tmp`;
       await writeFile(tempPath, snapshot, { encoding: 'utf8', mode: 0o600 });
-      await rename(tempPath, this.#path);
+      await rename(tempPath, targetPath);
     });
     this.#writeQueue = operation.then(() => undefined, () => undefined);
     await operation;
   }
 }
 
+/**
+ * @param {() => unknown} listFn
+ * @returns {unknown[] | null}
+ */
+function safeCallRows(listFn) {
+  try {
+    const rows = listFn();
+    return Array.isArray(rows) ? rows : null;
+  } catch {
+    return null;
+  }
+}
+
+/** @type {Map<string, Promise<SingleOwnerAccessGate>>} */
 const SHARED_GATES = new Map();
 
+/**
+ * @param {string | undefined} [dshHome]
+ * @returns {Promise<SingleOwnerAccessGate>}
+ */
 export async function sharedSingleOwnerGate(dshHome = process.env.DSH_HOME) {
-  const root = cleanString(dshHome) ? resolve(dshHome) : null;
+  const root = cleanString(dshHome) ? resolve(String(dshHome)) : null;
   const key = root ?? '__memory__';
-  if (!SHARED_GATES.has(key)) {
-    const filePath = root ? join(root, 'integrations', 'dsh-im', 'single-owner-access.json') : null;
-    const gate = new SingleOwnerAccessGate({ path: filePath, home: root ?? undefined });
-    const loading = gate.load().then(() => gate, (error) => {
-      SHARED_GATES.delete(key);
-      throw error;
-    });
-    SHARED_GATES.set(key, loading);
-  }
-  return SHARED_GATES.get(key);
+  const existing = SHARED_GATES.get(key);
+  if (existing) return existing;
+  const filePath = root ? join(root, 'integrations', 'dsh-im', 'single-owner-access.json') : null;
+  const gate = new SingleOwnerAccessGate({ path: filePath, home: root ?? undefined });
+  const loading = gate.load().then(() => gate, (error) => {
+    SHARED_GATES.delete(key);
+    throw error;
+  });
+  SHARED_GATES.set(key, loading);
+  return loading;
 }

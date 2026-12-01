@@ -24,6 +24,7 @@ import {
 } from '../../../../src/channels/shared/bot-workspace-store.mjs';
 import { listAgentPresetCatalog } from '../../../../src/channels/shared/agent-preset.mjs';
 import { sharedSingleOwnerGate } from '../../../../src/channels/shared/single-owner-gate.mjs';
+import { resolveSharedOwnershipStore } from '../../../../src/channels/shared/channel-ownership.mjs';
 import { getActiveBotOutboundBridge } from '../../../../src/channels/shared/bot-outbound-bridge.mjs';
 import { createFeishuTaskBinding } from './whale-tasks.mjs';
 
@@ -96,6 +97,7 @@ export async function createProductionController(ctx, config = {}, internals = {
   const singleOwnerGate = internals.singleOwnerGate
     ?? config.singleOwnerGate
     ?? await sharedSingleOwnerGate(config.dshHome);
+  const ownershipStore = await resolveSharedOwnershipStore(internals, config);
   const configStore = await new ConfigStore(paths.config).load();
   const defaultWorkspace = resolve(config.workspace ?? process.cwd());
   const WorkspaceStore = internals.WorkspaceStore ?? BotWorkspaceStore;
@@ -198,6 +200,9 @@ export async function createProductionController(ctx, config = {}, internals = {
         harness: workspaceScope.harness,
         state: workspaceScope.state,
         outboundBridge,
+        ownershipStore,
+        runtimeMode: config.runtimeMode,
+        instanceId: config.instanceId,
         replyTimeoutMs: config.replyTimeoutMs ?? 600_000,
         ...(wsAgent ? { wsAgent } : {}),
         logger: {

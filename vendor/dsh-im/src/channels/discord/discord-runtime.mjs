@@ -2,6 +2,7 @@ import { createEditableMessageStream, splitMessageText } from '../shared/editabl
 import { fetchFileStream } from '../shared/file-download.mjs';
 import { fetchImageBuffer } from '../shared/image-prompt.mjs';
 import { getActiveBotOutboundBridge } from '../shared/bot-outbound-bridge.mjs';
+import { guardRuntimeStart } from '../shared/channel-ownership.mjs';
 import { t } from '../shared/i18n.mjs';
 import { DiscordApi } from './discord-api.mjs';
 import { createDiscordBridgeStatus, DiscordHarnessBridge } from './discord-bridge.mjs';
@@ -454,6 +455,10 @@ export class DiscordRuntime {
   #starting = null;
   #channels = new Map();
   #routing = new Map();
+  #ownership;
+  #ownershipStore;
+  #runtimeMode;
+  #instanceId;
 
   constructor({
     config,
@@ -461,6 +466,10 @@ export class DiscordRuntime {
     harness,
     state,
     outboundBridge,
+    ownership,
+    ownershipStore,
+    runtimeMode = 'local',
+    instanceId = null,
     logger = console,
     replyTimeoutMs = 600_000,
     connectTimeoutMs = 20_000,
@@ -477,6 +486,10 @@ export class DiscordRuntime {
     this.#harness = harness;
     this.#state = state;
     this.#outboundBridge = outboundBridge === undefined ? getActiveBotOutboundBridge() : outboundBridge;
+    this.#ownership = ownership;
+    this.#ownershipStore = ownershipStore ?? null;
+    this.#runtimeMode = runtimeMode;
+    this.#instanceId = instanceId;
     this.#logger = logger;
     this.#replyTimeoutMs = replyTimeoutMs;
     this.#connectTimeoutMs = connectTimeoutMs;
@@ -519,6 +532,17 @@ export class DiscordRuntime {
     this.#status.startedAt = new Date().toISOString();
     this.#status.connectionState = 'connecting';
     this.#status.lastError = null;
+    await guardRuntimeStart({
+      channel: 'discord',
+      botId: this.#config.botId,
+      config: this.#config,
+      ownership: this.#ownership,
+      ownershipStore: this.#ownershipStore,
+      runtimeMode: this.#runtimeMode,
+      instanceId: this.#instanceId,
+      status: this.#status,
+      connectionStateKey: 'connectionState',
+    });
     await this.#harness.ensureRunning();
     this.#status.harnessReachable = true;
     const controller = new AbortController();

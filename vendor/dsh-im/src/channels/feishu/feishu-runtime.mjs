@@ -7,6 +7,7 @@ import {
   connectionTestTargetUnavailable,
   sendRememberedConnectionTest,
 } from '../shared/connection-test.mjs';
+import { guardRuntimeStart } from '../shared/channel-ownership.mjs';
 import { getActiveBotOutboundBridge } from '../shared/bot-outbound-bridge.mjs';
 import { t } from '../shared/i18n.mjs';
 
@@ -89,6 +90,30 @@ export function createBridgeStatus({ allowedSenderCount = 1 } = {}) {
 }
 
 /**
+ * Validate required FeishuRuntime constructor options and return normalized owner open IDs.
+ *
+ * @param {Record<string, any>} options
+ * @returns {string[]}
+ */
+function validateFeishuRuntimeOptions(options) {
+  if (!options.lark) throw new Error('FeishuRuntime requires the Feishu SDK');
+  if (!options.appId || !options.appSecret) throw new Error('FeishuRuntime requires app credentials');
+  const allowedOwners = Array.isArray(options.ownerOpenIds) ? options.ownerOpenIds : [options.ownerOpenId];
+  const normalizedOwners = [...new Set(allowedOwners.filter((value) => typeof value === 'string' && value))];
+  if (normalizedOwners.length === 0) throw new Error('FeishuRuntime requires at least one owner open_id');
+  if (!options.harness) throw new Error('FeishuRuntime requires a Harness client');
+  if (!options.state) throw new Error('FeishuRuntime requires a state store');
+  if (options.repair !== undefined && options.repair !== null && !nonEmptyString(options.botId)) {
+    throw new TypeError('FeishuRuntime repair capability requires a botId');
+  }
+  const requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
+  if (!Number.isFinite(requestTimeoutMs) || requestTimeoutMs <= 0) {
+    throw new TypeError('FeishuRuntime requestTimeoutMs must be a positive number');
+  }
+  return normalizedOwners;
+}
+
+/**
  * Owns one live Feishu long connection and the already-tested bridge stack.
  * The class intentionally receives the SDK and Harness dependencies so the
  * plugin can run it in-process while tests exercise the lifecycle without a
@@ -121,62 +146,39 @@ export class FeishuRuntime {
   #abortController = null;
   #pendingCardActionProbes = new Map();
   #outboundBridge;
+  #ownership;
+  #ownershipStore;
+  #runtimeMode;
+  #instanceId;
   #unregisterOutboundSender = null;
   #status;
 
-  constructor({
-    lark,
-    botId,
-    appId,
-    appSecret,
-    domain = 'feishu',
-    botOpenId,
-    groupResponseMode,
-    ownerOpenId,
-    ownerOpenIds,
-    taskBinding,
-    harness,
-    state,
-    repair,
-    outboundBridge,
-    replyTimeoutMs = 600000,
-    connectTimeoutMs = 15000,
-    requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
-    wsAgent,
-    logger = console,
-  }) {
-    if (!lark) throw new Error('FeishuRuntime requires the Feishu SDK');
-    if (!appId || !appSecret) throw new Error('FeishuRuntime requires app credentials');
-    const allowedOwners = Array.isArray(ownerOpenIds) ? ownerOpenIds : [ownerOpenId];
-    const normalizedOwners = [...new Set(allowedOwners.filter((value) => typeof value === 'string' && value))];
-    if (normalizedOwners.length === 0) throw new Error('FeishuRuntime requires at least one owner open_id');
-    if (!harness) throw new Error('FeishuRuntime requires a Harness client');
-    if (!state) throw new Error('FeishuRuntime requires a state store');
-    if (repair !== undefined && repair !== null && !nonEmptyString(botId)) {
-      throw new TypeError('FeishuRuntime repair capability requires a botId');
-    }
-    if (!Number.isFinite(requestTimeoutMs) || requestTimeoutMs <= 0) {
-      throw new TypeError('FeishuRuntime requestTimeoutMs must be a positive number');
-    }
+  /** @param {Record<string, any>} [options] */
+  constructor(options = {}) {
+    const normalizedOwners = validateFeishuRuntimeOptions(options);
 
-    this.#lark = lark;
-    this.#botId = nonEmptyString(botId);
-    this.#appId = appId;
-    this.#appSecret = appSecret;
-    this.#domain = domain;
-    this.#botOpenId = nonEmptyString(botOpenId);
-    this.#groupResponseMode = normalizeFeishuGroupResponseMode(groupResponseMode);
+    this.#lark = options.lark;
+    this.#botId = nonEmptyString(options.botId);
+    this.#appId = options.appId;
+    this.#appSecret = options.appSecret;
+    this.#domain = options.domain ?? 'feishu';
+    this.#botOpenId = nonEmptyString(options.botOpenId);
+    this.#groupResponseMode = normalizeFeishuGroupResponseMode(options.groupResponseMode);
     this.#ownerOpenIds = normalizedOwners;
-    this.#harness = harness;
-    this.#taskBinding = taskBinding;
-    this.#state = state;
-    this.#repair = repair ?? null;
-    this.#replyTimeoutMs = replyTimeoutMs;
-    this.#connectTimeoutMs = connectTimeoutMs;
-    this.#requestTimeoutMs = requestTimeoutMs;
-    this.#wsAgent = wsAgent;
-    this.#logger = logger;
-    this.#outboundBridge = outboundBridge === undefined ? getActiveBotOutboundBridge() : outboundBridge;
+    this.#harness = options.harness;
+    this.#taskBinding = options.taskBinding;
+    this.#state = options.state;
+    this.#repair = options.repair ?? null;
+    this.#replyTimeoutMs = options.replyTimeoutMs ?? 600000;
+    this.#connectTimeoutMs = options.connectTimeoutMs ?? 15000;
+    this.#requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
+    this.#wsAgent = options.wsAgent;
+    this.#logger = options.logger ?? console;
+    this.#outboundBridge = options.outboundBridge === undefined ? getActiveBotOutboundBridge() : options.outboundBridge;
+    this.#ownership = options.ownership;
+    this.#ownershipStore = options.ownershipStore ?? null;
+    this.#runtimeMode = options.runtimeMode ?? 'local';
+    this.#instanceId = options.instanceId ?? null;
     this.#status = createBridgeStatus({ allowedSenderCount: normalizedOwners.length });
   }
 
@@ -241,6 +243,16 @@ export class FeishuRuntime {
     this.#status.lastError = null;
 
     try {
+      await guardRuntimeStart({
+        channel: 'feishu',
+        botId: this.#botId,
+        ownership: this.#ownership,
+        ownershipStore: this.#ownershipStore,
+        runtimeMode: this.#runtimeMode,
+        instanceId: this.#instanceId,
+        status: this.#status,
+        connectionStateKey: 'feishuLongConnectionState',
+      });
       await this.#harness.ensureRunning({ signal });
       assertCurrentStart();
       this.#status.harnessReachable = true;
