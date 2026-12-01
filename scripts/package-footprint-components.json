@@ -272,6 +272,13 @@
     ]
   },
   {
+    "id": "dsh-cloud",
+    "owner": "A",
+    "match": [
+      "res/vendor/dsh-cloud/**"
+    ]
+  },
+  {
     "id": "desktop-other",
     "owner": "A",
     "match": [

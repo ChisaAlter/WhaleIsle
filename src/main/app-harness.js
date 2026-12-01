@@ -78,6 +78,7 @@ function createAppHarness({ state, dsh, remote, createMainWindow, initializeDesk
     ensureDesktopAcpAgents: (/** @type {any[]} */ ...args) => /** @type {any} */ (require('./dsh-acp-agents-desktop')).ensureDesktopAcpAgents(...args),
     ensureDshWhalePlugin: (/** @type {any[]} */ ...args) => /** @type {any} */ (require('./dsh-whale-desktop')).ensureDesktopDshWhaleAsync(...args),
     ensureDshRemotePlugin: (/** @type {any[]} */ ...args) => /** @type {any} */ (require('./dsh-remote-desktop')).ensureDesktopDshRemote(...args),
+    ensureDshCloudPlugin: (/** @type {any[]} */ ...args) => /** @type {any} */ (require('./dsh-cloud-desktop')).ensureDesktopDshCloudAsync(...args),
     ensureDshPadPlugin: (/** @type {any[]} */ ...args) => /** @type {any} */ (require('./dsh-pad-desktop')).ensureDesktopDshPad(...args),
     ensureDeepSeekToolsPlugin: (/** @type {any[]} */ ...args) => /** @type {any} */ (require('./deepseek-tools-desktop')).ensureDesktopDeepSeekTools(...args),
     ensureDesktopMarket: (/** @type {any[]} */ ...args) => /** @type {any} */ (require('./dsh-market-desktop')).ensureDesktopMarket(...args),

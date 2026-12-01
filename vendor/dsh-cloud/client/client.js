@@ -1,0 +1,4658 @@
+window.__ModuleLoader__.load({
+  id: "dsh-cloud",
+  factory: (require) => {
+    var module = { exports: {} };
+    var exports = module.exports;
+var __create = Object.create;
+var __defProp = Object.defineProperty;
+var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+var __getOwnPropNames = Object.getOwnPropertyNames;
+var __getProtoOf = Object.getPrototypeOf;
+var __hasOwnProp = Object.prototype.hasOwnProperty;
+var __commonJS = (cb, mod) => function __require() {
+  try {
+    return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
+  } catch (e) {
+    throw mod = 0, e;
+  }
+};
+var __export = (target, all) => {
+  for (var name2 in all)
+    __defProp(target, name2, { get: all[name2], enumerable: true });
+};
+var __copyProps = (to, from, except, desc) => {
+  if (from && typeof from === "object" || typeof from === "function") {
+    for (let key of __getOwnPropNames(from))
+      if (!__hasOwnProp.call(to, key) && key !== except)
+        __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+  }
+  return to;
+};
+var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps(
+  // If the importer is in node compatibility mode or this is not an ESM
+  // file that has been converted to a CommonJS file using a Babel-
+  // compatible transform (i.e. "__esModule" has not been set), then set
+  // "default" to the CommonJS "module.exports" for node compatibility.
+  isNodeMode || !mod || !mod.__esModule ? __defProp(target, "default", { value: mod, enumerable: true }) : target,
+  mod
+));
+var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
+
+// src/shared/cloud-multiplexer/id-routing.js
+var require_id_routing = __commonJS({
+  "src/shared/cloud-multiplexer/id-routing.js"(exports, module2) {
+    "use strict";
+    var CLOUD_ID_PREFIX = "cloud:";
+    var CLOUD_EVENT_ID_PREFIX = "cloud::";
+    var SPACE_ID_INVALID_RE = /[:/\s\u0000-\u001f\u007f]/;
+    var HOST_GLOBAL_NAMESPACES = /* @__PURE__ */ new Set([
+      "settings",
+      "credentials",
+      "llm",
+      "mcpServers",
+      "account",
+      "authorization",
+      "mcpManager",
+      "pluginManager",
+      "pluginMarket",
+      "pluginInventory",
+      "pluginEvents",
+      "pluginRegistryProbe",
+      "productAnalytics",
+      "remoteConnection",
+      "remoteAccess",
+      "connectorAccounts",
+      "speech",
+      "cotTranslation",
+      "cuaAccess",
+      "web",
+      "deepseekChatImport",
+      "liveshareShares",
+      "directoryPicker"
+    ]);
+    var HOST_GLOBAL_METHODS = /* @__PURE__ */ new Set([
+      "session/modelCatalog",
+      "session/initializeDefaultModel",
+      "session/canOpenWorkspacePath",
+      "session/openWorkspacePath",
+      "session/workspacePathApplications",
+      "workspace/initializeDefault",
+      "permissionPresets/catalog",
+      "agentPresets/list",
+      "agentPresets/read",
+      "officeKit/generation",
+      "schedule/deliveryLimits",
+      "schedule/catalog",
+      "schedule/deleteInactive",
+      "dynamicCordisRunner/inventory",
+      "dynamicCordisRunner/syncInspectManifest"
+    ]);
+    var OPTIONAL_SESSION_LOCAL_DEFAULT_NAMESPACES = /* @__PURE__ */ new Set([
+      "schedule",
+      "skillInventory"
+    ]);
+    var OPTIONAL_SESSION_LOCAL_DEFAULT_METHODS = /* @__PURE__ */ new Set([
+      "dynamicCordisRunner/resolveRequestRun",
+      "dynamicCordisRunner/invoke",
+      "forgePanel/changeRequestStates",
+      "forgePanel/reviewLists",
+      "forgePanel/reviewCount",
+      "forgePanel/reviewRefresh",
+      "forgePanel/reviewPoll",
+      "forgePanel/reviewChangeRequest",
+      "forgePanel/reviewDescription",
+      "forgePanel/reviewChecks",
+      "forgePanel/reviewThreads",
+      "forgePanel/reviewThreadWrite",
+      "forgePanel/reviewSubmit",
+      "forgePanel/reviewDiff",
+      "forgePanel/reviewCommits",
+      "forgePanel/reviewText",
+      "forgePanel/reviewViewed",
+      "forgePanel/reviewSetViewed",
+      "forgePanel/reviewMarkReady",
+      "forgePanel/reviewMerge",
+      "forgePanel/reviewRerunChecks",
+      "forgePanel/reviewRequestReviews",
+      "forgePanel/reviewReviewerCandidates",
+      "forgePanel/reviewUpdateBranch",
+      "forgePanel/extensions"
+    ]);
+    var SCOPED_NAMESPACES = /* @__PURE__ */ new Set([
+      "session",
+      "workspace",
+      "job",
+      "terminal",
+      "workspaceFiles",
+      "fileReferences",
+      "skills",
+      "fileUploads",
+      "sessionStatus",
+      "toolResults",
+      "sessionReferenceResolver",
+      "officeKit",
+      "claudeCodeMods",
+      "forgePanel",
+      "dynamicCordisRunner",
+      "pluginRecommendations",
+      "sessionFeedback",
+      "messageFeedback",
+      "goals",
+      "actionCards",
+      "commands",
+      "permissionPresets",
+      "userQuestions",
+      "agentPresets",
+      "subagents",
+      "agentTeams"
+    ]);
+    var AGGREGATED_ENDPOINTS = /* @__PURE__ */ new Set([
+      "workspace/follow",
+      "session/control",
+      "session/list",
+      "session/search",
+      "session/projections",
+      "sessionStatus/follow"
+    ]);
+    var CREATE_ENDPOINTS = /* @__PURE__ */ new Set([
+      "session/create",
+      "workspace/create"
+    ]);
+    function isPlainRecord(value) {
+      if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+      const proto = Object.getPrototypeOf(value);
+      return proto === Object.prototype || proto === null;
+    }
+    function assertValidSpaceId(spaceId) {
+      if (typeof spaceId !== "string" || spaceId.length === 0 || SPACE_ID_INVALID_RE.test(spaceId)) {
+        throw new TypeError(`id-routing: invalid cloud spaceId ${JSON.stringify(spaceId)}`);
+      }
+    }
+    function assertValidRawId(rawId, label) {
+      if (typeof rawId !== "string" || rawId.length === 0) {
+        throw new TypeError(`id-routing: invalid ${label} ${JSON.stringify(rawId)}`);
+      }
+    }
+    function encodeCloudId(spaceId, rawId) {
+      assertValidSpaceId(spaceId);
+      assertValidRawId(rawId, "rawId");
+      return `${CLOUD_ID_PREFIX}${spaceId}:${rawId}`;
+    }
+    function decodeCloudId3(virtualId) {
+      if (typeof virtualId !== "string" || !virtualId.startsWith(CLOUD_ID_PREFIX)) return null;
+      const sep = virtualId.indexOf(":", CLOUD_ID_PREFIX.length);
+      if (sep <= CLOUD_ID_PREFIX.length || sep >= virtualId.length - 1) return null;
+      const spaceId = virtualId.slice(CLOUD_ID_PREFIX.length, sep);
+      const rawId = virtualId.slice(sep + 1);
+      if (SPACE_ID_INVALID_RE.test(spaceId) || rawId.length === 0) return null;
+      return { backend: "cloud", spaceId, rawId };
+    }
+    function encodeCloudEventId(spaceId, rawEventId) {
+      assertValidSpaceId(spaceId);
+      assertValidRawId(rawEventId, "rawEventId");
+      return `${CLOUD_EVENT_ID_PREFIX}${spaceId}::${rawEventId}`;
+    }
+    function decodeCloudEventId(eventId) {
+      if (typeof eventId !== "string" || !eventId.startsWith(CLOUD_EVENT_ID_PREFIX)) return null;
+      const sep = eventId.indexOf("::", CLOUD_EVENT_ID_PREFIX.length);
+      if (sep <= CLOUD_EVENT_ID_PREFIX.length || sep >= eventId.length - 2) return null;
+      const spaceId = eventId.slice(CLOUD_EVENT_ID_PREFIX.length, sep);
+      const rawEventId = eventId.slice(sep + 2);
+      if (SPACE_ID_INVALID_RE.test(spaceId) || rawEventId.length === 0) return null;
+      return { backend: "cloud", spaceId, rawEventId };
+    }
+    function normalizeEndpoint(endpoint) {
+      let clean = typeof endpoint === "string" ? endpoint.trim() : "";
+      if (clean.startsWith("/api/")) clean = clean.slice(5);
+      else if (clean.startsWith("api/")) clean = clean.slice(4);
+      else if (clean.startsWith("/")) clean = clean.slice(1);
+      return clean;
+    }
+    function namespaceOf(endpoint) {
+      const normalized = normalizeEndpoint(endpoint);
+      const slash = normalized.indexOf("/");
+      return slash === -1 ? normalized : normalized.slice(0, slash);
+    }
+    function isHostGlobalEndpoint(endpoint) {
+      const normalized = normalizeEndpoint(endpoint);
+      const ns = namespaceOf(normalized);
+      return HOST_GLOBAL_NAMESPACES.has(ns) || HOST_GLOBAL_METHODS.has(normalized);
+    }
+    var IdRouter = class {
+      constructor() {
+        this.byVirtual = /* @__PURE__ */ new Map();
+        this.localByRaw = /* @__PURE__ */ new Map();
+        this.cloudByRaw = /* @__PURE__ */ new Map();
+      }
+      /**
+       * Register a local identity in the authoritative table.
+       * Local IDs starting with `cloud:` are isolated from cloud decoding via table priority.
+       * @param {EntityKind} kind
+       * @param {string} rawId
+       * @returns {RouteEntry}
+       */
+      registerLocal(kind, rawId) {
+        assertValidRawId(rawId, "rawId");
+        const rawKey = `${kind}:${rawId}`;
+        const existingVirtual = this.localByRaw.get(rawKey);
+        if (existingVirtual !== void 0) {
+          const existing = this.byVirtual.get(`${kind}:${existingVirtual}`);
+          if (existing) return existing;
+        }
+        const virtualId = rawId;
+        const entry = { kind, backend: "local", spaceId: null, rawId, virtualId };
+        this.localByRaw.set(rawKey, virtualId);
+        this.byVirtual.set(`${kind}:${virtualId}`, entry);
+        return entry;
+      }
+      /**
+       * Register a cloud identity and return its collision-free virtual id (`cloud:<spaceId>:<rawId>`).
+       * @param {EntityKind} kind
+       * @param {string} spaceId
+       * @param {string} rawId
+       * @returns {RouteEntry}
+       */
+      registerCloud(kind, spaceId, rawId) {
+        assertValidSpaceId(spaceId);
+        assertValidRawId(rawId, "rawId");
+        const rawKey = `${kind}:${spaceId}:${rawId}`;
+        const existingVirtual = this.cloudByRaw.get(rawKey);
+        if (existingVirtual !== void 0) {
+          const existing = this.byVirtual.get(`${kind}:${existingVirtual}`);
+          if (existing) return existing;
+        }
+        const virtualId = encodeCloudId(spaceId, rawId);
+        const entry = { kind, backend: "cloud", spaceId, rawId, virtualId };
+        this.cloudByRaw.set(rawKey, virtualId);
+        this.byVirtual.set(`${kind}:${virtualId}`, entry);
+        return entry;
+      }
+      /**
+       * Resolve a virtual id (or raw local id) using authoritative table first, then reverse decoding.
+       * @param {EntityKind} kind
+       * @param {string} id
+       * @returns {RouteEntry}
+       */
+      resolve(kind, id) {
+        assertValidRawId(id, "id");
+        const registered = this.byVirtual.get(`${kind}:${id}`);
+        if (registered !== void 0) return registered;
+        const decoded = decodeCloudId3(id);
+        if (decoded !== null) {
+          return {
+            kind,
+            backend: "cloud",
+            spaceId: decoded.spaceId,
+            rawId: decoded.rawId,
+            virtualId: id
+          };
+        }
+        return {
+          kind,
+          backend: "local",
+          spaceId: null,
+          rawId: id,
+          virtualId: id
+        };
+      }
+      /**
+       * Resolve a session id.
+       * @param {string} id
+       * @returns {RouteEntry}
+       */
+      resolveSessionId(id) {
+        return this.resolve("session", id);
+      }
+      /**
+       * Resolve a workspace id.
+       * @param {string} id
+       * @returns {RouteEntry}
+       */
+      resolveWorkspaceId(id) {
+        return this.resolve("workspace", id);
+      }
+      /**
+       * Map a backend raw id to its client virtual id and record it in the table.
+       * @param {EntityKind} kind
+       * @param {BackendKind} backend
+       * @param {string | null} spaceId
+       * @param {string} rawId
+       * @returns {string}
+       */
+      toVirtualId(kind, backend, spaceId, rawId) {
+        if (backend === "cloud") {
+          if (!spaceId) throw new TypeError("id-routing: cloud backend requires spaceId");
+          return this.registerCloud(kind, spaceId, rawId).virtualId;
+        }
+        return this.registerLocal(kind, rawId).virtualId;
+      }
+      /**
+       * Unwrap a virtual id to its raw backend id if it belongs to the expected backend/space.
+       * @param {EntityKind} kind
+       * @param {string} id
+       * @param {BackendKind} [expectedBackend]
+       * @param {string | null} [expectedSpaceId]
+       * @returns {string}
+       */
+      toRawId(kind, id, expectedBackend, expectedSpaceId) {
+        const entry = this.resolve(kind, id);
+        if (expectedBackend && entry.backend !== expectedBackend) {
+          throw new Error(`id-routing: ${kind} id ${JSON.stringify(id)} targets ${entry.backend}, expected ${expectedBackend}`);
+        }
+        if (expectedBackend === "cloud" && expectedSpaceId && entry.spaceId !== expectedSpaceId) {
+          throw new Error(`id-routing: ${kind} id ${JSON.stringify(id)} targets space ${entry.spaceId}, expected ${expectedSpaceId}`);
+        }
+        return entry.rawId;
+      }
+      /**
+       * Remove an entry from the authoritative table.
+       * @param {EntityKind} kind
+       * @param {string} virtualId
+       */
+      remove(kind, virtualId) {
+        const key = `${kind}:${virtualId}`;
+        const entry = this.byVirtual.get(key);
+        if (!entry) return;
+        this.byVirtual.delete(key);
+        if (entry.backend === "cloud" && entry.spaceId) {
+          this.cloudByRaw.delete(`${kind}:${entry.spaceId}:${entry.rawId}`);
+        } else {
+          this.localByRaw.delete(`${kind}:${entry.rawId}`);
+        }
+      }
+      /**
+       * Remove all cloud entries for a specific space (e.g. on logout/removal).
+       * @param {string} spaceId
+       */
+      clearCloudSpace(spaceId) {
+        for (const [key, entry] of this.byVirtual.entries()) {
+          if (entry.backend === "cloud" && entry.spaceId === spaceId) {
+            this.byVirtual.delete(key);
+            this.cloudByRaw.delete(`${entry.kind}:${spaceId}:${entry.rawId}`);
+          }
+        }
+      }
+      /**
+       * Snapshot current table entries for debugging/testing.
+       * @returns {RouteEntry[]}
+       */
+      snapshot() {
+        return [...this.byVirtual.values()];
+      }
+    };
+    function createIdRouter() {
+      return new IdRouter();
+    }
+    function collectContainers(payload) {
+      const containers = [];
+      const positionalStrings = [];
+      const inspect = (item) => {
+        if (typeof item === "string" && item.length > 0) {
+          positionalStrings.push(item);
+          return;
+        }
+        if (!isPlainRecord(item)) return;
+        containers.push(item);
+        if (isPlainRecord(item.request)) containers.push(item.request);
+        if (isPlainRecord(item.options)) containers.push(item.options);
+      };
+      if (isPlainRecord(payload) && Object.hasOwn(payload, "args")) {
+        const args = payload.args;
+        if (Array.isArray(args)) {
+          for (const item of args) inspect(item);
+        } else {
+          inspect(args);
+        }
+      } else {
+        inspect(payload);
+      }
+      return { containers, positionalStrings };
+    }
+    function extractIdRefs(endpoint, payload) {
+      const { containers, positionalStrings } = collectContainers(payload);
+      const refs = [];
+      const seen = /* @__PURE__ */ new Set();
+      const push = (kind, field, value) => {
+        if (typeof value !== "string" || value.length === 0) return;
+        const dedupKey = `${kind}:${field}:${value}`;
+        if (seen.has(dedupKey)) return;
+        seen.add(dedupKey);
+        refs.push({ kind, field, id: value });
+      };
+      for (const obj of containers) {
+        push("workspace", "workspaceId", obj.workspaceId);
+        push("workspace", "beforeWorkspaceId", obj.beforeWorkspaceId);
+        push("session", "sessionId", obj.sessionId);
+        push("session", "agentId", obj.agentId);
+        push("session", "workspaceFileScopeId", obj.workspaceFileScopeId);
+        push("session", "childSessionId", obj.childSessionId);
+        push("session", "parentSessionId", obj.parentSessionId);
+        push("session", "beforeSessionId", obj.beforeSessionId);
+        if (isPlainRecord(obj.address)) {
+          if (obj.address.kind === "session") push("session", "address.sessionId", obj.address.sessionId);
+          if (obj.address.kind === "subagent") {
+            push("session", "address.childSessionId", obj.address.childSessionId);
+            push("session", "address.parentSessionId", obj.address.parentSessionId);
+          }
+        }
+        if (isPlainRecord(obj.target) && obj.target.kind === "session") {
+          push("session", "target.sessionId", obj.target.sessionId);
+        }
+      }
+      if (refs.length === 0 && positionalStrings.length > 0 && endpoint === "subagents/interruptByUser") {
+        push("session", "childSessionId", positionalStrings[0]);
+      }
+      return refs;
+    }
+    function resolveConsistentRefs(refs, activeRouter) {
+      const resolved = refs.map((ref) => ({
+        ref,
+        entry: activeRouter.resolve(ref.kind, ref.id)
+      }));
+      const primary = resolved[0];
+      for (let i = 1; i < resolved.length; i += 1) {
+        const current = resolved[i];
+        if (current.entry.backend !== primary.entry.backend || current.entry.spaceId !== primary.entry.spaceId) {
+          return {
+            kind: "conflict",
+            backend: null,
+            spaceId: null,
+            error: `Cross-backend target conflict between ${primary.ref.field} (${primary.entry.backend}:${primary.entry.spaceId ?? "local"}) and ${current.ref.field} (${current.entry.backend}:${current.entry.spaceId ?? "local"})`
+          };
+        }
+      }
+      return {
+        kind: primary.entry.kind,
+        backend: primary.entry.backend,
+        spaceId: primary.entry.spaceId,
+        rawId: primary.entry.rawId,
+        virtualId: primary.entry.virtualId,
+        field: primary.ref.field
+      };
+    }
+    function extractTargetFromCall(endpoint, payload, router) {
+      const activeRouter = router || createIdRouter();
+      const normalized = normalizeEndpoint(endpoint);
+      if (isHostGlobalEndpoint(normalized)) {
+        return { kind: "global", backend: "local", spaceId: null, reason: "host-global" };
+      }
+      if (AGGREGATED_ENDPOINTS.has(normalized) && normalized !== "session/projections") {
+        return { kind: "aggregated", backend: "both", spaceId: null };
+      }
+      const refs = extractIdRefs(normalized, payload);
+      if (CREATE_ENDPOINTS.has(normalized)) {
+        if (refs.length > 0) {
+          const checked = resolveConsistentRefs(refs, activeRouter);
+          if (checked.kind === "conflict") return checked;
+          return { ...checked, kind: "create" };
+        }
+        return { kind: "create", backend: "dynamic", spaceId: null };
+      }
+      if (refs.length > 0) return resolveConsistentRefs(refs, activeRouter);
+      const ns = namespaceOf(normalized);
+      if (OPTIONAL_SESSION_LOCAL_DEFAULT_NAMESPACES.has(ns) || OPTIONAL_SESSION_LOCAL_DEFAULT_METHODS.has(normalized)) {
+        return { kind: "global", backend: "local", spaceId: null, reason: "optional-scope-local-default" };
+      }
+      if (SCOPED_NAMESPACES.has(ns)) {
+        return {
+          kind: "missing-target",
+          backend: null,
+          spaceId: null,
+          error: `Scoped RPC "${normalized}" requires an explicit sessionId, workspaceId, agentId, or workspaceFileScopeId`
+        };
+      }
+      return { kind: "global", backend: "local", spaceId: null, reason: "unscoped-default-local" };
+    }
+    module2.exports = {
+      AGGREGATED_ENDPOINTS,
+      CLOUD_EVENT_ID_PREFIX,
+      CLOUD_ID_PREFIX,
+      CREATE_ENDPOINTS,
+      HOST_GLOBAL_METHODS,
+      HOST_GLOBAL_NAMESPACES,
+      SCOPED_NAMESPACES,
+      IdRouter,
+      createIdRouter,
+      decodeCloudEventId,
+      decodeCloudId: decodeCloudId3,
+      encodeCloudEventId,
+      encodeCloudId,
+      extractTargetFromCall,
+      isHostGlobalEndpoint,
+      isPlainRecord,
+      namespaceOf,
+      normalizeEndpoint
+    };
+  }
+});
+
+// src/shared/cloud-multiplexer/wire-rewriter.js
+var require_wire_rewriter = __commonJS({
+  "src/shared/cloud-multiplexer/wire-rewriter.js"(exports, module2) {
+    "use strict";
+    var {
+      isPlainRecord,
+      normalizeEndpoint
+    } = require_id_routing();
+    var SESSION_ID_FIELDS = /* @__PURE__ */ new Set([
+      "sessionId",
+      "agentId",
+      "workspaceFileScopeId",
+      "childSessionId",
+      "parentSessionId",
+      "beforeSessionId"
+    ]);
+    var WORKSPACE_ID_FIELDS = /* @__PURE__ */ new Set(["workspaceId", "beforeWorkspaceId"]);
+    function rewriteFieldToRaw(key, fieldVal, backend, spaceId, router) {
+      if (typeof fieldVal === "string" && SESSION_ID_FIELDS.has(key)) {
+        return router.toRawId("session", fieldVal, backend, spaceId);
+      }
+      if (typeof fieldVal === "string" && WORKSPACE_ID_FIELDS.has(key)) {
+        return router.toRawId("workspace", fieldVal, backend, spaceId);
+      }
+      if (key === "address" && isPlainRecord(fieldVal)) {
+        return rewriteValueIdsToRaw(fieldVal, backend, spaceId, router);
+      }
+      if (key === "target" && isPlainRecord(fieldVal) && fieldVal.kind === "session") {
+        return rewriteValueIdsToRaw(fieldVal, backend, spaceId, router);
+      }
+      if (key === "request" || key === "options") {
+        return rewriteValueIdsToRaw(fieldVal, backend, spaceId, router);
+      }
+      return fieldVal;
+    }
+    function rewriteValueIdsToRaw(value, backend, spaceId, router) {
+      if (Array.isArray(value)) {
+        return value.map((item) => rewriteValueIdsToRaw(item, backend, spaceId, router));
+      }
+      if (!isPlainRecord(value)) return value;
+      const out = {};
+      for (const [key, fieldVal] of Object.entries(value)) {
+        out[key] = rewriteFieldToRaw(key, fieldVal, backend, spaceId, router);
+      }
+      return out;
+    }
+    function rewritePayloadToRaw(endpoint, payload, backend, spaceId, router) {
+      if (backend === "local") return payload;
+      const normalized = normalizeEndpoint(endpoint);
+      if (isPlainRecord(payload) && Object.hasOwn(payload, "args")) {
+        const args = payload.args;
+        if (Array.isArray(args)) {
+          const nextArgs = args.map((item, idx) => {
+            if (idx === 0 && typeof item === "string" && normalized === "subagents/interruptByUser") {
+              return router.toRawId("session", item, backend, spaceId);
+            }
+            return rewriteValueIdsToRaw(item, backend, spaceId, router);
+          });
+          return { ...payload, args: nextArgs };
+        }
+        return { ...payload, args: rewriteValueIdsToRaw(args, backend, spaceId, router) };
+      }
+      return rewriteValueIdsToRaw(payload, backend, spaceId, router);
+    }
+    function rewriteProjectionValuesToVirtual(values, spaceId, router) {
+      if (!Array.isArray(values.subagentCatalog)) return values;
+      return {
+        ...values,
+        subagentCatalog: values.subagentCatalog.map((entry) => {
+          if (!isPlainRecord(entry) || typeof entry.id !== "string") return entry;
+          return { ...entry, id: router.toVirtualId("session", "cloud", spaceId, entry.id) };
+        })
+      };
+    }
+    function rewriteCloudSessionSummary(summary, spaceId, router, cloudState = "connected") {
+      const out = { ...summary, backend: "cloud", spaceId, cloudState };
+      if (typeof summary.sessionId === "string") {
+        out.sessionId = router.toVirtualId("session", "cloud", spaceId, summary.sessionId);
+      }
+      if (typeof summary.parentSessionId === "string") {
+        out.parentSessionId = router.toVirtualId("session", "cloud", spaceId, summary.parentSessionId);
+      }
+      if (isPlainRecord(summary.projections) && isPlainRecord(summary.projections.values)) {
+        out.projections = {
+          ...summary.projections,
+          values: rewriteProjectionValuesToVirtual(summary.projections.values, spaceId, router)
+        };
+      }
+      return out;
+    }
+    function rewriteCloudWorkspaceView(view, spaceId, router, cloudState = "connected") {
+      const out = { ...view, backend: "cloud", spaceId, cloudState };
+      if (typeof view.workspaceId === "string") {
+        out.workspaceId = router.toVirtualId("workspace", "cloud", spaceId, view.workspaceId);
+      }
+      if (Array.isArray(view.sessionIds)) {
+        out.sessionIds = view.sessionIds.map((sid) => typeof sid === "string" ? router.toVirtualId("session", "cloud", spaceId, sid) : sid);
+      }
+      return out;
+    }
+    function rewriteCloudWorkspaceBaseline(baseline, spaceId, router, cloudState = "connected") {
+      const mapSessionList = (list) => Array.isArray(list) ? list.map((sid) => typeof sid === "string" ? router.toVirtualId("session", "cloud", spaceId, sid) : sid) : [];
+      return {
+        ...baseline,
+        items: Array.isArray(baseline.items) ? baseline.items.map((item) => isPlainRecord(item) ? rewriteCloudWorkspaceView(item, spaceId, router, cloudState) : item) : [],
+        archivedSessionIds: mapSessionList(baseline.archivedSessionIds),
+        pinnedSessionIds: mapSessionList(baseline.pinnedSessionIds)
+      };
+    }
+    function rewriteIdArray(list, kind, spaceId, router) {
+      if (!Array.isArray(list)) return list;
+      return list.map((id) => typeof id === "string" ? router.toVirtualId(kind, "cloud", spaceId, id) : id);
+    }
+    function rewriteSessionListToVirtual(value, spaceId, router, cloudState) {
+      if (!Array.isArray(value.items)) return value;
+      return {
+        ...value,
+        items: value.items.map((item) => isPlainRecord(item) ? rewriteCloudSessionSummary(item, spaceId, router, cloudState) : item)
+      };
+    }
+    function rewriteSessionSearchToVirtual(value, spaceId, router, cloudState) {
+      if (!Array.isArray(value.items)) return value;
+      return {
+        ...value,
+        items: value.items.map((item) => {
+          if (!isPlainRecord(item) || typeof item.sessionId !== "string") return item;
+          return {
+            ...item,
+            sessionId: router.toVirtualId("session", "cloud", spaceId, item.sessionId),
+            backend: "cloud",
+            spaceId,
+            cloudState
+          };
+        })
+      };
+    }
+    function rewriteSessionProjectionsToVirtual(value, spaceId, router, cloudState) {
+      const values = isPlainRecord(value.values) ? rewriteProjectionValuesToVirtual(value.values, spaceId, router) : value.values;
+      return { ...value, values, backend: "cloud", spaceId, cloudState };
+    }
+    function rewriteSessionFollowFrameToVirtual(frame, spaceId, router) {
+      if (frame.type !== "snapshot" || !isPlainRecord(frame.header)) return frame;
+      const header = { ...frame.header };
+      if (typeof header.id === "string") {
+        header.id = router.toVirtualId("session", "cloud", spaceId, header.id);
+      }
+      if (typeof header.parentSession === "string") {
+        header.parentSession = router.toVirtualId("session", "cloud", spaceId, header.parentSession);
+      }
+      const next = { ...frame, header };
+      if (isPlainRecord(frame.projections) && isPlainRecord(frame.projections.values)) {
+        next.projections = {
+          ...frame.projections,
+          values: rewriteProjectionValuesToVirtual(frame.projections.values, spaceId, router)
+        };
+      }
+      return next;
+    }
+    function rewriteWorkspaceFollowFrameToVirtual(frame, spaceId, router, cloudState) {
+      switch (frame.type) {
+        case "baseline":
+        case "replace":
+          return isPlainRecord(frame.value) ? { ...frame, value: rewriteCloudWorkspaceBaseline(frame.value, spaceId, router, cloudState) } : frame;
+        case "upsert":
+          return isPlainRecord(frame.workspace) ? { ...frame, workspace: rewriteCloudWorkspaceView(frame.workspace, spaceId, router, cloudState) } : frame;
+        case "remove":
+          return typeof frame.workspaceId === "string" ? { ...frame, workspaceId: router.toVirtualId("workspace", "cloud", spaceId, frame.workspaceId) } : frame;
+        case "order":
+          return { ...frame, workspaceIds: rewriteIdArray(frame.workspaceIds, "workspace", spaceId, router) };
+        case "archived":
+          return { ...frame, archivedSessionIds: rewriteIdArray(frame.archivedSessionIds, "session", spaceId, router) };
+        case "pinned":
+          return { ...frame, pinnedSessionIds: rewriteIdArray(frame.pinnedSessionIds, "session", spaceId, router) };
+        default:
+          return frame;
+      }
+    }
+    function rewriteWorkspaceValueToVirtual(normalized, value, spaceId, router, cloudState) {
+      if (normalized === "workspace/follow") {
+        return rewriteWorkspaceFollowFrameToVirtual(value, spaceId, router, cloudState);
+      }
+      const out = { ...value };
+      if (isPlainRecord(value.workspace)) {
+        out.workspace = rewriteCloudWorkspaceView(value.workspace, spaceId, router, cloudState);
+      }
+      if (Array.isArray(value.workspaceIds)) {
+        out.workspaceIds = rewriteIdArray(value.workspaceIds, "workspace", spaceId, router);
+      }
+      if (Array.isArray(value.archivedSessionIds)) {
+        out.archivedSessionIds = rewriteIdArray(value.archivedSessionIds, "session", spaceId, router);
+      }
+      if (Array.isArray(value.pinnedSessionIds)) {
+        out.pinnedSessionIds = rewriteIdArray(value.pinnedSessionIds, "session", spaceId, router);
+      }
+      return out;
+    }
+    function rewriteValueToVirtual(endpoint, value, spaceId, router, cloudState = "connected") {
+      if (!isPlainRecord(value)) return value;
+      const normalized = normalizeEndpoint(endpoint);
+      if (normalized === "session/create" || normalized === "session/fork") {
+        if (typeof value.sessionId !== "string") return value;
+        return {
+          ...value,
+          sessionId: router.toVirtualId("session", "cloud", spaceId, value.sessionId),
+          backend: "cloud",
+          spaceId
+        };
+      }
+      if (normalized === "session/delete") {
+        return {
+          ...value,
+          deletedSessionIds: rewriteIdArray(value.deletedSessionIds, "session", spaceId, router),
+          archivedSessionIds: rewriteIdArray(value.archivedSessionIds, "session", spaceId, router)
+        };
+      }
+      if (normalized === "session/list") return rewriteSessionListToVirtual(value, spaceId, router, cloudState);
+      if (normalized === "session/search") return rewriteSessionSearchToVirtual(value, spaceId, router, cloudState);
+      if (normalized === "session/projections") return rewriteSessionProjectionsToVirtual(value, spaceId, router, cloudState);
+      if (normalized === "session/follow") return rewriteSessionFollowFrameToVirtual(value, spaceId, router);
+      if (normalized.startsWith("workspace/")) return rewriteWorkspaceValueToVirtual(normalized, value, spaceId, router, cloudState);
+      return value;
+    }
+    module2.exports = {
+      rewriteCloudSessionSummary,
+      rewriteCloudWorkspaceBaseline,
+      rewriteCloudWorkspaceView,
+      rewritePayloadToRaw,
+      rewriteProjectionValuesToVirtual,
+      rewriteValueToVirtual
+    };
+  }
+});
+
+// src/shared/cloud-multiplexer/stream-utils.js
+var require_stream_utils = __commonJS({
+  "src/shared/cloud-multiplexer/stream-utils.js"(exports, module2) {
+    "use strict";
+    var { isPlainRecord } = require_id_routing();
+    function rpcError(code, message, details = {}) {
+      return { ok: false, error: { code, message, details } };
+    }
+    function errorToRpcFailure(error, fallbackCode = "gateway/internal") {
+      if (isPlainRecord(error) && typeof error.code === "string" && typeof error.message === "string") {
+        const details = isPlainRecord(error.details) ? error.details : {};
+        return rpcError(error.code, error.message, details);
+      }
+      const message = error instanceof Error ? error.message : String(error);
+      const code = isPlainRecord(error) && typeof error.code === "string" ? error.code : fallbackCode;
+      return rpcError(code, message, {});
+    }
+    function combineSignals(signals) {
+      const controller = new AbortController();
+      const cleanups = [];
+      const abort = (reason) => {
+        if (!controller.signal.aborted) {
+          controller.abort(reason instanceof Error ? reason : new Error("stream aborted", { cause: reason }));
+        }
+      };
+      for (const source of signals) {
+        if (!source) continue;
+        if (source.aborted) {
+          abort(source.reason);
+          return { signal: controller.signal, abort, dispose: () => {
+          } };
+        }
+        const handler = () => {
+          abort(source.reason);
+        };
+        source.addEventListener("abort", handler, { once: true });
+        cleanups.push({ source, handler });
+      }
+      return {
+        signal: controller.signal,
+        abort,
+        dispose: () => {
+          for (const { source, handler } of cleanups) {
+            source.removeEventListener("abort", handler);
+          }
+          cleanups.length = 0;
+        }
+      };
+    }
+    function sleep(ms, signal) {
+      if (signal?.aborted) return Promise.resolve();
+      return new Promise((resolve) => {
+        const timer = setTimeout(done, Math.max(0, ms));
+        if (typeof timer.unref === "function") timer.unref();
+        function done() {
+          clearTimeout(timer);
+          if (signal) signal.removeEventListener("abort", done);
+          resolve();
+        }
+        if (signal) signal.addEventListener("abort", done, { once: true });
+      });
+    }
+    function computeBackoffMs(attempt, opts = {}) {
+      const base = opts.backoffBaseMs ?? 500;
+      const factor = opts.backoffFactor ?? 2;
+      const maxMs = opts.backoffMaxMs ?? 3e4;
+      const cap = Math.min(maxMs, base * factor ** Math.max(0, attempt - 1));
+      if (opts.jitter === false) return cap;
+      return cap * (0.5 + Math.random() * 0.5);
+    }
+    var AsyncQueue = class {
+      constructor() {
+        this.entries = [];
+        this.wake = void 0;
+        this.closed = false;
+      }
+      /** @param {T} value */
+      push(value) {
+        if (this.closed) return;
+        this.entries.push({ kind: "item", value });
+        this.notify();
+      }
+      end() {
+        if (this.closed) return;
+        this.closed = true;
+        this.entries.push({ kind: "end" });
+        this.notify();
+      }
+      /** @param {unknown} error */
+      fail(error) {
+        if (this.closed) return;
+        this.closed = true;
+        this.entries.push({ kind: "error", error });
+        this.notify();
+      }
+      notify() {
+        const fn = this.wake;
+        this.wake = void 0;
+        if (fn) fn();
+      }
+      /**
+       * @param {AbortSignal} [signal]
+       * @param {() => void | Promise<void>} [onFinally]
+       * @returns {AsyncGenerator<T>}
+       */
+      async *iterate(signal, onFinally) {
+        const onAbort = () => {
+          this.end();
+        };
+        if (signal) {
+          if (signal.aborted) {
+            if (onFinally) await onFinally();
+            return;
+          }
+          signal.addEventListener("abort", onAbort, { once: true });
+        }
+        try {
+          while (true) {
+            if (this.entries.length === 0) {
+              await new Promise((resolve) => {
+                this.wake = () => resolve(void 0);
+              });
+              continue;
+            }
+            const next = this.entries.shift();
+            if (!next) continue;
+            if (next.kind === "item") {
+              yield next.value;
+              continue;
+            }
+            if (next.kind === "error") throw next.error;
+            return;
+          }
+        } finally {
+          if (signal) signal.removeEventListener("abort", onAbort);
+          if (onFinally) await onFinally();
+        }
+      }
+    };
+    function createFetchRpc(doFetch, openStream) {
+      let seq = 0;
+      return {
+        async call(channel, endpoint, payload, signal) {
+          seq += 1;
+          const rpcId = `mux-rpc-${seq}`;
+          const route = `${channel}/${endpoint}`.replace(/^\/+/, "");
+          const response = await doFetch(route, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            credentials: "include",
+            body: JSON.stringify({ type: "client-request", rpcId, method: endpoint, payload }),
+            ...signal ? { signal } : {}
+          });
+          if (!response.ok) {
+            throw new Error(`transport failure for ${channel}/${endpoint}: HTTP ${response.status}`);
+          }
+          const parsed = (
+            /** @type {{ result?: RpcResult }} */
+            await response.json()
+          );
+          if (!parsed || !parsed.result) {
+            throw new TypeError(`connection: invalid server-response envelope for ${endpoint}`);
+          }
+          return parsed.result;
+        },
+        ...openStream ? {
+          open(channel, endpoint, payload, signal, uplink) {
+            if (channel !== "/api") {
+              throw new Error(`connection: streams require the /api channel, got ${JSON.stringify(channel)}`);
+            }
+            return openStream(endpoint, payload, signal, uplink);
+          }
+        } : {}
+      };
+    }
+    function normalizeBackend(kind, input) {
+      if (!input || typeof input !== "object") {
+        throw new TypeError(`cloud-multiplexer: ${kind} backend descriptor must be an object`);
+      }
+      const spaceId = kind === "local" ? "local" : input.spaceId || "default";
+      let rpc;
+      if (input.rpc && typeof input.rpc.call === "function") {
+        rpc = input.rpc;
+      } else if (typeof input.call === "function") {
+        rpc = {
+          call: input.call.bind(input),
+          ...typeof input.open === "function" ? { open: input.open.bind(input) } : {}
+        };
+      } else if (typeof input.fetch === "function") {
+        rpc = createFetchRpc(input.fetch, input.openStream);
+      } else if (typeof input.openStream === "function") {
+        const openStream = input.openStream;
+        rpc = {
+          call: async () => rpcError("gateway/unavailable", `${kind} backend has no unary rpc caller`),
+          open: (_channel, endpoint, payload, signal, uplink) => openStream(endpoint, payload, signal, uplink)
+        };
+      } else {
+        throw new TypeError(`cloud-multiplexer: ${kind} backend must provide rpc, call, or fetch`);
+      }
+      const isAvailable = () => {
+        if (typeof input.isAvailable === "function") return Boolean(input.isAvailable());
+        if (input.connected === false || input.authenticated === false) return false;
+        return true;
+      };
+      return {
+        kind,
+        spaceId,
+        rpc,
+        ...typeof input.fetch === "function" ? { fetch: input.fetch } : {},
+        isAvailable,
+        raw: input
+      };
+    }
+    function collectCloudBackends(cloud, clouds) {
+      const map = /* @__PURE__ */ new Map();
+      const add = (item) => {
+        if (!item) return;
+        const normalized = normalizeBackend("cloud", item);
+        map.set(normalized.spaceId, normalized);
+      };
+      add(cloud);
+      if (clouds instanceof Map) {
+        for (const item of clouds.values()) add(item);
+      } else if (Array.isArray(clouds)) {
+        for (const item of clouds) add(item);
+      }
+      return map;
+    }
+    function withOptionalTimeout(promise, timeoutMs, label) {
+      if (typeof timeoutMs !== "number" || !Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+        return promise;
+      }
+      return new Promise((resolve, reject) => {
+        let settled = false;
+        const timer = setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          reject(new Error(`${label} timed out after ${timeoutMs}ms`));
+        }, timeoutMs);
+        if (typeof timer.unref === "function") timer.unref();
+        promise.then(
+          (value) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            resolve(value);
+          },
+          (error) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            reject(error);
+          }
+        );
+      });
+    }
+    module2.exports = {
+      AsyncQueue,
+      collectCloudBackends,
+      combineSignals,
+      computeBackoffMs,
+      createFetchRpc,
+      errorToRpcFailure,
+      normalizeBackend,
+      rpcError,
+      sleep,
+      withOptionalTimeout
+    };
+  }
+});
+
+// src/shared/cloud-multiplexer/events-mux.js
+var require_events_mux = __commonJS({
+  "src/shared/cloud-multiplexer/events-mux.js"(exports, module2) {
+    "use strict";
+    var {
+      decodeCloudEventId,
+      encodeCloudEventId,
+      isPlainRecord,
+      normalizeEndpoint
+    } = require_id_routing();
+    var { rewriteCloudSessionSummary } = require_wire_rewriter();
+    var {
+      AsyncQueue,
+      collectCloudBackends,
+      combineSignals,
+      computeBackoffMs,
+      errorToRpcFailure,
+      normalizeBackend,
+      rpcError
+    } = require_stream_utils();
+    var SESSION_SCOPED_EMITS = /* @__PURE__ */ new Set([
+      "api-session/added",
+      "api-session/removed",
+      "api-session/deleted",
+      "api-session/status",
+      "api-session/activity",
+      "api-session/error",
+      "agent-preset/selected",
+      "goal/activation-changed"
+    ]);
+    function translateCloudEmitFrame(frame, spaceId, router) {
+      const eventName = typeof frame.event === "string" ? frame.event : "";
+      if (!SESSION_SCOPED_EMITS.has(eventName)) return null;
+      const rawArgs = Array.isArray(frame.args) ? frame.args : [];
+      if (eventName === "api-session/added") {
+        const first2 = isPlainRecord(rawArgs[0]) ? rewriteCloudSessionSummary(rawArgs[0], spaceId, router, "connected") : rawArgs[0];
+        return { type: "emit", event: eventName, args: [first2, ...rawArgs.slice(1)] };
+      }
+      if (eventName === "goal/activation-changed") {
+        const first2 = isPlainRecord(rawArgs[0]) && typeof rawArgs[0].sessionId === "string" ? { ...rawArgs[0], sessionId: router.toVirtualId("session", "cloud", spaceId, rawArgs[0].sessionId) } : rawArgs[0];
+        return { type: "emit", event: eventName, args: [first2, ...rawArgs.slice(1)] };
+      }
+      const first = typeof rawArgs[0] === "string" ? router.toVirtualId("session", "cloud", spaceId, rawArgs[0]) : rawArgs[0];
+      return { type: "emit", event: eventName, args: [first, ...rawArgs.slice(1)] };
+    }
+    function translateCloudDownlinkFrame(frame, spaceId, cloudClientId, router, pendingCloudEvents, generationEventIds) {
+      if (frame.type === "emit") {
+        return translateCloudEmitFrame(frame, spaceId, router);
+      }
+      if (frame.type === "cancel" && typeof frame.eventId === "string") {
+        const virtualEventId = encodeCloudEventId(spaceId, frame.eventId);
+        pendingCloudEvents.delete(virtualEventId);
+        generationEventIds.delete(virtualEventId);
+        return { type: "cancel", eventId: virtualEventId };
+      }
+      if ((frame.type === "waterfall" || frame.type === "invoke") && typeof frame.eventId === "string") {
+        const virtualEventId = encodeCloudEventId(spaceId, frame.eventId);
+        const virtualAgentId = typeof frame.agentId === "string" ? router.toVirtualId("session", "cloud", spaceId, frame.agentId) : frame.agentId;
+        pendingCloudEvents.set(virtualEventId, {
+          spaceId,
+          rawEventId: frame.eventId,
+          cloudClientId
+        });
+        generationEventIds.add(virtualEventId);
+        return {
+          ...frame,
+          eventId: virtualEventId,
+          ...virtualAgentId === void 0 ? {} : { agentId: virtualAgentId }
+        };
+      }
+      return null;
+    }
+    function sleepOrWake(ms, signal, waiters) {
+      if (signal.aborted) return Promise.resolve();
+      return new Promise((resolve) => {
+        const timer = setTimeout(done, Math.max(0, ms));
+        if (typeof timer.unref === "function") timer.unref();
+        function done() {
+          clearTimeout(timer);
+          waiters.delete(done);
+          signal.removeEventListener("abort", done);
+          resolve();
+        }
+        waiters.add(done);
+        signal.addEventListener("abort", done, { once: true });
+      });
+    }
+    function waitForWake(signal, waiters) {
+      if (signal.aborted) return Promise.resolve();
+      return new Promise((resolve) => {
+        function done() {
+          waiters.delete(done);
+          signal.removeEventListener("abort", done);
+          resolve();
+        }
+        waiters.add(done);
+        signal.addEventListener("abort", done, { once: true });
+      });
+    }
+    function extractEventResultArgs(payload) {
+      if (!isPlainRecord(payload)) return null;
+      if (isPlainRecord(payload.args)) {
+        return { hasArgsWrapper: true, args: payload.args };
+      }
+      if (typeof payload.eventId === "string") {
+        return { hasArgsWrapper: false, args: payload };
+      }
+      return null;
+    }
+    function createEventsMultiplexer(options) {
+      const { createIdRouter } = require_id_routing();
+      const router = options.router || createIdRouter();
+      const localBackend = normalizeBackend("local", options.local);
+      const cloudBackends = collectCloudBackends(options.cloud, options.clouds);
+      const activeCloudClientIds = /* @__PURE__ */ new Map();
+      const pendingCloudEvents = /* @__PURE__ */ new Map();
+      const cloudStates = /* @__PURE__ */ new Map();
+      const wakeWaiters = /* @__PURE__ */ new Set();
+      const reconnectRequestedSpaces = /* @__PURE__ */ new Set();
+      const recoveryListeners = /* @__PURE__ */ new Set();
+      const stateListeners = /* @__PURE__ */ new Set();
+      const activeVirtualQueues = /* @__PURE__ */ new Set();
+      const activeCloudPumps = /* @__PURE__ */ new Set();
+      let disposed = false;
+      for (const spaceId of cloudBackends.keys()) {
+        cloudStates.set(spaceId, "disconnected");
+      }
+      const setCloudState = (spaceId, state, attempt, error) => {
+        const prev = cloudStates.get(spaceId);
+        cloudStates.set(spaceId, state);
+        if (prev === state && error === void 0) return;
+        const payload = { spaceId, state, attempt, ...error === void 0 ? {} : { error } };
+        try {
+          options.onCloudStateChange?.(payload);
+        } catch (err) {
+          options.onCloudError?.({ spaceId, error: err });
+        }
+        for (const listener of [...stateListeners]) {
+          try {
+            listener(payload);
+          } catch (err) {
+            options.onCloudError?.({ spaceId, error: err });
+          }
+        }
+      };
+      const emitRecovered = (info) => {
+        try {
+          options.onCloudRecovered?.(info);
+        } catch (err) {
+          options.onCloudError?.({ spaceId: info.spaceId, error: err });
+        }
+        for (const listener of [...recoveryListeners]) {
+          try {
+            listener(info);
+          } catch (err) {
+            options.onCloudError?.({ spaceId: info.spaceId, error: err });
+          }
+        }
+      };
+      const wakeAll = () => {
+        for (const fn of [...wakeWaiters]) fn();
+      };
+      const cancelOrphanedCloudEvents = (generationEventIds, emit) => {
+        for (const virtualEventId of generationEventIds) {
+          pendingCloudEvents.delete(virtualEventId);
+          emit({ type: "cancel", eventId: virtualEventId });
+        }
+        generationEventIds.clear();
+      };
+      const pumpCloudGeneration = async (backend, payload, signal, emit, progress) => {
+        const { spaceId } = backend;
+        if (typeof backend.rpc.open !== "function") {
+          throw new Error(`events-mux: cloud backend "${spaceId}" has no open() stream carrier`);
+        }
+        const generationEventIds = /* @__PURE__ */ new Set();
+        let generationClientId;
+        try {
+          const iterable = backend.rpc.open("/api", "$events", payload, signal);
+          for await (const rawFrame of iterable) {
+            if (signal.aborted) break;
+            if (!isPlainRecord(rawFrame)) continue;
+            if (generationClientId === void 0) {
+              if (rawFrame.type !== "ready" || typeof rawFrame.clientId !== "string" || rawFrame.clientId.length === 0) {
+                throw new TypeError(`events-mux: cloud "$events" for "${spaceId}" did not begin with ready`);
+              }
+              generationClientId = rawFrame.clientId;
+              activeCloudClientIds.set(spaceId, generationClientId);
+              const prevAttempt = progress.attempt;
+              const isReconnect = progress.hasConnected;
+              progress.attempt = 0;
+              progress.hasConnected = true;
+              setCloudState(spaceId, "connected", 0);
+              emitRecovered({
+                spaceId,
+                clientId: generationClientId,
+                host: rawFrame.host,
+                attempt: prevAttempt,
+                isReconnect
+              });
+              continue;
+            }
+            const translated = translateCloudDownlinkFrame(
+              rawFrame,
+              spaceId,
+              generationClientId,
+              router,
+              pendingCloudEvents,
+              generationEventIds
+            );
+            if (translated !== null) emit(translated);
+          }
+        } finally {
+          if (generationClientId !== void 0 && activeCloudClientIds.get(spaceId) === generationClientId) {
+            activeCloudClientIds.delete(spaceId);
+          }
+          cancelOrphanedCloudEvents(generationEventIds, emit);
+        }
+      };
+      const runCloudPump = async (spaceId, payload, streamSignal, emit) => {
+        const progress = { attempt: 0, hasConnected: false };
+        let genController = null;
+        const pumpEntry = {
+          spaceId,
+          abort: () => {
+            genController?.abort(new Error("cloud backend removed or reconnecting"));
+          }
+        };
+        activeCloudPumps.add(pumpEntry);
+        try {
+          while (!streamSignal.aborted && !disposed) {
+            const backend = cloudBackends.get(spaceId);
+            if (!backend) break;
+            if (!backend.isAvailable()) {
+              setCloudState(spaceId, "disconnected", progress.attempt);
+              await waitForWake(streamSignal, wakeWaiters);
+              continue;
+            }
+            const state = progress.attempt === 0 ? "connecting" : "reconnecting";
+            setCloudState(spaceId, state, progress.attempt);
+            const joined = combineSignals([streamSignal]);
+            genController = new AbortController();
+            const genSignal = combineSignals([joined.signal, genController.signal]);
+            try {
+              await pumpCloudGeneration(backend, payload, genSignal.signal, emit, progress);
+              if (!streamSignal.aborted && !disposed && cloudBackends.has(spaceId)) {
+                throw new Error(`cloud "$events" stream for "${spaceId}" ended unexpectedly`);
+              }
+            } catch (error) {
+              if (streamSignal.aborted || disposed || !cloudBackends.has(spaceId)) break;
+              options.onCloudError?.({ spaceId, error });
+              if (reconnectRequestedSpaces.delete(spaceId)) {
+                progress.attempt = 0;
+                continue;
+              }
+              progress.attempt += 1;
+              setCloudState(spaceId, "reconnecting", progress.attempt, error);
+              const delay = computeBackoffMs(progress.attempt, options);
+              await sleepOrWake(delay, streamSignal, wakeWaiters);
+            } finally {
+              genController = null;
+              genSignal.dispose();
+              joined.dispose();
+            }
+          }
+        } finally {
+          activeCloudPumps.delete(pumpEntry);
+          if (cloudBackends.has(spaceId) && !disposed) {
+            setCloudState(spaceId, "disconnected", 0);
+          }
+        }
+      };
+      function openVirtualEventsStream(payload, signal) {
+        if (typeof localBackend.rpc.open !== "function") {
+          throw new Error("events-mux: local backend has no open() stream carrier");
+        }
+        const localOpen = localBackend.rpc.open;
+        const queue = new AsyncQueue();
+        activeVirtualQueues.add(queue);
+        const localCleanup = combineSignals([signal]);
+        const localSignal = localCleanup.signal;
+        const startedSpaces = /* @__PURE__ */ new Set();
+        const preReadyCloudFrames = [];
+        let localReady = false;
+        const emitFromCloud = (frame) => {
+          if (localSignal.aborted || disposed) return;
+          if (!localReady) {
+            preReadyCloudFrames.push(frame);
+            return;
+          }
+          queue.push(frame);
+        };
+        const ensureCloudPumps = () => {
+          if (localSignal.aborted || disposed) return;
+          for (const spaceId of cloudBackends.keys()) {
+            if (startedSpaces.has(spaceId)) continue;
+            startedSpaces.add(spaceId);
+            void runCloudPump(spaceId, payload, localSignal, emitFromCloud).finally(() => {
+              startedSpaces.delete(spaceId);
+            });
+          }
+        };
+        const wakeListener = () => {
+          ensureCloudPumps();
+        };
+        wakeWaiters.add(wakeListener);
+        void (async () => {
+          try {
+            ensureCloudPumps();
+            for await (const frame of localOpen("/api", "$events", payload, localSignal)) {
+              if (!localReady) {
+                localReady = true;
+                queue.push(frame);
+                while (preReadyCloudFrames.length > 0) {
+                  const buffered = preReadyCloudFrames.shift();
+                  if (buffered) queue.push(buffered);
+                }
+              } else {
+                queue.push(frame);
+              }
+            }
+            queue.end();
+          } catch (error) {
+            if (localSignal.aborted) queue.end();
+            else queue.fail(error);
+          } finally {
+            wakeWaiters.delete(wakeListener);
+            localCleanup.abort();
+            localCleanup.dispose();
+            activeVirtualQueues.delete(queue);
+          }
+        })();
+        return queue.iterate(localSignal, () => {
+          wakeWaiters.delete(wakeListener);
+          localCleanup.abort();
+          localCleanup.dispose();
+          activeVirtualQueues.delete(queue);
+        });
+      }
+      async function routeEventResult(endpoint, payload, signal) {
+        const extracted = extractEventResultArgs(payload);
+        if (!extracted) {
+          return localBackend.rpc.call("/api", endpoint, payload, signal);
+        }
+        const decoded = decodeCloudEventId(extracted.args.eventId);
+        if (!decoded) {
+          return localBackend.rpc.call("/api", endpoint, payload, signal);
+        }
+        const fullEventId = (
+          /** @type {string} */
+          extracted.args.eventId
+        );
+        const pending = pendingCloudEvents.get(fullEventId);
+        pendingCloudEvents.delete(fullEventId);
+        const targetClientId = pending?.cloudClientId ?? activeCloudClientIds.get(decoded.spaceId);
+        const cloudBackend = cloudBackends.get(decoded.spaceId);
+        if (!cloudBackend || !targetClientId) {
+          return rpcError(
+            "gateway/carrier-lost",
+            `cloud event stream for space "${decoded.spaceId}" is not connected`,
+            { spaceId: decoded.spaceId, eventId: fullEventId }
+          );
+        }
+        const rewrittenArgs = {
+          ...extracted.args,
+          clientId: targetClientId,
+          eventId: decoded.rawEventId
+        };
+        const forwardedPayload = extracted.hasArgsWrapper ? { args: rewrittenArgs } : rewrittenArgs;
+        const targetEndpoint = normalizeEndpoint(endpoint);
+        try {
+          return await cloudBackend.rpc.call("/api", targetEndpoint, forwardedPayload, signal);
+        } catch (error) {
+          return errorToRpcFailure(error, "gateway/carrier-lost");
+        }
+      }
+      function pushSyntheticFrame(frame) {
+        for (const queue of activeVirtualQueues) {
+          queue.push(frame);
+        }
+      }
+      function setCloud(cloud, clouds) {
+        const next = collectCloudBackends(cloud, clouds);
+        for (const spaceId of [...cloudBackends.keys()]) {
+          if (!next.has(spaceId)) {
+            cloudBackends.delete(spaceId);
+            activeCloudClientIds.delete(spaceId);
+            router.clearCloudSpace(spaceId);
+            for (const pump of activeCloudPumps) {
+              if (pump.spaceId === spaceId) pump.abort();
+            }
+            setCloudState(spaceId, "unconfigured", 0);
+          }
+        }
+        for (const [spaceId, backend] of next.entries()) {
+          cloudBackends.set(spaceId, backend);
+          if (!cloudStates.has(spaceId) || cloudStates.get(spaceId) === "unconfigured") {
+            cloudStates.set(spaceId, "disconnected");
+          }
+        }
+        wakeAll();
+      }
+      function notifyCloudAvailable(spaceId) {
+        if (spaceId) reconnectRequestedSpaces.add(spaceId);
+        wakeAll();
+      }
+      function reconnectCloud(spaceId) {
+        for (const pump of activeCloudPumps) {
+          if (!spaceId || pump.spaceId === spaceId) {
+            reconnectRequestedSpaces.add(pump.spaceId);
+            pump.abort();
+          }
+        }
+        wakeAll();
+      }
+      function getCloudState(spaceId) {
+        if (spaceId) return cloudStates.get(spaceId) ?? "unconfigured";
+        const first = cloudBackends.keys().next().value;
+        if (!first) return "unconfigured";
+        return cloudStates.get(first) ?? "unconfigured";
+      }
+      function getCloudClientId(spaceId) {
+        const target = spaceId ?? cloudBackends.keys().next().value;
+        return target ? activeCloudClientIds.get(target) : void 0;
+      }
+      function onRecovered(listener) {
+        recoveryListeners.add(listener);
+        return () => {
+          recoveryListeners.delete(listener);
+        };
+      }
+      function onStateChange(listener) {
+        stateListeners.add(listener);
+        return () => {
+          stateListeners.delete(listener);
+        };
+      }
+      function dispose() {
+        disposed = true;
+        for (const pump of activeCloudPumps) pump.abort();
+        wakeAll();
+        for (const queue of activeVirtualQueues) queue.end();
+        activeCloudClientIds.clear();
+        pendingCloudEvents.clear();
+      }
+      return {
+        cloudBackends,
+        dispose,
+        getCloudClientId,
+        getCloudState,
+        notifyCloudAvailable,
+        onRecovered,
+        onStateChange,
+        openVirtualEventsStream,
+        pushSyntheticFrame,
+        reconnectCloud,
+        routeEventResult,
+        router,
+        setCloud
+      };
+    }
+    module2.exports = {
+      SESSION_SCOPED_EMITS,
+      createEventsMultiplexer,
+      translateCloudDownlinkFrame,
+      translateCloudEmitFrame
+    };
+  }
+});
+
+// src/shared/cloud-multiplexer/workspace-aggregator.js
+var require_workspace_aggregator = __commonJS({
+  "src/shared/cloud-multiplexer/workspace-aggregator.js"(exports, module2) {
+    "use strict";
+    var { isPlainRecord } = require_id_routing();
+    var { rewriteValueToVirtual } = require_wire_rewriter();
+    var {
+      AsyncQueue,
+      combineSignals,
+      computeBackoffMs
+    } = require_stream_utils();
+    function mergeUniqueStrings(arrays) {
+      const out = [];
+      const seen = /* @__PURE__ */ new Set();
+      for (const list of arrays) {
+        if (!Array.isArray(list)) continue;
+        for (const item of list) {
+          if (typeof item === "string" && !seen.has(item)) {
+            seen.add(item);
+            out.push(item);
+          }
+        }
+      }
+      return out;
+    }
+    function upsertWorkspaceInState(state, workspace) {
+      const items = Array.isArray(state.items) ? [...state.items] : [];
+      const idx = items.findIndex((item) => isPlainRecord(item) && item.workspaceId === workspace.workspaceId);
+      if (idx === -1) items.unshift(workspace);
+      else items[idx] = workspace;
+      state.items = items;
+    }
+    function reorderWorkspacesInState(state, workspaceIds) {
+      if (!Array.isArray(state.items)) return;
+      const rank = new Map(workspaceIds.map((id, index) => [id, index]));
+      state.items = [...state.items].sort((left, right) => {
+        const lId = isPlainRecord(left) ? left.workspaceId : "";
+        const rId = isPlainRecord(right) ? right.workspaceId : "";
+        return (rank.get(lId) ?? Number.MAX_SAFE_INTEGER) - (rank.get(rId) ?? Number.MAX_SAFE_INTEGER);
+      });
+    }
+    function applyWorkspaceIncrementToState(state, frame) {
+      switch (frame.type) {
+        case "baseline":
+        case "replace": {
+          if (!isPlainRecord(frame.value)) return;
+          state.items = Array.isArray(frame.value.items) ? [...frame.value.items] : [];
+          state.archivedSessionIds = Array.isArray(frame.value.archivedSessionIds) ? [...frame.value.archivedSessionIds] : [];
+          state.pinnedSessionIds = Array.isArray(frame.value.pinnedSessionIds) ? [...frame.value.pinnedSessionIds] : [];
+          if (typeof frame.value.scratchCwd === "string") state.scratchCwd = frame.value.scratchCwd;
+          return;
+        }
+        case "upsert":
+          if (isPlainRecord(frame.workspace)) upsertWorkspaceInState(state, frame.workspace);
+          return;
+        case "remove":
+          if (typeof frame.workspaceId === "string" && Array.isArray(state.items)) {
+            state.items = state.items.filter((item) => !isPlainRecord(item) || item.workspaceId !== frame.workspaceId);
+          }
+          return;
+        case "order":
+          if (Array.isArray(frame.workspaceIds)) reorderWorkspacesInState(state, frame.workspaceIds);
+          return;
+        case "archived":
+          if (Array.isArray(frame.archivedSessionIds)) state.archivedSessionIds = [...frame.archivedSessionIds];
+          return;
+        case "pinned":
+          if (Array.isArray(frame.pinnedSessionIds)) state.pinnedSessionIds = [...frame.pinnedSessionIds];
+          return;
+        default:
+          return;
+      }
+    }
+    function registerLocalWorkspaceBaseline(value, router) {
+      if (Array.isArray(value.items)) {
+        for (const item of value.items) {
+          if (!isPlainRecord(item)) continue;
+          if (typeof item.workspaceId === "string") router.registerLocal("workspace", item.workspaceId);
+          if (Array.isArray(item.sessionIds)) {
+            for (const sid of item.sessionIds) {
+              if (typeof sid === "string") router.registerLocal("session", sid);
+            }
+          }
+        }
+      }
+      for (const field of ["archivedSessionIds", "pinnedSessionIds"]) {
+        const list = value[field];
+        if (!Array.isArray(list)) continue;
+        for (const sid of list) {
+          if (typeof sid === "string") router.registerLocal("session", sid);
+        }
+      }
+    }
+    function markWorkspaceStateCloudStatus(state, spaceId, cloudState) {
+      const items = Array.isArray(state.items) ? state.items.map((item) => isPlainRecord(item) ? { ...item, backend: "cloud", spaceId, cloudState } : item) : [];
+      return { ...state, items };
+    }
+    function buildMergedWorkspaceBaseline(localState, cloudStates) {
+      const cloudItems = [];
+      const archivedLists = [localState.archivedSessionIds];
+      const pinnedLists = [localState.pinnedSessionIds];
+      for (const cs of cloudStates.values()) {
+        if (Array.isArray(cs.items)) cloudItems.push(...cs.items);
+        archivedLists.push(cs.archivedSessionIds);
+        pinnedLists.push(cs.pinnedSessionIds);
+      }
+      const localItems = Array.isArray(localState.items) ? localState.items : [];
+      return {
+        items: [...localItems, ...cloudItems],
+        archivedSessionIds: mergeUniqueStrings(archivedLists),
+        pinnedSessionIds: mergeUniqueStrings(pinnedLists),
+        scratchCwd: typeof localState.scratchCwd === "string" ? localState.scratchCwd : ""
+      };
+    }
+    function createWorkspaceFollowOpener(deps) {
+      const { local, cloudBackends, router, eventsMux, waitBackoffOrRecovery, streamWakeListeners } = deps;
+      return function openWorkspaceFollow(payload, signal) {
+        if (typeof local.rpc.open !== "function") {
+          throw new Error("aggregators: local backend has no open() for workspace/follow");
+        }
+        const localOpen = local.rpc.open;
+        const queue = new AsyncQueue();
+        const cleanup = combineSignals([signal]);
+        const streamSignal = cleanup.signal;
+        const localState = { items: [], archivedSessionIds: [], pinnedSessionIds: [], scratchCwd: "" };
+        const cloudStates = /* @__PURE__ */ new Map();
+        const startedSpaces = /* @__PURE__ */ new Set();
+        let baselineEmitted = false;
+        const emitMergedOrder = () => {
+          const baseline = buildMergedWorkspaceBaseline(localState, cloudStates);
+          const ids = (
+            /** @type {unknown[]} */
+            baseline.items.filter(isPlainRecord).map((w) => w.workspaceId).filter((id) => typeof id === "string")
+          );
+          queue.push({ type: "order", workspaceIds: ids });
+        };
+        const handleLocalFrame = (frame) => {
+          applyWorkspaceIncrementToState(localState, frame);
+          if (frame.type === "baseline") {
+            if (isPlainRecord(frame.value)) registerLocalWorkspaceBaseline(frame.value, router);
+            baselineEmitted = true;
+            queue.push({ type: "baseline", value: buildMergedWorkspaceBaseline(localState, cloudStates) });
+            return;
+          }
+          if (!baselineEmitted) return;
+          if (frame.type === "replace") {
+            if (isPlainRecord(frame.value)) registerLocalWorkspaceBaseline(frame.value, router);
+            queue.push({ type: "replace", value: buildMergedWorkspaceBaseline(localState, cloudStates) });
+            return;
+          }
+          if (frame.type === "order") {
+            emitMergedOrder();
+            return;
+          }
+          if (frame.type === "archived") {
+            queue.push({ type: "archived", archivedSessionIds: buildMergedWorkspaceBaseline(localState, cloudStates).archivedSessionIds });
+            return;
+          }
+          if (frame.type === "pinned") {
+            queue.push({ type: "pinned", pinnedSessionIds: buildMergedWorkspaceBaseline(localState, cloudStates).pinnedSessionIds });
+            return;
+          }
+          if (frame.type === "upsert" && isPlainRecord(frame.workspace) && typeof frame.workspace.workspaceId === "string") {
+            router.registerLocal("workspace", frame.workspace.workspaceId);
+          } else if (frame.type === "remove" && typeof frame.workspaceId === "string") {
+            router.remove("workspace", frame.workspaceId);
+          }
+          queue.push(frame);
+        };
+        const handleCloudFrame = (spaceId, rewritten) => {
+          let cs = cloudStates.get(spaceId);
+          if (!cs) {
+            cs = { items: [], archivedSessionIds: [], pinnedSessionIds: [] };
+            cloudStates.set(spaceId, cs);
+          }
+          applyWorkspaceIncrementToState(cs, rewritten);
+          if (!baselineEmitted) return;
+          if (rewritten.type === "baseline" || rewritten.type === "replace") {
+            queue.push({ type: "replace", value: buildMergedWorkspaceBaseline(localState, cloudStates) });
+            return;
+          }
+          if (rewritten.type === "order") {
+            emitMergedOrder();
+            return;
+          }
+          if (rewritten.type === "archived") {
+            queue.push({ type: "archived", archivedSessionIds: buildMergedWorkspaceBaseline(localState, cloudStates).archivedSessionIds });
+            return;
+          }
+          if (rewritten.type === "pinned") {
+            queue.push({ type: "pinned", pinnedSessionIds: buildMergedWorkspaceBaseline(localState, cloudStates).pinnedSessionIds });
+            return;
+          }
+          if (rewritten.type === "remove" && typeof rewritten.workspaceId === "string") {
+            router.remove("workspace", rewritten.workspaceId);
+          }
+          queue.push(rewritten);
+        };
+        const runCloudWorkspaceFollow = async (spaceId) => {
+          let attempt = 0;
+          while (!streamSignal.aborted) {
+            const backend = cloudBackends.get(spaceId);
+            if (!backend || typeof backend.rpc.open !== "function") break;
+            if (!backend.isAvailable()) {
+              await waitBackoffOrRecovery(computeBackoffMs(1, deps), streamSignal);
+              continue;
+            }
+            const genCleanup = combineSignals([streamSignal]);
+            const stopOnRecover = eventsMux.onRecovered((info) => {
+              if (info.spaceId === spaceId && info.isReconnect) {
+                genCleanup.abort(new Error("cloud workspace/follow reconnect refresh"));
+              }
+            });
+            try {
+              for await (const rawFrame of backend.rpc.open("/api", "workspace/follow", payload, genCleanup.signal)) {
+                if (streamSignal.aborted || genCleanup.signal.aborted) break;
+                if (!isPlainRecord(rawFrame)) continue;
+                attempt = 0;
+                const rewritten = (
+                  /** @type {Record<string, unknown>} */
+                  rewriteValueToVirtual("workspace/follow", rawFrame, spaceId, router, "connected")
+                );
+                handleCloudFrame(spaceId, rewritten);
+              }
+            } catch {
+            } finally {
+              stopOnRecover();
+              genCleanup.dispose();
+            }
+            if (streamSignal.aborted || !cloudBackends.has(spaceId)) break;
+            const cs = cloudStates.get(spaceId);
+            if (cs && baselineEmitted) {
+              const nextState = backend.isAvailable() ? "reconnecting" : "disconnected";
+              cloudStates.set(spaceId, markWorkspaceStateCloudStatus(cs, spaceId, nextState));
+              queue.push({ type: "replace", value: buildMergedWorkspaceBaseline(localState, cloudStates) });
+            }
+            attempt += 1;
+            await waitBackoffOrRecovery(computeBackoffMs(attempt, deps), streamSignal);
+          }
+        };
+        const ensureWorkspaceClouds = () => {
+          if (streamSignal.aborted) return;
+          for (const spaceId of cloudBackends.keys()) {
+            if (startedSpaces.has(spaceId)) continue;
+            startedSpaces.add(spaceId);
+            void runCloudWorkspaceFollow(spaceId).finally(() => {
+              startedSpaces.delete(spaceId);
+            });
+          }
+        };
+        streamWakeListeners.add(ensureWorkspaceClouds);
+        ensureWorkspaceClouds();
+        void (async () => {
+          try {
+            for await (const rawFrame of localOpen("/api", "workspace/follow", payload, streamSignal)) {
+              if (isPlainRecord(rawFrame)) handleLocalFrame(rawFrame);
+            }
+            queue.end();
+          } catch (error) {
+            if (streamSignal.aborted) queue.end();
+            else queue.fail(error);
+          } finally {
+            streamWakeListeners.delete(ensureWorkspaceClouds);
+            cleanup.abort();
+            cleanup.dispose();
+          }
+        })();
+        return queue.iterate(streamSignal, () => {
+          streamWakeListeners.delete(ensureWorkspaceClouds);
+          cleanup.abort();
+          cleanup.dispose();
+        });
+      };
+    }
+    module2.exports = {
+      applyWorkspaceIncrementToState,
+      createWorkspaceFollowOpener,
+      mergeUniqueStrings
+    };
+  }
+});
+
+// src/shared/cloud-multiplexer/aggregators.js
+var require_aggregators = __commonJS({
+  "src/shared/cloud-multiplexer/aggregators.js"(exports, module2) {
+    "use strict";
+    var {
+      extractTargetFromCall,
+      isPlainRecord
+    } = require_id_routing();
+    var {
+      rewriteCloudSessionSummary,
+      rewriteProjectionValuesToVirtual,
+      rewritePayloadToRaw,
+      rewriteValueToVirtual
+    } = require_wire_rewriter();
+    var {
+      AsyncQueue,
+      combineSignals,
+      computeBackoffMs,
+      errorToRpcFailure,
+      rpcError,
+      withOptionalTimeout
+    } = require_stream_utils();
+    var {
+      applyWorkspaceIncrementToState,
+      createWorkspaceFollowOpener,
+      mergeUniqueStrings
+    } = require_workspace_aggregator();
+    function createAggregators(deps) {
+      const { local, cloudBackends, router, eventsMux } = deps;
+      const cloudListTimeoutMs = deps.cloudListTimeoutMs ?? 5e3;
+      const cloudSessionCache = /* @__PURE__ */ new Map();
+      const cloudProjectionsCache = /* @__PURE__ */ new Map();
+      const streamWakeListeners = /* @__PURE__ */ new Set();
+      const recordCloudProjections = (virtualSessionId, spaceId, values, asOfSeq) => {
+        const existing = cloudProjectionsCache.get(virtualSessionId);
+        const merged = existing ? { ...existing.values, ...values } : { ...values };
+        cloudProjectionsCache.set(virtualSessionId, {
+          values: merged,
+          ...asOfSeq === void 0 ? existing?.asOfSeq === void 0 ? {} : { asOfSeq: existing.asOfSeq } : { asOfSeq },
+          spaceId
+        });
+      };
+      const updateCloudSessionCache = (spaceId, summaries) => {
+        const next = /* @__PURE__ */ new Map();
+        for (const summary of summaries) {
+          if (typeof summary.sessionId !== "string") continue;
+          next.set(summary.sessionId, summary);
+          if (isPlainRecord(summary.projections) && isPlainRecord(summary.projections.values)) {
+            const seq = typeof summary.projections.asOfSeq === "number" ? summary.projections.asOfSeq : void 0;
+            recordCloudProjections(summary.sessionId, spaceId, summary.projections.values, seq);
+          }
+        }
+        cloudSessionCache.set(spaceId, next);
+      };
+      async function syncCloudSessionsOnReconnect(spaceId) {
+        const backend = cloudBackends.get(spaceId);
+        if (!backend || !backend.isAvailable()) return;
+        try {
+          const res = await withOptionalTimeout(
+            backend.rpc.call("/api", "session/list", { args: {} }),
+            cloudListTimeoutMs,
+            `cloud session/list reconnect sync (${spaceId})`
+          );
+          if (!res.ok || !isPlainRecord(res.value) || !Array.isArray(res.value.items)) return;
+          const rewritten = res.value.items.filter(isPlainRecord).map((item) => rewriteCloudSessionSummary(item, spaceId, router, "connected"));
+          const prevMap = cloudSessionCache.get(spaceId) ?? /* @__PURE__ */ new Map();
+          const nextIds = new Set(rewritten.map((s) => (
+            /** @type {string} */
+            s.sessionId
+          )));
+          for (const summary of rewritten) {
+            eventsMux.pushSyntheticFrame({
+              type: "emit",
+              event: "api-session/added",
+              args: [summary]
+            });
+          }
+          for (const oldId of prevMap.keys()) {
+            if (!nextIds.has(oldId)) {
+              router.remove("session", oldId);
+              cloudProjectionsCache.delete(oldId);
+              eventsMux.pushSyntheticFrame({
+                type: "emit",
+                event: "api-session/removed",
+                args: [oldId]
+              });
+            }
+          }
+          updateCloudSessionCache(spaceId, rewritten);
+        } catch {
+        }
+      }
+      function waitBackoffOrRecovery(ms, signal) {
+        if (signal.aborted) return Promise.resolve();
+        return new Promise((resolve) => {
+          const timer = setTimeout(done, Math.max(0, ms));
+          if (typeof timer.unref === "function") timer.unref();
+          function done() {
+            clearTimeout(timer);
+            streamWakeListeners.delete(done);
+            signal.removeEventListener("abort", done);
+            resolve(void 0);
+          }
+          streamWakeListeners.add(done);
+          signal.addEventListener("abort", done, { once: true });
+        });
+      }
+      eventsMux.onRecovered((info) => {
+        for (const wake of [...streamWakeListeners]) wake();
+        if (info.isReconnect) {
+          void syncCloudSessionsOnReconnect(info.spaceId);
+        }
+      });
+      eventsMux.onStateChange(() => {
+        for (const wake of [...streamWakeListeners]) wake();
+      });
+      const openWorkspaceFollow = createWorkspaceFollowOpener({
+        local,
+        cloudBackends,
+        router,
+        eventsMux,
+        waitBackoffOrRecovery,
+        streamWakeListeners,
+        backoffBaseMs: deps.backoffBaseMs,
+        backoffFactor: deps.backoffFactor,
+        backoffMaxMs: deps.backoffMaxMs,
+        jitter: deps.jitter
+      });
+      function openSessionControl(payload, signal) {
+        if (typeof local.rpc.open !== "function") {
+          throw new Error("aggregators: local backend has no open() for session/control");
+        }
+        const localOpen = local.rpc.open;
+        const queue = new AsyncQueue();
+        const cleanup = combineSignals([signal]);
+        const streamSignal = cleanup.signal;
+        const bufferedCloudProjections = {};
+        const startedSpaces = /* @__PURE__ */ new Set();
+        let baselineEmitted = false;
+        const applyCloudControlBaseline = (spaceId, projectionsMap) => {
+          for (const [rawSid, rawBlock] of Object.entries(projectionsMap)) {
+            if (!isPlainRecord(rawBlock)) continue;
+            const virtualSid = router.toVirtualId("session", "cloud", spaceId, rawSid);
+            const asOfSeq = typeof rawBlock.asOfSeq === "number" ? rawBlock.asOfSeq : -1;
+            const rawValues = isPlainRecord(rawBlock.values) ? rawBlock.values : {};
+            const values = rewriteProjectionValuesToVirtual(rawValues, spaceId, router);
+            recordCloudProjections(virtualSid, spaceId, values, asOfSeq);
+            if (!baselineEmitted) {
+              bufferedCloudProjections[virtualSid] = { ...rawBlock, asOfSeq, values };
+              continue;
+            }
+            const changes = Object.entries(values).map(([key, val]) => ({ key, val }));
+            if (changes.length > 0) {
+              queue.push({
+                type: "projection",
+                sessionId: virtualSid,
+                seq: asOfSeq,
+                changes,
+                backend: "cloud",
+                spaceId,
+                cloudState: "connected"
+              });
+            }
+          }
+        };
+        const applyCloudControlProjection = (spaceId, frame) => {
+          if (typeof frame.sessionId !== "string") return;
+          const virtualSid = router.toVirtualId("session", "cloud", spaceId, frame.sessionId);
+          const seq = typeof frame.seq === "number" ? frame.seq : 0;
+          const changes = Array.isArray(frame.changes) ? frame.changes.map((c) => {
+            if (isPlainRecord(c) && c.key === "subagentCatalog" && Array.isArray(c.val)) {
+              const wrapped = rewriteProjectionValuesToVirtual({ subagentCatalog: c.val }, spaceId, router);
+              return { ...c, val: wrapped.subagentCatalog };
+            }
+            return c;
+          }) : [];
+          const deltaValues = {};
+          for (const c of changes) {
+            if (isPlainRecord(c) && typeof c.key === "string") deltaValues[c.key] = c.val;
+          }
+          recordCloudProjections(virtualSid, spaceId, deltaValues, seq);
+          if (baselineEmitted) {
+            queue.push({
+              ...frame,
+              sessionId: virtualSid,
+              changes,
+              backend: "cloud",
+              spaceId,
+              cloudState: "connected"
+            });
+          }
+        };
+        const handleCloudControlFrame = (spaceId, frame) => {
+          if (frame.type === "baseline" && isPlainRecord(frame.value) && isPlainRecord(frame.value.projections)) {
+            applyCloudControlBaseline(spaceId, frame.value.projections);
+            return;
+          }
+          if (frame.type === "projection") {
+            applyCloudControlProjection(spaceId, frame);
+          }
+        };
+        const runCloudSessionControl = async (spaceId) => {
+          let attempt = 0;
+          while (!streamSignal.aborted) {
+            const backend = cloudBackends.get(spaceId);
+            if (!backend || typeof backend.rpc.open !== "function") break;
+            if (!backend.isAvailable()) {
+              await waitBackoffOrRecovery(computeBackoffMs(1, deps), streamSignal);
+              continue;
+            }
+            const genCleanup = combineSignals([streamSignal]);
+            const stopOnRecover = eventsMux.onRecovered((info) => {
+              if (info.spaceId === spaceId && info.isReconnect) {
+                genCleanup.abort(new Error("cloud session/control reconnect refresh"));
+              }
+            });
+            try {
+              for await (const rawFrame of backend.rpc.open("/api", "session/control", payload, genCleanup.signal)) {
+                if (streamSignal.aborted || genCleanup.signal.aborted) break;
+                if (!isPlainRecord(rawFrame)) continue;
+                attempt = 0;
+                handleCloudControlFrame(spaceId, rawFrame);
+              }
+            } catch {
+            } finally {
+              stopOnRecover();
+              genCleanup.dispose();
+            }
+            if (streamSignal.aborted || !cloudBackends.has(spaceId)) break;
+            attempt += 1;
+            await waitBackoffOrRecovery(computeBackoffMs(attempt, deps), streamSignal);
+          }
+        };
+        const ensureControlClouds = () => {
+          if (streamSignal.aborted) return;
+          for (const spaceId of cloudBackends.keys()) {
+            if (startedSpaces.has(spaceId)) continue;
+            startedSpaces.add(spaceId);
+            void runCloudSessionControl(spaceId).finally(() => {
+              startedSpaces.delete(spaceId);
+            });
+          }
+        };
+        streamWakeListeners.add(ensureControlClouds);
+        ensureControlClouds();
+        void (async () => {
+          try {
+            for await (const rawFrame of localOpen("/api", "session/control", payload, streamSignal)) {
+              if (!isPlainRecord(rawFrame)) continue;
+              if (rawFrame.type === "baseline" && isPlainRecord(rawFrame.value)) {
+                const localProjections = isPlainRecord(rawFrame.value.projections) ? rawFrame.value.projections : {};
+                for (const sid of Object.keys(localProjections)) {
+                  router.registerLocal("session", sid);
+                }
+                baselineEmitted = true;
+                queue.push({
+                  type: "baseline",
+                  value: {
+                    ...rawFrame.value,
+                    projections: { ...localProjections, ...bufferedCloudProjections }
+                  }
+                });
+                continue;
+              }
+              if (rawFrame.type === "projection" && typeof rawFrame.sessionId === "string") {
+                router.registerLocal("session", rawFrame.sessionId);
+              }
+              if (baselineEmitted) queue.push(rawFrame);
+            }
+            queue.end();
+          } catch (error) {
+            if (streamSignal.aborted) queue.end();
+            else queue.fail(error);
+          } finally {
+            streamWakeListeners.delete(ensureControlClouds);
+            cleanup.abort();
+            cleanup.dispose();
+          }
+        })();
+        return queue.iterate(streamSignal, () => {
+          streamWakeListeners.delete(ensureControlClouds);
+          cleanup.abort();
+          cleanup.dispose();
+        });
+      }
+      async function callSessionList(payload, signal) {
+        const localPromise = local.rpc.call("/api", "session/list", payload, signal);
+        const cloudEntries = [...cloudBackends.entries()].map(([spaceId, backend]) => (async () => {
+          if (!backend.isAvailable()) {
+            return cachedSummariesWithState(spaceId, eventsMux.getCloudState(spaceId) || "disconnected");
+          }
+          try {
+            const res = await withOptionalTimeout(
+              backend.rpc.call("/api", "session/list", payload, signal),
+              cloudListTimeoutMs,
+              `cloud session/list (${spaceId})`
+            );
+            if (!res.ok || !isPlainRecord(res.value) || !Array.isArray(res.value.items)) {
+              return cachedSummariesWithState(spaceId, "reconnecting");
+            }
+            const rewritten = res.value.items.filter(isPlainRecord).map((item) => rewriteCloudSessionSummary(item, spaceId, router, "connected"));
+            updateCloudSessionCache(spaceId, rewritten);
+            return rewritten;
+          } catch {
+            return cachedSummariesWithState(spaceId, "reconnecting");
+          }
+        })());
+        const localResult = await localPromise;
+        if (!localResult.ok) return localResult;
+        const localValue = isPlainRecord(localResult.value) ? localResult.value : {};
+        const localItems = Array.isArray(localValue.items) ? localValue.items.filter(isPlainRecord) : [];
+        for (const item of localItems) {
+          if (typeof item.sessionId === "string") router.registerLocal("session", item.sessionId);
+        }
+        const cloudGroups = await Promise.all(cloudEntries);
+        const merged = [...localItems, ...cloudGroups.flat()].sort((a, b) => {
+          const aTime = typeof a.updatedAt === "number" ? a.updatedAt : 0;
+          const bTime = typeof b.updatedAt === "number" ? b.updatedAt : 0;
+          return bTime - aTime;
+        });
+        return { ok: true, value: { ...localValue, items: merged } };
+      }
+      function cachedSummariesWithState(spaceId, state) {
+        const cached = cloudSessionCache.get(spaceId);
+        if (!cached) return [];
+        return [...cached.values()].map((item) => ({ ...item, backend: "cloud", spaceId, cloudState: state }));
+      }
+      async function callSessionSearch(payload, signal) {
+        const localPromise = local.rpc.call("/api", "session/search", payload, signal);
+        const cloudSearches = [...cloudBackends.entries()].map(async ([spaceId, backend]) => {
+          if (!backend.isAvailable()) return { items: [], hasMore: false };
+          try {
+            const res = await withOptionalTimeout(
+              backend.rpc.call("/api", "session/search", payload, signal),
+              cloudListTimeoutMs,
+              `cloud session/search (${spaceId})`
+            );
+            if (!res.ok || !isPlainRecord(res.value)) return { items: [], hasMore: false };
+            const rewritten = (
+              /** @type {Record<string, unknown>} */
+              rewriteValueToVirtual("session/search", res.value, spaceId, router, "connected")
+            );
+            return {
+              items: Array.isArray(rewritten.items) ? rewritten.items : [],
+              hasMore: Boolean(rewritten.hasMore)
+            };
+          } catch {
+            return { items: [], hasMore: false };
+          }
+        });
+        const localResult = await localPromise;
+        if (!localResult.ok) return localResult;
+        const localValue = isPlainRecord(localResult.value) ? localResult.value : {};
+        const localItems = Array.isArray(localValue.items) ? localValue.items : [];
+        for (const item of localItems) {
+          if (isPlainRecord(item) && typeof item.sessionId === "string") router.registerLocal("session", item.sessionId);
+        }
+        const cloudResults = await Promise.all(cloudSearches);
+        const mergedItems = [...localItems, ...cloudResults.flatMap((r) => r.items)];
+        const hasMore = Boolean(localValue.hasMore) || cloudResults.some((r) => r.hasMore);
+        return { ok: true, value: { items: mergedItems, hasMore } };
+      }
+      async function callSessionProjections(payload, signal) {
+        const target = extractTargetFromCall("session/projections", payload, router);
+        if (target.kind === "conflict" || target.kind === "missing-target") {
+          return rpcError("gateway/bad-request", target.error || "session/projections requires a sessionId");
+        }
+        if (target.backend !== "cloud" || !target.spaceId || !target.virtualId) {
+          return local.rpc.call("/api", "session/projections", payload, signal);
+        }
+        const spaceId = target.spaceId;
+        const virtualId = target.virtualId;
+        const backend = cloudBackends.get(spaceId);
+        const cachedFallback = () => {
+          const cached = cloudProjectionsCache.get(virtualId);
+          if (!cached) return null;
+          return {
+            ok: true,
+            value: {
+              kind: "migration-required",
+              values: cached.values,
+              backend: "cloud",
+              spaceId,
+              cloudState: eventsMux.getCloudState(spaceId),
+              cached: true
+            }
+          };
+        };
+        if (!backend || !backend.isAvailable()) {
+          return cachedFallback() ?? rpcError("gateway/carrier-lost", `cloud space "${spaceId}" is unavailable`, { spaceId });
+        }
+        const rawPayload = rewritePayloadToRaw("session/projections", payload, "cloud", spaceId, router);
+        try {
+          const res = await backend.rpc.call("/api", "session/projections", rawPayload, signal);
+          if (!res.ok) {
+            return cachedFallback() ?? res;
+          }
+          if (res.value === null) return res;
+          const rewritten = rewriteValueToVirtual("session/projections", res.value, spaceId, router, "connected");
+          if (isPlainRecord(rewritten) && isPlainRecord(rewritten.values)) {
+            const seq = typeof rewritten.asOfSeq === "number" ? rewritten.asOfSeq : void 0;
+            recordCloudProjections(virtualId, spaceId, rewritten.values, seq);
+          }
+          return { ok: true, value: rewritten };
+        } catch (error) {
+          return cachedFallback() ?? errorToRpcFailure(error, "gateway/carrier-lost");
+        }
+      }
+      function openSessionStatusFollow(payload, signal) {
+        if (typeof local.rpc.open !== "function") {
+          throw new Error("aggregators: local backend has no open() for sessionStatus/follow");
+        }
+        const localOpen = local.rpc.open;
+        const queue = new AsyncQueue();
+        const cleanup = combineSignals([signal]);
+        const streamSignal = cleanup.signal;
+        let baselineEmitted = false;
+        const preBaselineCloudItems = [];
+        const handleCloudStatus = (spaceId, rawFrame) => {
+          if (rawFrame.type === "baseline" && Array.isArray(rawFrame.items)) {
+            const items = rawFrame.items.map((item) => isPlainRecord(item) && typeof item.sessionId === "string" ? { ...item, sessionId: router.toVirtualId("session", "cloud", spaceId, item.sessionId), backend: "cloud", spaceId } : item);
+            if (!baselineEmitted) {
+              preBaselineCloudItems.push(...items);
+            } else {
+              for (const state of items) queue.push({ type: "changed", state });
+            }
+            return;
+          }
+          if (rawFrame.type === "changed" && isPlainRecord(rawFrame.state) && typeof rawFrame.state.sessionId === "string") {
+            const state = {
+              ...rawFrame.state,
+              sessionId: router.toVirtualId("session", "cloud", spaceId, rawFrame.state.sessionId),
+              backend: "cloud",
+              spaceId
+            };
+            if (baselineEmitted) queue.push({ type: "changed", state });
+          }
+        };
+        for (const [spaceId, backend] of cloudBackends.entries()) {
+          if (typeof backend.rpc.open !== "function") continue;
+          const cloudOpen = backend.rpc.open;
+          void (async () => {
+            let attempt = 0;
+            while (!streamSignal.aborted) {
+              if (!backend.isAvailable()) {
+                await waitBackoffOrRecovery(computeBackoffMs(1, deps), streamSignal);
+                continue;
+              }
+              try {
+                for await (const frame of cloudOpen("/api", "sessionStatus/follow", payload, streamSignal)) {
+                  if (streamSignal.aborted) break;
+                  if (isPlainRecord(frame)) {
+                    attempt = 0;
+                    handleCloudStatus(spaceId, frame);
+                  }
+                }
+              } catch {
+              }
+              if (streamSignal.aborted) break;
+              attempt += 1;
+              await waitBackoffOrRecovery(computeBackoffMs(attempt, deps), streamSignal);
+            }
+          })();
+        }
+        void (async () => {
+          try {
+            for await (const frame of localOpen("/api", "sessionStatus/follow", payload, streamSignal)) {
+              if (!isPlainRecord(frame)) continue;
+              if (frame.type === "baseline" && Array.isArray(frame.items)) {
+                baselineEmitted = true;
+                queue.push({ type: "baseline", items: [...frame.items, ...preBaselineCloudItems] });
+              } else {
+                queue.push(frame);
+              }
+            }
+            queue.end();
+          } catch (error) {
+            if (streamSignal.aborted) queue.end();
+            else queue.fail(error);
+          } finally {
+            cleanup.abort();
+            cleanup.dispose();
+          }
+        })();
+        return queue.iterate(streamSignal, () => {
+          cleanup.abort();
+          cleanup.dispose();
+        });
+      }
+      return {
+        callSessionList,
+        callSessionProjections,
+        callSessionSearch,
+        cloudProjectionsCache,
+        cloudSessionCache,
+        openSessionControl,
+        openSessionStatusFollow,
+        openWorkspaceFollow,
+        syncCloudSessionsOnReconnect
+      };
+    }
+    module2.exports = {
+      applyWorkspaceIncrementToState,
+      createAggregators,
+      mergeUniqueStrings
+    };
+  }
+});
+
+// src/shared/cloud-multiplexer/transport-mux.js
+var require_transport_mux = __commonJS({
+  "src/shared/cloud-multiplexer/transport-mux.js"(exports, module2) {
+    "use strict";
+    var {
+      createIdRouter,
+      extractTargetFromCall,
+      isHostGlobalEndpoint,
+      isPlainRecord,
+      normalizeEndpoint
+    } = require_id_routing();
+    var {
+      rewritePayloadToRaw,
+      rewriteValueToVirtual
+    } = require_wire_rewriter();
+    var {
+      errorToRpcFailure,
+      normalizeBackend,
+      rpcError
+    } = require_stream_utils();
+    var { createEventsMultiplexer } = require_events_mux();
+    var { createAggregators } = require_aggregators();
+    var AGGREGATED_ENDPOINTS = Object.freeze([
+      "workspace/follow",
+      "session/control",
+      "session/list",
+      "session/search",
+      "session/projections"
+    ]);
+    function unwrapCreateArgs(payload) {
+      if (!isPlainRecord(payload)) return {};
+      const level1 = isPlainRecord(payload.args) ? payload.args : payload;
+      if (isPlainRecord(level1.request)) return level1.request;
+      return level1;
+    }
+    function applyCreateChoiceToPayload(payload, choice) {
+      const hasPatch = typeof choice.patchArgs === "function";
+      const hasExec = choice.executionTarget !== void 0;
+      const hasDevice = typeof choice.targetDeviceId === "string" && choice.targetDeviceId.length > 0;
+      if (!hasPatch && !hasExec && !hasDevice) return payload;
+      const transform = (args) => {
+        let next = { ...args };
+        if (hasExec) next.executionTarget = choice.executionTarget;
+        if (hasDevice) next.targetDeviceId = choice.targetDeviceId;
+        if (hasPatch && choice.patchArgs) next = choice.patchArgs(next);
+        return next;
+      };
+      if (isPlainRecord(payload) && isPlainRecord(payload.args)) {
+        if (isPlainRecord(payload.args.request)) {
+          return { ...payload, args: { ...payload.args, request: transform(payload.args.request) } };
+        }
+        return { ...payload, args: transform(payload.args) };
+      }
+      if (isPlainRecord(payload)) {
+        if (isPlainRecord(payload.request)) {
+          return { ...payload, request: transform(payload.request) };
+        }
+        return transform(payload);
+      }
+      return payload;
+    }
+    function normalizeTargetChoice(rawChoice, inferred, defaultSpaceId) {
+      if (rawChoice === "local") return { backend: "local", mode: "local" };
+      if (rawChoice === "cloud") {
+        return {
+          backend: "cloud",
+          mode: "sandbox",
+          ...defaultSpaceId ? { spaceId: defaultSpaceId } : {}
+        };
+      }
+      if (rawChoice && typeof rawChoice === "object") {
+        if (rawChoice.backend === "cloud") {
+          const spaceId = rawChoice.spaceId || (inferred.backend === "cloud" ? inferred.spaceId || void 0 : void 0) || defaultSpaceId;
+          return { ...rawChoice, ...spaceId ? { spaceId } : {} };
+        }
+        return rawChoice;
+      }
+      if (inferred.backend === "cloud") {
+        return {
+          backend: "cloud",
+          mode: "sandbox",
+          ...inferred.spaceId ? { spaceId: inferred.spaceId } : {}
+        };
+      }
+      return { backend: "local", mode: "local" };
+    }
+    function taggedStreamError(code, message) {
+      const err = (
+        /** @type {Error & { code: string, details: Record<string, unknown> }} */
+        new Error(message)
+      );
+      err.code = code;
+      err.details = {};
+      return err;
+    }
+    function createDualBackendTransport(options) {
+      if (!options || !options.local) {
+        throw new TypeError("transport-mux: options.local is required");
+      }
+      const router = options.router || createIdRouter();
+      const local = normalizeBackend("local", options.local);
+      const eventsMux = options.eventsMux || createEventsMultiplexer({
+        local: options.local,
+        cloud: options.cloud,
+        clouds: options.clouds,
+        router,
+        backoffBaseMs: options.backoffBaseMs,
+        backoffFactor: options.backoffFactor,
+        backoffMaxMs: options.backoffMaxMs,
+        jitter: options.jitter,
+        onCloudStateChange: options.onCloudStateChange,
+        onCloudRecovered: options.onCloudRecovered,
+        onCloudError: options.onCloudError
+      });
+      const cloudBackends = eventsMux.cloudBackends;
+      const aggregators = createAggregators({
+        local,
+        cloudBackends,
+        router,
+        eventsMux,
+        cloudListTimeoutMs: options.cloudListTimeoutMs,
+        backoffBaseMs: options.backoffBaseMs,
+        backoffFactor: options.backoffFactor,
+        backoffMaxMs: options.backoffMaxMs,
+        jitter: options.jitter
+      });
+      const defaultCloudSpaceId = () => cloudBackends.keys().next().value;
+      async function dispatchLocalCreate(normalized, payload, signal) {
+        const res = await local.rpc.call("/api", normalized, payload, signal);
+        if (!res.ok || !isPlainRecord(res.value)) return res;
+        if (normalized === "session/create" && typeof res.value.sessionId === "string") {
+          router.registerLocal("session", res.value.sessionId);
+          return res;
+        }
+        if (normalized === "workspace/create" && isPlainRecord(res.value.workspace) && typeof res.value.workspace.workspaceId === "string") {
+          router.registerLocal("workspace", res.value.workspace.workspaceId);
+        }
+        return res;
+      }
+      async function dispatchCloudCreate(normalized, payload, choice, signal) {
+        const spaceId = choice.spaceId;
+        if (!spaceId) {
+          return rpcError("gateway/carrier-lost", `No cloud space configured for ${normalized}`);
+        }
+        const cloudBackend = cloudBackends.get(spaceId);
+        if (!cloudBackend || !cloudBackend.isAvailable()) {
+          return rpcError("gateway/carrier-lost", `Cloud space "${spaceId}" is unavailable for ${normalized}`, { spaceId });
+        }
+        const rawPayload = rewritePayloadToRaw(normalized, applyCreateChoiceToPayload(payload, choice), "cloud", spaceId, router);
+        try {
+          const res = await cloudBackend.rpc.call("/api", normalized, rawPayload, signal);
+          if (!res.ok) return res;
+          const rewritten = rewriteValueToVirtual(normalized, res.value, spaceId, router, "connected");
+          if (isPlainRecord(rewritten) && choice.mode) {
+            return { ok: true, value: { ...rewritten, targetMode: choice.mode } };
+          }
+          return { ok: true, value: rewritten };
+        } catch (error) {
+          return errorToRpcFailure(error, "gateway/carrier-lost");
+        }
+      }
+      async function handleCreateCall(normalized, payload, signal) {
+        const inferred = extractTargetFromCall(normalized, payload, router);
+        if (inferred.kind === "conflict") {
+          return rpcError("gateway/bad-request", inferred.error || "Conflicting targets in create call");
+        }
+        const rawChoice = options.targetResolver ? await options.targetResolver({
+          endpoint: normalized,
+          payload,
+          args: unwrapCreateArgs(payload),
+          router,
+          inferredTarget: inferred
+        }) : void 0;
+        const choice = normalizeTargetChoice(rawChoice, inferred, defaultCloudSpaceId());
+        if (inferred.backend === "local" && choice.backend === "cloud") {
+          return rpcError("gateway/bad-request", `Cannot create cloud session inside local workspace/session "${inferred.virtualId}"`);
+        }
+        if (inferred.backend === "cloud" && (choice.backend !== "cloud" || choice.spaceId && choice.spaceId !== inferred.spaceId)) {
+          return rpcError("gateway/bad-request", `Target mismatch against cloud parent "${inferred.virtualId}"`);
+        }
+        return choice.backend === "local" ? dispatchLocalCreate(normalized, payload, signal) : dispatchCloudCreate(normalized, payload, choice, signal);
+      }
+      function pruneDeletedRoutes(normalized, target, value) {
+        if (normalized === "session/delete" && isPlainRecord(value) && Array.isArray(value.deletedSessionIds)) {
+          for (const sid of value.deletedSessionIds) {
+            if (typeof sid !== "string") continue;
+            router.remove("session", sid);
+            aggregators.cloudProjectionsCache.delete(sid);
+            if (target.spaceId) aggregators.cloudSessionCache.get(target.spaceId)?.delete(sid);
+          }
+          return;
+        }
+        if (normalized === "workspace/delete" && target.virtualId) {
+          router.remove("workspace", target.virtualId);
+        }
+      }
+      async function call(channel, endpoint, payload, signal) {
+        if (channel !== "/api") {
+          return local.rpc.call(channel, endpoint, payload, signal);
+        }
+        const normalized = normalizeEndpoint(endpoint);
+        if (normalized === "$events/result") {
+          return eventsMux.routeEventResult(endpoint, payload, signal);
+        }
+        if (normalized === "session/list") return aggregators.callSessionList(payload, signal);
+        if (normalized === "session/search") return aggregators.callSessionSearch(payload, signal);
+        if (normalized === "session/projections") return aggregators.callSessionProjections(payload, signal);
+        if (normalized === "session/create" || normalized === "workspace/create") {
+          return handleCreateCall(normalized, payload, signal);
+        }
+        if (isHostGlobalEndpoint(normalized)) {
+          return local.rpc.call(channel, endpoint, payload, signal);
+        }
+        const target = extractTargetFromCall(normalized, payload, router);
+        if (target.kind === "conflict" || target.kind === "missing-target") {
+          return rpcError("gateway/bad-request", target.error || `Invalid target for ${normalized}`);
+        }
+        if (target.backend !== "cloud" || !target.spaceId) {
+          return local.rpc.call(channel, endpoint, payload, signal);
+        }
+        const cloudBackend = cloudBackends.get(target.spaceId);
+        if (!cloudBackend || !cloudBackend.isAvailable()) {
+          return rpcError("gateway/carrier-lost", `Cloud space "${target.spaceId}" is unavailable for ${normalized}`, {
+            spaceId: target.spaceId
+          });
+        }
+        const rawPayload = rewritePayloadToRaw(normalized, payload, "cloud", target.spaceId, router);
+        try {
+          const res = await cloudBackend.rpc.call(channel, normalized, rawPayload, signal);
+          if (!res.ok) return res;
+          const rewritten = rewriteValueToVirtual(normalized, res.value, target.spaceId, router, "connected");
+          pruneDeletedRoutes(normalized, target, rewritten);
+          return { ok: true, value: rewritten };
+        } catch (error) {
+          return errorToRpcFailure(error, "gateway/carrier-lost");
+        }
+      }
+      function open(channel, endpoint, payload, signal, uplink) {
+        if (channel !== "/api") {
+          if (typeof local.rpc.open !== "function") {
+            throw new Error(`transport-mux: local backend has no open() for ${channel}/${endpoint}`);
+          }
+          return local.rpc.open(channel, endpoint, payload, signal, uplink);
+        }
+        const normalized = normalizeEndpoint(endpoint);
+        if (normalized === "$events") return eventsMux.openVirtualEventsStream(payload, signal);
+        if (normalized === "workspace/follow") return aggregators.openWorkspaceFollow(payload, signal);
+        if (normalized === "session/control") return aggregators.openSessionControl(payload, signal);
+        if (normalized === "sessionStatus/follow") return aggregators.openSessionStatusFollow(payload, signal);
+        if (isHostGlobalEndpoint(normalized)) {
+          if (typeof local.rpc.open !== "function") {
+            throw new Error(`transport-mux: local backend has no open() for ${normalized}`);
+          }
+          return local.rpc.open(channel, endpoint, payload, signal, uplink);
+        }
+        const target = extractTargetFromCall(normalized, payload, router);
+        if (target.kind === "conflict" || target.kind === "missing-target") {
+          throw taggedStreamError("gateway/bad-request", target.error || `Invalid stream target for ${normalized}`);
+        }
+        if (target.backend !== "cloud" || !target.spaceId) {
+          if (typeof local.rpc.open !== "function") {
+            throw new Error(`transport-mux: local backend has no open() for ${normalized}`);
+          }
+          return local.rpc.open(channel, endpoint, payload, signal, uplink);
+        }
+        const spaceId = target.spaceId;
+        const cloudBackend = cloudBackends.get(spaceId);
+        if (!cloudBackend || !cloudBackend.isAvailable() || typeof cloudBackend.rpc.open !== "function") {
+          throw taggedStreamError("gateway/carrier-lost", `Cloud space "${spaceId}" stream unavailable for ${normalized}`);
+        }
+        const rawPayload = rewritePayloadToRaw(normalized, payload, "cloud", spaceId, router);
+        const source = cloudBackend.rpc.open(channel, normalized, rawPayload, signal, uplink);
+        return mapAsyncIterable(source, (item) => rewriteValueToVirtual(normalized, item, spaceId, router, "connected"));
+      }
+      async function* mapAsyncIterable(source, mapper) {
+        for await (const item of source) {
+          yield mapper(item);
+        }
+      }
+      const rawLocal = local.raw;
+      return {
+        rpc: { call, open },
+        ...rawLocal.loadBundle ? { loadBundle: rawLocal.loadBundle } : {},
+        ...rawLocal.resolveAsset ? { resolveAsset: rawLocal.resolveAsset } : {},
+        ...rawLocal.ownsHost !== void 0 ? { ownsHost: rawLocal.ownsHost } : {},
+        ...rawLocal.createWebSocket ? { createWebSocket: rawLocal.createWebSocket } : {},
+        ...rawLocal.streamBaseUrl !== void 0 ? { streamBaseUrl: rawLocal.streamBaseUrl } : {},
+        $mux: {
+          aggregators,
+          cloudBackends,
+          dispose: () => eventsMux.dispose(),
+          eventsMux,
+          getCloudClientId: (spaceId) => eventsMux.getCloudClientId(spaceId),
+          getCloudState: (spaceId) => eventsMux.getCloudState(spaceId),
+          notifyCloudAvailable: (spaceId) => eventsMux.notifyCloudAvailable(spaceId),
+          reconnectCloud: (spaceId) => eventsMux.reconnectCloud(spaceId),
+          router,
+          setCloud: (cloud, clouds) => eventsMux.setCloud(cloud, clouds)
+        }
+      };
+    }
+    module2.exports = {
+      AGGREGATED_ENDPOINTS,
+      createDualBackendTransport
+    };
+  }
+});
+
+// src/shared/cloud-multiplexer/upload-mux.js
+var require_upload_mux = __commonJS({
+  "src/shared/cloud-multiplexer/upload-mux.js"(exports, module2) {
+    "use strict";
+    var { createIdRouter } = require_id_routing();
+    var RELATIVE_DUMMY_ORIGIN = "http://wisle-upload.invalid";
+    function normalizeUploadTarget(target, label) {
+      if (!target) return null;
+      if (typeof target === "function") {
+        return { fetch: target, spaceId: "default", isAvailable: () => true };
+      }
+      if (typeof target === "object" && typeof target.fetch === "function") {
+        const desc = (
+          /** @type {CloudUploadDescriptor} */
+          target
+        );
+        const fetchFn = desc.fetch.bind(desc);
+        return {
+          fetch: fetchFn,
+          spaceId: desc.spaceId || "default",
+          isAvailable: () => {
+            if (typeof desc.isAvailable === "function") return Boolean(desc.isAvailable());
+            if (desc.connected === false || desc.authenticated === false) return false;
+            return true;
+          }
+        };
+      }
+      throw new TypeError(`upload-mux: ${label} must provide a fetch function`);
+    }
+    function parseUploadInput(input) {
+      if (input instanceof URL) {
+        const cloned = new URL(input.href);
+        return {
+          url: cloned,
+          formatWith: (updated) => new URL(updated.href)
+        };
+      }
+      if (typeof input !== "string" || input.length === 0) {
+        throw new TypeError("upload-mux: upload input must be a non-empty string or URL");
+      }
+      const isAbsolute = /^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(input);
+      if (isAbsolute) {
+        const parsed2 = new URL(input);
+        return {
+          url: parsed2,
+          formatWith: (updated) => updated.href
+        };
+      }
+      const hasLeadingSlash = input.startsWith("/");
+      const parsed = new URL(hasLeadingSlash ? input : `/${input}`, RELATIVE_DUMMY_ORIGIN);
+      return {
+        url: parsed,
+        formatWith: (updated) => {
+          const path = hasLeadingSlash ? updated.pathname : updated.pathname.slice(1);
+          return `${path}${updated.search}`;
+        }
+      };
+    }
+    function createDualFileUpload(options) {
+      if (!options || !options.local) {
+        throw new TypeError("upload-mux: options.local is required");
+      }
+      const normalizedLocal = normalizeUploadTarget(options.local, "options.local");
+      if (!normalizedLocal) {
+        throw new TypeError("upload-mux: options.local is required");
+      }
+      const localTarget = normalizedLocal;
+      const router = options.router || createIdRouter();
+      const cloudTargets = /* @__PURE__ */ new Map();
+      const setCloud = (cloud, clouds) => {
+        cloudTargets.clear();
+        const single = normalizeUploadTarget(cloud, "options.cloud");
+        if (single) cloudTargets.set(single.spaceId, single);
+        const list = clouds instanceof Map ? [...clouds.values()] : Array.isArray(clouds) ? clouds : [];
+        for (const item of list) {
+          const norm = normalizeUploadTarget(item, "options.clouds[]");
+          if (norm) cloudTargets.set(norm.spaceId, norm);
+        }
+      };
+      setCloud(options.cloud, options.clouds);
+      async function uploadFetch(input, init) {
+        const { url, formatWith } = parseUploadInput(input);
+        const sessionId = url.searchParams.get("sessionId");
+        if (!sessionId) {
+          throw new TypeError("upload-mux: missing sessionId query parameter in upload request");
+        }
+        const resolved = router.resolveSessionId(sessionId);
+        if (resolved.backend === "local") {
+          return localTarget.fetch(input, init);
+        }
+        const spaceId = resolved.spaceId;
+        const cloudTarget = spaceId ? cloudTargets.get(spaceId) : void 0;
+        if (!cloudTarget || !cloudTarget.isAvailable()) {
+          throw new Error(`upload-mux: cloud upload backend for space "${spaceId}" is unavailable`);
+        }
+        url.searchParams.set("sessionId", resolved.rawId);
+        return cloudTarget.fetch(formatWith(url), init);
+      }
+      return {
+        fetch: uploadFetch,
+        setCloud,
+        router
+      };
+    }
+    module2.exports = {
+      createDualFileUpload,
+      parseUploadInput
+    };
+  }
+});
+
+// src/shared/cloud-multiplexer/index.js
+var require_cloud_multiplexer = __commonJS({
+  "src/shared/cloud-multiplexer/index.js"(exports, module2) {
+    "use strict";
+    var idRouting = require_id_routing();
+    var wireRewriter = require_wire_rewriter();
+    var eventsMux = require_events_mux();
+    var workspaceAggregator = require_workspace_aggregator();
+    var aggregators = require_aggregators();
+    var transportMux = require_transport_mux();
+    var uploadMux = require_upload_mux();
+    var streamUtils = require_stream_utils();
+    function createWisleCloudMultiplexer2(options) {
+      const router = options.router || idRouting.createIdRouter();
+      const transport = transportMux.createDualBackendTransport({
+        ...options,
+        router
+      });
+      const localUpload = options.localUpload || (options.local.fetch ? { fetch: options.local.fetch } : null);
+      const resolvedCloudUpload = options.cloudUpload || (options.cloud && options.cloud.fetch ? {
+        fetch: options.cloud.fetch,
+        spaceId: options.cloud.spaceId,
+        isAvailable: options.cloud.isAvailable,
+        connected: options.cloud.connected,
+        authenticated: options.cloud.authenticated
+      } : null);
+      const cloudUploadsFromArray = options.cloudUploads || extractCloudUploads(options.clouds);
+      const fileUpload = localUpload ? uploadMux.createDualFileUpload({
+        local: localUpload,
+        cloud: resolvedCloudUpload,
+        clouds: cloudUploadsFromArray,
+        router
+      }) : null;
+      return {
+        transport,
+        fileUpload,
+        router,
+        $mux: transport.$mux,
+        setCloud(cloud, clouds) {
+          transport.$mux.setCloud(cloud, clouds);
+          if (fileUpload) {
+            const nextCloudUpload = cloud && cloud.fetch ? {
+              fetch: cloud.fetch,
+              spaceId: cloud.spaceId,
+              isAvailable: cloud.isAvailable,
+              connected: cloud.connected,
+              authenticated: cloud.authenticated
+            } : null;
+            fileUpload.setCloud(nextCloudUpload, extractCloudUploads(clouds));
+          }
+        },
+        dispose() {
+          transport.$mux.dispose();
+        }
+      };
+    }
+    function extractCloudUploads(clouds) {
+      if (!clouds) return void 0;
+      const list = clouds instanceof Map ? [...clouds.values()] : clouds;
+      const out = [];
+      for (const item of list) {
+        if (item && typeof item.fetch === "function") {
+          out.push({
+            fetch: item.fetch,
+            spaceId: item.spaceId,
+            isAvailable: item.isAvailable,
+            connected: item.connected,
+            authenticated: item.authenticated
+          });
+        }
+      }
+      return out;
+    }
+    module2.exports = {
+      ...idRouting,
+      ...wireRewriter,
+      ...eventsMux,
+      ...workspaceAggregator,
+      ...aggregators,
+      ...transportMux,
+      ...uploadMux,
+      ...streamUtils,
+      createWisleCloudMultiplexer: createWisleCloudMultiplexer2
+    };
+  }
+});
+
+// vendor/dsh-cloud/client-src/index.js
+var index_exports = {};
+__export(index_exports, {
+  NS: () => NS,
+  apply: () => apply,
+  bootstrapCloudMultiplexer: () => bootstrapCloudMultiplexer,
+  createCloudAccountSection: () => createCloudAccountSection,
+  createCloudLauncher: () => createCloudLauncher,
+  createCloudNotices: () => createCloudNotices,
+  createCloudStore: () => createCloudStore,
+  createHeroTargetSelector: () => createHeroTargetSelector,
+  createModelSyncExtras: () => createModelSyncExtras,
+  createSessionHandoffActions: () => createSessionHandoffActions,
+  createSessionRowBadge: () => createSessionRowBadge,
+  en: () => en,
+  inject: () => inject,
+  name: () => name,
+  zh: () => zh
+});
+module.exports = __toCommonJS(index_exports);
+var React6 = __toESM(require("react"), 1);
+
+// vendor/dsh-cloud/client-src/locales.js
+var NS = "dsh-cloud";
+var zh = Object.freeze({
+  "launcher.menu": "Wisle \u4E91\u8D26\u53F7\u4E0E\u8BBE\u7F6E",
+  "launcher.settings": "\u8BBE\u7F6E",
+  "launcher.account": "Wisle \u4E91\u8D26\u53F7",
+  "launcher.signIn": "\u767B\u5F55 Wisle \u4E91",
+  "launcher.signOut": "\u9000\u51FA Wisle \u4E91",
+  "launcher.signedOut": "\u672A\u767B\u5F55\u4E91\u8D26\u53F7",
+  "launcher.officialCloud": "Wisle \u5B98\u65B9\u4E91",
+  "launcher.selfHosted": "\u81EA\u5EFA\u670D\u52A1\u5668",
+  "launcher.noticeForeign": "\u5F53\u524D\u8BBE\u5907\u5C5E\u4E8E\u5176\u4ED6\u8D26\u53F7\u7ED1\u5B9A\uFF0C\u70B9\u51FB\u8FDB\u5165\u8D26\u53F7\u8BBE\u7F6E\u786E\u8BA4\u66FF\u6362\u6216\u53D6\u6D88\u3002",
+  "launcher.noticeTombstone": "\u672C\u673A\u7ED1\u5B9A\u5DF2\u540A\u9500\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55 Wisle \u4E91\u4EE5\u6062\u590D\u8FDE\u63A5\u3002",
+  "launcher.noticeBroken": "\u672C\u673A\u4E91\u51ED\u8BC1\u6216\u5B89\u5168\u72B6\u6001\u5F02\u5E38\uFF0C\u70B9\u51FB\u8FDB\u5165\u8D26\u53F7\u8BBE\u7F6E\u68C0\u67E5\u3002",
+  "launcher.noticeOrphaned": "\u672A\u627E\u5230\u5BF9\u5E94\u7684\u4E91\u7AEF Space\uFF0C\u8BF7\u5237\u65B0\u6216\u5207\u6362 Space\u3002",
+  "account.nav": "\u8D26\u53F7\u4E0E\u4E91\u540C\u6B65",
+  "account.title": "Wisle \u4E91\u8D26\u53F7\u4E0E\u8BBE\u5907\u4FE1\u4EFB",
+  "account.summary": "\u8FDE\u63A5 Wisle \u5B98\u65B9\u4E91\u6216\u81EA\u5EFA\u670D\u52A1\u5668\uFF0C\u7BA1\u7406\u5DF2\u914D\u5BF9\u8BBE\u5907\u3001\u672C\u673A .seal \u4FE1\u4EFB\u8FB9\u754C\u3001\u51ED\u636E\u540C\u6B65\u53CA\u4E91\u7AEF\u6DF7\u6392\u3002",
+  "account.desktopRequired": "\u5F53\u524D\u8FD0\u884C\u5728\u7EAF\u672C\u5730\u6D4F\u89C8\u5668\u6A21\u5F0F\u4E0B\uFF08\u672A\u68C0\u6D4B\u5230\u684C\u9762 window.shell.cloud \u6865\u63A5\uFF09\u3002",
+  "account.serverMode": "\u670D\u52A1\u5668\u7C7B\u578B",
+  "account.serverOrigin": "\u670D\u52A1\u5668\u5730\u5740",
+  "account.serverOriginPlaceholder": "https://cloud.example.com",
+  "account.saveServer": "\u5E94\u7528\u670D\u52A1\u5668",
+  "account.oauthSignIn": "\u4F7F\u7528 Wisle OAuth2 PKCE \u767B\u5F55",
+  "account.passwordTabSignIn": "\u5BC6\u7801\u767B\u5F55",
+  "account.passwordTabRegister": "\u6CE8\u518C\u81EA\u5EFA\u8D26\u53F7",
+  "account.email": "\u90AE\u7BB1",
+  "account.emailPlaceholder": "name@example.com",
+  "account.password": "\u5BC6\u7801",
+  "account.passwordPlaceholder": "\u8F93\u5165\u5BC6\u7801",
+  "account.displayName": "\u663E\u793A\u540D\u79F0\uFF08\u53EF\u9009\uFF09",
+  "account.displayNamePlaceholder": "\u7528\u4E8E\u56E2\u961F Space \u8BC6\u522B",
+  "account.submitSignIn": "\u767B\u5F55\u81EA\u5EFA\u670D\u52A1\u5668",
+  "account.submitRegister": "\u6CE8\u518C\u5E76\u767B\u5F55",
+  "account.signOut": "\u9000\u51FA\u767B\u5F55",
+  "account.identityTitle": "\u5F53\u524D\u4E91\u8EAB\u4EFD",
+  "account.tunnelConnected": "\u8BBE\u5907\u96A7\u9053\u5DF2\u8FDE\u63A5",
+  "account.tunnelDisconnected": "\u8BBE\u5907\u96A7\u9053\u672A\u8FDE\u63A5",
+  "account.activeTasks": "\u6D3B\u8DC3\u96A7\u9053\u4EFB\u52A1\uFF1A{count}",
+  "account.spacesTitle": "Spaces",
+  "account.spacesEmpty": "\u6682\u65E0\u53EF\u7528 Space",
+  "account.devicesTitle": "\u5DF2\u914D\u5BF9\u8BBE\u5907\u4E0E\u516D\u6001\u7BA1\u7406",
+  "account.devicesRefresh": "\u5237\u65B0\u8BBE\u5907",
+  "account.devicesEmpty": "\u6682\u65E0\u5DF2\u914D\u5BF9\u8BBE\u5907",
+  "account.revokeDevice": "\u540A\u9500\u8BBE\u5907",
+  "account.foreignTitle": "\u68C0\u6D4B\u5230\u8DE8\u8D26\u53F7\u7ED1\u5B9A\u51B2\u7A81\uFF08foreign\uFF09",
+  "account.foreignDesc": "\u672C\u673A\u6B64\u524D\u7ED1\u5B9A\u8FC7\u53E6\u4E00\u4E91\u8D26\u53F7\u3002\u4F60\u53EF\u4EE5\u66FF\u6362\u672C\u673A\u7ED1\u5B9A\u81F3\u5F53\u524D\u8D26\u53F7\uFF0C\u6216\u53D6\u6D88\u5E76\u4FDD\u7559\u539F\u72B6\u6001\u3002",
+  "account.foreignReplace": "\u66FF\u6362\u5F53\u524D\u7ED1\u5B9A",
+  "account.foreignCancel": "\u53D6\u6D88",
+  "account.deviceState.unpaired": "\u672A\u914D\u5BF9",
+  "account.deviceState.active": "\u5DF2\u6FC0\u6D3B",
+  "account.deviceState.signed-out": "\u5DF2\u767B\u51FA",
+  "account.deviceState.foreign": "\u5F52\u5C5E\u51B2\u7A81 (foreign)",
+  "account.deviceState.tombstone": "\u5DF2\u540A\u9500 (tombstone)",
+  "account.deviceState.orphaned": "Space \u5B64\u7ACB (orphaned)",
+  "account.deviceState.broken": "\u72B6\u6001\u635F\u574F (broken)",
+  "account.deviceState.stopped": "\u5DF2\u505C\u6B62",
+  "account.trustTitle": "\u672C\u673A .seal \u5B89\u5168\u7B56\u7565",
+  "account.trustDesc": "\u63A7\u5236\u4E91\u7AEF\u96A7\u9053\u8BBF\u95EE\u672C\u673A\u76EE\u5F55\u4E0E\u6267\u884C\u6743\u9650\u65F6\u7684 .seal \u6821\u9A8C\u5F3A\u5EA6\u3002",
+  "account.trust.enforce": "\u4E25\u683C\u6821\u9A8C (enforce)",
+  "account.trust.observe": "\u4EC5\u89C2\u5BDF (observe)",
+  "account.trust.off": "\u5173\u95ED\u6821\u9A8C (off)",
+  "account.grantsTitle": "30 \u5929\u6301\u7EED\u6388\u6743 (standing-grant)",
+  "account.grantsEmpty": "\u5F53\u524D\u6CA1\u6709\u6709\u6548\u6388\u6743",
+  "account.grantScope": "\u6388\u6743\u8303\u56F4",
+  "account.grantScopeWorkspace": "\u5DE5\u4F5C\u533A",
+  "account.grantScopeRepo": "\u903B\u8F91\u4ED3\u5E93",
+  "account.grantPathPlaceholder": "\u5DE5\u4F5C\u533A\u8DEF\u5F84\u6216 logicalRepoKey",
+  "account.grantLabelPlaceholder": "\u5907\u6CE8\u6807\u7B7E\uFF08\u53EF\u9009\uFF09",
+  "account.grantTtlPlaceholder": "\u5929\u6570 (1-30)",
+  "account.grantAdd": "\u6388\u4E88 30 \u5929\u6301\u7EED\u6388\u6743",
+  "account.grantRevoke": "\u64A4\u9500\u6388\u6743",
+  "modelSync.title": "Wisle \u4E91\u8FDE\u63A5\u540C\u6B65\u4E0E\u8DEF\u7531",
+  "modelSync.toggleLabel": "\u540C\u6B65\u5230\u4E91\u7AEF",
+  "modelSync.toggleDesc": "\u9ED8\u8BA4\u5173\u95ED\uFF1B\u5173\u95ED\u540E\u4EC5\u6E05\u9664\u4E91\u7AEF\u5BC6\u6587\u526F\u672C\uFF0C\u4E0D\u4F1A\u540A\u9500\u6216\u5220\u9664\u672C\u673A\u53CA\u4E0A\u6E38\u6A21\u578B\u4EE4\u724C\u3002",
+  "modelSync.offNotice": "\u4EC5\u6E05\u9664\u4E91\u7AEF\u5BC6\u6587\uFF0C\u4E0D\u540A\u9500\u672C\u673A/\u4E0A\u6E38\u4EE4\u724C\u3002",
+  "modelSync.scopeLabel": "\u540C\u6B65\u4F5C\u7528\u57DF",
+  "modelSync.scopePersonal": "\u4E2A\u4EBA\u8FDE\u63A5",
+  "modelSync.scopeSpace": "Space \u5171\u4EAB",
+  "modelSync.routingLabel": "\u8DEF\u7531\u7B56\u7565",
+  "modelSync.policyPersonalFirst": "\u4E2A\u4EBA\u8FDE\u63A5 > Space \u5171\u4EAB > \u670D\u52A1\u7AEF\u9ED8\u8BA4",
+  "modelSync.policySpaceFirst": "Space \u5171\u4EAB > \u4E2A\u4EBA\u8FDE\u63A5 > \u670D\u52A1\u7AEF\u9ED8\u8BA4",
+  "modelSync.policyServerOnly": "\u4EC5\u4F7F\u7528\u670D\u52A1\u7AEF\u9ED8\u8BA4",
+  "badge.cloudSandbox": "\u4E91\u7AEF\u6C99\u7BB1",
+  "badge.cloudLocal": "\u4E91\u7AEF\xB7\u672C\u673A\u8FD0\u884C",
+  "badge.local": "\u672C\u5730",
+  "target.label": "\u6267\u884C\u76EE\u6807",
+  "target.local": "\u672C\u673A",
+  "target.cloudSandbox": "\u4E91\u7AEF\u6C99\u7BB1",
+  "target.cloudLocalWorktree": "\u4E91\u7AEF\xB7\u6302\u672C\u673A Worktree",
+  "handoff.toLocal": "\u5728\u672C\u5730\u7F16\u8BD1\u8FD0\u884C / \u540C\u6B65\u5230\u672C\u5730 Worktree",
+  "handoff.toCloud": "\u63A5\u529B\u5230\u4E91\u7AEF\u6C99\u7BB1",
+  "handoff.modalLocalTitle": "\u540C\u6B65\u5E76\u63A5\u529B\u5230\u672C\u5730 Worktree",
+  "handoff.modalCloudTitle": "\u63A5\u529B\u4F1A\u8BDD\u5230\u4E91\u7AEF\u6C99\u7BB1",
+  "handoff.targetRepo": "\u672C\u5730\u4ED3\u5E93\u8DEF\u5F84",
+  "handoff.targetRepoPlaceholder": "\u4F8B\u5982 D:\\repos\\my-app \u6216 /workspace/my-app",
+  "handoff.snapshotId": "\u5FEB\u7167 ID",
+  "handoff.snapshotPlaceholder": "\u81EA\u52A8\u4F7F\u7528\u6700\u65B0\u5FEB\u7167\u6216\u8F93\u5165 snapshotId",
+  "handoff.buildCommand": "\u53EF\u9009\u672C\u5730\u6784\u5EFA\u547D\u4EE4",
+  "handoff.buildCommandPlaceholder": "\u4F8B\u5982 npm test\uFF08\u53EF\u7559\u7A7A\uFF09",
+  "handoff.confirm": "\u5F00\u59CB\u63A5\u529B",
+  "handoff.cancel": "\u53D6\u6D88",
+  "handoff.success": "\u63A5\u529B\u8BF7\u6C42\u5DF2\u53D1\u8D77",
+  "common.close": "\u5173\u95ED",
+  "common.retry": "\u91CD\u8BD5"
+});
+var en = Object.freeze({
+  "launcher.menu": "Wisle Cloud & Settings",
+  "launcher.settings": "Settings",
+  "launcher.account": "Wisle Cloud Account",
+  "launcher.signIn": "Sign in to Wisle Cloud",
+  "launcher.signOut": "Sign out of Wisle Cloud",
+  "launcher.signedOut": "Not signed in",
+  "launcher.officialCloud": "Wisle Official Cloud",
+  "launcher.selfHosted": "Self-Hosted Server",
+  "launcher.noticeForeign": "Device belongs to another cloud account. Open Account settings to replace or cancel.",
+  "launcher.noticeTombstone": "Device binding was revoked. Sign in again to restore cloud connectivity.",
+  "launcher.noticeBroken": "Local cloud seal or device state needs attention in Account settings.",
+  "launcher.noticeOrphaned": "Active cloud Space was not found. Refresh or switch Space.",
+  "account.nav": "Account & Cloud",
+  "account.title": "Wisle Cloud Account & Device Trust",
+  "account.summary": "Connect Wisle Official Cloud or a self-hosted server, manage paired devices, local .seal trust, credential sync, and hybrid execution.",
+  "account.desktopRequired": "Running in pure local browser mode (desktop window.shell.cloud bridge not detected).",
+  "account.serverMode": "Server Mode",
+  "account.serverOrigin": "Server URL",
+  "account.serverOriginPlaceholder": "https://cloud.example.com",
+  "account.saveServer": "Apply Server",
+  "account.oauthSignIn": "Sign in with Wisle OAuth2 PKCE",
+  "account.passwordTabSignIn": "Password Sign-In",
+  "account.passwordTabRegister": "Register Account",
+  "account.email": "Email",
+  "account.emailPlaceholder": "name@example.com",
+  "account.password": "Password",
+  "account.passwordPlaceholder": "Enter password",
+  "account.displayName": "Display name (optional)",
+  "account.displayNamePlaceholder": "Shown in team Spaces",
+  "account.submitSignIn": "Sign In",
+  "account.submitRegister": "Register & Sign In",
+  "account.signOut": "Sign Out",
+  "account.identityTitle": "Cloud Identity",
+  "account.tunnelConnected": "Tunnel Connected",
+  "account.tunnelDisconnected": "Tunnel Offline",
+  "account.activeTasks": "Active tunnel tasks: {count}",
+  "account.spacesTitle": "Spaces",
+  "account.spacesEmpty": "No Spaces available",
+  "account.devicesTitle": "Paired Devices (6-State Lifecycle)",
+  "account.devicesRefresh": "Refresh",
+  "account.devicesEmpty": "No paired devices",
+  "account.revokeDevice": "Revoke",
+  "account.foreignTitle": "Foreign Device Binding Detected",
+  "account.foreignDesc": "This device was bound to another account. Replace the binding with this account or cancel.",
+  "account.foreignReplace": "Replace Binding",
+  "account.foreignCancel": "Cancel",
+  "account.deviceState.unpaired": "Unpaired",
+  "account.deviceState.active": "Active",
+  "account.deviceState.signed-out": "Signed Out",
+  "account.deviceState.foreign": "Foreign Conflict",
+  "account.deviceState.tombstone": "Revoked (Tombstone)",
+  "account.deviceState.orphaned": "Orphaned Space",
+  "account.deviceState.broken": "Broken State",
+  "account.deviceState.stopped": "Stopped",
+  "account.trustTitle": "Local .seal Trust Mode",
+  "account.trustDesc": "Controls .seal integrity enforcement when cloud tunnels execute on this machine.",
+  "account.trust.enforce": "Enforce (enforce)",
+  "account.trust.observe": "Observe (observe)",
+  "account.trust.off": "Off (off)",
+  "account.grantsTitle": "30-Day Standing Grants",
+  "account.grantsEmpty": "No active standing grants",
+  "account.grantScope": "Scope",
+  "account.grantScopeWorkspace": "Workspace",
+  "account.grantScopeRepo": "Logical Repo",
+  "account.grantPathPlaceholder": "Workspace path or logicalRepoKey",
+  "account.grantLabelPlaceholder": "Label (optional)",
+  "account.grantTtlPlaceholder": "Days (1-30)",
+  "account.grantAdd": "Grant 30-Day Access",
+  "account.grantRevoke": "Revoke Grant",
+  "modelSync.title": "Wisle Cloud Sync & Routing",
+  "modelSync.toggleLabel": "Sync to Cloud",
+  "modelSync.toggleDesc": "Off by default. Turning off clears only cloud ciphertext and never revokes local or upstream tokens.",
+  "modelSync.offNotice": "Clears only cloud ciphertext; local/upstream tokens are not revoked.",
+  "modelSync.scopeLabel": "Sync Scope",
+  "modelSync.scopePersonal": "Personal",
+  "modelSync.scopeSpace": "Space Shared",
+  "modelSync.routingLabel": "Routing Policy",
+  "modelSync.policyPersonalFirst": "Personal > Space Shared > Server Default",
+  "modelSync.policySpaceFirst": "Space Shared > Personal > Server Default",
+  "modelSync.policyServerOnly": "Server Default Only",
+  "badge.cloudSandbox": "Cloud Sandbox",
+  "badge.cloudLocal": "Cloud \xB7 Local Run",
+  "badge.local": "Local",
+  "target.label": "Execution Target",
+  "target.local": "Local",
+  "target.cloudSandbox": "Cloud Sandbox",
+  "target.cloudLocalWorktree": "Cloud \xB7 Local Worktree",
+  "handoff.toLocal": "Run / Sync to Local Worktree",
+  "handoff.toCloud": "Handoff to Cloud Sandbox",
+  "handoff.modalLocalTitle": "Sync & Handoff to Local Worktree",
+  "handoff.modalCloudTitle": "Handoff Session to Cloud Sandbox",
+  "handoff.targetRepo": "Local Repo Path",
+  "handoff.targetRepoPlaceholder": "e.g. D:\\repos\\my-app or /workspace/my-app",
+  "handoff.snapshotId": "Snapshot ID",
+  "handoff.snapshotPlaceholder": "Latest snapshot or explicit snapshotId",
+  "handoff.buildCommand": "Optional Local Build Command",
+  "handoff.buildCommandPlaceholder": "e.g. npm test",
+  "handoff.confirm": "Start Handoff",
+  "handoff.cancel": "Cancel",
+  "handoff.success": "Handoff started",
+  "common.close": "Close",
+  "common.retry": "Retry"
+});
+
+// vendor/dsh-cloud/client-src/styles.js
+var STYLE_ID = "dsh-cloud";
+var CSS = `
+.dshc-launcherLayer { position: relative; flex: none; display: flex; align-items: center; width: 100%; }
+.dshc-launcherTrigger {
+  display: flex; align-items: center; gap: 8px;
+  width: calc(100% + 8px); height: 34px; margin: 4px -4px; padding: 6px 2px 6px 10px;
+  box-sizing: border-box; border: none; border-radius: var(--dsw-radius-md);
+  background: transparent; color: var(--dsw-alias-label-secondary); font: inherit;
+  font-size: 13.5px; line-height: 20px; cursor: pointer; overflow: hidden; text-align: left;
+}
+.dshc-launcherTrigger:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
+.dshc-launcherTrigger:focus-visible { outline: 2px solid var(--dsw-alias-label-primary); outline-offset: -2px; }
+.dshc-launcherRail { width: 36px; }
+.dshc-launcherRail .dshc-launcherTrigger {
+  width: 36px; height: 36px; margin: 8px 0; justify-content: center;
+  padding: 0; border-radius: 50%; corner-shape: round;
+}
+.dshc-avatar {
+  flex: none; width: 22px; height: 22px; border-radius: 50%; corner-shape: round;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 600;
+  background: var(--dsw-alias-brand-primary); color: var(--dsw-static-neutral-00, #fff);
+}
+.dshc-avatarOff {
+  background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary);
+  border: 1px solid var(--dsw-alias-border-l2);
+}
+.dshc-launcherLabel { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dshc-noticeCard {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; margin-bottom: 4px;
+  box-sizing: border-box; border-radius: var(--dsw-radius-md);
+  border: 1px solid var(--dsw-alias-state-warn-primary);
+  background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary);
+  font-size: 12px; line-height: 1.4; text-align: left; cursor: pointer; box-shadow: var(--dsw-shadow-lv2);
+}
+
+.dshc-page { display: flex; flex-direction: column; gap: 12px; color: var(--dsw-alias-label-primary); font-size: 13px; }
+.dshc-pageTitle { margin: 0; font-size: 18px; line-height: 24px; font-weight: 600; }
+.dshc-card {
+  border: 1px solid var(--dsw-alias-border-l2); border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-1); padding: 12px; display: flex; flex-direction: column; gap: 10px;
+}
+.dshc-cardWarn { border-color: var(--dsw-alias-state-warn-primary); }
+.dshc-cardTitle { font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.dshc-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.dshc-rowBetween { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dshc-col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.dshc-grow { flex: 1; min-width: 0; }
+.dshc-caption { color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 1.5; }
+.dshc-error { color: var(--dsw-alias-state-error-primary); font-size: 12px; line-height: 1.5; }
+.dshc-ok { color: var(--dsw-alias-state-success-primary); font-size: 12px; line-height: 1.5; }
+.dshc-mono { font-family: var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 12px; }
+.dshc-list { display: flex; flex-direction: column; gap: 6px; }
+.dshc-listItem {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  padding: 8px 10px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px;
+}
+
+.dshc-extras {
+  margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--dsw-alias-border-l2);
+  display: flex; flex-direction: column; gap: 8px;
+}
+.dshc-badge {
+  display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 999px;
+  font-size: 11px; line-height: 18px; font-weight: 500; white-space: nowrap;
+  border: 1px solid var(--dsw-alias-border-l2); color: var(--dsw-alias-label-secondary);
+  background: var(--dsw-alias-bg-layer-1);
+}
+.dshc-badgeCloud {
+  border-color: var(--dsw-alias-brand-primary); color: var(--dsw-alias-brand-primary);
+}
+.dshc-badgeHybrid {
+  border-color: var(--dsw-alias-state-success-primary); color: var(--dsw-alias-state-success-primary);
+}
+.dshc-heroTarget { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+.dshc-headerActions { display: inline-flex; align-items: center; gap: 6px; }
+`;
+function installCloudStyles() {
+  if (typeof document === "undefined" || !document.head) return () => {
+  };
+  const existing = document.querySelector(`style[data-plugin-css="${STYLE_ID}"]`);
+  if (existing) return () => {
+  };
+  const style = document.createElement("style");
+  style.dataset.plugin = "dsh-cloud";
+  style.dataset.pluginCss = STYLE_ID;
+  style.textContent = CSS;
+  document.head.appendChild(style);
+  return () => style.remove();
+}
+
+// vendor/dsh-cloud/client-src/cloud-store.js
+var EXECUTION_TARGETS = Object.freeze([
+  "local",
+  "cloud-sandbox",
+  "cloud-local-target"
+]);
+var TRUST_MODES = Object.freeze(["enforce", "observe", "off"]);
+var DEFAULT_ROUTING_POLICY = Object.freeze({
+  preset: "personal-first",
+  order: ["personal", "space", "server-default"]
+});
+function createEmptyCloudState() {
+  return {
+    available: false,
+    loaded: false,
+    signedIn: false,
+    serverOrigin: "",
+    serverMode: "official",
+    serverInfo: null,
+    user: null,
+    activeSpaceId: "",
+    spaces: [],
+    deviceState: "unpaired",
+    trustMode: "enforce",
+    standingGrants: [],
+    tunnelConnected: false,
+    activeTunnelTasks: 0,
+    proxyBaseUrl: null,
+    devices: [],
+    syncedCredentials: [],
+    routingPolicy: { ...DEFAULT_ROUTING_POLICY },
+    executionTarget: "local",
+    sessionTargets: {},
+    busy: false,
+    error: "",
+    notice: ""
+  };
+}
+function resolveCloudBridge(explicitBridge) {
+  if (explicitBridge && typeof explicitBridge.getState === "function") {
+    return explicitBridge;
+  }
+  const win = typeof globalThis !== "undefined" ? (
+    /** @type {any} */
+    globalThis.window || globalThis
+  ) : null;
+  const candidate = win && win.shell && win.shell.cloud ? win.shell.cloud : null;
+  if (candidate && typeof candidate.getState === "function") {
+    return candidate;
+  }
+  return null;
+}
+function routingPresetOf(policy) {
+  if (typeof policy === "string" && policy) return policy;
+  if (policy && typeof policy === "object") {
+    const rec = (
+      /** @type {{ preset?: unknown, order?: unknown }} */
+      policy
+    );
+    if (typeof rec.preset === "string" && rec.preset) return rec.preset;
+    if (Array.isArray(rec.order)) {
+      if (rec.order[0] === "space") return "space-first";
+      if (rec.order[0] === "server-default") return "server-only";
+    }
+  }
+  return "personal-first";
+}
+function buildRoutingPolicy(preset) {
+  if (preset === "space-first") {
+    return { preset: "space-first", order: ["space", "personal", "server-default"] };
+  }
+  if (preset === "server-only") {
+    return { preset: "server-only", order: ["server-default"] };
+  }
+  return { preset: "personal-first", order: ["personal", "space", "server-default"] };
+}
+function mergeCloudState(prev, raw) {
+  if (!raw || typeof raw !== "object") return prev;
+  const src = (
+    /** @type {Record<string, any>} */
+    raw
+  );
+  const next = {
+    ...prev,
+    available: true,
+    loaded: true,
+    signedIn: Boolean(src.signedIn),
+    serverOrigin: typeof src.serverOrigin === "string" ? src.serverOrigin : prev.serverOrigin,
+    serverMode: src.serverMode === "self-hosted" ? "self-hosted" : src.serverMode === "official" ? "official" : prev.serverMode,
+    serverInfo: src.serverInfo !== void 0 ? src.serverInfo : prev.serverInfo,
+    user: src.user !== void 0 ? src.user : src.signedIn ? prev.user : null,
+    activeSpaceId: typeof src.activeSpaceId === "string" ? src.activeSpaceId : src.signedIn ? prev.activeSpaceId : "",
+    spaces: Array.isArray(src.spaces) ? src.spaces : src.signedIn ? prev.spaces : [],
+    deviceState: typeof src.deviceState === "string" ? src.deviceState : src.signedIn ? prev.deviceState : "unpaired",
+    trustMode: typeof src.trustMode === "string" ? src.trustMode : prev.trustMode,
+    standingGrants: Array.isArray(src.standingGrants) ? src.standingGrants : prev.standingGrants,
+    tunnelConnected: typeof src.tunnelConnected === "boolean" ? src.tunnelConnected : src.signedIn ? prev.tunnelConnected : false,
+    activeTunnelTasks: Number.isFinite(src.activeTunnelTasks) ? Number(src.activeTunnelTasks) : 0,
+    proxyBaseUrl: typeof src.proxyBaseUrl === "string" && src.proxyBaseUrl.trim() ? src.proxyBaseUrl.trim() : null
+  };
+  if (!next.signedIn) {
+    next.devices = [];
+    next.syncedCredentials = [];
+    next.executionTarget = "local";
+  }
+  return next;
+}
+function createCloudStore(options = {}) {
+  const bridge = resolveCloudBridge(options.cloudApi);
+  let state = {
+    ...createEmptyCloudState(),
+    available: Boolean(bridge)
+  };
+  const listeners = /* @__PURE__ */ new Set();
+  let offStateChanged = null;
+  let started = false;
+  let refreshGen = 0;
+  const emit = () => {
+    for (const listener of [...listeners]) {
+      listener();
+    }
+  };
+  const setState = (updater) => {
+    const next = updater(state);
+    if (next === state) return;
+    state = next;
+    emit();
+  };
+  const getSnapshot = () => state;
+  const subscribe = (listener) => {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  };
+  const runBridgeCall = async (method, args = [], onSuccess) => {
+    if (!bridge || typeof bridge[method] !== "function") {
+      return null;
+    }
+    setState((prev) => ({ ...prev, busy: true, error: "", notice: "" }));
+    try {
+      const result = await bridge[method](...args);
+      if (result && typeof result === "object" && result.ok === false) {
+        const message = typeof result.error === "string" ? result.error : result.error?.message || `${method} failed`;
+        setState((prev) => ({ ...prev, busy: false, error: message }));
+        return result;
+      }
+      if (onSuccess) onSuccess(result);
+      await refreshDetails();
+      setState((prev) => ({ ...prev, busy: false }));
+      return result;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      setState((prev) => ({ ...prev, busy: false, error: message }));
+      return null;
+    }
+  };
+  const refreshDetails = async () => {
+    if (!bridge) return state;
+    const gen = ++refreshGen;
+    try {
+      const nextRaw = await bridge.getState();
+      if (gen !== refreshGen) return state;
+      let nextState = mergeCloudState(state, nextRaw);
+      if (nextState.signedIn) {
+        const spaceId = nextState.activeSpaceId || void 0;
+        const [devRes, credRes] = await Promise.all([
+          typeof bridge.listDevices === "function" ? bridge.listDevices(spaceId ? { spaceId } : void 0).catch(() => null) : null,
+          typeof bridge.listSyncedCredentials === "function" ? bridge.listSyncedCredentials(spaceId ? { spaceId } : void 0).catch(() => null) : null
+        ]);
+        if (gen !== refreshGen) return state;
+        if (devRes) {
+          const list = Array.isArray(devRes) ? devRes : Array.isArray(devRes.devices) ? devRes.devices : null;
+          if (list) nextState = { ...nextState, devices: list };
+        }
+        if (credRes) {
+          const creds = Array.isArray(credRes) ? credRes : Array.isArray(credRes.credentials) ? credRes.credentials : null;
+          if (creds) nextState = { ...nextState, syncedCredentials: creds };
+          if (credRes.routingPolicy) nextState = { ...nextState, routingPolicy: credRes.routingPolicy };
+        }
+      }
+      setState(() => nextState);
+      return nextState;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      setState((prev) => ({ ...prev, error: message }));
+      return state;
+    }
+  };
+  const start = async () => {
+    if (started || !bridge) return state;
+    started = true;
+    if (typeof bridge.onStateChanged === "function") {
+      const unsub = bridge.onStateChanged((nextRaw) => {
+        setState((prev) => mergeCloudState(prev, nextRaw));
+        void refreshDetails();
+      });
+      offStateChanged = typeof unsub === "function" ? unsub : null;
+    }
+    return refreshDetails();
+  };
+  const dispose = () => {
+    refreshGen += 1;
+    started = false;
+    if (offStateChanged) {
+      offStateChanged();
+      offStateChanged = null;
+    }
+    listeners.clear();
+  };
+  const setExecutionTarget = (target) => {
+    const valid = EXECUTION_TARGETS.includes(target) ? target : "local";
+    setState((prev) => ({ ...prev, executionTarget: valid }));
+  };
+  const recordSessionTarget = (sessionId, mode) => {
+    if (!sessionId) return;
+    setState((prev) => ({
+      ...prev,
+      sessionTargets: { ...prev.sessionTargets, [sessionId]: mode }
+    }));
+  };
+  const clearFeedback = () => setState((prev) => ({ ...prev, error: "", notice: "" }));
+  return {
+    isAvailable: () => Boolean(bridge),
+    getSnapshot,
+    subscribe,
+    start,
+    dispose,
+    refreshDetails,
+    clearFeedback,
+    setExecutionTarget,
+    recordSessionTarget,
+    setServer: (payload) => runBridgeCall("setServer", [payload], (res) => {
+      if (res && typeof res === "object") setState((prev) => mergeCloudState(prev, res));
+    }),
+    signInOAuth: (opts) => runBridgeCall("signInOAuth", opts ? [opts] : []),
+    signInPassword: (payload) => runBridgeCall("signInPassword", [payload]),
+    signOut: () => runBridgeCall("signOut", [], () => {
+      setState((prev) => mergeCloudState(prev, { signedIn: false, user: null, activeSpaceId: "", spaces: [], deviceState: "signed-out", proxyBaseUrl: null }));
+    }),
+    confirmForeignDevice: (payload) => runBridgeCall("confirmForeignDevice", [payload]),
+    listDevices: (opts) => runBridgeCall("listDevices", opts ? [opts] : []),
+    revokeDevice: (payload) => runBridgeCall("revokeDevice", [payload]),
+    setTrustMode: (payload) => runBridgeCall("setTrustMode", [payload], () => {
+      if (payload?.mode) setState((prev) => ({ ...prev, trustMode: payload.mode }));
+    }),
+    grantStanding: (payload) => runBridgeCall("grantStanding", [payload]),
+    revokeStanding: (payload) => runBridgeCall("revokeStanding", [payload]),
+    listSyncedCredentials: (opts) => runBridgeCall("listSyncedCredentials", opts ? [opts] : []),
+    setCredentialSync: (payload) => runBridgeCall("setCredentialSync", [{ ...payload, revokeUpstream: false }]),
+    setModelRouting: (payload) => runBridgeCall("setModelRouting", [payload], () => {
+      if (payload?.policy) setState((prev) => ({ ...prev, routingPolicy: payload.policy }));
+    }),
+    handoffToLocal: (payload) => runBridgeCall("handoffToLocal", [payload], () => {
+      setState((prev) => ({ ...prev, notice: "handoff-local-ok" }));
+    }),
+    handoffToCloud: (payload) => runBridgeCall("handoffToCloud", [payload], () => {
+      setState((prev) => ({ ...prev, notice: "handoff-cloud-ok" }));
+    })
+  };
+}
+
+// vendor/dsh-cloud/client-src/multiplexer-boot.js
+var import_cloud_multiplexer = __toESM(require_cloud_multiplexer(), 1);
+var { createWisleCloudMultiplexer, decodeCloudId } = import_cloud_multiplexer.default;
+function trimTrailingSlashes(url) {
+  return String(url || "").replace(/\/+$/, "");
+}
+function createTargetResolver(getState) {
+  return () => {
+    const state = getState();
+    const target = state.executionTarget;
+    if (!state.signedIn || !state.proxyBaseUrl || target === "local") {
+      return { backend: "local", mode: "local" };
+    }
+    const spaceId = state.activeSpaceId || (state.spaces?.[0]?.spaceId ?? state.spaces?.[0]?.id) || "";
+    if (!spaceId) {
+      return { backend: "local", mode: "local" };
+    }
+    if (target === "cloud-local-target") {
+      const localDev = Array.isArray(state.devices) ? state.devices.find((d) => d && (d.isCurrent || d.current)) : null;
+      return {
+        backend: "cloud",
+        spaceId,
+        mode: "local-target",
+        executionTarget: {
+          kind: "local-daemon",
+          deviceId: localDev?.deviceId || localDev?.id || "local-desktop"
+        }
+      };
+    }
+    return { backend: "cloud", spaceId, mode: "sandbox" };
+  };
+}
+async function* readSseFrames(body, signal) {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  try {
+    while (!signal?.aborted) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let idx = buffer.indexOf("\n\n");
+      while (idx !== -1) {
+        const chunk = buffer.slice(0, idx);
+        buffer = buffer.slice(idx + 2);
+        const data = chunk.split("\n").filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trimStart()).join("");
+        if (data) {
+          yield JSON.parse(data);
+        }
+        idx = buffer.indexOf("\n\n");
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => {
+    });
+  }
+}
+function createHttpBackendDescriptor({ spaceId, baseUrl, isAvailable, fetchImpl = globalThis.fetch }) {
+  const root = trimTrailingSlashes(baseUrl);
+  const apiFetch = typeof fetchImpl === "function" ? fetchImpl.bind(globalThis) : null;
+  return {
+    spaceId,
+    isAvailable,
+    fetch(input, init) {
+      if (!apiFetch) return Promise.reject(new Error("fetch is unavailable"));
+      const raw = typeof input === "string" ? input : String(input || "");
+      const clean = raw.replace(/^\/+/, "");
+      const url = root ? `${root}/${clean}` : `/${clean}`;
+      return apiFetch(url, { ...init, credentials: "omit" });
+    },
+    rpc: {
+      async call(channel, endpoint, payload, opts) {
+        if (!apiFetch) return { ok: false, error: { message: "fetch is unavailable" } };
+        const cleanEndpoint = String(endpoint || "").replace(/^\/+/, "");
+        const base = trimTrailingSlashes(String(channel || "/api"));
+        const url = root ? `${root}${base.startsWith("/") ? base : `/${base}`}/${cleanEndpoint}` : `${base}/${cleanEndpoint}`;
+        const res = await apiFetch(url, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(payload === void 0 ? {} : payload),
+          credentials: "omit",
+          signal: opts?.signal
+        });
+        return res.json();
+      },
+      open(channel, endpoint, payload, signal) {
+        return (async function* streamGenerator() {
+          if (!apiFetch) return;
+          const cleanEndpoint = String(endpoint || "").replace(/^\/+/, "");
+          const base = trimTrailingSlashes(String(channel || "/api"));
+          const url = root ? `${root}${base.startsWith("/") ? base : `/${base}`}/${cleanEndpoint}` : `${base}/${cleanEndpoint}`;
+          const res = await apiFetch(url, {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              accept: "text/event-stream"
+            },
+            body: JSON.stringify(payload === void 0 ? {} : payload),
+            credentials: "omit",
+            signal
+          });
+          if (!res.ok || !res.body) {
+            throw new Error(`Stream ${cleanEndpoint} failed (${res.status})`);
+          }
+          yield* readSseFrames(res.body, signal);
+        })();
+      }
+    }
+  };
+}
+function buildLocalBackend(originalTransport, originalFileUpload, fetchImpl) {
+  const fallback = createHttpBackendDescriptor({
+    spaceId: null,
+    baseUrl: "",
+    isAvailable: () => true,
+    fetchImpl
+  });
+  return {
+    isAvailable: () => true,
+    fetch: originalFileUpload && typeof originalFileUpload.fetch === "function" ? originalFileUpload.fetch.bind(originalFileUpload) : fallback.fetch,
+    rpc: originalTransport && originalTransport.rpc ? originalTransport.rpc : fallback.rpc
+  };
+}
+function buildCloudBackends(state, readState, customFactory) {
+  if (!state.signedIn || !state.proxyBaseUrl) return [];
+  const spaceIds = /* @__PURE__ */ new Set();
+  if (typeof state.activeSpaceId === "string" && state.activeSpaceId) {
+    spaceIds.add(state.activeSpaceId);
+  }
+  for (const sp of Array.isArray(state.spaces) ? state.spaces : []) {
+    const id = typeof sp === "string" ? sp : sp?.spaceId || sp?.id;
+    if (typeof id === "string" && id) spaceIds.add(id);
+  }
+  const baseRoot = trimTrailingSlashes(state.proxyBaseUrl);
+  const descriptors = [];
+  for (const spaceId of spaceIds) {
+    if (typeof customFactory === "function") {
+      descriptors.push(customFactory(spaceId, state));
+    } else {
+      descriptors.push(createHttpBackendDescriptor({
+        spaceId,
+        baseUrl: `${baseRoot}/spaces/${encodeURIComponent(spaceId)}`,
+        isAvailable: () => {
+          const cur = readState();
+          return Boolean(
+            cur.signedIn && cur.proxyBaseUrl && cur.deviceState !== "tombstone" && cur.deviceState !== "foreign"
+          );
+        }
+      }));
+    }
+  }
+  return descriptors;
+}
+function restoreWindowGlobals(win, snapshot) {
+  if (!win) return;
+  if (snapshot.hadTransport) win.__DSH_TRANSPORT__ = snapshot.transport;
+  else delete win.__DSH_TRANSPORT__;
+  if (snapshot.hadFileUpload) win.__DSH_FILE_UPLOAD__ = snapshot.fileUpload;
+  else delete win.__DSH_FILE_UPLOAD__;
+}
+function bootstrapCloudMultiplexer(options = {}) {
+  const win = options.windowObj ?? (typeof globalThis !== "undefined" ? (
+    /** @type {any} */
+    globalThis.window
+  ) : null);
+  const cloudApi = resolveCloudBridge(options.cloudApi);
+  const store = options.cloudStore || null;
+  if (!cloudApi) {
+    return {
+      isActive: () => false,
+      getMux: () => null,
+      sync: async () => false,
+      dispose: () => {
+      }
+    };
+  }
+  const original = {
+    hadTransport: Boolean(win && Object.prototype.hasOwnProperty.call(win, "__DSH_TRANSPORT__")),
+    transport: win ? win.__DSH_TRANSPORT__ : void 0,
+    hadFileUpload: Boolean(win && Object.prototype.hasOwnProperty.call(win, "__DSH_FILE_UPLOAD__")),
+    fileUpload: win ? win.__DSH_FILE_UPLOAD__ : void 0
+  };
+  let latestState = store ? store.getSnapshot() : { signedIn: false, proxyBaseUrl: null };
+  let mux = null;
+  let disposed = false;
+  let offCloud = null;
+  const getEffectiveState = () => store ? store.getSnapshot() : latestState;
+  const attachMux = (state) => {
+    const cloudList = buildCloudBackends(state, getEffectiveState, options.createCloudBackend);
+    const primary = cloudList[0] || null;
+    if (!mux) {
+      const localBackend = typeof options.createLocalBackend === "function" ? options.createLocalBackend(original.transport, original.fileUpload) : buildLocalBackend(original.transport, original.fileUpload, options.fetchImpl);
+      mux = createWisleCloudMultiplexer({
+        local: localBackend,
+        cloud: primary,
+        clouds: cloudList,
+        targetResolver: createTargetResolver(getEffectiveState)
+      });
+      if (win) {
+        const muxRpc = mux.transport.rpc;
+        const wrappedRpc = {
+          call: async (channel, endpoint, payload, callOpts) => {
+            const response = await muxRpc.call(channel, endpoint, payload, callOpts);
+            if (endpoint === "session/create" && response?.ok && response?.value?.sessionId && store) {
+              const mode = response.value.targetMode === "local-target" ? "cloud-local-target" : decodeCloudId(response.value.sessionId) ? "cloud-sandbox" : "local";
+              store.recordSessionTarget(response.value.sessionId, mode);
+            }
+            return response;
+          },
+          open: (channel, endpoint, payload, signal) => muxRpc.open(channel, endpoint, payload, signal)
+        };
+        win.__DSH_TRANSPORT__ = { ...original.transport || {}, rpc: wrappedRpc };
+        win.__DSH_FILE_UPLOAD__ = mux.fileUpload;
+      }
+      return;
+    }
+    mux.setCloud(primary, cloudList);
+  };
+  const detachMux = () => {
+    if (!mux) return;
+    mux.dispose();
+    mux = null;
+    restoreWindowGlobals(win, original);
+  };
+  const applyState = (rawState) => {
+    if (disposed || !rawState || typeof rawState !== "object") return false;
+    latestState = { ...latestState, ...rawState };
+    const ready = Boolean(
+      latestState.signedIn && typeof latestState.proxyBaseUrl === "string" && latestState.proxyBaseUrl.trim() !== ""
+    );
+    if (!ready) {
+      detachMux();
+      return false;
+    }
+    attachMux(latestState);
+    return true;
+  };
+  const sync = async () => {
+    try {
+      const raw = await cloudApi.getState();
+      return applyState(raw);
+    } catch {
+      return false;
+    }
+  };
+  if (typeof cloudApi.onStateChanged === "function") {
+    const unsub = cloudApi.onStateChanged((nextState) => {
+      applyState(nextState);
+    });
+    offCloud = typeof unsub === "function" ? unsub : null;
+  }
+  return {
+    isActive: () => mux !== null,
+    getMux: () => mux,
+    applyState,
+    sync,
+    dispose: () => {
+      disposed = true;
+      if (offCloud) {
+        offCloud();
+        offCloud = null;
+      }
+      detachMux();
+    }
+  };
+}
+
+// vendor/dsh-cloud/client-src/CloudLauncher.js
+var React = __toESM(require("react"), 1);
+var import_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primitives");
+var h = React.createElement;
+function resolveActionLabel(entry, locale) {
+  const label = entry?.options?.label;
+  if (typeof label === "function") {
+    try {
+      const value = label(locale);
+      return typeof value === "string" && value ? value : String(entry?.options?.id || "");
+    } catch {
+      return String(entry?.options?.id || "");
+    }
+  }
+  return typeof label === "string" && label ? label : String(entry?.options?.id || "");
+}
+function useLauncherActions(slots, localeService) {
+  const getSnapshot = () => ({
+    entries: typeof slots?.entriesOfSlot === "function" ? slots.entriesOfSlot("settings.launcher.action") : slots?.entries?.("settings.launcher.action") || [],
+    locale: typeof localeService?.current === "string" ? localeService.current : "zh-CN"
+  });
+  const [snap, setSnap] = React.useState(getSnapshot);
+  React.useEffect(() => {
+    const update = () => setSnap(getSnapshot());
+    update();
+    const unsubs = [];
+    if (typeof slots?.subscribe === "function") {
+      unsubs.push(slots.subscribe("settings.launcher.action", update));
+    }
+    if (typeof localeService?.subscribe === "function") {
+      unsubs.push(localeService.subscribe(update));
+    }
+    return () => {
+      for (const unsub of unsubs) unsub?.();
+    };
+  }, [slots, localeService]);
+  const sorted = [...snap.entries || []].sort(
+    (a, b) => (a?.options?.order ?? 0) - (b?.options?.order ?? 0)
+  );
+  return { entries: sorted, locale: snap.locale };
+}
+function createCloudLauncher({ slots, locale: localeService, cloudStore, useCloudState }) {
+  return function CloudLauncher(props) {
+    const { wide = true, openSettings, renderSlot, t } = props;
+    const state = useCloudState();
+    const { entries: actions, locale } = useLauncherActions(slots, localeService);
+    const [menuOpen, setMenuOpen] = React.useState(false);
+    const [selectedAction, setSelectedAction] = React.useState(
+      /** @type {string | null} */
+      null
+    );
+    const triggerRef = React.useRef(
+      /** @type {HTMLButtonElement | null} */
+      null
+    );
+    const closeAction = React.useCallback(() => {
+      setSelectedAction(null);
+      if (triggerRef.current && typeof triggerRef.current.focus === "function") {
+        triggerRef.current.focus();
+      }
+    }, []);
+    const displayName = state.signedIn ? state.user?.displayName || state.user?.email || state.user?.username || t("launcher.account") : t("launcher.signIn");
+    const avatarText = state.signedIn ? String(displayName).trim().slice(0, 1).toUpperCase() || "W" : "W";
+    const hasCloudBridge = cloudStore.isAvailable();
+    const triggerButton = h(
+      "button",
+      {
+        ref: triggerRef,
+        type: "button",
+        className: "dshc-launcherTrigger",
+        "aria-haspopup": "menu",
+        "aria-expanded": menuOpen,
+        "aria-label": t("launcher.menu"),
+        "data-cloud-launcher": state.signedIn ? "signed-in" : "signed-out",
+        onClick: () => setMenuOpen((prev) => !prev)
+      },
+      h(
+        "span",
+        { className: state.signedIn ? "dshc-avatar" : "dshc-avatar dshc-avatarOff", "aria-hidden": "true" },
+        avatarText
+      ),
+      wide ? h("span", { className: "dshc-launcherLabel" }, displayName) : null,
+      wide && state.signedIn ? h(import_dsh_client_ui_primitives.StateDot, { state: state.deviceState === "active" && state.tunnelConnected ? "done" : "idle" }) : null
+    );
+    const menuItems = [
+      h(
+        import_dsh_client_ui_primitives.Button,
+        {
+          key: "__settings",
+          variant: "ghost",
+          size: "sm",
+          role: "menuitem",
+          onClick: () => {
+            setMenuOpen(false);
+            openSettings();
+          }
+        },
+        t("launcher.settings")
+      ),
+      ...actions.map((entry) => {
+        const actionId = entry?.options?.id;
+        return h(
+          import_dsh_client_ui_primitives.Button,
+          {
+            key: `action:${actionId}`,
+            variant: "ghost",
+            size: "sm",
+            role: "menuitem",
+            onClick: () => {
+              setMenuOpen(false);
+              setSelectedAction(actionId);
+            }
+          },
+          resolveActionLabel(entry, locale)
+        );
+      }),
+      hasCloudBridge ? h(
+        import_dsh_client_ui_primitives.Button,
+        {
+          key: "__cloud_account",
+          variant: "ghost",
+          size: "sm",
+          role: "menuitem",
+          onClick: () => {
+            setMenuOpen(false);
+            openSettings("account");
+          }
+        },
+        state.signedIn ? t("launcher.account") : t("launcher.signIn")
+      ) : null,
+      hasCloudBridge && state.signedIn ? h(
+        import_dsh_client_ui_primitives.Button,
+        {
+          key: "__cloud_signout",
+          variant: "ghost",
+          size: "sm",
+          role: "menuitem",
+          onClick: () => {
+            setMenuOpen(false);
+            void cloudStore.signOut();
+          }
+        },
+        t("launcher.signOut")
+      ) : null
+    ].filter(Boolean);
+    return h(
+      "div",
+      { className: wide ? "dshc-launcherLayer" : "dshc-launcherLayer dshc-launcherRail" },
+      h(
+        import_dsh_client_ui_primitives.Menu,
+        {
+          open: menuOpen,
+          onClose: () => setMenuOpen(false),
+          portal: true,
+          autoFocus: true,
+          className: wide ? "dshc-launcherLayer" : "dshc-launcherLayer dshc-launcherRail",
+          anchor: triggerButton
+        },
+        ...menuItems
+      ),
+      selectedAction !== null && typeof renderSlot === "function" ? renderSlot("settings.launcher.action", { close: closeAction }, { only: selectedAction }) : null
+    );
+  };
+}
+function createCloudNotices({ useCloudState }) {
+  return function CloudNotices({ openSettings, t }) {
+    const state = useCloudState();
+    if (!state.signedIn) return null;
+    const noticeKey = state.deviceState === "foreign" ? "launcher.noticeForeign" : state.deviceState === "tombstone" ? "launcher.noticeTombstone" : state.deviceState === "broken" ? "launcher.noticeBroken" : state.deviceState === "orphaned" ? "launcher.noticeOrphaned" : "";
+    if (!noticeKey) return null;
+    return h(
+      "button",
+      {
+        type: "button",
+        className: "dshc-noticeCard",
+        role: "status",
+        "data-cloud-notice": state.deviceState,
+        onClick: () => openSettings("account")
+      },
+      h(import_dsh_client_ui_primitives.StateDot, { state: "error" }),
+      h("span", null, t(noticeKey))
+    );
+  };
+}
+
+// vendor/dsh-cloud/client-src/CloudAccountSection.js
+var React3 = __toESM(require("react"), 1);
+var import_dsh_client_ui_primitives3 = require("@deepseek-ai/dsh-client-ui-primitives");
+
+// vendor/dsh-cloud/client-src/CloudAccountSignedOut.js
+var React2 = __toESM(require("react"), 1);
+var import_dsh_client_ui_primitives2 = require("@deepseek-ai/dsh-client-ui-primitives");
+var h2 = React2.createElement;
+function CloudAccountSignedOut({ state, cloudStore, t }) {
+  const [serverMode, setServerMode] = React2.useState(state.serverMode || "official");
+  const [serverOrigin, setServerOrigin] = React2.useState(state.serverOrigin || "");
+  const [register, setRegister] = React2.useState(false);
+  const [email, setEmail] = React2.useState("");
+  const [secretInput, setSecretInput] = React2.useState("");
+  const [displayName, setDisplayName] = React2.useState("");
+  React2.useEffect(() => {
+    if (state.serverMode) setServerMode(state.serverMode);
+    if (typeof state.serverOrigin === "string") setServerOrigin(state.serverOrigin);
+  }, [state.serverMode, state.serverOrigin]);
+  const switchMode = (nextMode) => {
+    setServerMode(nextMode);
+    void cloudStore.setServer({
+      mode: nextMode,
+      ...nextMode === "self-hosted" && serverOrigin.trim() ? { serverOrigin: serverOrigin.trim() } : {}
+    });
+  };
+  const applyServer = () => {
+    void cloudStore.setServer({
+      mode: serverMode,
+      ...serverOrigin.trim() ? { serverOrigin: serverOrigin.trim() } : {}
+    });
+  };
+  const handleOAuth = () => {
+    void cloudStore.signInOAuth({
+      ...serverOrigin.trim() ? { serverOrigin: serverOrigin.trim() } : {}
+    });
+  };
+  const handlePasswordSubmit = (event) => {
+    if (event && typeof event.preventDefault === "function") event.preventDefault();
+    if (!email.trim() || !secretInput) return;
+    void cloudStore.signInPassword({
+      email: email.trim(),
+      password: secretInput,
+      ...displayName.trim() ? { displayName: displayName.trim() } : {},
+      register,
+      ...serverOrigin.trim() ? { serverOrigin: serverOrigin.trim() } : {}
+    });
+  };
+  return h2(
+    "div",
+    { className: "dshc-col" },
+    h2(
+      "div",
+      { className: "dshc-card" },
+      h2("div", { className: "dshc-cardTitle" }, t("account.serverMode")),
+      h2(
+        "div",
+        { className: "dshc-row", role: "group", "aria-label": t("account.serverMode") },
+        h2(
+          import_dsh_client_ui_primitives2.Button,
+          {
+            variant: serverMode === "official" ? "primary" : "ghost",
+            size: "sm",
+            "aria-pressed": serverMode === "official",
+            onClick: () => switchMode("official"),
+            disabled: state.busy
+          },
+          t("launcher.officialCloud")
+        ),
+        h2(
+          import_dsh_client_ui_primitives2.Button,
+          {
+            variant: serverMode === "self-hosted" ? "primary" : "ghost",
+            size: "sm",
+            "aria-pressed": serverMode === "self-hosted",
+            onClick: () => switchMode("self-hosted"),
+            disabled: state.busy
+          },
+          t("launcher.selfHosted")
+        )
+      ),
+      serverMode === "self-hosted" ? h2(
+        "div",
+        { className: "dshc-row" },
+        h2(import_dsh_client_ui_primitives2.Input, {
+          className: "dshc-grow",
+          value: serverOrigin,
+          onChange: (e) => setServerOrigin(e?.target ? e.target.value : String(e || "")),
+          placeholder: t("account.serverOriginPlaceholder"),
+          "aria-label": t("account.serverOrigin")
+        }),
+        h2(
+          import_dsh_client_ui_primitives2.Button,
+          { variant: "ghost", size: "sm", onClick: applyServer, disabled: state.busy },
+          t("account.saveServer")
+        )
+      ) : null
+    ),
+    serverMode === "official" ? h2(
+      "div",
+      { className: "dshc-card" },
+      h2("div", { className: "dshc-cardTitle" }, t("launcher.officialCloud")),
+      state.serverOrigin ? h2("div", { className: "dshc-caption dshc-mono" }, state.serverOrigin) : null,
+      h2(
+        "div",
+        { className: "dshc-row" },
+        h2(
+          import_dsh_client_ui_primitives2.Button,
+          { variant: "primary", size: "sm", onClick: handleOAuth, loading: state.busy, disabled: state.busy },
+          t("account.oauthSignIn")
+        )
+      )
+    ) : h2(
+      "form",
+      { className: "dshc-card", onSubmit: handlePasswordSubmit },
+      h2(
+        "div",
+        { className: "dshc-rowBetween" },
+        h2("div", { className: "dshc-cardTitle" }, t("launcher.selfHosted")),
+        h2(
+          "div",
+          { className: "dshc-row" },
+          h2(
+            import_dsh_client_ui_primitives2.Button,
+            { type: "button", variant: !register ? "primary" : "ghost", size: "sm", onClick: () => setRegister(false) },
+            t("account.passwordTabSignIn")
+          ),
+          h2(
+            import_dsh_client_ui_primitives2.Button,
+            { type: "button", variant: register ? "primary" : "ghost", size: "sm", onClick: () => setRegister(true) },
+            t("account.passwordTabRegister")
+          )
+        )
+      ),
+      h2(import_dsh_client_ui_primitives2.Input, {
+        value: email,
+        onChange: (e) => setEmail(e?.target ? e.target.value : String(e || "")),
+        placeholder: t("account.emailPlaceholder"),
+        "aria-label": t("account.email")
+      }),
+      h2(import_dsh_client_ui_primitives2.Input, {
+        type: "password",
+        value: secretInput,
+        onChange: (e) => setSecretInput(e?.target ? e.target.value : String(e || "")),
+        placeholder: t("account.passwordPlaceholder"),
+        "aria-label": t("account.password")
+      }),
+      register ? h2(import_dsh_client_ui_primitives2.Input, {
+        value: displayName,
+        onChange: (e) => setDisplayName(e?.target ? e.target.value : String(e || "")),
+        placeholder: t("account.displayNamePlaceholder"),
+        "aria-label": t("account.displayName")
+      }) : null,
+      h2(
+        "div",
+        { className: "dshc-row" },
+        h2(
+          import_dsh_client_ui_primitives2.Button,
+          { type: "submit", variant: "primary", size: "sm", loading: state.busy, disabled: state.busy || !email.trim() || !secretInput },
+          register ? t("account.submitRegister") : t("account.submitSignIn")
+        ),
+        h2(
+          import_dsh_client_ui_primitives2.Button,
+          { type: "button", variant: "ghost", size: "sm", onClick: handleOAuth, disabled: state.busy },
+          t("account.oauthSignIn")
+        )
+      )
+    )
+  );
+}
+
+// vendor/dsh-cloud/client-src/CloudAccountSection.js
+var h3 = React3.createElement;
+var DEVICE_STATE_KEYS = Object.freeze([
+  "unpaired",
+  "active",
+  "signed-out",
+  "foreign",
+  "tombstone",
+  "orphaned",
+  "broken",
+  "stopped"
+]);
+function formatDeviceState(t, stateName) {
+  const key = DEVICE_STATE_KEYS.includes(stateName) ? stateName : "unpaired";
+  return t(`account.deviceState.${key}`);
+}
+function IdentityCard({ state, cloudStore, t }) {
+  const user = state.user || {};
+  const label = user.displayName || user.username || user.email || user.userId || "-";
+  const serverLabel = state.serverMode === "self-hosted" ? t("launcher.selfHosted") : t("launcher.officialCloud");
+  return h3(
+    "div",
+    { className: "dshc-card", "data-cloud-section": "identity" },
+    h3(
+      "div",
+      { className: "dshc-rowBetween" },
+      h3(
+        "div",
+        { className: "dshc-cardTitle" },
+        h3(import_dsh_client_ui_primitives3.StateDot, { state: state.tunnelConnected ? "done" : "idle" }),
+        h3("span", null, t("account.identityTitle")),
+        h3(import_dsh_client_ui_primitives3.Tag, { tone: "outline" }, serverLabel)
+      ),
+      h3(
+        import_dsh_client_ui_primitives3.Button,
+        { variant: "ghost", size: "sm", onClick: () => void cloudStore.signOut(), disabled: state.busy },
+        t("account.signOut")
+      )
+    ),
+    h3("div", { className: "dshc-row" }, h3("strong", null, label), user.email ? h3("span", { className: "dshc-caption" }, user.email) : null),
+    state.serverOrigin ? h3("div", { className: "dshc-caption dshc-mono" }, state.serverOrigin) : null,
+    h3(
+      "div",
+      { className: "dshc-row dshc-caption" },
+      h3("span", null, state.tunnelConnected ? t("account.tunnelConnected") : t("account.tunnelDisconnected")),
+      h3("span", null, t("account.activeTasks", { count: Number(state.activeTunnelTasks || 0) }))
+    )
+  );
+}
+function SpacesCard({ state, t }) {
+  const spaces = Array.isArray(state.spaces) ? state.spaces : [];
+  return h3(
+    "div",
+    { className: "dshc-card", "data-cloud-section": "spaces" },
+    h3("div", { className: "dshc-cardTitle" }, t("account.spacesTitle")),
+    spaces.length === 0 ? h3("div", { className: "dshc-caption" }, t("account.spacesEmpty")) : h3(
+      "div",
+      { className: "dshc-list" },
+      spaces.map((sp, index) => {
+        const id = typeof sp === "string" ? sp : sp?.spaceId || sp?.id || String(index);
+        const title = typeof sp === "object" && sp?.name ? sp.name : id;
+        const active = id === state.activeSpaceId;
+        return h3(
+          "div",
+          { key: id, className: "dshc-listItem" },
+          h3("span", null, title),
+          active ? h3(import_dsh_client_ui_primitives3.Tag, { tone: "outline" }, "active") : null
+        );
+      })
+    )
+  );
+}
+function DevicesCard({ state, cloudStore, t }) {
+  const devices = Array.isArray(state.devices) ? state.devices : [];
+  const spaceId = state.activeSpaceId || "";
+  return h3(
+    "div",
+    { className: state.deviceState === "foreign" ? "dshc-card dshc-cardWarn" : "dshc-card", "data-cloud-section": "devices" },
+    h3(
+      "div",
+      { className: "dshc-rowBetween" },
+      h3(
+        "div",
+        { className: "dshc-cardTitle" },
+        h3("span", null, t("account.devicesTitle")),
+        h3(import_dsh_client_ui_primitives3.Tag, { tone: "outline" }, formatDeviceState(t, state.deviceState))
+      ),
+      h3(
+        import_dsh_client_ui_primitives3.Button,
+        {
+          variant: "ghost",
+          size: "sm",
+          disabled: state.busy,
+          onClick: () => void cloudStore.listDevices(spaceId ? { spaceId } : void 0)
+        },
+        t("account.devicesRefresh")
+      )
+    ),
+    state.deviceState === "foreign" ? h3(
+      "div",
+      { className: "dshc-col", "data-foreign-device-banner": "true" },
+      h3("strong", null, t("account.foreignTitle")),
+      h3("div", { className: "dshc-caption" }, t("account.foreignDesc")),
+      h3(
+        "div",
+        { className: "dshc-row" },
+        h3(
+          import_dsh_client_ui_primitives3.Button,
+          {
+            variant: "primary",
+            size: "sm",
+            disabled: state.busy,
+            onClick: () => void cloudStore.confirmForeignDevice({ spaceId, action: "replace" })
+          },
+          t("account.foreignReplace")
+        ),
+        h3(
+          import_dsh_client_ui_primitives3.Button,
+          {
+            variant: "ghost",
+            size: "sm",
+            disabled: state.busy,
+            onClick: () => void cloudStore.confirmForeignDevice({ spaceId, action: "cancel" })
+          },
+          t("account.foreignCancel")
+        )
+      )
+    ) : null,
+    devices.length === 0 ? h3("div", { className: "dshc-caption" }, t("account.devicesEmpty")) : h3(
+      "div",
+      { className: "dshc-list" },
+      devices.map((dev, idx) => {
+        const deviceId = dev?.deviceId || dev?.id || String(idx);
+        const name2 = dev?.name || dev?.hostname || deviceId;
+        const devState = dev?.state || "active";
+        return h3(
+          "div",
+          { key: deviceId, className: "dshc-listItem" },
+          h3(
+            "div",
+            { className: "dshc-col" },
+            h3("span", null, name2),
+            h3("span", { className: "dshc-caption dshc-mono" }, `${deviceId} \xB7 ${formatDeviceState(t, devState)}`)
+          ),
+          h3(
+            import_dsh_client_ui_primitives3.Button,
+            {
+              variant: "ghost",
+              size: "sm",
+              disabled: state.busy || devState === "tombstone",
+              onClick: () => void cloudStore.revokeDevice({ deviceId, reason: "user-revoked" })
+            },
+            t("account.revokeDevice")
+          )
+        );
+      })
+    )
+  );
+}
+function TrustAndGrantsCard({ state, cloudStore, t }) {
+  const [scope, setScope] = React3.useState("workspace");
+  const [targetPath, setTargetPath] = React3.useState("");
+  const [label, setLabel] = React3.useState("");
+  const [ttlDays, setTtlDays] = React3.useState("30");
+  const grants = Array.isArray(state.standingGrants) ? state.standingGrants : [];
+  const handleGrant = () => {
+    const parsed = Number.parseInt(ttlDays, 10);
+    const clampedDays = Number.isFinite(parsed) ? Math.min(30, Math.max(1, parsed)) : 30;
+    const trimmed = targetPath.trim();
+    if (!trimmed) return;
+    void cloudStore.grantStanding({
+      scope,
+      ...scope === "workspace" ? { workspacePath: trimmed } : { logicalRepoKey: trimmed },
+      ttlDays: clampedDays,
+      ...label.trim() ? { label: label.trim() } : {}
+    });
+    setTargetPath("");
+    setLabel("");
+  };
+  return h3(
+    "div",
+    { className: "dshc-card", "data-cloud-section": "trust-grants" },
+    h3("div", { className: "dshc-cardTitle" }, t("account.trustTitle")),
+    h3("div", { className: "dshc-caption" }, t("account.trustDesc")),
+    h3(
+      "div",
+      { className: "dshc-row", role: "group", "aria-label": t("account.trustTitle") },
+      TRUST_MODES.map((mode) => h3(
+        import_dsh_client_ui_primitives3.Button,
+        {
+          key: mode,
+          variant: state.trustMode === mode ? "primary" : "ghost",
+          size: "sm",
+          "aria-pressed": state.trustMode === mode,
+          disabled: state.busy,
+          onClick: () => void cloudStore.setTrustMode({ mode })
+        },
+        t(`account.trust.${mode}`)
+      ))
+    ),
+    h3("div", { className: "dshc-cardTitle", style: { marginTop: 4 } }, t("account.grantsTitle")),
+    grants.length === 0 ? h3("div", { className: "dshc-caption" }, t("account.grantsEmpty")) : h3(
+      "div",
+      { className: "dshc-list" },
+      grants.map((grant, idx) => {
+        const grantId = grant?.grantId || grant?.id || String(idx);
+        const desc = grant?.label || grant?.workspacePath || grant?.logicalRepoKey || grantId;
+        return h3(
+          "div",
+          { key: grantId, className: "dshc-listItem" },
+          h3(
+            "div",
+            { className: "dshc-col" },
+            h3("span", null, desc),
+            h3("span", { className: "dshc-caption dshc-mono" }, `${grant?.scope || "workspace"} \xB7 ${grantId}`)
+          ),
+          h3(
+            import_dsh_client_ui_primitives3.Button,
+            {
+              variant: "ghost",
+              size: "sm",
+              disabled: state.busy,
+              onClick: () => void cloudStore.revokeStanding({ grantId })
+            },
+            t("account.grantRevoke")
+          )
+        );
+      })
+    ),
+    h3(
+      "div",
+      { className: "dshc-row" },
+      h3(import_dsh_client_ui_primitives3.SettingsSelect, {
+        variant: "inline",
+        portal: true,
+        value: scope,
+        options: [
+          { id: "workspace", label: t("account.grantScopeWorkspace") },
+          { id: "repo", label: t("account.grantScopeRepo") }
+        ],
+        onChange: (next) => setScope(next),
+        "aria-label": t("account.grantScope")
+      }),
+      h3(import_dsh_client_ui_primitives3.Input, {
+        className: "dshc-grow",
+        value: targetPath,
+        onChange: (e) => setTargetPath(e?.target ? e.target.value : String(e || "")),
+        placeholder: t("account.grantPathPlaceholder")
+      }),
+      h3(import_dsh_client_ui_primitives3.Input, {
+        style: { width: 120 },
+        value: label,
+        onChange: (e) => setLabel(e?.target ? e.target.value : String(e || "")),
+        placeholder: t("account.grantLabelPlaceholder")
+      }),
+      h3(import_dsh_client_ui_primitives3.Input, {
+        style: { width: 84 },
+        value: ttlDays,
+        onChange: (e) => setTtlDays(e?.target ? e.target.value : String(e || "")),
+        placeholder: t("account.grantTtlPlaceholder")
+      }),
+      h3(
+        import_dsh_client_ui_primitives3.Button,
+        {
+          variant: "ghost",
+          size: "sm",
+          disabled: state.busy || !targetPath.trim(),
+          onClick: handleGrant
+        },
+        t("account.grantAdd")
+      )
+    )
+  );
+}
+function createCloudAccountSection({ cloudStore, useCloudState }) {
+  return function CloudAccountSection({ indexOnly, t }) {
+    const state = useCloudState();
+    if (indexOnly) {
+      return h3(
+        "div",
+        null,
+        h3("h2", null, t("account.title")),
+        h3("p", null, t("account.summary")),
+        h3("span", null, t("launcher.officialCloud")),
+        h3("span", null, t("launcher.selfHosted")),
+        h3("span", null, t("account.trustTitle")),
+        h3("span", null, t("account.grantsTitle"))
+      );
+    }
+    return h3(
+      "div",
+      { className: "dshc-page", "data-cloud-account-section": "true" },
+      h3("h2", { className: "dshc-pageTitle" }, t("account.title")),
+      h3("div", { className: "dshc-caption" }, t("account.summary")),
+      state.error ? h3("div", { role: "alert", className: "dshc-error" }, state.error) : null,
+      !cloudStore.isAvailable() ? h3("div", { className: "dshc-card" }, h3("div", { className: "dshc-caption" }, t("account.desktopRequired"))) : !state.signedIn ? h3(CloudAccountSignedOut, { state, cloudStore, t }) : h3(
+        "div",
+        { className: "dshc-col" },
+        h3(IdentityCard, { state, cloudStore, t }),
+        h3(SpacesCard, { state, t }),
+        h3(DevicesCard, { state, cloudStore, t }),
+        h3(TrustAndGrantsCard, { state, cloudStore, t })
+      )
+    );
+  };
+}
+
+// vendor/dsh-cloud/client-src/ModelSyncExtras.js
+var React4 = __toESM(require("react"), 1);
+var import_dsh_client_ui_primitives4 = require("@deepseek-ai/dsh-client-ui-primitives");
+var h4 = React4.createElement;
+function providerKeyOf(provider) {
+  if (!provider || typeof provider !== "object") return "";
+  return String(provider.provider || provider.id || "");
+}
+function createModelSyncExtras({ cloudStore, useCloudState }) {
+  return function ModelSyncExtras({ provider, t }) {
+    const state = useCloudState();
+    const providerId = providerKeyOf(provider);
+    const [scope, setScope] = React4.useState("personal");
+    const [disabledHint, setDisabledHint] = React4.useState(false);
+    if (!cloudStore.isAvailable() || !state.signedIn || !providerId) {
+      return null;
+    }
+    const creds = Array.isArray(state.syncedCredentials) ? state.syncedCredentials : [];
+    const matching = creds.find(
+      (item) => item && item.provider === providerId && (item.scope || "personal") === scope
+    );
+    const enabled = Boolean(matching?.enabled);
+    const routingPreset = routingPresetOf(state.routingPolicy);
+    const handleToggle = (nextEnabled) => {
+      setDisabledHint(!nextEnabled);
+      void cloudStore.setCredentialSync({
+        provider: providerId,
+        scope,
+        enabled: Boolean(nextEnabled),
+        revokeUpstream: false
+      });
+    };
+    const handlePolicyChange = (preset) => {
+      void cloudStore.setModelRouting({
+        ...state.activeSpaceId ? { spaceId: state.activeSpaceId } : {},
+        policy: buildRoutingPolicy(preset)
+      });
+    };
+    return h4(
+      "div",
+      { className: "dshc-extras", "data-cloud-provider-extras": providerId },
+      h4(
+        "div",
+        { className: "dshc-rowBetween" },
+        h4("span", { className: "dshc-cardTitle" }, t("modelSync.title")),
+        h4(import_dsh_client_ui_primitives4.Switch, {
+          checked: enabled,
+          disabled: state.busy,
+          label: t("modelSync.toggleLabel"),
+          onChange: handleToggle
+        })
+      ),
+      h4(
+        "div",
+        { className: disabledHint ? "dshc-ok" : "dshc-caption", "data-cloud-sync-notice": "true" },
+        disabledHint ? t("modelSync.offNotice") : t("modelSync.toggleDesc")
+      ),
+      h4(
+        "div",
+        { className: "dshc-row" },
+        h4(import_dsh_client_ui_primitives4.SettingsSelect, {
+          variant: "inline",
+          portal: true,
+          value: scope,
+          options: [
+            { id: "personal", label: t("modelSync.scopePersonal") },
+            { id: "space", label: t("modelSync.scopeSpace") }
+          ],
+          onChange: (next) => setScope(next),
+          "aria-label": t("modelSync.scopeLabel")
+        }),
+        h4(import_dsh_client_ui_primitives4.SettingsSelect, {
+          variant: "inline",
+          portal: true,
+          value: routingPreset,
+          options: [
+            { id: "personal-first", label: t("modelSync.policyPersonalFirst") },
+            { id: "space-first", label: t("modelSync.policySpaceFirst") },
+            { id: "server-only", label: t("modelSync.policyServerOnly") }
+          ],
+          onChange: handlePolicyChange,
+          "aria-label": t("modelSync.routingLabel")
+        })
+      )
+    );
+  };
+}
+
+// vendor/dsh-cloud/client-src/HybridExecutionUi.js
+var React5 = __toESM(require("react"), 1);
+var import_dsh_client_ui_primitives5 = require("@deepseek-ai/dsh-client-ui-primitives");
+var import_cloud_multiplexer2 = __toESM(require_cloud_multiplexer(), 1);
+var { decodeCloudId: decodeCloudId2 } = import_cloud_multiplexer2.default;
+var h5 = React5.createElement;
+function resolveSessionBadgeKind(sessionId, state, sessionMeta) {
+  const decoded = decodeCloudId2(sessionId);
+  if (decoded) {
+    const tracked = state.sessionTargets?.[sessionId];
+    if (tracked === "cloud-local-target" || sessionMeta?.targetMode === "local-target" || sessionMeta?.executionTarget?.kind === "local-daemon") {
+      return "cloud-local";
+    }
+    return "cloud-sandbox";
+  }
+  if (state.signedIn) {
+    return "local";
+  }
+  return null;
+}
+function createSessionRowBadge({ useCloudState }) {
+  return function CloudSessionRowBadge({ sessionId, useSessions, t }) {
+    const state = useCloudState();
+    const sessionMeta = typeof useSessions === "function" ? useSessions((s) => s?.byId?.[sessionId]) : void 0;
+    const kind = resolveSessionBadgeKind(sessionId, state, sessionMeta);
+    if (!kind) return null;
+    const className = kind === "cloud-local" ? "dshc-badge dshc-badgeHybrid" : kind === "cloud-sandbox" ? "dshc-badge dshc-badgeCloud" : "dshc-badge";
+    const labelKey = kind === "cloud-local" ? "badge.cloudLocal" : kind === "cloud-sandbox" ? "badge.cloudSandbox" : "badge.local";
+    return h5("span", { className, "data-cloud-badge": kind }, t(labelKey));
+  };
+}
+function createHeroTargetSelector({ cloudStore, useCloudState }) {
+  return function HeroTargetSelector({ t }) {
+    const state = useCloudState();
+    if (!cloudStore.isAvailable() || !state.signedIn) return null;
+    return h5(
+      "div",
+      { className: "dshc-heroTarget", "data-cloud-target-selector": "true" },
+      h5(import_dsh_client_ui_primitives5.SettingsSelect, {
+        variant: "inline",
+        portal: true,
+        value: state.executionTarget || "local",
+        options: [
+          { id: "local", label: t("target.local") },
+          { id: "cloud-sandbox", label: t("target.cloudSandbox") },
+          { id: "cloud-local-target", label: t("target.cloudLocalWorktree") }
+        ],
+        onChange: (next) => cloudStore.setExecutionTarget(next),
+        "aria-label": t("target.label")
+      })
+    );
+  };
+}
+function createSessionHandoffActions({ cloudStore, useCloudState }) {
+  return function CloudSessionHeaderActions({ sessionId, useSessions, t }) {
+    const state = useCloudState();
+    const cwd = typeof useSessions === "function" ? useSessions((s) => sessionId ? s?.byId?.[sessionId]?.cwd : void 0) : void 0;
+    const [modalMode, setModalMode] = React5.useState(
+      /** @type {'toLocal' | 'toCloud' | null} */
+      null
+    );
+    const [repoPath, setRepoPath] = React5.useState("");
+    const [snapshotId, setSnapshotId] = React5.useState("latest");
+    const [buildCmd, setBuildCmd] = React5.useState("");
+    if (!cloudStore.isAvailable() || !state.signedIn || !sessionId) return null;
+    const decoded = decodeCloudId2(sessionId);
+    const activeSpaceId = decoded?.spaceId || state.activeSpaceId || "";
+    const openDialog = (mode) => {
+      setRepoPath(typeof cwd === "string" ? cwd : "");
+      setSnapshotId("latest");
+      setBuildCmd("");
+      setModalMode(mode);
+    };
+    const submitHandoff = async () => {
+      const trimmedPath = repoPath.trim();
+      if (!trimmedPath || !activeSpaceId) return;
+      if (modalMode === "toLocal") {
+        await cloudStore.handoffToLocal({
+          spaceId: activeSpaceId,
+          sessionId: decoded ? decoded.rawId : sessionId,
+          snapshotId: snapshotId.trim() || "latest",
+          targetRepoPath: trimmedPath,
+          ...buildCmd.trim() ? { runBuildCommand: buildCmd.trim() } : {}
+        });
+      } else if (modalMode === "toCloud") {
+        await cloudStore.handoffToCloud({
+          spaceId: activeSpaceId,
+          sessionId: decoded ? decoded.rawId : sessionId,
+          sourceRepoPath: trimmedPath
+        });
+      }
+      setModalMode(null);
+    };
+    const actionButton = decoded ? h5(
+      import_dsh_client_ui_primitives5.Button,
+      {
+        variant: "ghost",
+        size: "sm",
+        disabled: state.busy,
+        "data-cloud-handoff": "to-local",
+        onClick: () => openDialog("toLocal")
+      },
+      t("handoff.toLocal")
+    ) : h5(
+      import_dsh_client_ui_primitives5.Button,
+      {
+        variant: "ghost",
+        size: "sm",
+        disabled: state.busy || !activeSpaceId,
+        "data-cloud-handoff": "to-cloud",
+        onClick: () => openDialog("toCloud")
+      },
+      t("handoff.toCloud")
+    );
+    return h5(
+      "div",
+      { className: "dshc-headerActions" },
+      actionButton,
+      h5(
+        import_dsh_client_ui_primitives5.Modal,
+        {
+          open: modalMode !== null,
+          onClose: () => {
+            if (!state.busy) setModalMode(null);
+          },
+          title: modalMode === "toLocal" ? t("handoff.modalLocalTitle") : t("handoff.modalCloudTitle"),
+          closeLabel: t("common.close"),
+          footer: h5(
+            React5.Fragment,
+            null,
+            h5(
+              import_dsh_client_ui_primitives5.Button,
+              { variant: "ghost", size: "sm", disabled: state.busy, onClick: () => setModalMode(null) },
+              t("handoff.cancel")
+            ),
+            h5(
+              import_dsh_client_ui_primitives5.Button,
+              { variant: "primary", size: "sm", disabled: state.busy || !repoPath.trim(), loading: state.busy, onClick: () => void submitHandoff() },
+              t("handoff.confirm")
+            )
+          )
+        },
+        h5(
+          "div",
+          { className: "dshc-col" },
+          h5(import_dsh_client_ui_primitives5.Input, {
+            value: repoPath,
+            onChange: (e) => setRepoPath(e?.target ? e.target.value : String(e || "")),
+            placeholder: t("handoff.targetRepoPlaceholder"),
+            "aria-label": t("handoff.targetRepo")
+          }),
+          modalMode === "toLocal" ? h5(import_dsh_client_ui_primitives5.Input, {
+            value: snapshotId,
+            onChange: (e) => setSnapshotId(e?.target ? e.target.value : String(e || "")),
+            placeholder: t("handoff.snapshotPlaceholder"),
+            "aria-label": t("handoff.snapshotId")
+          }) : null,
+          modalMode === "toLocal" ? h5(import_dsh_client_ui_primitives5.Input, {
+            value: buildCmd,
+            onChange: (e) => setBuildCmd(e?.target ? e.target.value : String(e || "")),
+            placeholder: t("handoff.buildCommandPlaceholder"),
+            "aria-label": t("handoff.buildCommand")
+          }) : null
+        )
+      )
+    );
+  };
+}
+
+// vendor/dsh-cloud/client-src/index.js
+var name = "dsh-cloud";
+var inject = ["slots", "locale"];
+function hasSlotSpec(slots, key) {
+  if (!slots) return false;
+  if (typeof slots.specDynamic === "function") return Boolean(slots.specDynamic(key));
+  if (typeof slots.spec === "function") return Boolean(slots.spec(key));
+  return false;
+}
+function apply(ctx) {
+  const cloudStore = createCloudStore();
+  const useCloudState = () => React6.useSyncExternalStore(cloudStore.subscribe, cloudStore.getSnapshot, cloudStore.getSnapshot);
+  ctx.effect(() => ctx.locale.register(NS, { zh, en }), "dsh-cloud: dictionaries");
+  ctx.effect(installCloudStyles, "dsh-cloud: styles");
+  const t = ctx.locale.bind(NS);
+  const muxBridge = bootstrapCloudMultiplexer({ cloudStore });
+  ctx.effect(() => {
+    void cloudStore.start().then(() => muxBridge.sync());
+    return () => {
+      muxBridge.dispose();
+      cloudStore.dispose();
+    };
+  }, "dsh-cloud: cloud store and multiplexer");
+  const CloudLauncher = createCloudLauncher({
+    slots: ctx.slots,
+    locale: ctx.locale,
+    cloudStore,
+    useCloudState
+  });
+  const CloudNotices = createCloudNotices({ useCloudState });
+  const CloudAccountSection = createCloudAccountSection({ cloudStore, useCloudState });
+  const ModelSyncExtras = createModelSyncExtras({ cloudStore, useCloudState });
+  const CloudSessionRowBadge = createSessionRowBadge({ useCloudState });
+  const HeroTargetSelector = createHeroTargetSelector({ cloudStore, useCloudState });
+  const CloudSessionHeaderActions = createSessionHandoffActions({ cloudStore, useCloudState });
+  ctx.effect(() => ctx.slots.inject("settings.launcher", () => {
+    const childDeclared = hasSlotSpec(ctx.slots, "settings.launcher.action");
+    return ctx.slots.register({
+      name: "settings.launcher",
+      locale: NS,
+      priority: -10,
+      ...childDeclared ? {} : { children: { "settings.launcher.action": { kind: "list", scope: "root" } } }
+    }, CloudLauncher);
+  }), "dsh-cloud: settings.launcher");
+  ctx.effect(() => ctx.slots.inject("settings.notice", () => ctx.slots.register({
+    name: "settings.notice",
+    locale: NS,
+    priority: -10
+  }, CloudNotices)), "dsh-cloud: settings.notice");
+  ctx.effect(() => ctx.slots.inject("settings.section", () => ctx.slots.register({
+    name: "settings.section",
+    id: "account",
+    order: -10,
+    priority: -10,
+    label: () => t("account.nav"),
+    locale: NS
+  }, CloudAccountSection)), "dsh-cloud: settings.section(account)");
+  ctx.effect(() => ctx.slots.inject("settings.models.provider-card.extras", () => ctx.slots.register({
+    name: "settings.models.provider-card.extras",
+    id: "dsh-cloud-sync",
+    order: 10,
+    locale: NS
+  }, ModelSyncExtras)), "dsh-cloud: provider-card extras");
+  ctx.effect(() => ctx.slots.inject("sidebar.session.row.badge", () => ctx.slots.register({
+    name: "sidebar.session.row.badge",
+    id: "dsh-cloud-session-badge",
+    order: 5,
+    locale: NS
+  }, CloudSessionRowBadge)), "dsh-cloud: sidebar session badge");
+  ctx.effect(() => ctx.slots.inject("conversation.hero.options", () => ctx.slots.register({
+    name: "conversation.hero.options",
+    id: "dsh-cloud-target",
+    order: 10,
+    locale: NS
+  }, HeroTargetSelector)), "dsh-cloud: conversation hero target");
+  ctx.effect(() => ctx.slots.inject("conversation.session.header.actions", () => ctx.slots.register({
+    name: "conversation.session.header.actions",
+    id: "dsh-cloud-handoff",
+    order: 20,
+    locale: NS
+  }, CloudSessionHeaderActions)), "dsh-cloud: session header handoff");
+}
+
+    return module.exports;
+  }
+});

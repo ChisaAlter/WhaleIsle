@@ -12,6 +12,10 @@
       "pin": "harness-upstream.json",
       "rebuildCommand": "npm run sync:harness -- --ref <ref> --sha <sha>; npm run setup:harness"
     },
+    "dsh-cloud": {
+      "kind": "source",
+      "origin": "desktop-owned"
+    },
     "dsh-deepseek-tools": {
       "kind": "source",
       "origin": "desktop-owned"
