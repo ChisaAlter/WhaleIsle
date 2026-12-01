@@ -3,6 +3,8 @@ package ai.deepseek.harness.mobile.remote
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -94,6 +96,60 @@ data class CloudHelloAck(
     val protocolVersion: String = "2.0",
 )
 
+@Serializable
+data class CloudAuthProvider(
+    val id: String,
+    val name: String = "",
+    val kind: String = "oidc",
+    val startUrl: String = "",
+)
+
+@Serializable
+data class CloudExternalAuthStart(
+    val provider: String,
+    val name: String = "",
+    val kind: String = "",
+    val authorizeUrl: String,
+    val state: String = "",
+    val nonce: String = "",
+    val callbackUrl: String = "",
+    val expiresAtMs: Long? = null,
+)
+
+@Serializable
+data class CloudBillingAccount(
+    val accountId: String = "",
+    val ownerUserId: String = "",
+    val balanceCents: Long = 0L,
+    val currency: String = "USD",
+    val quotaLimitCents: Long? = null,
+    val usedThisPeriodCents: Long = 0L,
+    val status: String = "active",
+    val periodStartMs: Long? = null,
+    val updatedAtMs: Long? = null,
+)
+
+@Serializable
+data class CloudBillingLedgerItem(
+    val id: String = "",
+    val kind: String = "usage",
+    val amountCents: Long = 0L,
+    val balanceAfterCents: Long = 0L,
+    val currency: String = "USD",
+    val description: String = "",
+    val spaceId: String? = null,
+    val createdAtMs: Long = 0L,
+)
+
+@Serializable
+data class CloudBillingSummary(
+    val account: CloudBillingAccount,
+    val items: List<CloudBillingLedgerItem> = emptyList(),
+    val total: Int = 0,
+    val limit: Int = 10,
+    val offset: Int = 0,
+)
+
 class CloudGatewayAuthException(
     message: String,
     val code: String = "UNAUTHORIZED",
@@ -108,6 +164,27 @@ class CloudApiException(
 
 interface CloudGatewayApi {
     suspend fun fetchServerInfo(serverUrl: String): CloudServerInfo
+    suspend fun fetchAuthProviders(serverUrl: String): List<CloudAuthProvider>
+    suspend fun startExternalAuth(
+        serverUrl: String,
+        provider: String,
+        clientId: String = "wisle-mobile-android",
+        redirectUri: String = "",
+        codeChallenge: String = "",
+        codeChallengeMethod: String = "",
+        state: String = "",
+        scope: String = "",
+    ): CloudExternalAuthStart
+
+    suspend fun fetchBillingSummary(
+        serverUrl: String,
+        accessToken: String,
+        spaceId: String = "",
+        limit: Int = 10,
+        offset: Int = 0,
+        includeLedger: Boolean = true,
+    ): CloudBillingSummary
+
     suspend fun loginWithPassword(
         serverUrl: String,
         usernameOrEmail: String,
@@ -133,7 +210,10 @@ class OkHttpCloudGatewayApi(
         .writeTimeout(20, TimeUnit.SECONDS)
         .build(),
 ) : CloudGatewayApi {
-    private val jsonCodec = Json { ignoreUnknownKeys = true }
+    private val jsonCodec = Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+    }
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
 
     private suspend fun executeJson(
@@ -200,6 +280,138 @@ class OkHttpCloudGatewayApi(
     override suspend fun fetchServerInfo(serverUrl: String): CloudServerInfo {
         val data = executeJson(serverUrl, "/api/v1/server-info")
         return jsonCodec.decodeFromJsonElement(CloudServerInfo.serializer(), data)
+    }
+
+    private fun sanitizeProviderStartUrl(rawStart: String, fallbackStart: String): String {
+        val trimmed = rawStart.trim()
+        if (trimmed.isEmpty()) return fallbackStart
+        if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return trimmed
+        return runCatching { CloudGatewayClient.validateSafeExternalHttpUrl(trimmed) }.getOrDefault("")
+    }
+
+    override suspend fun fetchAuthProviders(serverUrl: String): List<CloudAuthProvider> {
+        val data = executeJson(serverUrl, "/api/v1/auth/providers")
+        val rawList = data.objects("providers").ifEmpty { data.objects("items") }
+        return rawList.mapNotNull { item ->
+            val id = item.string("id").trim()
+            if (id.isEmpty()) return@mapNotNull null
+            val fallbackStart = CloudGatewayClient.normalizeServerUrl(serverUrl).toHttpUrl().newBuilder()
+                .addPathSegments("api/v1/auth/external")
+                .addPathSegment(id)
+                .addPathSegment("start")
+                .build()
+                .encodedPath
+            val safeStart = sanitizeProviderStartUrl(item.string("startUrl"), fallbackStart)
+            CloudAuthProvider(
+                id = id,
+                name = item.string("name").trim().ifEmpty { id },
+                kind = item.string("kind").trim().ifEmpty { "oidc" },
+                startUrl = safeStart,
+            )
+        }
+    }
+
+    override suspend fun startExternalAuth(
+        serverUrl: String,
+        provider: String,
+        clientId: String,
+        redirectUri: String,
+        codeChallenge: String,
+        codeChallengeMethod: String,
+        state: String,
+        scope: String,
+    ): CloudExternalAuthStart {
+        val cleanProvider = provider.trim()
+        require(cleanProvider.isNotEmpty()) { "缺少第三方登录提供方 ID" }
+        val baseUrl = CloudGatewayClient.normalizeServerUrl(serverUrl).toHttpUrl()
+        val urlBuilder = baseUrl.newBuilder()
+            .addPathSegments("api/v1/auth/external")
+            .addPathSegment(cleanProvider)
+            .addPathSegment("start")
+            .addQueryParameter("format", "json")
+        listOf(
+            "clientId" to clientId,
+            "redirectUri" to redirectUri,
+            "codeChallenge" to codeChallenge,
+            "codeChallengeMethod" to codeChallengeMethod,
+            "state" to state,
+            "scope" to scope,
+        ).forEach { (key, value) ->
+            val trimmed = value.trim()
+            if (trimmed.isNotEmpty()) urlBuilder.addQueryParameter(key, trimmed)
+        }
+        val built = urlBuilder.build()
+        val path = built.encodedPath + (built.encodedQuery?.let { "?$it" }.orEmpty())
+        val data = executeJson(serverUrl, path)
+        val authorizeUrl = CloudGatewayClient.validateSafeExternalHttpUrl(data.string("authorizeUrl"))
+        return CloudExternalAuthStart(
+            provider = data.string("provider").trim().ifEmpty { cleanProvider },
+            name = data.string("name").trim(),
+            kind = data.string("kind").trim(),
+            authorizeUrl = authorizeUrl,
+            state = data.string("state"),
+            nonce = data.string("nonce"),
+            callbackUrl = data.string("callbackUrl"),
+            expiresAtMs = data["expiresAtMs"].number(),
+        )
+    }
+
+    override suspend fun fetchBillingSummary(
+        serverUrl: String,
+        accessToken: String,
+        spaceId: String,
+        limit: Int,
+        offset: Int,
+        includeLedger: Boolean,
+    ): CloudBillingSummary {
+        val token = accessToken.trim()
+        if (token.isEmpty()) throw CloudApiException("缺少 Wisle 登录凭据", "UNAUTHORIZED", 401, false)
+        val cleanSpace = spaceId.trim()
+        val safeLimit = if (limit > 0) limit else 10
+        val safeOffset = if (offset >= 0) offset else 0
+        val baseUrl = CloudGatewayClient.normalizeServerUrl(serverUrl).toHttpUrl()
+        val accountBuilder = baseUrl.newBuilder().addPathSegments("api/v1/billing/account")
+        if (cleanSpace.isNotEmpty()) accountBuilder.addQueryParameter("spaceId", cleanSpace)
+        val accountBuilt = accountBuilder.build()
+        val accountPath = accountBuilt.encodedPath + (accountBuilt.encodedQuery?.let { "?$it" }.orEmpty())
+
+        val ledgerBuilder = baseUrl.newBuilder()
+            .addPathSegments("api/v1/billing/ledger")
+            .addQueryParameter("limit", safeLimit.toString())
+            .addQueryParameter("offset", safeOffset.toString())
+        if (cleanSpace.isNotEmpty()) ledgerBuilder.addQueryParameter("spaceId", cleanSpace)
+        val ledgerBuilt = ledgerBuilder.build()
+        val ledgerPath = ledgerBuilt.encodedPath + (ledgerBuilt.encodedQuery?.let { "?$it" }.orEmpty())
+
+        return coroutineScope {
+            val accountJob = async {
+                val raw = executeJson(serverUrl, accountPath, accessToken = token, spaceId = cleanSpace)
+                jsonCodec.decodeFromJsonElement(CloudBillingAccount.serializer(), raw)
+            }
+            val ledgerJob = async {
+                if (!includeLedger) return@async null
+                try {
+                    executeJson(serverUrl, ledgerPath, accessToken = token, spaceId = cleanSpace)
+                } catch (err: CloudApiException) {
+                    if (err.status == 404) null else throw err
+                }
+            }
+            val account = accountJob.await()
+            val rawLedger = ledgerJob.await()
+            val items = rawLedger?.objects("items").orEmpty().map { item ->
+                jsonCodec.decodeFromJsonElement(CloudBillingLedgerItem.serializer(), item)
+            }
+            val total = rawLedger?.get("total")?.number()?.toInt() ?: items.size
+            val respLimit = rawLedger?.get("limit")?.number()?.toInt() ?: safeLimit
+            val respOffset = rawLedger?.get("offset")?.number()?.toInt() ?: safeOffset
+            CloudBillingSummary(
+                account = account,
+                items = items,
+                total = total,
+                limit = respLimit,
+                offset = respOffset,
+            )
+        }
     }
 
     override suspend fun loginWithPassword(
@@ -618,6 +830,19 @@ open class CloudGatewayClient(
                 builder.addQueryParameter("spaceId", trimmedSpace)
             }
             return builder.build()
+        }
+
+        fun validateSafeExternalHttpUrl(rawUrl: String): String {
+            val trimmed = rawUrl.trim()
+            val parsed = trimmed.toHttpUrlOrNull()
+                ?: throw CloudApiException("仅支持打开 http/https 外部网页链接", "UNSAFE_EXTERNAL_URL", 400, false)
+            if (parsed.scheme != "http" && parsed.scheme != "https") {
+                throw CloudApiException("仅支持打开 http/https 外部网页链接", "UNSAFE_EXTERNAL_URL", 400, false)
+            }
+            if (parsed.username.isNotEmpty() || parsed.password.isNotEmpty() || parsed.host.isBlank()) {
+                throw CloudApiException("外部链接格式不安全或包含内嵌凭据", "UNSAFE_EXTERNAL_URL", 400, false)
+            }
+            return parsed.toString()
         }
     }
 }

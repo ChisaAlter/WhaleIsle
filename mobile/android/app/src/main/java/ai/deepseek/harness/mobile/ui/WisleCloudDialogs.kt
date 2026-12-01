@@ -1,8 +1,7 @@
 package ai.deepseek.harness.mobile.ui
 
 import ai.deepseek.harness.mobile.DshViewModel
-import ai.deepseek.harness.mobile.remote.CloudSessionRecord
-import ai.deepseek.harness.mobile.remote.OFFICIAL_WISLE_CLOUD_URL
+import ai.deepseek.harness.mobile.remote.*
 import ai.deepseek.harness.mobile.ui.theme.dsh
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -86,6 +85,30 @@ internal fun WisleCloudConnectCard(vm: DshViewModel) {
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    LaunchedEffect(session.serverOrigin, session.activeSpaceId) {
+                        if (vm.cloudBillingSummary == null && !vm.cloudBillingBusy) {
+                            vm.refreshCloudBilling(session.activeSpaceId)
+                        }
+                    }
+                    vm.cloudBillingSummary?.let { billing ->
+                        Text(
+                            text = formatBillingSummaryLine(billing),
+                            color = if (billing.account.status == "quota_exceeded") palette.error else c.muted,
+                            fontSize = 11.sp,
+                            lineHeight = 16.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    } ?: vm.cloudBillingError.takeIf { it.isNotBlank() }?.let { err ->
+                        Text(
+                            text = err,
+                            color = palette.error,
+                            fontSize = 11.sp,
+                            lineHeight = 16.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
@@ -264,6 +287,12 @@ internal fun WisleCloudLoginDialog(
 
     val targetServerUrl = if (useOfficial) OFFICIAL_WISLE_CLOUD_URL else customServerUrl.trim()
 
+    LaunchedEffect(targetServerUrl) {
+        if (targetServerUrl.isNotBlank()) {
+            vm.refreshCloudAuthProviders(targetServerUrl)
+        }
+    }
+
     LaunchedEffect(vm.cloudAuthBusy, vm.cloudAuthError, vm.cloudSession) {
         if (submitted && !vm.cloudAuthBusy) {
             submitted = false
@@ -414,6 +443,37 @@ internal fun WisleCloudLoginDialog(
                 enabled = !vm.cloudAuthBusy,
             )
         }
+        if (vm.cloudProvidersBusy && vm.cloudAuthProviders.isEmpty()) {
+            Text(
+                text = "正在加载第三方登录入口…",
+                color = colors.labelTertiary,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+        if (vm.cloudAuthProviders.isNotEmpty()) {
+            HorizontalDivider(color = colors.borderHair, modifier = Modifier.padding(vertical = 6.dp))
+            Text("第三方账号快捷登录", color = colors.labelSecondary, fontSize = 12.sp, lineHeight = 18.sp)
+            for (provider in vm.cloudAuthProviders) {
+                NativeChoiceRow(
+                    label = "使用 ${provider.name.ifBlank { provider.id }} 登录",
+                    detail = "浏览器安全授权（${provider.kind.ifBlank { "oidc" }.uppercase()}）",
+                    enabled = !vm.cloudAuthBusy && targetServerUrl.isNotBlank(),
+                    onClick = { vm.startExternalCloudAuth(targetServerUrl, provider.id) },
+                )
+            }
+        }
+        if (vm.cloudPendingAuthUrl.isNotBlank()) {
+            NativeChoiceRow(
+                label = "点此重新打开授权浏览器页",
+                detail = "授权完成后请切回 Token 登录粘贴 JWT",
+                onClick = {
+                    authTab = "token"
+                    vm.openExternal(vm.cloudPendingAuthUrl)
+                },
+            )
+        }
     }
 }
 
@@ -426,6 +486,12 @@ private fun WisleCloudManageDialog(
 ) {
     val colors = dsh()
     var confirmSignOut by remember { mutableStateOf(false) }
+
+    LaunchedEffect(session.serverOrigin, session.activeSpaceId) {
+        if (vm.cloudBillingSummary == null && !vm.cloudBillingBusy) {
+            vm.refreshCloudBilling(session.activeSpaceId)
+        }
+    }
 
     NativeDialog(
         title = "Wisle 云端空间",
@@ -440,6 +506,7 @@ private fun WisleCloudManageDialog(
             lineHeight = 18.sp,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
         )
+        CloudBillingInlineSummary(vm = vm, spaceId = session.activeSpaceId)
         if (session.spaces.isEmpty()) {
             Text(
                 text = "当前账号暂无 Space，将连接默认工作区。",
@@ -610,6 +677,25 @@ internal fun WisleAccountSettingsSection(vm: DshViewModel) {
             }
         }
 
+        LaunchedEffect(session.serverOrigin, session.activeSpaceId) {
+            if (vm.cloudBillingSummary == null && !vm.cloudBillingBusy) {
+                vm.refreshCloudBilling(session.activeSpaceId)
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(colors.bgLayer2)
+                .border(1.dp, colors.borderL2, RoundedCornerShape(12.dp))
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text("账户余额与周期配额", color = colors.labelTertiary, fontSize = 11.sp)
+            CloudBillingInlineSummary(vm = vm, spaceId = session.activeSpaceId)
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -709,4 +795,74 @@ internal fun WisleAccountSettingsSection(vm: DshViewModel) {
             )
         }
     }
+}
+
+internal fun formatBillingCents(cents: Long, currency: String = "USD"): String {
+    val amount = String.format(java.util.Locale.US, "%.2f", cents / 100.0)
+    val code = currency.trim().uppercase()
+    return when (code) {
+        "CNY", "RMB" -> "¥$amount"
+        "USD", "" -> "$$amount"
+        else -> "$amount $code"
+    }
+}
+
+internal fun formatBillingSummaryLine(billing: CloudBillingSummary): String {
+    val acct = billing.account
+    val balance = formatBillingCents(acct.balanceCents, acct.currency)
+    val used = formatBillingCents(acct.usedThisPeriodCents, acct.currency)
+    val quota = acct.quotaLimitCents?.let { formatBillingCents(it, acct.currency) } ?: "不限额"
+    val suffix = when (acct.status) {
+        "quota_exceeded" -> " · 配额已超限"
+        "frozen" -> " · 已冻结"
+        else -> ""
+    }
+    return "余额 $balance · 本期已用 $used / 配额 $quota$suffix"
+}
+
+@Composable
+private fun CloudBillingInlineSummary(vm: DshViewModel, spaceId: String) {
+    val colors = dsh()
+    val billing = vm.cloudBillingSummary
+    if (billing != null) {
+        Text(
+            text = formatBillingSummaryLine(billing),
+            color = if (billing.account.status == "quota_exceeded") colors.error else colors.labelSecondary,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+        )
+        for (item in billing.items.take(2)) {
+            val sign = if (item.amountCents > 0) "+" else ""
+            val label = item.description.ifBlank { item.kind }
+            Text(
+                text = "账本：$label ($sign${formatBillingCents(item.amountCents, item.currency)})",
+                color = colors.labelTertiary,
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+                modifier = Modifier.padding(horizontal = 8.dp),
+            )
+        }
+    } else if (vm.cloudBillingBusy) {
+        Text(
+            text = "正在查询云端余额与配额…",
+            color = colors.labelTertiary,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+        )
+    } else if (vm.cloudBillingError.isNotBlank()) {
+        Text(
+            text = vm.cloudBillingError,
+            color = colors.error,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+        )
+    }
+    NativeChoiceRow(
+        label = if (vm.cloudBillingBusy) "正在刷新余额与配额…" else "刷新余额与配额",
+        enabled = !vm.cloudBillingBusy,
+        onClick = { vm.refreshCloudBilling(spaceId) },
+    )
 }

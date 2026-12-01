@@ -15,9 +15,15 @@ import {
 import {
   CloudGatewayClient,
   CloudGatewayError,
+  exportCloudSessionBundle,
+  fetchAuthProviders,
+  fetchBillingSummary,
   fetchServerInfo,
+  importCloudSessionBundle,
   loginWithPassword,
   loginWithToken,
+  normalizeSafeExternalHttpUrl,
+  startExternalAuth,
 } from './cloud-client.js';
 import { gitCall, hostCall } from '../host/backend.js';
 import { watchConnection, watchTransportMode, transportModeLabel } from '../chisacode/controller.js';
@@ -671,6 +677,148 @@ test('CloudGatewayClient supports first-frame mobile.auth handshake when subprot
     assert.equal(ack.spaceId, 'spc_bob');
   } finally {
     await client.close();
+    await server.close();
+  }
+});
+
+test('Wave 3 cloud-api discovers external auth providers, starts OAuth, and rejects unsafe authorizeUrl', async () => {
+  const server = await startMockCloudServer({
+    onHttp({ method, path, url }) {
+      if (method === 'GET' && path === '/api/v1/auth/providers') {
+        return {
+          status: 200,
+          json: {
+            ok: true,
+            data: {
+              providers: [
+                { id: 'github', name: 'GitHub', kind: 'oauth2', startUrl: '/api/v1/auth/external/github/start' },
+                { id: 'unsafe', name: 'Bad', kind: 'oauth2', startUrl: 'javascript:alert(1)' },
+              ],
+            },
+          },
+        };
+      }
+      if (method === 'GET' && path === '/api/v1/auth/external/github/start') {
+        assert.equal(url.searchParams.get('format'), 'json');
+        assert.equal(url.searchParams.get('codeChallengeMethod'), 'S256');
+        return {
+          status: 200,
+          json: {
+            ok: true,
+            data: {
+              provider: 'github',
+              name: 'GitHub',
+              kind: 'oauth2',
+              authorizeUrl: 'https://github.com/login/oauth/authorize?state=s1',
+              state: 's1',
+              expiresAtMs: 1_900_000_000_000,
+            },
+          },
+        };
+      }
+      if (method === 'GET' && path === '/api/v1/auth/external/evil/start') {
+        return { status: 200, json: { ok: true, data: { authorizeUrl: 'javascript:alert(1)' } } };
+      }
+      return null;
+    },
+  });
+
+  try {
+    const providers = await fetchAuthProviders(server.baseUrl);
+    assert.equal(providers.length, 2);
+    assert.equal(providers[0].id, 'github');
+    assert.equal(providers[1].startUrl, '');
+
+    const started = await startExternalAuth(server.baseUrl, 'github', {
+      codeChallenge: 'chal',
+      codeChallengeMethod: 'S256',
+    });
+    assert.equal(started.authorizeUrl, 'https://github.com/login/oauth/authorize?state=s1');
+    assert.equal(started.state, 's1');
+
+    await assert.rejects(() => startExternalAuth(server.baseUrl, 'evil'), CloudGatewayError);
+    assert.throws(() => normalizeSafeExternalHttpUrl('https://user:pass@evil.example/auth'), CloudGatewayError);
+  } finally {
+    await server.close();
+  }
+});
+
+test('Wave 3 cloud-api fetches billing summary, falls back on 404 ledger, and exports/imports session bundles', async () => {
+  let return402 = false;
+  const server = await startMockCloudServer({
+    onHttp({ method, path, url, headers, body }) {
+      assert.equal(headers.authorization, 'Bearer tok_w3');
+      if (method === 'GET' && path === '/api/v1/billing/account') {
+        assert.equal(url.searchParams.get('spaceId'), 'spc_team');
+        return {
+          status: 200,
+          json: {
+            ok: true,
+            data: {
+              accountId: 'acct_1',
+              ownerUserId: 'usr_1',
+              balanceCents: 1250,
+              currency: 'USD',
+              quotaLimitCents: 5000,
+              usedThisPeriodCents: 3750,
+              status: 'active',
+            },
+          },
+        };
+      }
+      if (method === 'GET' && path === '/api/v1/billing/ledger') {
+        return { status: 404, json: { ok: false, error: { code: 'NOT_FOUND', message: 'no ledger' } } };
+      }
+      if (method === 'POST' && path === '/api/v1/spaces/spc_team/sessions/sess_9/export') {
+        return {
+          status: 200,
+          json: {
+            ok: true,
+            data: {
+              bundleId: 'bnd_9',
+              bundleVersion: '1.0',
+              spaceId: 'spc_team',
+              sessionId: 'sess_9',
+              bundleSha256: 'abc123',
+              manifest: { version: '1.0', title: 'Test Session' },
+              eventsCodec: 'gzip',
+              eventsGzipBase64: 'H4sIAAAAAAAAA+3BAA0AAADCoPdPbQ43oAAAAAAAAAAAAAAAAAAAAPwGAAAA',
+            },
+          },
+        };
+      }
+      if (method === 'POST' && path === '/api/v1/spaces/spc_team/sessions/import') {
+        if (return402) {
+          return { status: 402, json: { ok: false, error: { code: 'QUOTA_EXCEEDED', message: 'Quota exceeded' } } };
+        }
+        assert.equal(body.bundleSha256, 'abc123');
+        return {
+          status: 200,
+          json: { ok: true, data: { sessionId: 'sess_imported', importedEventCount: 12, importedAttachmentCount: 1 } },
+        };
+      }
+      return null;
+    },
+  });
+
+  try {
+    const billing = await fetchBillingSummary(server.baseUrl, 'tok_w3', { spaceId: 'spc_team', limit: 5 });
+    assert.equal(billing.balanceCents, 1250);
+    assert.equal(billing.quotaLimitCents, 5000);
+    assert.deepEqual(billing.items, []);
+
+    const exported = await exportCloudSessionBundle(server.baseUrl, 'tok_w3', 'spc_team', 'sess_9');
+    assert.equal(exported.bundleId, 'bnd_9');
+
+    const imported = await importCloudSessionBundle(server.baseUrl, 'tok_w3', 'spc_team', exported);
+    assert.equal(imported.sessionId, 'sess_imported');
+
+    return402 = true;
+    await assert.rejects(
+      () => importCloudSessionBundle(server.baseUrl, 'tok_w3', 'spc_team', exported),
+      (err) => err instanceof CloudGatewayError && err.status === 402 && err.code === 'QUOTA_EXCEEDED',
+    );
+  } finally {
     await server.close();
   }
 });

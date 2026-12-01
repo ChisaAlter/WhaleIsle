@@ -4,6 +4,7 @@
 
 | id | 用途 | 导航图标 | 备注 |
 | --- | --- | --- | --- |
+| `account` | Wisle 账号与云空间（官方云/自建服、Space、设备六态、`.seal` 信任、账单配额） | `IconUserOutline16` | 内置 `vendor/dsh-cloud` 在 `order: -10` 注册；DeepSeek 模型账号已收束进 `models` 顶部 `settings.models.header` |
 | `general` | 通用设置 | `IconSettingsOutline16` | harness 设置 shell |
 | `interface` | 界面设置 | `IconPanelLeftOutline16` | harness 设置 shell |
 | `conversation` | 对话：权限、发送、工作详情、链接、下一句提示、可视化回复、自定义指令 | `IconBrowseOutline16` | `settings.conversation.item`，各功能包注册行 |

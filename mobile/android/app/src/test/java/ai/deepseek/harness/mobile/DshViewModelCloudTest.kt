@@ -47,12 +47,72 @@ class DshViewModelCloudTest {
             CloudSpaceSummary(id = "space-1", name = "Personal Space", kind = "personal", role = "owner"),
             CloudSpaceSummary(id = "space-2", name = "Team Lab", kind = "team", role = "admin"),
         ),
+        private val providers: List<CloudAuthProvider> = listOf(
+            CloudAuthProvider(id = "github", name = "GitHub", kind = "oauth2", startUrl = "/api/v1/auth/external/github/start"),
+        ),
+        private val externalStartUrl: String = "https://github.com/login/oauth/authorize?state=android_s1",
     ) : CloudGatewayApi {
         var passwordLogins = 0
         var tokenLogins = 0
         var logoutCalls = 0
+        var billingCalls = 0
+        var nextBillingFailure: Throwable? = null
 
         override suspend fun fetchServerInfo(serverUrl: String): CloudServerInfo = info
+
+        override suspend fun fetchAuthProviders(serverUrl: String): List<CloudAuthProvider> = providers
+
+        override suspend fun startExternalAuth(
+            serverUrl: String,
+            provider: String,
+            clientId: String,
+            redirectUri: String,
+            codeChallenge: String,
+            codeChallengeMethod: String,
+            state: String,
+            scope: String,
+        ): CloudExternalAuthStart = CloudExternalAuthStart(
+            provider = provider,
+            name = "GitHub",
+            kind = "oauth2",
+            authorizeUrl = CloudGatewayClient.validateSafeExternalHttpUrl(externalStartUrl),
+            state = "android_s1",
+        )
+
+        override suspend fun fetchBillingSummary(
+            serverUrl: String,
+            accessToken: String,
+            spaceId: String,
+            limit: Int,
+            offset: Int,
+            includeLedger: Boolean,
+        ): CloudBillingSummary {
+            billingCalls++
+            nextBillingFailure?.let { throw it }
+            return CloudBillingSummary(
+                account = CloudBillingAccount(
+                    accountId = "acct_1",
+                    ownerUserId = "usr-1",
+                    balanceCents = 2450L,
+                    currency = "USD",
+                    quotaLimitCents = 5000L,
+                    usedThisPeriodCents = 1200L,
+                    status = "active",
+                ),
+                items = listOf(
+                    CloudBillingLedgerItem(
+                        id = "led_1",
+                        kind = "usage",
+                        amountCents = -150L,
+                        balanceAfterCents = 2450L,
+                        currency = "USD",
+                        description = "Cloud Runtime",
+                        spaceId = spaceId,
+                    ),
+                ),
+                total = 1,
+            )
+        }
 
         override suspend fun loginWithPassword(
             serverUrl: String,
@@ -333,5 +393,65 @@ class DshViewModelCloudTest {
         assertEquals("Wisle 账号与云空间", wisle!!.title)
         assertEquals("DeepSeek 账号", deepseek!!.title)
         assertTrue(deepseek.detail.contains("模型") && deepseek.detail.contains("余额") && deepseek.detail.contains("充值"))
+    }
+
+    @Test
+    fun cloudExternalAuthLoadsProvidersAndOnlyOpensValidatedHttpUrls() = runVmTest { dispatcher, await ->
+        val store = TestCloudStore()
+        val api = FakeCloudGatewayApi()
+        val vm = withContext(dispatcher) {
+            DshViewModel(store).apply { cloudApi = api }
+        }
+        val unsafeApi = FakeCloudGatewayApi(externalStartUrl = "javascript:alert(1)")
+        val vm2 = withContext(dispatcher) { DshViewModel(TestCloudStore()).apply { cloudApi = unsafeApi } }
+        try {
+            withContext(dispatcher) { vm.refreshCloudAuthProviders(OFFICIAL_WISLE_CLOUD_URL) }
+            await(5_000L) { !vm.cloudProvidersBusy && vm.cloudAuthProviders.isNotEmpty() }
+            assertEquals("github", vm.cloudAuthProviders.first().id)
+
+            withContext(dispatcher) { vm.startExternalCloudAuth(OFFICIAL_WISLE_CLOUD_URL, "github") }
+            await(5_000L) { !vm.cloudAuthBusy && vm.externalUrl.isNotBlank() }
+            assertEquals("https://github.com/login/oauth/authorize?state=android_s1", vm.externalUrl)
+
+            withContext(dispatcher) { vm.openExternal("javascript:alert(1)") }
+            assertEquals("链接不是可打开的网页", vm.chat.banner)
+            assertEquals("https://github.com/login/oauth/authorize?state=android_s1", vm.externalUrl)
+
+            withContext(dispatcher) { vm2.startExternalCloudAuth(OFFICIAL_WISLE_CLOUD_URL, "github") }
+            await(5_000L) { !vm2.cloudAuthBusy }
+            assertEquals("", vm2.externalUrl)
+            assertTrue(vm2.cloudAuthError.isNotBlank())
+        } finally {
+            withContext(dispatcher) {
+                vm.leaveComputer()
+                vm2.leaveComputer()
+            }
+        }
+    }
+
+    @Test
+    fun cloudBillingSummaryLoadsOnSignInAndSurfacesQuotaExceeded() = runVmTest { dispatcher, await ->
+        val store = TestCloudStore()
+        val api = FakeCloudGatewayApi()
+        val vm = withContext(dispatcher) {
+            DshViewModel(store).apply { cloudApi = api }
+        }
+        try {
+            withContext(dispatcher) {
+                vm.signInCloudToken(OFFICIAL_WISLE_CLOUD_URL, "jwt-token-1", autoConnect = false)
+            }
+            await(5_000L) { vm.cloudBillingSummary != null && !vm.cloudBillingBusy }
+            val billing = vm.cloudBillingSummary!!
+            assertEquals(2450L, billing.account.balanceCents)
+            assertEquals(5000L, billing.account.quotaLimitCents)
+            assertTrue(ai.deepseek.harness.mobile.ui.formatBillingSummaryLine(billing).contains("$24.50"))
+
+            api.nextBillingFailure = CloudApiException("配额已超出", "QUOTA_EXCEEDED", 402, false)
+            withContext(dispatcher) { vm.refreshCloudBilling("space-1") }
+            await(5_000L) { !vm.cloudBillingBusy && vm.cloudBillingError.isNotBlank() }
+            assertTrue(vm.cloudBillingError.contains("配额"))
+        } finally {
+            withContext(dispatcher) { vm.leaveComputer() }
+        }
     }
 }

@@ -62,6 +62,7 @@
 - [远程设置](modules/remote-settings.md)
 - [SSH 远程工作区](modules/remote-workspaces.md)
 - [手机远程](modules/mobile-remote.md)
+- [Wisle Cloud 端云协同](modules/wisle-cloud.md)
 - [插件启动恢复](modules/plugin-recovery.md)
 - [构建、钉版与发版](modules/build-release.md)
 - [设计语言与 Feature Spine](modules/design-and-spine.md)

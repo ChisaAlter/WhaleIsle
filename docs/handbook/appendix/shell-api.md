@@ -83,6 +83,35 @@
 
 `previewOpen` … `previewClose`、`previewOpenFileWindow`、订阅 `onPreviewStateChange` / `onOpenPreviewUrl` / `onPreviewRecordingFrame` — 详见 preload 同文件列表。`previewOpenFileWindow` 只接收 `cwd + relativePath`，由 main 复用 workspace authority 与 token URL 打开单实例只读置顶窗。曾有的 `previewAutomation*`（含 evaluate / CDP 输入注入）因零消费者、暴露面过大已整链删除（2026-08-25）；恢复须新 feature 卡 + 权限模型。
 
+### Wisle Cloud
+
+仅向 Harness 主 frame 暴露 `window.shell.cloud` 命名空间，用于账号登录、设备六态与 `.seal` 信任、模式 A 凭据同步、Handoff 编译接力、账单配额与 Portable Bundle 迁移：
+
+| API | Channel | 说明 |
+| --- | --- | --- |
+| `getState()` | `shell:cloud-get-state` | 获取云运行时状态（`signedIn`, `serverOrigin`, `serverMode`, `user`, `activeSpaceId`, `spaces`, `deviceState`, `trustMode`, `standingGrants`, `tunnelConnected`, `activeTunnelTasks`, `proxyBaseUrl`） |
+| `setServer(payload)` | `shell:cloud-set-server` | 切换官方云 / 自建服（`{ mode, serverOrigin? }`） |
+| `signInOAuth(opts?)` | `shell:cloud-sign-in-oauth` | 发起 OAuth2 PKCE 系统浏览器登录（`wisle://` / loopback） |
+| `signInPassword(payload)` | `shell:cloud-sign-in-password` | 自建服账密登录或注册 |
+| `signOut()` | `shell:cloud-sign-out` | 登出并删除 `cloud-session.json`（保留设备槽位为 `signed-out`） |
+| `confirmForeignDevice(payload)` | `shell:cloud-confirm-foreign-device` | 确认替换或取消 `foreign` 异号设备槽位 |
+| `listDevices(opts?)` | `shell:cloud-list-devices` | 列出 Space 设备及状态 |
+| `revokeDevice(payload)` | `shell:cloud-revoke-device` | 吊销设备并写入不可逆 `tombstone` |
+| `setTrustMode(payload)` | `shell:cloud-set-trust-mode` | 切换 `enforce \| observe \| off`（降级须原生确认） |
+| `grantStanding(payload)` | `shell:cloud-grant-standing` | 签发不超过 30 天 `standing-grant`（须原生确认） |
+| `revokeStanding(payload)` | `shell:cloud-revoke-standing` | 吊销指定 `standing-grant` |
+| `listSyncedCredentials(opts?)` | `shell:cloud-credential-sync-list` | 列出已同步凭据元信息（零明文） |
+| `setCredentialSync(payload)` | `shell:cloud-credential-sync-set` | 启停某模型连接云同步（关闭固定 `revokeUpstream: false`） |
+| `setModelRouting(payload)` | `shell:cloud-credential-routing-set` | 设置三级模型路由（`personal > space > server_default`） |
+| `handoffToLocal(payload)` | `shell:cloud-handoff-to-local` | 拉取云端 packfile 还原至本机独立 Worktree 并可选构建 |
+| `handoffToCloud(payload)` | `shell:cloud-handoff-to-cloud` | 捕捉本机增量 packfile 上传云端 Handoff |
+| `onStateChanged(listener)` | `shell:cloud-state-changed` (event) | 订阅云运行时状态快照变更 |
+| `listAuthProviders(opts?)` | `shell:cloud-auth-providers` | 查询服务端启用的第三方 OAuth/OIDC 供应商 |
+| `signInExternalOAuth(payload)` | `shell:cloud-sign-in-external` | 发起第三方 OAuth（GitHub / Google / OIDC）PKCE 登录 |
+| `getBillingSummary(opts?)` | `shell:cloud-billing-summary` | 获取当前账户余额、周期配额与近期账本流水 |
+| `exportSessionToCloud(payload)` | `shell:cloud-session-export` | 将本机 `dsh-home` 会话打包为 Bundle v1 导出至云端 Space |
+| `importSessionFromCloud(payload)` | `shell:cloud-session-import` | 从云端导入 Bundle v1 并安全校验还原为本机独立会话 |
+
 ## Pet 角色（Codex BrowserView 宠物，feature 默认关闭）
 
 | API | Channel |

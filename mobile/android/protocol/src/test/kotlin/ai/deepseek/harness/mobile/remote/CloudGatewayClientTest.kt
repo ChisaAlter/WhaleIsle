@@ -61,10 +61,58 @@ class CloudGatewayClientTest {
             assertEquals("spc_personal", session.activeSpaceId)
             assertEquals("alice", session.user?.username)
             assertEquals(2, session.spaces.size)
+
+            val providers = api.fetchAuthProviders(server.baseUrl)
+            assertEquals(2, providers.size)
+            assertEquals("github", providers[0].id)
+            assertEquals("GitHub", providers[0].name)
+            assertEquals("/api/v1/auth/external/github/start", providers[0].startUrl)
+            assertEquals("", providers[1].startUrl)
+
+            val started = api.startExternalAuth(
+                serverUrl = server.baseUrl,
+                provider = "github",
+                clientId = "wisle-mobile-android",
+                codeChallenge = "pkce_chal",
+                codeChallengeMethod = "S256",
+            )
+            assertEquals("github", started.provider)
+            assertEquals("https://github.com/login/oauth/authorize?state=s_mob", started.authorizeUrl)
+            assertEquals("s_mob", started.state)
+
+            try {
+                api.startExternalAuth(server.baseUrl, "evil")
+                fail("Expected unsafe authorizeUrl to be rejected")
+            } catch (e: CloudApiException) {
+                assertEquals("UNSAFE_EXTERNAL_URL", e.code)
+            }
+
+            val billing = api.fetchBillingSummary(server.baseUrl, session.accessToken, spaceId = "spc_team")
+            assertEquals(1250L, billing.account.balanceCents)
+            assertEquals(5000L, billing.account.quotaLimitCents)
+            assertEquals(3750L, billing.account.usedThisPeriodCents)
+            assertEquals(1, billing.items.size)
+            assertEquals(-250L, billing.items[0].amountCents)
         } finally {
             server.close()
             http.dispatcher.executorService.shutdown()
             http.connectionPool.evictAll()
+        }
+    }
+
+    @Test
+    fun validateSafeExternalHttpUrlAllowsOnlyHttpAndHttpsWithoutUserinfo() {
+        assertEquals(
+            "https://accounts.example.com/auth?ok=1",
+            CloudGatewayClient.validateSafeExternalHttpUrl("https://accounts.example.com/auth?ok=1"),
+        )
+        listOf("javascript:alert(1)", "file:///etc/passwd", "https://user:pass@evil.example/a").forEach { bad ->
+            try {
+                CloudGatewayClient.validateSafeExternalHttpUrl(bad)
+                fail("Expected $bad to be rejected")
+            } catch (e: CloudApiException) {
+                assertEquals("UNSAFE_EXTERNAL_URL", e.code)
+            }
         }
     }
 
@@ -286,6 +334,85 @@ class CloudGatewayClientTest {
                                         obj("id" to "spc_personal", "name" to "Alice Personal", "kind" to "personal", "role" to "owner"),
                                         obj("id" to "spc_team", "name" to "Core Team", "kind" to "team", "role" to "member"),
                                     ),
+                                ),
+                            ).toString()
+                        }
+                    }
+
+                    method == "GET" && path == "/api/v1/auth/providers" -> 200 to obj(
+                        "ok" to true,
+                        "data" to obj(
+                            "providers" to listOf(
+                                obj("id" to "github", "name" to "GitHub", "kind" to "oauth2", "startUrl" to "/api/v1/auth/external/github/start"),
+                                obj("id" to "unsafe", "name" to "Bad", "kind" to "oauth2", "startUrl" to "javascript:alert(1)"),
+                            ),
+                        ),
+                    ).toString()
+
+                    method == "GET" && path == "/api/v1/auth/external/github/start" -> {
+                        if (!target.contains("format=json") || !target.contains("codeChallengeMethod=S256")) {
+                            400 to obj("ok" to false, "error" to obj("code" to "BAD_QUERY", "message" to "Missing PKCE params")).toString()
+                        } else {
+                            200 to obj(
+                                "ok" to true,
+                                "data" to obj(
+                                    "provider" to "github",
+                                    "name" to "GitHub",
+                                    "kind" to "oauth2",
+                                    "authorizeUrl" to "https://github.com/login/oauth/authorize?state=s_mob",
+                                    "state" to "s_mob",
+                                    "expiresAtMs" to 1_900_000_000_000L,
+                                ),
+                            ).toString()
+                        }
+                    }
+
+                    method == "GET" && path == "/api/v1/auth/external/evil/start" -> 200 to obj(
+                        "ok" to true,
+                        "data" to obj("provider" to "evil", "authorizeUrl" to "javascript:alert(1)"),
+                    ).toString()
+
+                    method == "GET" && path == "/api/v1/billing/account" -> {
+                        if (headers["authorization"] != "Bearer $expectedJwt" || !target.contains("spaceId=spc_team")) {
+                            401 to obj("ok" to false, "error" to obj("code" to "UNAUTHORIZED", "message" to "Bad auth or space")).toString()
+                        } else {
+                            200 to obj(
+                                "ok" to true,
+                                "data" to obj(
+                                    "accountId" to "acct_1",
+                                    "ownerUserId" to "usr_alice",
+                                    "balanceCents" to 1250L,
+                                    "currency" to "USD",
+                                    "quotaLimitCents" to 5000L,
+                                    "usedThisPeriodCents" to 3750L,
+                                    "status" to "active",
+                                ),
+                            ).toString()
+                        }
+                    }
+
+                    method == "GET" && path == "/api/v1/billing/ledger" -> {
+                        if (headers["authorization"] != "Bearer $expectedJwt") {
+                            401 to obj("ok" to false, "error" to obj("code" to "UNAUTHORIZED", "message" to "Bad token")).toString()
+                        } else {
+                            200 to obj(
+                                "ok" to true,
+                                "data" to obj(
+                                    "items" to listOf(
+                                        obj(
+                                            "id" to "led_1",
+                                            "kind" to "usage",
+                                            "amountCents" to -250L,
+                                            "balanceAfterCents" to 1250L,
+                                            "currency" to "USD",
+                                            "description" to "推理用量",
+                                            "spaceId" to "spc_team",
+                                            "createdAtMs" to 1_800_000_000_000L,
+                                        ),
+                                    ),
+                                    "total" to 1,
+                                    "limit" to 10,
+                                    "offset" to 0,
                                 ),
                             ).toString()
                         }

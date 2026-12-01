@@ -3,6 +3,30 @@ import { normalizeServerUrl } from './cloud-store.js';
 export const CLOUD_CLIENT_VERSION = '0.4.0';
 
 /**
+ * @param {unknown} rawUrl
+ * @returns {string}
+ */
+export function normalizeSafeExternalHttpUrl(rawUrl) {
+  const text = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+  if (!text) {
+    throw new CloudGatewayError('缺少外部授权链接', { code: 'VALIDATION_ERROR', status: 400 });
+  }
+  let parsed;
+  try {
+    parsed = new URL(text);
+  } catch {
+    throw new CloudGatewayError('外部授权链接格式无效', { code: 'VALIDATION_ERROR', status: 400 });
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new CloudGatewayError('外部授权链接仅支持 http 或 https 协议', { code: 'VALIDATION_ERROR', status: 400 });
+  }
+  if (parsed.username || parsed.password) {
+    throw new CloudGatewayError('外部授权链接不可包含内嵌凭据', { code: 'VALIDATION_ERROR', status: 400 });
+  }
+  return parsed.toString();
+}
+
+/**
  * @typedef {{
  *   fetchImpl?: typeof fetch,
  *   signal?: AbortSignal,
@@ -262,5 +286,373 @@ export async function logoutCloudSession(serverUrl, accessToken, refreshToken = 
     accessToken,
     body: refreshToken ? { refreshToken } : {},
     fetchImpl: options.fetchImpl,
+  });
+}
+
+/**
+ * @typedef {{ id: string, name: string, kind: string, startUrl: string }} CloudAuthProvider
+ * @typedef {{
+ *   provider: string,
+ *   name?: string,
+ *   kind?: string,
+ *   authorizeUrl: string,
+ *   state?: string,
+ *   nonce?: string,
+ *   callbackUrl?: string,
+ *   expiresAtMs?: number | null,
+ * }} CloudExternalAuthStart
+ * @typedef {{
+ *   accountId: string,
+ *   ownerUserId: string,
+ *   balanceCents: number,
+ *   currency: string,
+ *   quotaLimitCents: number | null,
+ *   usedThisPeriodCents: number,
+ *   status: string,
+ *   periodStartMs: number | null,
+ *   updatedAtMs: number | null,
+ * }} CloudBillingAccount
+ * @typedef {{
+ *   id: string,
+ *   kind: string,
+ *   amountCents: number,
+ *   balanceAfterCents: number,
+ *   currency: string,
+ *   description: string,
+ *   spaceId: string | null,
+ *   createdAtMs: number,
+ * }} CloudBillingLedgerItem
+ * @typedef {{
+ *   account: CloudBillingAccount,
+ *   items: CloudBillingLedgerItem[],
+ *   total: number,
+ *   limit: number,
+ *   offset: number,
+ *   balanceCents: number,
+ *   currency: string,
+ *   quotaLimitCents: number | null,
+ *   usedThisPeriodCents: number,
+ *   status: string,
+ *   periodStartMs: number | null,
+ *   updatedAtMs: number | null,
+ * }} CloudBillingSummary
+ */
+
+/**
+ * @param {unknown} raw
+ * @param {string} [fallback]
+ * @returns {string}
+ */
+function nonEmptyString(raw, fallback = '') {
+  return typeof raw === 'string' && raw.trim() ? raw.trim() : fallback;
+}
+
+/**
+ * @param {unknown} raw
+ * @param {number} fallback
+ * @returns {number}
+ */
+function finiteNumber(raw, fallback) {
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+/**
+ * @param {unknown} raw
+ * @returns {number | null}
+ */
+function nullableNumber(raw) {
+  if (raw === null || raw === undefined || raw === '') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * @param {unknown} rawStart
+ * @param {string} fallbackStart
+ * @returns {string}
+ */
+function sanitizeProviderStartUrl(rawStart, fallbackStart) {
+  if (typeof rawStart !== 'string' || !rawStart.trim()) return fallbackStart;
+  const trimmed = rawStart.trim();
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
+  try {
+    return normalizeSafeExternalHttpUrl(trimmed);
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * @param {any} item
+ * @returns {CloudAuthProvider | null}
+ */
+function normalizeAuthProvider(item) {
+  if (!item || typeof item !== 'object') return null;
+  const id = nonEmptyString(item.id);
+  if (!id) return null;
+  const fallbackStart = `/api/v1/auth/external/${encodeURIComponent(id)}/start`;
+  return {
+    id,
+    name: nonEmptyString(item.name, id),
+    kind: nonEmptyString(item.kind, 'oidc'),
+    startUrl: sanitizeProviderStartUrl(item.startUrl, fallbackStart),
+  };
+}
+
+/**
+ * List enabled third-party OAuth/OIDC login providers (`GET /api/v1/auth/providers`).
+ * @param {string} serverUrl
+ * @param {CloudApiOptions} [options]
+ * @returns {Promise<CloudAuthProvider[]>}
+ */
+export async function fetchAuthProviders(serverUrl, options = {}) {
+  const data = await apiJson(serverUrl, '/api/v1/auth/providers', {
+    fetchImpl: options.fetchImpl,
+    signal: options.signal,
+  });
+  const list = Array.isArray(data?.providers) ? data.providers : (Array.isArray(data) ? data : []);
+  /** @type {CloudAuthProvider[]} */
+  const out = [];
+  for (const item of list) {
+    const provider = normalizeAuthProvider(item);
+    if (provider) out.push(provider);
+  }
+  return out;
+}
+
+/**
+ * @param {Record<string, unknown>} params
+ * @returns {URLSearchParams}
+ */
+function buildExternalAuthQuery(params) {
+  const query = new URLSearchParams({ format: 'json' });
+  const keys = ['clientId', 'redirectUri', 'codeChallenge', 'codeChallengeMethod', 'state', 'scope'];
+  for (const key of keys) {
+    const val = nonEmptyString(params[key]);
+    if (val) query.set(key, val);
+  }
+  return query;
+}
+
+/**
+ * @param {any} data
+ * @param {string} cleanProvider
+ * @returns {CloudExternalAuthStart}
+ */
+function normalizeExternalAuthResponse(data, cleanProvider) {
+  const authorizeUrl = normalizeSafeExternalHttpUrl(data?.authorizeUrl);
+  /** @type {CloudExternalAuthStart} */
+  const res = {
+    provider: nonEmptyString(data?.provider, cleanProvider),
+    authorizeUrl,
+    expiresAtMs: typeof data?.expiresAtMs === 'number' ? data.expiresAtMs : null,
+  };
+  if (typeof data?.name === 'string') res.name = data.name;
+  if (typeof data?.kind === 'string') res.kind = data.kind;
+  if (typeof data?.state === 'string') res.state = data.state;
+  if (typeof data?.nonce === 'string') res.nonce = data.nonce;
+  if (typeof data?.callbackUrl === 'string') res.callbackUrl = data.callbackUrl;
+  return res;
+}
+
+/**
+ * Start a third-party OAuth/OIDC flow and return a validated HTTP(S) `authorizeUrl`
+ * (`GET /api/v1/auth/external/:provider/start`).
+ * @param {string} serverUrl
+ * @param {string} provider
+ * @param {{
+ *   clientId?: string,
+ *   redirectUri?: string,
+ *   codeChallenge?: string,
+ *   codeChallengeMethod?: string,
+ *   state?: string,
+ *   scope?: string,
+ * }} [params]
+ * @param {CloudApiOptions} [options]
+ * @returns {Promise<CloudExternalAuthStart>}
+ */
+export async function startExternalAuth(serverUrl, provider, params = {}, options = {}) {
+  const cleanProvider = nonEmptyString(provider);
+  if (!cleanProvider) {
+    throw new CloudGatewayError('缺少第三方登录提供方 ID', { code: 'VALIDATION_ERROR', status: 400 });
+  }
+  const query = buildExternalAuthQuery(params);
+  const path = `/api/v1/auth/external/${encodeURIComponent(cleanProvider)}/start?${query.toString()}`;
+  const data = await apiJson(serverUrl, path, {
+    fetchImpl: options.fetchImpl,
+    signal: options.signal,
+  });
+  return normalizeExternalAuthResponse(data, cleanProvider);
+}
+
+/**
+ * Normalize billing account payload from `/api/v1/billing/account`.
+ * @param {any} raw
+ * @returns {CloudBillingAccount}
+ */
+function normalizeBillingAccount(raw) {
+  return {
+    accountId: typeof raw?.accountId === 'string' ? raw.accountId : '',
+    ownerUserId: typeof raw?.ownerUserId === 'string' ? raw.ownerUserId : '',
+    balanceCents: finiteNumber(raw?.balanceCents, 0),
+    currency: nonEmptyString(raw?.currency, 'USD'),
+    quotaLimitCents: nullableNumber(raw?.quotaLimitCents),
+    usedThisPeriodCents: finiteNumber(raw?.usedThisPeriodCents, 0),
+    status: nonEmptyString(raw?.status, 'active'),
+    periodStartMs: typeof raw?.periodStartMs === 'number' ? raw.periodStartMs : null,
+    updatedAtMs: typeof raw?.updatedAtMs === 'number' ? raw.updatedAtMs : null,
+  };
+}
+
+/**
+ * @param {any} raw
+ * @param {string} fallbackCurrency
+ * @returns {CloudBillingLedgerItem[]}
+ */
+function normalizeBillingLedgerItems(raw, fallbackCurrency) {
+  const list = Array.isArray(raw?.items) ? raw.items : (Array.isArray(raw) ? raw : []);
+  /** @type {CloudBillingLedgerItem[]} */
+  const out = [];
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue;
+    const amountCents = Number(item.amountCents);
+    const balanceAfterCents = Number(item.balanceAfterCents);
+    out.push({
+      id: typeof item.id === 'string' ? item.id : '',
+      kind: typeof item.kind === 'string' ? item.kind : 'usage',
+      amountCents: Number.isFinite(amountCents) ? amountCents : 0,
+      balanceAfterCents: Number.isFinite(balanceAfterCents) ? balanceAfterCents : 0,
+      currency: typeof item.currency === 'string' && item.currency.trim() ? item.currency.trim() : fallbackCurrency,
+      description: typeof item.description === 'string' ? item.description : '',
+      spaceId: typeof item.spaceId === 'string' ? item.spaceId : null,
+      createdAtMs: Number.isFinite(Number(item.createdAtMs)) ? Number(item.createdAtMs) : 0,
+    });
+  }
+  return out;
+}
+
+/**
+ * Fetch billing account balance, periodic quota usage, and recent ledger entries
+ * (`GET /api/v1/billing/account` + `GET /api/v1/billing/ledger`).
+ * @param {string} serverUrl
+ * @param {string} accessToken
+ * @param {{
+ *   spaceId?: string,
+ *   limit?: number,
+ *   offset?: number,
+ *   kind?: string,
+ *   includeLedger?: boolean,
+ *   fetchImpl?: typeof fetch,
+ *   signal?: AbortSignal,
+ * }} [options]
+ * @returns {Promise<CloudBillingSummary>}
+ */
+export async function fetchBillingSummary(serverUrl, accessToken, options = {}) {
+  const token = String(accessToken || '').trim();
+  if (!token) {
+    throw new CloudGatewayError('缺少 Wisle 登录凭据', { code: 'UNAUTHORIZED', status: 401 });
+  }
+  const spaceId = typeof options.spaceId === 'string' ? options.spaceId.trim() : '';
+  const limit = Number.isInteger(options.limit) && Number(options.limit) > 0 ? Number(options.limit) : 10;
+  const offset = Number.isInteger(options.offset) && Number(options.offset) >= 0 ? Number(options.offset) : 0;
+  const accountQuery = spaceId ? `?spaceId=${encodeURIComponent(spaceId)}` : '';
+  const ledgerParams = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+  if (spaceId) ledgerParams.set('spaceId', spaceId);
+  if (typeof options.kind === 'string' && options.kind.trim()) ledgerParams.set('kind', options.kind.trim());
+
+  const accountPromise = apiJson(serverUrl, `/api/v1/billing/account${accountQuery}`, {
+    accessToken: token,
+    spaceId,
+    fetchImpl: options.fetchImpl,
+    signal: options.signal,
+  });
+  const ledgerPromise = options.includeLedger === false
+    ? Promise.resolve({ items: [], total: 0, limit, offset })
+    : apiJson(serverUrl, `/api/v1/billing/ledger?${ledgerParams.toString()}`, {
+      accessToken: token,
+      spaceId,
+      fetchImpl: options.fetchImpl,
+      signal: options.signal,
+    }).catch((err) => {
+      if (err instanceof CloudGatewayError && err.status === 404) {
+        return { items: [], total: 0, limit, offset };
+      }
+      throw err;
+    });
+
+  const [rawAccount, rawLedger] = await Promise.all([accountPromise, ledgerPromise]);
+  const account = normalizeBillingAccount(rawAccount);
+  const items = normalizeBillingLedgerItems(rawLedger, account.currency);
+  return {
+    account,
+    items,
+    total: Number.isFinite(Number(rawLedger?.total)) ? Number(rawLedger.total) : items.length,
+    limit: Number.isFinite(Number(rawLedger?.limit)) ? Number(rawLedger.limit) : limit,
+    offset: Number.isFinite(Number(rawLedger?.offset)) ? Number(rawLedger.offset) : offset,
+    ...account,
+  };
+}
+
+/**
+ * Export a cloud Space session into a Portable Session Bundle v1 payload
+ * (`POST /api/v1/spaces/:spaceId/sessions/:sessionId/export`).
+ * @param {string} serverUrl
+ * @param {string} accessToken
+ * @param {string} spaceId
+ * @param {string} sessionId
+ * @param {{ body?: Record<string, unknown>, fetchImpl?: typeof fetch, signal?: AbortSignal }} [options]
+ * @returns {Promise<Record<string, any>>}
+ */
+export async function exportCloudSessionBundle(serverUrl, accessToken, spaceId, sessionId, options = {}) {
+  const token = String(accessToken || '').trim();
+  const cleanSpace = String(spaceId || '').trim();
+  const cleanSession = String(sessionId || '').trim();
+  if (!token) throw new CloudGatewayError('缺少 Wisle 登录凭据', { code: 'UNAUTHORIZED', status: 401 });
+  if (!cleanSpace || !cleanSession) {
+    throw new CloudGatewayError('导出会话包需要有效的空间与会话 ID', { code: 'VALIDATION_ERROR', status: 400 });
+  }
+  const apiPath = `/api/v1/spaces/${encodeURIComponent(cleanSpace)}/sessions/${encodeURIComponent(cleanSession)}/export`;
+  return apiJson(serverUrl, apiPath, {
+    method: 'POST',
+    accessToken: token,
+    spaceId: cleanSpace,
+    body: options.body ?? {},
+    fetchImpl: options.fetchImpl,
+    signal: options.signal,
+  });
+}
+
+/**
+ * Import a Portable Session Bundle v1 payload into a target cloud Space
+ * (`POST /api/v1/spaces/:spaceId/sessions/import`).
+ * @param {string} serverUrl
+ * @param {string} accessToken
+ * @param {string} spaceId
+ * @param {Record<string, any>} bundle
+ * @param {CloudApiOptions} [options]
+ * @returns {Promise<Record<string, any>>}
+ */
+export async function importCloudSessionBundle(serverUrl, accessToken, spaceId, bundle, options = {}) {
+  const token = String(accessToken || '').trim();
+  const cleanSpace = String(spaceId || '').trim();
+  if (!token) throw new CloudGatewayError('缺少 Wisle 登录凭据', { code: 'UNAUTHORIZED', status: 401 });
+  if (!cleanSpace) {
+    throw new CloudGatewayError('导入会话包需要目标空间 ID', { code: 'VALIDATION_ERROR', status: 400 });
+  }
+  if (!bundle || typeof bundle !== 'object' || !bundle.manifest || typeof bundle.manifest !== 'object') {
+    throw new CloudGatewayError('会话 Bundle 缺少有效的 manifest', { code: 'VALIDATION_ERROR', status: 400 });
+  }
+  if (typeof bundle.eventsGzipBase64 !== 'string' && typeof bundle.eventsBase64 !== 'string') {
+    throw new CloudGatewayError('会话 Bundle 缺少压缩或编码后的事件流', { code: 'VALIDATION_ERROR', status: 400 });
+  }
+  const apiPath = `/api/v1/spaces/${encodeURIComponent(cleanSpace)}/sessions/import`;
+  return apiJson(serverUrl, apiPath, {
+    method: 'POST',
+    accessToken: token,
+    spaceId: cleanSpace,
+    body: bundle,
+    fetchImpl: options.fetchImpl,
+    signal: options.signal,
   });
 }

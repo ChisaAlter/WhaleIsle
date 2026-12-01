@@ -292,6 +292,17 @@ button { cursor: pointer; }
 .cloud-actions > .cloud-connect-btn { flex: 1; min-width: 120px; }
 .cloud-error { margin: 0; font-size: 11px; line-height: 16px; color: var(--dsw-alias-state-error-primary); overflow-wrap: anywhere; }
 .cloud-info { margin: 0; font-size: 11px; line-height: 16px; color: var(--mobile-connect-muted); }
+.cloud-oauth-block { display: flex; flex-direction: column; gap: 6px; }
+.cloud-oauth-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.cloud-oauth-btn { height: 32px; font-size: 12px; border-radius: 14px; }
+.cloud-oauth-link { color: var(--dsw-alias-state-business-primary); text-decoration: underline; }
+.cloud-billing-wrap, .cloud-bundle-wrap { display: flex; flex-direction: column; gap: 8px; }
+.cloud-bundle-file { font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.cloud-bundle-textarea {
+  width: 100%; box-sizing: border-box; resize: vertical; font: inherit; font-size: 12px; line-height: 18px;
+  padding: 8px 10px; border-radius: 8px; border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary);
+}
 .permission-layout { justify-content: flex-end; }
 .permission-layout .connect-brand { flex-basis: 340px; }
 .permission-dock { text-align: left; }

@@ -65,6 +65,20 @@ class DshViewModel(
     var cloudAuthError by mutableStateOf("")
     var cloudProbeInfo by mutableStateOf<CloudServerInfo?>(null)
         private set
+    var cloudAuthProviders by mutableStateOf<List<CloudAuthProvider>>(emptyList())
+        private set
+    var cloudProvidersBusy by mutableStateOf(false)
+        private set
+    var cloudProvidersError by mutableStateOf("")
+        private set
+    var cloudPendingAuthUrl by mutableStateOf("")
+        private set
+    var cloudBillingSummary by mutableStateOf<CloudBillingSummary?>(null)
+        private set
+    var cloudBillingBusy by mutableStateOf(false)
+        private set
+    var cloudBillingError by mutableStateOf("")
+        private set
     internal var cloudApi: CloudGatewayApi = OkHttpCloudGatewayApi()
     internal var createCloudClient: (CloudSessionRecord, (JsonObject) -> Unit, (CloudHelloAck) -> Unit) -> MobileSessionTransport = { session, mux, ack ->
         CloudGatewayClient(
@@ -169,7 +183,11 @@ class DshViewModel(
         })
     internal fun openDesktop(section: String) { panel = "desktop"; desktop.open(section) }
     internal fun openExternal(url: String) {
-        if (url.startsWith("https://") || url.startsWith("http://")) externalUrl = url else report("链接不是可打开的网页")
+        try {
+            externalUrl = CloudGatewayClient.validateSafeExternalHttpUrl(url)
+        } catch (_: Exception) {
+            report("链接不是可打开的网页")
+        }
     }
 
     private val cloudCodec = Json { ignoreUnknownKeys = true }
@@ -276,6 +294,76 @@ class DshViewModel(
         synchronized(store) { store.computersJson = Json.encodeToString(computerSerializer, readComputers().filterNot { it.serverId == saved.serverId } + saved) }
         viewModelScope.launch { computers = readComputers() }
     }
+    fun refreshCloudAuthProviders(serverUrl: String) {
+        val origin = runCatching { CloudGatewayClient.normalizeServerUrl(serverUrl) }.getOrNull() ?: run {
+            cloudAuthProviders = emptyList()
+            return
+        }
+        cloudProvidersBusy = true
+        cloudProvidersError = ""
+        viewModelScope.launch {
+            try {
+                cloudAuthProviders = cloudApi.fetchAuthProviders(origin)
+            } catch (failure: Throwable) {
+                if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
+                cloudAuthProviders = emptyList()
+                cloudProvidersError = failure.message ?: "无法加载第三方登录入口"
+            } finally {
+                cloudProvidersBusy = false
+            }
+        }
+    }
+    fun startExternalCloudAuth(serverUrl: String, providerId: String) {
+        if (cloudAuthBusy) return
+        cloudAuthBusy = true
+        cloudAuthError = ""
+        cloudProvidersError = ""
+        cloudPendingAuthUrl = ""
+        viewModelScope.launch {
+            try {
+                val started = cloudApi.startExternalAuth(
+                    serverUrl = serverUrl,
+                    provider = providerId,
+                    clientId = "wisle-mobile-android",
+                )
+                val safeUrl = CloudGatewayClient.validateSafeExternalHttpUrl(started.authorizeUrl)
+                cloudPendingAuthUrl = safeUrl
+                openExternal(safeUrl)
+            } catch (failure: Throwable) {
+                if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
+                val msg = failure.message ?: "无法发起第三方登录"
+                cloudAuthError = msg
+                cloudProvidersError = msg
+            } finally {
+                cloudAuthBusy = false
+            }
+        }
+    }
+    fun refreshCloudBilling(spaceId: String = cloudSession?.activeSpaceId.orEmpty()) {
+        val current = cloudSession ?: return
+        val targetSpace = spaceId.trim().ifBlank { current.activeSpaceId }
+        cloudBillingBusy = true
+        cloudBillingError = ""
+        viewModelScope.launch {
+            try {
+                val summary = cloudApi.fetchBillingSummary(
+                    serverUrl = current.serverOrigin,
+                    accessToken = current.accessToken,
+                    spaceId = targetSpace,
+                )
+                if (cloudSession?.serverOrigin == current.serverOrigin) {
+                    cloudBillingSummary = summary
+                }
+            } catch (failure: Throwable) {
+                if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
+                if (cloudSession?.serverOrigin == current.serverOrigin) {
+                    cloudBillingError = failure.message ?: "无法获取云端余额与配额"
+                }
+            } finally {
+                cloudBillingBusy = false
+            }
+        }
+    }
     fun probeCloudServer(serverUrl: String) {
         if (cloudAuthBusy) return
         cloudAuthBusy = true
@@ -283,6 +371,7 @@ class DshViewModel(
         viewModelScope.launch {
             try {
                 cloudProbeInfo = cloudApi.fetchServerInfo(serverUrl)
+                cloudAuthProviders = runCatching { cloudApi.fetchAuthProviders(serverUrl) }.getOrElse { emptyList() }
             } catch (failure: Throwable) {
                 if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
                 cloudAuthError = failure.message ?: "无法探测 Wisle 服务器"
@@ -301,7 +390,10 @@ class DshViewModel(
                 cloudProbeInfo = info
                 val record = cloudApi.loginWithPassword(serverUrl, usernameOrEmail, password, info)
                 persistCloudSession(record)
+                cloudBillingSummary = null
+                cloudPendingAuthUrl = ""
                 cloudAuthBusy = false
+                refreshCloudBilling(record.activeSpaceId)
                 if (autoConnect) connectCloudSpace(record.activeSpaceId)
             } catch (failure: Throwable) {
                 if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
@@ -320,7 +412,10 @@ class DshViewModel(
                 cloudProbeInfo = info
                 val record = cloudApi.loginWithToken(serverUrl, accessToken, spaceId, info)
                 persistCloudSession(record)
+                cloudBillingSummary = null
+                cloudPendingAuthUrl = ""
                 cloudAuthBusy = false
+                refreshCloudBilling(record.activeSpaceId)
                 if (autoConnect) connectCloudSpace(record.activeSpaceId)
             } catch (failure: Throwable) {
                 if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
@@ -338,6 +433,7 @@ class DshViewModel(
             try {
                 val refreshed = cloudApi.loginWithToken(current.serverOrigin, current.accessToken, current.activeSpaceId)
                 persistCloudSession(refreshed.copy(refreshToken = current.refreshToken, expiresAtMs = current.expiresAtMs))
+                refreshCloudBilling(refreshed.activeSpaceId)
             } catch (failure: Throwable) {
                 if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
                 cloudAuthError = failure.message ?: "刷新 Wisle 空间失败"
@@ -356,6 +452,11 @@ class DshViewModel(
         persistCloudSession(null)
         cloudAuthError = ""
         cloudProbeInfo = null
+        cloudAuthProviders = emptyList()
+        cloudProvidersError = ""
+        cloudPendingAuthUrl = ""
+        cloudBillingSummary = null
+        cloudBillingError = ""
         if (activeTargetKind == ActiveTargetKind.CLOUD) leaveComputer()
     }
     fun switchCloudSpace(spaceId: String) {
@@ -364,6 +465,7 @@ class DshViewModel(
         if (target.isBlank()) return
         val updated = current.copy(activeSpaceId = target, savedAt = System.currentTimeMillis())
         persistCloudSession(updated)
+        refreshCloudBilling(target)
         if (isCloudConnected) {
             val active = client
             val epoch = generation

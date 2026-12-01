@@ -1,5 +1,6 @@
 package ai.deepseek.harness.mobile
 
+import ai.deepseek.harness.mobile.remote.CloudGatewayClient
 import ai.deepseek.harness.mobile.remote.WebRtcPeerFactory
 import ai.deepseek.harness.mobile.store.EncryptedDeviceStore
 import ai.deepseek.harness.mobile.webrtc.AndroidWebRtcPeerFactory
@@ -83,9 +84,23 @@ class MainActivity : ComponentActivity() {
             }
             LaunchedEffect(vm.externalUrl) {
                 if (vm.externalUrl.isNotBlank()) {
-                    try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(vm.externalUrl))) }
-                    catch (_: android.content.ActivityNotFoundException) { vm.report("未找到可打开链接的应用") }
-                    finally { vm.externalUrl = "" }
+                    try {
+                        val safeUrl = CloudGatewayClient.validateSafeExternalHttpUrl(vm.externalUrl)
+                        val customTabExtras = Bundle().apply {
+                            putBinder("android.support.customtabs.extra.SESSION", null)
+                        }
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)).apply {
+                            addCategory(Intent.CATEGORY_BROWSABLE)
+                            putExtras(customTabExtras)
+                        }
+                        startActivity(intent)
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        vm.report("未找到可打开链接的应用")
+                    } catch (err: Exception) {
+                        vm.report(err.message ?: "链接不是可打开的网页")
+                    } finally {
+                        vm.externalUrl = ""
+                    }
                 }
             }
             DshTheme(dark) {

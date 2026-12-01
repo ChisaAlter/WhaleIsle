@@ -11,9 +11,9 @@ import { options, state } from './context.js?v=20261117-app-split';
 import { descNode, ghostButton, groupNode, hairRow, primaryButton, sectionNode, valueNode } from './nodes.js?v=20261117-app-split';
 
 /**
- * @param {{ onLogout: () => void, onRefresh?: () => void, onSwitchSpace?: (spaceId: string) => Promise<void> | void, onLogoutCloudAccount?: () => void }} handlers
+ * @param {{ onLogout: () => void, onRefresh?: () => void, onSwitchSpace?: (spaceId: string) => Promise<void> | void, onLogoutCloudAccount?: () => void, onSessionImported?: (result: Record<string, any>) => Promise<void> | void }} handlers
  */
-export function renderConnectionDetailsPane({ onLogout, onRefresh, onSwitchSpace, onLogoutCloudAccount }) {
+export function renderConnectionDetailsPane({ onLogout, onRefresh, onSwitchSpace, onLogoutCloudAccount, onSessionImported }) {
   options.append(sectionNode(
     null,
     null,
@@ -31,6 +31,8 @@ export function renderConnectionDetailsPane({ onLogout, onRefresh, onSwitchSpace
       onSwitchSpace,
       onDisconnect: onLogout,
       onLogoutAccount: onLogoutCloudAccount,
+      onRefresh,
+      onSessionImported,
     });
     return;
   }

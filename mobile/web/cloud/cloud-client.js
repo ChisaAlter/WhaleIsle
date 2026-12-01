@@ -3,13 +3,19 @@ import {
   CloudGatewayError,
   authErrorFromClose,
   createCloudId,
+  exportCloudSessionBundle,
+  fetchAuthProviders,
+  fetchBillingSummary,
   fetchServerInfo,
+  importCloudSessionBundle,
   isAuthClose,
   listCloudSpaces,
   loginWithPassword,
   loginWithToken,
   logoutCloudSession,
+  normalizeSafeExternalHttpUrl,
   refreshCloudToken,
+  startExternalAuth,
 } from './cloud-api.js';
 import {
   buildWsProtocols,
@@ -25,12 +31,18 @@ import {
 
 export {
   CloudGatewayError,
+  exportCloudSessionBundle,
+  fetchAuthProviders,
+  fetchBillingSummary,
   fetchServerInfo,
+  importCloudSessionBundle,
   listCloudSpaces,
   loginWithPassword,
   loginWithToken,
   logoutCloudSession,
+  normalizeSafeExternalHttpUrl,
   refreshCloudToken,
+  startExternalAuth,
 };
 
 const LONG_HOST_METHODS = new Set([

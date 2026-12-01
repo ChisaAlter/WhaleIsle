@@ -10,7 +10,7 @@ import { flattenModels, modelChipLabel, effortsFor, isRoutable } from '../host/m
 import { sessionUsage, formatTokens } from '../host/projections.js?v=20261028-mobile';
 import { applyAppearance, applyComposerPreferences, connectionLabel, operationError, setToast, showBanner, surfaceBusy } from './chrome.js?v=20261117-app-split';
 import { renderComposer } from './composer.js?v=20261117-app-split';
-import { forceLogout, logoutCloudAccount, shell, switchCloudSpace } from './connect.js?v=20261117-app-split';
+import { forceLogout, logoutCloudAccount, onCloudBundleImported, shell, switchCloudSpace } from './connect.js?v=20261117-app-split';
 import { renderConnectionDetailsPane } from './connection-details.js?v=20261117-app-split';
 import { el, logList, nativeAndroidApp, options, origin, persistPhoneStore, settings, settingsBack, settingsScroll, settingsTitle, state, store } from './context.js?v=20261117-app-split';
 import { renderDialog } from './dialogs.js?v=20261117-app-split';
@@ -701,6 +701,7 @@ export function renderSettings() {
       onRefresh: renderSettings,
       onSwitchSpace: switchCloudSpace,
       onLogoutCloudAccount: logoutCloudAccount,
+      onSessionImported: onCloudBundleImported,
     });
     return;
   }

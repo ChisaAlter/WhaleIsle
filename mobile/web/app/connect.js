@@ -153,6 +153,13 @@ export function logoutCloudAccount() {
   forceLogout('', { forget: true });
 }
 
+/** @param {Record<string, any>} result */
+export async function onCloudBundleImported(result) {
+  await refreshHostCatalog();
+  renderSessions();
+  if (result?.sessionId) await openSession(result.sessionId);
+}
+
 async function runInitialConnect(attempt, { replace = false, serverId = '' } = {}) {
   if (connectBusy && !replace) return;
   pendingConnect?.abort(new Error('连接已被新的配对替换'));
