@@ -1,237 +1,64 @@
 import { buildMobileWsUrl, normalizeServerUrl } from './cloud-store.js';
+import {
+  CloudGatewayError,
+  authErrorFromClose,
+  createCloudId,
+  fetchServerInfo,
+  isAuthClose,
+  listCloudSpaces,
+  loginWithPassword,
+  loginWithToken,
+  logoutCloudSession,
+  refreshCloudToken,
+} from './cloud-api.js';
+import {
+  buildWsProtocols,
+  dispatchTrackedFrame,
+  emitGatewayMuxFrame,
+  parseGatewayJson,
+  rejectPendingMap,
+  resolveGatewayPong,
+  resolveGatewayRpcResponse,
+  sendGatewayJson,
+  sendMuxSubscribeFrame,
+} from './cloud-frames.js';
 
-const CLIENT_VERSION = '0.4.0';
-const SUBPROTOCOL_TOKEN_RE = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+export {
+  CloudGatewayError,
+  fetchServerInfo,
+  listCloudSpaces,
+  loginWithPassword,
+  loginWithToken,
+  logoutCloudSession,
+  refreshCloudToken,
+};
+
 const LONG_HOST_METHODS = new Set([
   'pluginManager.installBundle',
   'pluginManager.removeBundle',
   'pluginManager.waitForInstall',
 ]);
 
-export class CloudGatewayError extends Error {
-  /**
-   * @param {string} message
-   * @param {{ code?: string, status?: number, retryable?: boolean }} [meta]
-   */
-  constructor(message, meta = {}) {
-    super(message);
-    this.name = 'CloudGatewayError';
-    this.code = meta.code || 'CLOUD_GATEWAY_ERROR';
-    this.status = meta.status ?? 0;
-    this.retryable = meta.retryable === true;
-  }
-}
-
-function createId(prefix = 'req') {
-  if (typeof globalThis.crypto?.randomUUID === 'function') {
-    return `${prefix}_${globalThis.crypto.randomUUID().replace(/-/g, '')}`;
-  }
-  const bytes = globalThis.crypto?.getRandomValues?.(new Uint8Array(8));
-  const hex = bytes
-    ? Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
-    : `${Date.now().toString(16)}${Math.random().toString(16).slice(2, 10)}`;
-  return `${prefix}_${hex}`;
-}
-
-function authErrorFromClose(code, reason) {
-  const cleanReason = String(reason || '').trim();
-  if (code === 4003 || cleanReason === 'RBAC_SPACE_ACCESS_DENIED') {
-    return new CloudGatewayError('没有访问该云端空间的权限（4003）', {
-      code: 'RBAC_SPACE_ACCESS_DENIED',
-      status: 403,
-      retryable: false,
-    });
-  }
-  return new CloudGatewayError(
-    cleanReason && cleanReason !== 'UNAUTHORIZED'
-      ? `云端登录认证失败：${cleanReason}`
-      : '云端登录凭据无效或已过期，请重新登录',
-    {
-      code: cleanReason || 'UNAUTHORIZED',
-      status: 401,
-      retryable: false,
-    },
-  );
-}
-
-function isAuthClose(code, reason) {
-  if (code === 4001 || code === 4003 || code === 4401) return true;
-  const text = String(reason || '').trim();
-  return text === 'UNAUTHORIZED'
-    || text === 'AUTH_TIMEOUT'
-    || text === 'JWT_IN_QUERY_FORBIDDEN'
-    || text === 'RBAC_SPACE_ACCESS_DENIED';
-}
-
-async function readEnvelope(response) {
-  let payload = null;
-  try {
-    payload = await response.json();
-  } catch {
-    payload = null;
-  }
-  if (!response.ok || payload?.ok === false) {
-    const err = payload?.error;
-    const message = (typeof err?.message === 'string' && err.message.trim())
-      || (typeof payload?.message === 'string' && payload.message.trim())
-      || `云端请求失败（HTTP ${response.status}）`;
-    throw new CloudGatewayError(message, {
-      code: typeof err?.code === 'string' ? err.code : `HTTP_${response.status}`,
-      status: response.status,
-      retryable: err?.retryable === true || response.status >= 500,
-    });
-  }
-  if (payload && typeof payload === 'object' && payload.ok === true && 'data' in payload) {
-    return payload.data;
-  }
-  return payload;
-}
-
-async function apiJson(serverUrl, path, {
-  method = 'GET',
-  accessToken = '',
-  spaceId = '',
-  body = undefined,
-  fetchImpl = globalThis.fetch,
-  signal = undefined,
-} = {}) {
-  if (typeof fetchImpl !== 'function') {
-    throw new CloudGatewayError('当前环境不支持网络请求', { code: 'FETCH_UNAVAILABLE' });
-  }
-  const origin = normalizeServerUrl(serverUrl);
-  const headers = {
-    Accept: 'application/json',
-    'X-Wisle-Client-Version': CLIENT_VERSION,
-  };
-  if (accessToken) {
-    headers.Authorization = `Bearer ${accessToken}`;
-  }
-  if (spaceId) {
-    headers['X-Wisle-Space-Id'] = spaceId;
-  }
-  if (body !== undefined) {
-    headers['Content-Type'] = 'application/json; charset=utf-8';
-  }
-  const response = await fetchImpl(`${origin}${path}`, {
-    method,
-    headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-    signal,
-  });
-  return readEnvelope(response);
-}
-
 /**
- * Discover server capabilities and authentication methods (`GET /api/v1/server-info`).
- * @param {string} serverUrl
- * @param {{ fetchImpl?: typeof fetch, signal?: AbortSignal }} [options]
+ * @typedef {{ status: 'disconnected' | 'connecting' | 'connected', reason?: string, attempt?: number }} CloudConnectionState
+ * @typedef {{ rpcId?: string, envelope: any }} CloudMuxFrame
+ * @typedef {{
+ *   resolve: (ack: any) => void,
+ *   reject: (err: Error) => void,
+ *   isReconnect: boolean,
+ *   settled: boolean,
+ *   handshakeDone: boolean,
+ *   canCarrySubprotocol: boolean,
+ *   connectTimer: ReturnType<typeof setTimeout>,
+ * }} OpenAttemptContext
  */
-export async function fetchServerInfo(serverUrl, options = {}) {
-  return apiJson(serverUrl, '/api/v1/server-info', {
-    fetchImpl: options.fetchImpl,
-    signal: options.signal,
-  });
-}
-
-/**
- * Self-hosted password login (`POST /api/v1/auth/login`).
- * @param {string} serverUrl
- * @param {{ usernameOrEmail: string, password: string }} credentials
- * @param {{ fetchImpl?: typeof fetch, signal?: AbortSignal }} [options]
- */
-export async function loginWithPassword(serverUrl, { usernameOrEmail, password }, options = {}) {
-  const user = String(usernameOrEmail || '').trim();
-  const pass = String(password || '');
-  if (!user || !pass) {
-    throw new CloudGatewayError('请输入账号和密码', { code: 'VALIDATION_ERROR', status: 400 });
-  }
-  return apiJson(serverUrl, '/api/v1/auth/login', {
-    method: 'POST',
-    body: { usernameOrEmail: user, password: pass },
-    fetchImpl: options.fetchImpl,
-    signal: options.signal,
-  });
-}
-
-/**
- * Verify a Wisle Bearer JWT and load user/spaces summary (`GET /api/v1/auth/me`).
- * @param {string} serverUrl
- * @param {string} accessToken
- * @param {{ spaceId?: string, fetchImpl?: typeof fetch, signal?: AbortSignal }} [options]
- */
-export async function loginWithToken(serverUrl, accessToken, options = {}) {
-  const token = String(accessToken || '').trim();
-  if (!token) {
-    throw new CloudGatewayError('请输入 Wisle Bearer Token', { code: 'VALIDATION_ERROR', status: 400 });
-  }
-  const me = await apiJson(serverUrl, '/api/v1/auth/me', {
-    accessToken: token,
-    spaceId: options.spaceId || '',
-    fetchImpl: options.fetchImpl,
-    signal: options.signal,
-  });
-  return {
-    accessToken: token,
-    user: me?.user || null,
-    activeSpace: me?.activeSpace || null,
-    spaces: Array.isArray(me?.spaces) ? me.spaces : (me?.activeSpace ? [me.activeSpace] : []),
-  };
-}
-
-/**
- * List spaces accessible to the current JWT (`GET /api/v1/spaces`).
- * @param {string} serverUrl
- * @param {string} accessToken
- * @param {{ fetchImpl?: typeof fetch, signal?: AbortSignal }} [options]
- */
-export async function listCloudSpaces(serverUrl, accessToken, options = {}) {
-  const data = await apiJson(serverUrl, '/api/v1/spaces', {
-    accessToken,
-    fetchImpl: options.fetchImpl,
-    signal: options.signal,
-  });
-  return Array.isArray(data?.items) ? data.items : (Array.isArray(data) ? data : []);
-}
-
-/**
- * Rotate refresh token (`POST /api/v1/auth/oauth/token`).
- * @param {string} serverUrl
- * @param {string} refreshToken
- * @param {{ fetchImpl?: typeof fetch, signal?: AbortSignal }} [options]
- */
-export async function refreshCloudToken(serverUrl, refreshToken, options = {}) {
-  return apiJson(serverUrl, '/api/v1/auth/oauth/token', {
-    method: 'POST',
-    body: { grantType: 'refresh_token', refreshToken },
-    fetchImpl: options.fetchImpl,
-    signal: options.signal,
-  });
-}
-
-/**
- * Best-effort server logout (`POST /api/v1/auth/logout`).
- * @param {string} serverUrl
- * @param {string} accessToken
- * @param {string} [refreshToken]
- * @param {{ fetchImpl?: typeof fetch }} [options]
- */
-export async function logoutCloudSession(serverUrl, accessToken, refreshToken = '', options = {}) {
-  if (!accessToken) return { loggedOut: true };
-  return apiJson(serverUrl, '/api/v1/auth/logout', {
-    method: 'POST',
-    accessToken,
-    body: refreshToken ? { refreshToken } : {},
-    fetchImpl: options.fetchImpl,
-  });
-}
 
 /**
  * WebSocket client for Wisle-Cloud `WSS /mobile/v2/ws`.
  * Exposes the same transport contract as ChisaCode `DaemonClient` (`hostRpc`,
  * `gitRpc`, `subscribeHostMux`/`onMux`, `subscribeConnectionStatus`,
  * `getConnectionState`, `ensureConnected`, `checkLiveness`,
- * `subscribeTransportMode`, `getTransportMode`, `close`) so mobile/web UI
- * reuses 100% of chat, approval, files, Git, and Whale UI logic unchanged.
+ * `subscribeTransportMode`, `getTransportMode`, `close`).
  */
 export class CloudGatewayClient {
   /**
@@ -283,20 +110,31 @@ export class CloudGatewayClient {
     this.closed = false;
     this.reconnectEnabled = true;
     this.reconnectAttempt = 0;
+    /** @type {ReturnType<typeof setTimeout> | null} */
     this.reconnectTimer = null;
+    /** @type {ReturnType<typeof setInterval> | null} */
     this.heartbeatTimer = null;
+    /** @type {ReturnType<typeof setTimeout> | null} */
     this.authFallbackTimer = null;
+    /** @type {Promise<any> | null} */
     this.connectPromise = null;
+    /** @type {WebSocket | null} */
     this.socket = null;
+    /** @type {Record<string, any> | null} */
     this.helloAck = null;
+    /** @type {Error | null} */
     this.authError = null;
     this.lastInboundAt = 0;
     this.pingSeq = 0;
     this.refreshAttemptedForAttempt = false;
 
+    /** @type {CloudConnectionState} */
     this.connectionState = { status: 'disconnected', reason: '', attempt: 0 };
+    /** @type {Set<(state: CloudConnectionState) => void>} */
     this.statusListeners = new Set();
+    /** @type {Set<(mode: string) => void>} */
     this.transportListeners = new Set();
+    /** @type {Set<(frame: CloudMuxFrame) => void>} */
     this.muxListeners = new Set();
     /** @type {Map<string, { resolve: (val: any) => void, reject: (err: Error) => void, timer: ReturnType<typeof setTimeout> }>} */
     this.pendingRequests = new Map();
@@ -318,10 +156,15 @@ export class CloudGatewayClient {
     return this.authError;
   }
 
+  /** @returns {CloudConnectionState} */
   getConnectionState() {
     return { ...this.connectionState };
   }
 
+  /**
+   * @param {(state: CloudConnectionState) => void} listener
+   * @returns {() => void}
+   */
   subscribeConnectionStatus(listener) {
     if (typeof listener !== 'function') return () => {};
     this.statusListeners.add(listener);
@@ -337,6 +180,10 @@ export class CloudGatewayClient {
     return 'cloud';
   }
 
+  /**
+   * @param {(mode: string) => void} listener
+   * @returns {() => void}
+   */
   subscribeTransportMode(listener) {
     if (typeof listener !== 'function') return () => {};
     this.transportListeners.add(listener);
@@ -356,6 +203,7 @@ export class CloudGatewayClient {
     };
   }
 
+  /** @param {boolean} enabled */
   setReconnectEnabled(enabled) {
     this.reconnectEnabled = Boolean(enabled);
     if (!this.reconnectEnabled && this.reconnectTimer) {
@@ -365,8 +213,7 @@ export class CloudGatewayClient {
   }
 
   ensureConnected() {
-    if (this.closed || this.authError) return;
-    if (this.isConnected || this.connectPromise) return;
+    if (this.closed || this.authError || this.isConnected || this.connectPromise) return;
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
@@ -376,10 +223,6 @@ export class CloudGatewayClient {
     });
   }
 
-  /**
-   * Open the initial WebSocket session and await `mobile.hello_ack`.
-   * Rejects on authentication rejection, close, or timeout.
-   */
   async connect() {
     if (this.closed) {
       throw new CloudGatewayError('云端连接已关闭', { code: 'CLIENT_CLOSED' });
@@ -393,6 +236,7 @@ export class CloudGatewayClient {
     return this.#openConnection({ isReconnect: false });
   }
 
+  /** @param {CloudConnectionState} next */
   #setConnectionState(next) {
     const prev = this.connectionState;
     if (
@@ -426,42 +270,11 @@ export class CloudGatewayClient {
     }
   }
 
+  /** @param {Error} error */
   #rejectInflight(error) {
-    for (const [id, entry] of this.pendingRequests.entries()) {
-      clearTimeout(entry.timer);
-      this.pendingRequests.delete(id);
-      entry.reject(error);
-    }
-    for (const [id, entry] of this.pendingSpaceSelects.entries()) {
-      clearTimeout(entry.timer);
-      this.pendingSpaceSelects.delete(id);
-      entry.reject(error);
-    }
-    for (const [seq, entry] of this.pendingPings.entries()) {
-      clearTimeout(entry.timer);
-      this.pendingPings.delete(seq);
-      entry.reject(error);
-    }
-  }
-
-  #sendFrame(frame) {
-    const ws = this.socket;
-    if (!ws || ws.readyState !== 1) {
-      throw new CloudGatewayError('云端连接已断开，草稿已保留', {
-        code: 'CONNECTION_CLOSED',
-        retryable: true,
-      });
-    }
-    ws.send(JSON.stringify(frame));
-  }
-
-  #sendMuxSubscribe() {
-    if (!this.isConnected || this.muxListeners.size === 0) return;
-    this.#sendFrame({
-      type: 'dshd.host.mux.subscribe',
-      requestId: createId('mux'),
-      ...(this.spaceId ? { spaceId: this.spaceId } : {}),
-    });
+    rejectPendingMap(this.pendingRequests, error);
+    rejectPendingMap(this.pendingSpaceSelects, error);
+    rejectPendingMap(this.pendingPings, error);
   }
 
   #startHeartbeat() {
@@ -471,13 +284,11 @@ export class CloudGatewayClient {
       if (!this.isConnected) return;
       const elapsed = Date.now() - this.lastInboundAt;
       if (this.heartbeatTimeoutMs > 0 && elapsed > this.heartbeatTimeoutMs) {
-        try {
-          this.socket?.close(4008, 'HEARTBEAT_TIMEOUT');
-        } catch { /* ignore */ }
+        try { this.socket?.close(4008, 'HEARTBEAT_TIMEOUT'); } catch { /* ignore */ }
         return;
       }
       try {
-        this.#sendFrame({ type: 'mobile.ping', seq: ++this.pingSeq });
+        sendGatewayJson(this.socket, { type: 'mobile.ping', seq: ++this.pingSeq });
       } catch { /* ignore */ }
     }, this.heartbeatIntervalMs);
   }
@@ -499,6 +310,7 @@ export class CloudGatewayClient {
     }
   }
 
+  /** @param {string} reason */
   #scheduleReconnect(reason) {
     if (this.closed || !this.reconnectEnabled || this.authError) {
       this.#setConnectionState({ status: 'disconnected', reason });
@@ -515,11 +327,12 @@ export class CloudGatewayClient {
       this.reconnectTimer = null;
       if (this.closed || !this.reconnectEnabled || this.authError) return;
       void this.#openConnection({ isReconnect: true }).catch(() => {
-        // Reconnect scheduling continues inside #openConnection close handler.
+        // Reconnect scheduling continues inside #failAttempt close handler.
       });
     }, delay);
   }
 
+  /** @param {{ isReconnect: boolean }} opts */
   #openConnection({ isReconnect }) {
     if (this.connectPromise) return this.connectPromise;
 
@@ -530,15 +343,9 @@ export class CloudGatewayClient {
     });
 
     const promise = new Promise((resolve, reject) => {
-      let settled = false;
-      let handshakeDone = false;
-
       const wsUrl = buildMobileWsUrl(this.serverUrl, this.spaceId);
-      const canCarrySubprotocol = SUBPROTOCOL_TOKEN_RE.test(this.accessToken);
-      const protocols = canCarrySubprotocol
-        ? ['wisle.v1', `bearer.${this.accessToken}`]
-        : ['wisle.v1'];
-
+      const { canCarrySubprotocol, protocols } = buildWsProtocols(this.accessToken);
+      /** @type {WebSocket} */
       let ws;
       try {
         ws = this.webSocketFactory(wsUrl, protocols);
@@ -550,222 +357,17 @@ export class CloudGatewayClient {
       }
 
       this.socket = ws;
-
-      const connectTimer = setTimeout(() => {
-        if (settled) return;
-        settled = true;
-        this.#clearConnectionTimers();
-        try { ws.close(4000, 'CONNECT_TIMEOUT'); } catch { /* ignore */ }
-        const timeoutErr = new CloudGatewayError('连接 Wisle 云端网关超时', {
-          code: 'CONNECT_TIMEOUT',
-          retryable: true,
-        });
-        if (isReconnect) {
-          this.#scheduleReconnect(timeoutErr.message);
-        } else {
-          this.#setConnectionState({ status: 'disconnected', reason: timeoutErr.message });
-        }
-        reject(timeoutErr);
-      }, this.connectTimeoutMs);
-
-      const finishConnect = (ack) => {
-        if (settled) return;
-        settled = true;
-        handshakeDone = true;
-        clearTimeout(connectTimer);
-        if (this.authFallbackTimer) {
-          clearTimeout(this.authFallbackTimer);
-          this.authFallbackTimer = null;
-        }
-        this.reconnectAttempt = 0;
-        this.refreshAttemptedForAttempt = false;
-        this.lastInboundAt = Date.now();
-        this.helloAck = ack;
-        if (typeof ack?.spaceId === 'string' && ack.spaceId) {
-          this.spaceId = ack.spaceId;
-        }
-        this.#setConnectionState({ status: 'connected' });
-        this.#startHeartbeat();
-        this.#sendMuxSubscribe();
-        this.onSpaceChanged?.(ack);
-        resolve(ack);
+      /** @type {OpenAttemptContext} */
+      const ctx = {
+        resolve,
+        reject,
+        isReconnect,
+        settled: false,
+        handshakeDone: false,
+        canCarrySubprotocol,
+        connectTimer: setTimeout(() => this.#onConnectTimeout(ws, ctx), this.connectTimeoutMs),
       };
-
-      const failAttempt = async (error, { authRejected = false } = {}) => {
-        if (this.socket !== ws) return;
-        clearTimeout(connectTimer);
-        this.#clearConnectionTimers();
-        this.socket = null;
-        this.#rejectInflight(error);
-
-        if (authRejected && await this.#tryRefreshToken()) {
-          if (!settled) {
-            settled = true;
-            this.connectPromise = null;
-            this.#openConnection({ isReconnect }).then(resolve, reject);
-          } else if (this.reconnectEnabled && !this.closed) {
-            this.#scheduleReconnect('令牌已刷新，正在重连');
-          }
-          return;
-        }
-
-        if (authRejected) {
-          this.authError = error;
-          this.reconnectEnabled = false;
-          this.onAuthError?.(error);
-          this.#setConnectionState({ status: 'disconnected', reason: error.message });
-          if (!settled) {
-            settled = true;
-            reject(error);
-          }
-          return;
-        }
-
-        if (!settled) {
-          settled = true;
-          if (isReconnect && this.reconnectEnabled && !this.closed) {
-            this.#scheduleReconnect(error.message);
-          } else {
-            this.#setConnectionState({ status: 'disconnected', reason: error.message });
-          }
-          reject(error);
-          return;
-        }
-
-        if (this.closed) {
-          this.#setConnectionState({ status: 'disconnected', reason: 'closed' });
-        } else if (this.reconnectEnabled) {
-          this.#scheduleReconnect(error.message);
-        } else {
-          this.#setConnectionState({ status: 'disconnected', reason: error.message });
-        }
-      };
-
-      ws.addEventListener('open', () => {
-        if (this.closed || this.socket !== ws) {
-          try { ws.close(1000, 'Client closed'); } catch { /* ignore */ }
-          return;
-        }
-        this.lastInboundAt = Date.now();
-        const sendFirstFrameAuth = () => {
-          if (this.closed || this.socket !== ws || handshakeDone || ws.readyState !== 1) return;
-          ws.send(JSON.stringify({
-            type: 'mobile.auth',
-            token: this.accessToken,
-            ...(this.spaceId ? { spaceId: this.spaceId } : {}),
-          }));
-        };
-        if (!canCarrySubprotocol || this.firstFrameAuthDelayMs === 0) {
-          sendFirstFrameAuth();
-        } else {
-          this.authFallbackTimer = setTimeout(sendFirstFrameAuth, this.firstFrameAuthDelayMs);
-        }
-      });
-
-      ws.addEventListener('message', (event) => {
-        if (this.closed || this.socket !== ws) return;
-        this.lastInboundAt = Date.now();
-        let frame;
-        try {
-          frame = JSON.parse(typeof event.data === 'string' ? event.data : String(event.data));
-        } catch {
-          return;
-        }
-        if (!frame || typeof frame !== 'object') return;
-
-        if (frame.type === 'mobile.hello_ack') {
-          if (!handshakeDone) {
-            finishConnect(frame);
-          } else {
-            this.helloAck = frame;
-            if (typeof frame.spaceId === 'string' && frame.spaceId) {
-              this.spaceId = frame.spaceId;
-            }
-            for (const [reqId, pending] of this.pendingSpaceSelects.entries()) {
-              if (!pending.spaceId || pending.spaceId === frame.spaceId) {
-                clearTimeout(pending.timer);
-                this.pendingSpaceSelects.delete(reqId);
-                pending.resolve(frame);
-              }
-            }
-            this.onSpaceChanged?.(frame);
-          }
-          return;
-        }
-
-        if (frame.type === 'mobile.pong') {
-          const seq = typeof frame.seq === 'number' ? frame.seq : null;
-          if (seq !== null && this.pendingPings.has(seq)) {
-            const entry = this.pendingPings.get(seq);
-            clearTimeout(entry.timer);
-            this.pendingPings.delete(seq);
-            entry.resolve();
-          } else if (this.pendingPings.size > 0) {
-            for (const [k, entry] of this.pendingPings.entries()) {
-              clearTimeout(entry.timer);
-              this.pendingPings.delete(k);
-              entry.resolve();
-            }
-          }
-          return;
-        }
-
-        if (frame.type === 'dshd.host.rpc.response' || frame.type === 'dshd.git.rpc.response') {
-          const payload = frame.payload;
-          const requestId = typeof payload?.requestId === 'string' ? payload.requestId : '';
-          if (requestId && this.pendingSpaceSelects.has(requestId)) {
-            const pendingSelect = this.pendingSpaceSelects.get(requestId);
-            clearTimeout(pendingSelect.timer);
-            this.pendingSpaceSelects.delete(requestId);
-            if (payload?.ok === true) {
-              pendingSelect.resolve(payload.value ?? this.helloAck);
-            } else {
-              pendingSelect.reject(new CloudGatewayError(
-                String(payload?.error || '切换云端空间失败'),
-                { code: 'SPACE_SELECT_FAILED' },
-              ));
-            }
-            return;
-          }
-          if (requestId && this.pendingRequests.has(requestId)) {
-            const entry = this.pendingRequests.get(requestId);
-            clearTimeout(entry.timer);
-            this.pendingRequests.delete(requestId);
-            entry.resolve(payload);
-          }
-          return;
-        }
-
-        if (frame.type === 'dshd.host.mux.frame') {
-          const muxFrame = {
-            rpcId: frame.payload?.rpcId,
-            envelope: frame.payload?.envelope ?? null,
-          };
-          for (const listener of [...this.muxListeners]) {
-            try {
-              listener(muxFrame);
-            } catch { /* isolate consumer errors */ }
-          }
-        }
-      });
-
-      ws.addEventListener('error', () => {
-        // Browser WebSockets emit 'error' right before 'close'; let 'close' carry the reason/code
-        // unless the socket never transitions to close.
-      });
-
-      ws.addEventListener('close', (event) => {
-        const code = event?.code ?? 1006;
-        const reason = event?.reason ?? '';
-        const authRejected = isAuthClose(code, reason);
-        const error = authRejected
-          ? authErrorFromClose(code, reason)
-          : new CloudGatewayError(
-            this.closed ? '连接已关闭' : (reason || `云端连接已断开 (${code})`),
-            { code: 'CONNECTION_CLOSED', retryable: !this.closed },
-          );
-        void failAttempt(error, { authRejected });
-      });
+      this.#attachSocketHandlers(ws, ctx);
     }).finally(() => {
       if (this.connectPromise === promise) {
         this.connectPromise = null;
@@ -777,86 +379,282 @@ export class CloudGatewayClient {
   }
 
   /**
-   * Call a ChisaCode v2 Host RPC method (`dshd.host.rpc.request`).
-   * Returns `{ requestId, ok, value, error }` identically to `DaemonClient.hostRpc`.
+   * @param {WebSocket} ws
+   * @param {OpenAttemptContext} ctx
+   */
+  #onConnectTimeout(ws, ctx) {
+    if (ctx.settled) return;
+    ctx.settled = true;
+    this.#clearConnectionTimers();
+    try { ws.close(4000, 'CONNECT_TIMEOUT'); } catch { /* ignore */ }
+    const timeoutErr = new CloudGatewayError('连接 Wisle 云端网关超时', {
+      code: 'CONNECT_TIMEOUT',
+      retryable: true,
+    });
+    if (ctx.isReconnect) {
+      this.#scheduleReconnect(timeoutErr.message);
+    } else {
+      this.#setConnectionState({ status: 'disconnected', reason: timeoutErr.message });
+    }
+    ctx.reject(timeoutErr);
+  }
+
+  /**
+   * @param {WebSocket} ws
+   * @param {OpenAttemptContext} ctx
+   */
+  #attachSocketHandlers(ws, ctx) {
+    ws.addEventListener('open', () => this.#handleSocketOpen(ws, ctx));
+    ws.addEventListener('message', (event) => this.#handleSocketMessage(ws, event, ctx));
+    ws.addEventListener('error', () => {
+      // Browser WebSockets emit 'error' right before 'close'; close owns teardown.
+    });
+    ws.addEventListener('close', (event) => this.#handleSocketClose(ws, event, ctx));
+  }
+
+  /**
+   * @param {WebSocket} ws
+   * @param {OpenAttemptContext} ctx
+   */
+  #handleSocketOpen(ws, ctx) {
+    if (this.closed || this.socket !== ws) {
+      try { ws.close(1000, 'Client closed'); } catch { /* ignore */ }
+      return;
+    }
+    this.lastInboundAt = Date.now();
+    const sendFirstFrameAuth = () => {
+      if (this.closed || this.socket !== ws || ctx.handshakeDone || ws.readyState !== 1) return;
+      ws.send(JSON.stringify({
+        type: 'mobile.auth',
+        token: this.accessToken,
+        ...(this.spaceId ? { spaceId: this.spaceId } : {}),
+      }));
+    };
+    if (!ctx.canCarrySubprotocol || this.firstFrameAuthDelayMs === 0) {
+      sendFirstFrameAuth();
+    } else {
+      this.authFallbackTimer = setTimeout(sendFirstFrameAuth, this.firstFrameAuthDelayMs);
+    }
+  }
+
+  /**
+   * @param {Record<string, any>} ack
+   * @param {OpenAttemptContext} ctx
+   */
+  #finishConnect(ack, ctx) {
+    if (ctx.settled) return;
+    ctx.settled = true;
+    ctx.handshakeDone = true;
+    clearTimeout(ctx.connectTimer);
+    if (this.authFallbackTimer) {
+      clearTimeout(this.authFallbackTimer);
+      this.authFallbackTimer = null;
+    }
+    this.reconnectAttempt = 0;
+    this.refreshAttemptedForAttempt = false;
+    this.lastInboundAt = Date.now();
+    this.helloAck = ack;
+    if (typeof ack?.spaceId === 'string' && ack.spaceId) {
+      this.spaceId = ack.spaceId;
+    }
+    this.#setConnectionState({ status: 'connected' });
+    this.#startHeartbeat();
+    if (this.isConnected && this.muxListeners.size > 0) {
+      sendMuxSubscribeFrame(this.socket, this.spaceId);
+    }
+    this.onSpaceChanged?.(ack);
+    ctx.resolve(ack);
+  }
+
+  /**
+   * @param {WebSocket} ws
+   * @param {MessageEvent} event
+   * @param {OpenAttemptContext} ctx
+   */
+  #handleSocketMessage(ws, event, ctx) {
+    if (this.closed || this.socket !== ws) return;
+    this.lastInboundAt = Date.now();
+    const frame = parseGatewayJson(event.data);
+    if (!frame) return;
+    if (frame.type === 'mobile.hello_ack') {
+      this.#handleHelloAckFrame(frame, ctx);
+    } else if (frame.type === 'mobile.pong') {
+      resolveGatewayPong(this.pendingPings, frame);
+    } else if (frame.type === 'dshd.host.rpc.response' || frame.type === 'dshd.git.rpc.response') {
+      resolveGatewayRpcResponse(this.pendingSpaceSelects, this.pendingRequests, frame, this.helloAck);
+    } else if (frame.type === 'dshd.host.mux.frame') {
+      emitGatewayMuxFrame(this.muxListeners, frame);
+    }
+  }
+
+  /**
+   * @param {Record<string, any>} frame
+   * @param {OpenAttemptContext} ctx
+   */
+  #handleHelloAckFrame(frame, ctx) {
+    if (!ctx.handshakeDone) {
+      this.#finishConnect(frame, ctx);
+      return;
+    }
+    this.helloAck = frame;
+    if (typeof frame.spaceId === 'string' && frame.spaceId) {
+      this.spaceId = frame.spaceId;
+    }
+    for (const [reqId, pending] of this.pendingSpaceSelects.entries()) {
+      if (!pending.spaceId || pending.spaceId === frame.spaceId) {
+        clearTimeout(pending.timer);
+        this.pendingSpaceSelects.delete(reqId);
+        pending.resolve(frame);
+      }
+    }
+    this.onSpaceChanged?.(frame);
+  }
+
+  /**
+   * @param {WebSocket} ws
+   * @param {CloseEvent} event
+   * @param {OpenAttemptContext} ctx
+   */
+  #handleSocketClose(ws, event, ctx) {
+    const code = event?.code ?? 1006;
+    const reason = event?.reason ?? '';
+    const authRejected = isAuthClose(code, reason);
+    const error = authRejected
+      ? authErrorFromClose(code, reason)
+      : new CloudGatewayError(
+        this.closed ? '连接已关闭' : (reason || `云端连接已断开 (${code})`),
+        { code: 'CONNECTION_CLOSED', retryable: !this.closed },
+      );
+    void this.#failAttempt(ws, error, ctx, { authRejected });
+  }
+
+  /**
+   * @param {WebSocket} ws
+   * @param {Error} error
+   * @param {OpenAttemptContext} ctx
+   * @param {{ authRejected?: boolean }} [opts]
+   */
+  async #failAttempt(ws, error, ctx, { authRejected = false } = {}) {
+    if (this.socket !== ws) return;
+    clearTimeout(ctx.connectTimer);
+    this.#clearConnectionTimers();
+    this.socket = null;
+    this.#rejectInflight(error);
+
+    if (authRejected && await this.#tryRefreshToken()) {
+      this.#resumeAfterTokenRefresh(ctx);
+      return;
+    }
+    if (authRejected) {
+      this.authError = error;
+      this.reconnectEnabled = false;
+      this.onAuthError?.(error);
+      this.#setConnectionState({ status: 'disconnected', reason: error.message });
+      if (!ctx.settled) {
+        ctx.settled = true;
+        ctx.reject(error);
+      }
+      return;
+    }
+    this.#settleOrScheduleReconnect(error, ctx);
+  }
+
+  /** @param {OpenAttemptContext} ctx */
+  #resumeAfterTokenRefresh(ctx) {
+    if (!ctx.settled) {
+      ctx.settled = true;
+      this.connectPromise = null;
+      this.#openConnection({ isReconnect: ctx.isReconnect }).then(ctx.resolve, ctx.reject);
+    } else if (this.reconnectEnabled && !this.closed) {
+      this.#scheduleReconnect('令牌已刷新，正在重连');
+    }
+  }
+
+  /**
+   * @param {Error} error
+   * @param {OpenAttemptContext} ctx
+   */
+  #settleOrScheduleReconnect(error, ctx) {
+    if (!ctx.settled) {
+      ctx.settled = true;
+      if (ctx.isReconnect && this.reconnectEnabled && !this.closed) {
+        this.#scheduleReconnect(error.message);
+      } else {
+        this.#setConnectionState({ status: 'disconnected', reason: error.message });
+      }
+      ctx.reject(error);
+      return;
+    }
+    if (this.closed) {
+      this.#setConnectionState({ status: 'disconnected', reason: 'closed' });
+    } else if (this.reconnectEnabled) {
+      this.#scheduleReconnect(error.message);
+    } else {
+      this.#setConnectionState({ status: 'disconnected', reason: error.message });
+    }
+  }
+
+  /**
    * @param {string} method
    * @param {unknown} [payload]
    * @param {string} [requestId]
+   * @returns {Promise<any>}
    */
   async hostRpc(method, payload = {}, requestId = undefined) {
     if (!this.isConnected) {
-      throw new CloudGatewayError('云端连接已断开，草稿已保留', {
-        code: 'CONNECTION_CLOSED',
-        retryable: true,
-      });
+      throw new CloudGatewayError('云端连接已断开，草稿已保留', { code: 'CONNECTION_CLOSED', retryable: true });
     }
-    const resolvedId = requestId || createId('rpc');
+    const resolvedId = requestId || createCloudId('rpc');
     const timeoutMs = LONG_HOST_METHODS.has(method) ? 720_000 : this.rpcTimeoutMs;
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.pendingRequests.delete(resolvedId);
-        reject(new CloudGatewayError(`云端请求超时：${method}`, { code: 'RPC_TIMEOUT', retryable: true }));
-      }, timeoutMs);
-      this.pendingRequests.set(resolvedId, { resolve, reject, timer });
-      try {
-        this.#sendFrame({
-          type: 'dshd.host.rpc.request',
-          requestId: resolvedId,
-          method,
-          payload,
-          ...(this.spaceId ? { spaceId: this.spaceId } : {}),
-        });
-      } catch (err) {
-        clearTimeout(timer);
-        this.pendingRequests.delete(resolvedId);
-        reject(err);
-      }
-    });
+    return dispatchTrackedFrame(
+      this.socket,
+      this.pendingRequests,
+      resolvedId,
+      timeoutMs,
+      `云端请求超时：${method}`,
+      'RPC_TIMEOUT',
+      {
+        type: 'dshd.host.rpc.request',
+        requestId: resolvedId,
+        method,
+        payload,
+        ...(this.spaceId ? { spaceId: this.spaceId } : {}),
+      },
+    );
   }
 
   /**
-   * Call a ChisaCode v2 Git RPC action (`dshd.git.rpc.request`).
-   * Returns `{ requestId, ok, value, error }` identically to `DaemonClient.gitRpc`.
    * @param {string} action
-   * @param {string} cwd
+   * @param {string} [cwd]
    * @param {unknown} [payload]
    * @param {string} [requestId]
+   * @returns {Promise<any>}
    */
   async gitRpc(action, cwd = '.', payload = {}, requestId = undefined) {
     if (!this.isConnected) {
-      throw new CloudGatewayError('云端连接已断开，草稿已保留', {
-        code: 'CONNECTION_CLOSED',
-        retryable: true,
-      });
+      throw new CloudGatewayError('云端连接已断开，草稿已保留', { code: 'CONNECTION_CLOSED', retryable: true });
     }
-    const resolvedId = requestId || createId('git');
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.pendingRequests.delete(resolvedId);
-        reject(new CloudGatewayError(`云端 Git 请求超时：${action}`, { code: 'GIT_TIMEOUT', retryable: true }));
-      }, this.gitTimeoutMs);
-      this.pendingRequests.set(resolvedId, { resolve, reject, timer });
-      try {
-        this.#sendFrame({
-          type: 'dshd.git.rpc.request',
-          requestId: resolvedId,
-          action,
-          cwd: cwd || '.',
-          payload,
-          ...(this.spaceId ? { spaceId: this.spaceId } : {}),
-        });
-      } catch (err) {
-        clearTimeout(timer);
-        this.pendingRequests.delete(resolvedId);
-        reject(err);
-      }
-    });
+    const resolvedId = requestId || createCloudId('git');
+    return dispatchTrackedFrame(
+      this.socket,
+      this.pendingRequests,
+      resolvedId,
+      this.gitTimeoutMs,
+      `云端 Git 请求超时：${action}`,
+      'GIT_TIMEOUT',
+      {
+        type: 'dshd.git.rpc.request',
+        requestId: resolvedId,
+        action,
+        cwd: cwd || '.',
+        payload,
+        ...(this.spaceId ? { spaceId: this.spaceId } : {}),
+      },
+    );
   }
 
   /**
-   * Subscribe to Space Mux frames (`dshd.host.mux.frame`).
-   * Mirrors `DaemonClient.subscribeHostMux`.
-   * @param {(frame: { rpcId?: string, envelope: any }) => void} onFrame
+   * @param {(frame: CloudMuxFrame) => void} onFrame
    * @returns {() => void}
    */
   subscribeHostMux(onFrame) {
@@ -864,17 +662,15 @@ export class CloudGatewayClient {
     const wasEmpty = this.muxListeners.size === 0;
     this.muxListeners.add(onFrame);
     if (wasEmpty && this.isConnected) {
-      try {
-        this.#sendMuxSubscribe();
-      } catch { /* ignore */ }
+      try { sendMuxSubscribeFrame(this.socket, this.spaceId); } catch { /* ignore */ }
     }
     return () => {
       if (!this.muxListeners.delete(onFrame)) return;
       if (this.muxListeners.size === 0 && this.isConnected) {
         try {
-          this.#sendFrame({
+          sendGatewayJson(this.socket, {
             type: 'dshd.host.mux.unsubscribe',
-            requestId: createId('mux'),
+            requestId: createCloudId('mux'),
           });
         } catch { /* ignore */ }
       }
@@ -882,8 +678,7 @@ export class CloudGatewayClient {
   }
 
   /**
-   * Alias of `subscribeHostMux` for direct callers using `onMux(listener)`.
-   * @param {(frame: { rpcId?: string, envelope: any }) => void} onFrame
+   * @param {(frame: CloudMuxFrame) => void} onFrame
    * @returns {() => void}
    */
   onMux(onFrame) {
@@ -891,9 +686,9 @@ export class CloudGatewayClient {
   }
 
   /**
-   * Switch the active Space on the open WebSocket connection (`mobile.space.select`).
    * @param {string} spaceId
    * @param {string} [spaceName]
+   * @returns {Promise<any>}
    */
   async selectSpace(spaceId, spaceName = '') {
     const target = String(spaceId || '').trim();
@@ -908,31 +703,23 @@ export class CloudGatewayClient {
         retryable: true,
       });
     }
-    const requestId = createId('spc');
+    const requestId = createCloudId('spc');
     if (spaceName) this.spaceName = spaceName;
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.pendingSpaceSelects.delete(requestId);
-        reject(new CloudGatewayError('切换云端空间超时', { code: 'SPACE_SELECT_TIMEOUT', retryable: true }));
-      }, this.rpcTimeoutMs);
-      this.pendingSpaceSelects.set(requestId, { spaceId: target, resolve, reject, timer });
-      try {
-        this.#sendFrame({
-          type: 'mobile.space.select',
-          requestId,
-          spaceId: target,
-        });
-      } catch (err) {
-        clearTimeout(timer);
-        this.pendingSpaceSelects.delete(requestId);
-        reject(err);
-      }
-    });
+    return dispatchTrackedFrame(
+      this.socket,
+      this.pendingSpaceSelects,
+      requestId,
+      this.rpcTimeoutMs,
+      '切换云端空间超时',
+      'SPACE_SELECT_TIMEOUT',
+      { type: 'mobile.space.select', requestId, spaceId: target },
+      { spaceId: target },
+    );
   }
 
   /**
-   * Probe socket liveness with `mobile.ping` / `mobile.pong`.
    * @param {{ timeoutMs?: number }} [params]
+   * @returns {Promise<void>}
    */
   async checkLiveness(params = {}) {
     if (!this.isConnected) {
@@ -940,25 +727,18 @@ export class CloudGatewayClient {
     }
     const timeoutMs = params?.timeoutMs ?? 3_000;
     const seq = ++this.pingSeq;
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.pendingPings.delete(seq);
-        reject(new CloudGatewayError('云端心跳探测超时', { code: 'PING_TIMEOUT', retryable: true }));
-      }, timeoutMs);
-      this.pendingPings.set(seq, { resolve, reject, timer });
-      try {
-        this.#sendFrame({ type: 'mobile.ping', seq });
-      } catch (err) {
-        clearTimeout(timer);
-        this.pendingPings.delete(seq);
-        reject(err);
-      }
-    });
+    return dispatchTrackedFrame(
+      this.socket,
+      this.pendingPings,
+      seq,
+      timeoutMs,
+      '云端心跳探测超时',
+      'PING_TIMEOUT',
+      { type: 'mobile.ping', seq },
+    );
   }
 
-  /**
-   * Close the WebSocket and cancel reconnects and pending requests.
-   */
+  /** @returns {Promise<void>} */
   async close() {
     if (this.closed) return;
     this.closed = true;
@@ -972,9 +752,7 @@ export class CloudGatewayClient {
     const ws = this.socket;
     this.socket = null;
     if (ws) {
-      try {
-        ws.close(1000, 'Client closed');
-      } catch { /* ignore */ }
+      try { ws.close(1000, 'Client closed'); } catch { /* ignore */ }
     }
     this.#setConnectionState({ status: 'disconnected', reason: 'closed' });
   }

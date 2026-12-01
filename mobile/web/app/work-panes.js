@@ -67,7 +67,7 @@ function ensureExtPane(kind) {
 /** MCP servers, skills and plugins from the paired Host's management services. */
 export async function loadExtensions(kind, { force = false } = {}) {
   const pane = ensureExtPane(kind);
-  const client = state.chisacode?.client || state.cloud?.client;
+  const { client } = sessionOwner(state);
   if (!client || (pane.loading && !force)) return;
   const sessionId = state.sessionId;
   const seq = ++pane.seq;
@@ -91,11 +91,11 @@ export async function loadExtensions(kind, { force = false } = {}) {
         : [inventory?.entries, []];
       data = pluginView({ inventory, plugins, bundles });
     }
-    if (state.extPane[kind] !== pane || pane.seq !== seq || (state.chisacode?.client || state.cloud?.client) !== client) return;
+    if (state.extPane[kind] !== pane || pane.seq !== seq || sessionOwner(state).client !== client) return;
     pane.data = data;
     pane.loaded = true;
   } catch (error) {
-    if (state.extPane[kind] !== pane || pane.seq !== seq || (state.chisacode?.client || state.cloud?.client) !== client) return;
+    if (state.extPane[kind] !== pane || pane.seq !== seq || sessionOwner(state).client !== client) return;
     pane.error = error?.message || '电脑没有响应';
   }
   pane.loading = false;
@@ -105,24 +105,24 @@ export async function loadExtensions(kind, { force = false } = {}) {
 /** One management write; the list is re-read afterwards so the page shows Host truth. */
 async function runExtAction(kind, busyId, method, payload, { notice = '修改已保存', tone = 'success' } = {}) {
   const pane = ensureExtPane(kind);
-  const client = state.chisacode?.client || state.cloud?.client;
+  const { client } = sessionOwner(state);
   if (!client || pane.busyId) return false;
   pane.busyId = busyId;
   renderExtIfVisible(kind);
   let succeeded = false;
   try {
     const result = await hostCall(client, method, payload);
-    if ((state.chisacode?.client || state.cloud?.client) !== client) return false;
+    if (sessionOwner(state).client !== client) return false;
     setToast(typeof notice === 'function' ? notice(result) : notice, { tone });
     succeeded = true;
   } catch (error) {
-    if ((state.chisacode?.client || state.cloud?.client) === client) {
+    if (sessionOwner(state).client === client) {
       operationError(error?.message || '电脑没有响应', () => runExtAction(kind, busyId, method, payload, { notice, tone }));
     }
   } finally {
     if (state.extPane[kind] === pane) pane.busyId = '';
   }
-  if ((state.chisacode?.client || state.cloud?.client) === client) {
+  if (sessionOwner(state).client === client) {
     if (kind === 'skills' && pane.detail?.name) await loadSkillDetail(pane.detail.name);
     await loadExtensions(kind, { force: true });
   }

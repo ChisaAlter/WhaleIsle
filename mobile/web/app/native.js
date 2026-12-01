@@ -42,6 +42,26 @@ export function scheduleNativeSnapshot() {
   });
 }
 
+async function runNativeRefresh() {
+  if (state.connected && composerOffline()) await resumeRemoteConnection();
+  else if (state.connected) await runReconnectResync();
+  else if (listStickyServerIds().length) await connectSaved(getMostRecentStickyServerId());
+  else if (loadCloudSession(localStorage)) await connectCloud();
+}
+
+/**
+ * @param {any} pending
+ * @param {string} actionId
+ */
+function runNativeApproval(pending, actionId) {
+  const selected = pending.actions?.find((item) => item.id === actionId);
+  if (pending.legacy) return answerLegacyApproval(actionId);
+  const reply = selected
+    ? (selected.behavior ? responseForAction(selected) : { selectedActionId: selected.id })
+    : genericResponse(actionId);
+  return respondToPendingApproval(pending, reply);
+}
+
 if (nativeAndroidApp) {
   let nativeCreateBusy = false;
   window.__dshdNativeBootstrap = (epoch) => {
@@ -94,22 +114,10 @@ if (nativeAndroidApp) {
         case 'permission': await changeAgentMode(action.id); break;
         case 'planOff': await runHostCommand('/plan off'); break;
         case 'slash': await runHostCommand(action.line.trim()); break;
-        case 'approve': {
-          const selected = pending.actions?.find((item) => item.id === action.actionId);
-          if (pending.legacy) await answerLegacyApproval(action.actionId);
-          else await respondToPendingApproval(pending, selected
-            ? (selected.behavior ? responseForAction(selected) : { selectedActionId: selected.id })
-            : genericResponse(action.actionId));
-          break;
-        }
+        case 'approve': await runNativeApproval(pending, action.actionId); break;
         case 'older': await loadOlderMessages(); break;
         case 'retry': await openSession(action.sessionId); break;
-        case 'refresh':
-          if (state.connected && composerOffline()) await resumeRemoteConnection();
-          else if (state.connected) await runReconnectResync();
-          else if (listStickyServerIds().length) await connectSaved(getMostRecentStickyServerId());
-          else if (loadCloudSession(localStorage)) await connectCloud();
-          break;
+        case 'refresh': await runNativeRefresh(); break;
       }
     };
     void execute().catch((error) => showBanner(error?.message || '电脑没有响应'));

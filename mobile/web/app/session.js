@@ -65,6 +65,38 @@ export function stopMux() {
   muxUnsub = null;
 }
 
+/**
+ * @param {any[]} liveRows
+ * @param {any} sessions
+ * @param {string[]} archivedSessionIds
+ * @returns {any[]}
+ */
+function mergeCloudLiveRows(liveRows, sessions, archivedSessionIds) {
+  const seen = new Set(liveRows.map((/** @type {any} */ row) => row.sessionId));
+  const archived = new Set(archivedSessionIds || []);
+  const rawItems = Array.isArray(sessions?.items) ? sessions.items : (Array.isArray(sessions) ? sessions : []);
+  for (const item of rawItems) {
+    if (!item?.sessionId || seen.has(item.sessionId) || archived.has(item.sessionId) || item.origin === 'dshbot') continue;
+    liveRows.push({
+      sessionId: item.sessionId,
+      cwd: typeof item.cwd === 'string' ? item.cwd : '',
+      running: item.running === true,
+      parentSessionId: typeof item.parentSessionId === 'string' ? item.parentSessionId : '',
+      origin: typeof item.origin === 'string' ? item.origin : '',
+      presentationOwner: '',
+      workspaceId: typeof item.workspaceId === 'string' ? item.workspaceId : '',
+      workspaceTitle: '',
+      workspacePath: '',
+      projections: item.projections && typeof item.projections === 'object'
+        ? item.projections
+        : { values: { ...(item.title ? { title: item.title } : {}) } },
+      archived: false,
+      blank: false,
+    });
+  }
+  return liveRows;
+}
+
 export function applyHostCatalog({ sessions, workspaces }) {
   const normalizedWs = workspaces && typeof workspaces === 'object'
     ? {
@@ -81,33 +113,9 @@ export function applyHostCatalog({ sessions, workspaces }) {
     sessionId: state.sessionId,
   });
   state.archivedRows = archivedSessionRows({ sessions, workspaces: state.workspaces });
-  let liveRows = liveSessionRows({ sessions, workspaces: state.workspaces });
-  if (state.transport === 'cloud') {
-    const seen = new Set(liveRows.map((row) => row.sessionId));
-    const archived = new Set(state.workspaces.archivedSessionIds || []);
-    const rawItems = Array.isArray(sessions?.items) ? sessions.items : (Array.isArray(sessions) ? sessions : []);
-    for (const item of rawItems) {
-      if (!item?.sessionId || seen.has(item.sessionId) || archived.has(item.sessionId) || item.origin === 'dshbot') continue;
-      liveRows.push({
-        sessionId: item.sessionId,
-        cwd: typeof item.cwd === 'string' ? item.cwd : '',
-        running: item.running === true,
-        parentSessionId: typeof item.parentSessionId === 'string' ? item.parentSessionId : '',
-        origin: typeof item.origin === 'string' ? item.origin : '',
-        presentationOwner: '',
-        workspaceId: typeof item.workspaceId === 'string' ? item.workspaceId : '',
-        workspaceTitle: '',
-        workspacePath: '',
-        projections: item.projections && typeof item.projections === 'object'
-          ? item.projections
-          : { values: { ...(item.title ? { title: item.title } : {}) } },
-        archived: false,
-        blank: false,
-      });
-    }
-  }
+  const liveRows = liveSessionRows({ sessions, workspaces: state.workspaces });
   state.sessions = withHeldLiveRow(
-    liveRows,
+    state.transport === 'cloud' ? mergeCloudLiveRows(liveRows, sessions, normalizedWs.archivedSessionIds) : liveRows,
     state.heldSession,
   );
   state.sessionsError = '';

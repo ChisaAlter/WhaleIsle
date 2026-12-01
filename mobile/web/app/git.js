@@ -43,7 +43,7 @@ function refreshGitButtonFeedback() {
 }
 
 export async function refreshGit() {
-  const client = state.chisacode?.client || state.cloud?.client;
+  const { client } = sessionOwner(state);
   if (!state.cwd || !client) return;
   state.gitAuthError = '';
   try {

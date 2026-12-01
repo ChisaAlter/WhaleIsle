@@ -8,6 +8,24 @@ export const OFFICIAL_CLOUD_URL = 'https://cloud.wisle.ai';
 export const CLOUD_SESSION_KEY = 'dsh-wisle-cloud-session';
 
 /**
+ * @typedef {{ id: string, username: string, email: string, displayName: string, authProvider: string }} CloudUserSummary
+ * @typedef {{ id: string, name: string, kind: string, role: string, ownerUserId: string, blockServerFallback: boolean }} CloudSpaceSummary
+ * @typedef {{
+ *   serverOrigin: string,
+ *   serverMode: 'official' | 'self-hosted',
+ *   serverDisplayName: string,
+ *   serverId: string,
+ *   accessToken: string,
+ *   refreshToken: string,
+ *   expiresAtMs: number | null,
+ *   activeSpaceId: string,
+ *   user: CloudUserSummary | null,
+ *   spaces: CloudSpaceSummary[],
+ *   savedAt: number,
+ * }} CloudSessionState
+ */
+
+/**
  * Normalize a Wisle-Cloud HTTP(S) origin URL.
  * Rejects non-HTTP(S) schemes and credentials embedded in the URL.
  * @param {string} rawUrl
@@ -18,15 +36,7 @@ export function normalizeServerUrl(rawUrl) {
   if (!text) {
     throw new Error('请输入 Wisle 服务器地址');
   }
-  let candidate = text;
-  if (/^wss:\/\//i.test(candidate)) {
-    candidate = `https://${candidate.slice(6)}`;
-  } else if (/^ws:\/\//i.test(candidate)) {
-    candidate = `http://${candidate.slice(5)}`;
-  } else if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(candidate)) {
-    const isLocal = /^(?:localhost|127\.0\.0\.1|\[::1\]|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/i.test(candidate);
-    candidate = `${isLocal ? 'http' : 'https'}://${candidate}`;
-  }
+  const candidate = withDefaultScheme(text);
   let parsed;
   try {
     parsed = new URL(candidate);
@@ -41,6 +51,15 @@ export function normalizeServerUrl(rawUrl) {
   }
   const pathname = parsed.pathname.replace(/\/+$/, '');
   return `${parsed.origin}${pathname}`;
+}
+
+/** @param {string} text */
+function withDefaultScheme(text) {
+  if (/^wss:\/\//i.test(text)) return `https://${text.slice(6)}`;
+  if (/^ws:\/\//i.test(text)) return `http://${text.slice(5)}`;
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(text)) return text;
+  const isLocal = /^(?:localhost|127\.0\.0\.1|\[::1\]|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/i.test(text);
+  return `${isLocal ? 'http' : 'https'}://${text}`;
 }
 
 /**
@@ -67,16 +86,16 @@ export function buildMobileWsUrl(serverUrl, spaceId = '') {
 
 /**
  * @param {unknown} user
- * @returns {{ id: string, username: string, email: string, displayName: string, authProvider: string } | null}
+ * @returns {CloudUserSummary | null}
  */
 export function normalizeUserSummary(user) {
   if (!user || typeof user !== 'object') return null;
   const raw = /** @type {Record<string, unknown>} */ (user);
-  const id = typeof raw.id === 'string' ? raw.id.trim() : '';
-  const username = typeof raw.username === 'string' ? raw.username.trim() : '';
-  const email = typeof raw.email === 'string' ? raw.email.trim() : '';
-  const displayName = typeof raw.displayName === 'string' ? raw.displayName.trim() : '';
-  const authProvider = typeof raw.authProvider === 'string' ? raw.authProvider.trim() : '';
+  const id = pickTrimmed(raw.id);
+  const username = pickTrimmed(raw.username);
+  const email = pickTrimmed(raw.email);
+  const displayName = pickTrimmed(raw.displayName);
+  const authProvider = pickTrimmed(raw.authProvider);
   if (!id && !username && !email && !displayName) return null;
   return {
     id,
@@ -89,30 +108,32 @@ export function normalizeUserSummary(user) {
 
 /**
  * @param {unknown} space
- * @returns {{ id: string, name: string, kind: string, role: string, ownerUserId: string, blockServerFallback: boolean } | null}
+ * @returns {CloudSpaceSummary | null}
  */
 export function normalizeSpaceSummary(space) {
   if (!space || typeof space !== 'object') return null;
   const raw = /** @type {Record<string, unknown>} */ (space);
-  const id = typeof raw.id === 'string' ? raw.id.trim() : '';
+  const id = pickTrimmed(raw.id);
   if (!id) return null;
+  const name = pickTrimmed(raw.name) || id;
   return {
     id,
-    name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : id,
-    kind: typeof raw.kind === 'string' ? raw.kind.trim() : 'personal',
-    role: typeof raw.role === 'string' ? raw.role.trim() : 'member',
-    ownerUserId: typeof raw.ownerUserId === 'string' ? raw.ownerUserId.trim() : '',
+    name,
+    kind: pickTrimmed(raw.kind, 'personal'),
+    role: pickTrimmed(raw.role, 'member'),
+    ownerUserId: pickTrimmed(raw.ownerUserId),
     blockServerFallback: raw.blockServerFallback === true,
   };
 }
 
 /**
  * @param {unknown} spaces
- * @returns {Array<{ id: string, name: string, kind: string, role: string, ownerUserId: string, blockServerFallback: boolean }>}
+ * @returns {CloudSpaceSummary[]}
  */
 function normalizeSpaces(spaces) {
   if (!Array.isArray(spaces)) return [];
   const seen = new Set();
+  /** @type {CloudSpaceSummary[]} */
   const out = [];
   for (const item of spaces) {
     const normalized = normalizeSpaceSummary(item);
@@ -124,25 +145,30 @@ function normalizeSpaces(spaces) {
 }
 
 /**
- * @param {Storage | null | undefined} storage
- * @returns {{
- *   serverOrigin: string,
- *   serverMode: 'official' | 'self-hosted',
- *   serverDisplayName: string,
- *   serverId: string,
- *   accessToken: string,
- *   refreshToken: string,
- *   expiresAtMs: number | null,
- *   activeSpaceId: string,
- *   user: ReturnType<typeof normalizeUserSummary>,
- *   spaces: ReturnType<typeof normalizeSpaces>,
- *   savedAt: number,
- * }}
+ * @param {unknown} value
+ * @param {string} [fallback]
+ * @returns {string}
  */
-export function loadCloudState(storage = globalThis.localStorage) {
-  const empty = {
+function pickTrimmed(value, fallback = '') {
+  return typeof value === 'string' ? value.trim() : fallback;
+}
+
+/**
+ * @param {unknown} value
+ * @param {number | null} fallback
+ * @returns {number | null}
+ */
+function resolveExpiresAt(value, fallback) {
+  if (value === null) return null;
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  return fallback;
+}
+
+/** @returns {CloudSessionState} */
+function emptyCloudState() {
+  return {
     serverOrigin: OFFICIAL_CLOUD_URL,
-    serverMode: /** @type {'official' | 'self-hosted'} */ ('official'),
+    serverMode: 'official',
     serverDisplayName: 'Wisle Cloud',
     serverId: '',
     accessToken: '',
@@ -153,48 +179,75 @@ export function loadCloudState(storage = globalThis.localStorage) {
     spaces: [],
     savedAt: 0,
   };
-  if (!storage || typeof storage.getItem !== 'function') return empty;
+}
+
+/**
+ * @param {unknown} rawOrigin
+ * @param {unknown} rawMode
+ * @returns {{ serverOrigin: string, serverMode: 'official' | 'self-hosted' }}
+ */
+function resolveStoredServer(rawOrigin, rawMode) {
+  let serverOrigin = OFFICIAL_CLOUD_URL;
+  const candidate = pickTrimmed(rawOrigin);
+  if (candidate) {
+    try {
+      serverOrigin = normalizeServerUrl(candidate);
+    } catch {
+      serverOrigin = OFFICIAL_CLOUD_URL;
+    }
+  }
+  if (rawMode === 'official' || rawMode === 'self-hosted') {
+    return { serverOrigin, serverMode: rawMode };
+  }
+  return {
+    serverOrigin,
+    serverMode: serverOrigin === OFFICIAL_CLOUD_URL ? 'official' : 'self-hosted',
+  };
+}
+
+/**
+ * @param {string} raw
+ * @returns {CloudSessionState}
+ */
+function parseCloudSessionJson(raw) {
+  const parsed = /** @type {Record<string, unknown> | null} */ (JSON.parse(raw));
+  if (!parsed || typeof parsed !== 'object') return emptyCloudState();
+  const { serverOrigin, serverMode } = resolveStoredServer(parsed.serverOrigin, parsed.serverMode);
+  const spaces = normalizeSpaces(parsed.spaces);
+  const activeSpaceId = pickTrimmed(parsed.activeSpaceId) || (spaces[0]?.id || '');
+  return {
+    serverOrigin,
+    serverMode,
+    serverDisplayName: pickTrimmed(parsed.serverDisplayName),
+    serverId: pickTrimmed(parsed.serverId),
+    accessToken: pickTrimmed(parsed.accessToken),
+    refreshToken: pickTrimmed(parsed.refreshToken),
+    expiresAtMs: resolveExpiresAt(parsed.expiresAtMs, null),
+    activeSpaceId,
+    user: normalizeUserSummary(parsed.user),
+    spaces,
+    savedAt: Number(parsed.savedAt) || 0,
+  };
+}
+
+/**
+ * @param {Storage | null | undefined} [storage]
+ * @returns {CloudSessionState}
+ */
+export function loadCloudState(storage = globalThis.localStorage) {
+  if (!storage || typeof storage.getItem !== 'function') return emptyCloudState();
   try {
     const raw = storage.getItem(CLOUD_SESSION_KEY);
-    if (!raw) return empty;
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return empty;
-    let serverOrigin = OFFICIAL_CLOUD_URL;
-    if (typeof parsed.serverOrigin === 'string' && parsed.serverOrigin.trim()) {
-      try {
-        serverOrigin = normalizeServerUrl(parsed.serverOrigin);
-      } catch {
-        serverOrigin = OFFICIAL_CLOUD_URL;
-      }
-    }
-    const serverMode = parsed.serverMode === 'self-hosted' || (parsed.serverMode !== 'official' && serverOrigin !== OFFICIAL_CLOUD_URL)
-      ? 'self-hosted'
-      : 'official';
-    const spaces = normalizeSpaces(parsed.spaces);
-    const activeSpaceId = typeof parsed.activeSpaceId === 'string' && parsed.activeSpaceId.trim()
-      ? parsed.activeSpaceId.trim()
-      : (spaces[0]?.id || '');
-    return {
-      serverOrigin,
-      serverMode,
-      serverDisplayName: typeof parsed.serverDisplayName === 'string' ? parsed.serverDisplayName.trim() : '',
-      serverId: typeof parsed.serverId === 'string' ? parsed.serverId.trim() : '',
-      accessToken: typeof parsed.accessToken === 'string' ? parsed.accessToken.trim() : '',
-      refreshToken: typeof parsed.refreshToken === 'string' ? parsed.refreshToken.trim() : '',
-      expiresAtMs: typeof parsed.expiresAtMs === 'number' && Number.isFinite(parsed.expiresAtMs) ? parsed.expiresAtMs : null,
-      activeSpaceId,
-      user: normalizeUserSummary(parsed.user),
-      spaces,
-      savedAt: Number(parsed.savedAt) || 0,
-    };
+    return raw ? parseCloudSessionJson(raw) : emptyCloudState();
   } catch {
-    return empty;
+    return emptyCloudState();
   }
 }
 
 /**
  * Load an authenticated Wisle-Cloud session, or null when signed out.
  * @param {Storage | null | undefined} [storage]
+ * @returns {CloudSessionState | null}
  */
 export function loadCloudSession(storage = globalThis.localStorage) {
   const state = loadCloudState(storage);
@@ -203,41 +256,48 @@ export function loadCloudSession(storage = globalThis.localStorage) {
 }
 
 /**
+ * @param {Record<string, unknown>} patch
+ * @param {CloudSessionState} current
+ * @returns {{ serverOrigin: string, serverMode: 'official' | 'self-hosted' }}
+ */
+function resolveMergedServer(patch, current) {
+  const rawOrigin = typeof patch.serverOrigin === 'string' ? patch.serverOrigin : current.serverOrigin;
+  const serverOrigin = normalizeServerUrl(rawOrigin || OFFICIAL_CLOUD_URL);
+  const rawMode = patch.serverMode;
+  const serverMode = rawMode === 'official' || rawMode === 'self-hosted'
+    ? rawMode
+    : (serverOrigin === OFFICIAL_CLOUD_URL ? 'official' : 'self-hosted');
+  return { serverOrigin, serverMode };
+}
+
+/**
  * Persist/merge Wisle-Cloud session fields.
  * @param {Record<string, unknown>} patch
  * @param {Storage | null | undefined} [storage]
+ * @returns {CloudSessionState}
  */
 export function saveCloudSession(patch, storage = globalThis.localStorage) {
+  const safePatch = patch && typeof patch === 'object' ? patch : {};
   const current = loadCloudState(storage);
-  const rawOrigin = typeof patch?.serverOrigin === 'string' ? patch.serverOrigin : current.serverOrigin;
-  const serverOrigin = normalizeServerUrl(rawOrigin || OFFICIAL_CLOUD_URL);
-  const inferredMode = serverOrigin === OFFICIAL_CLOUD_URL ? 'official' : 'self-hosted';
-  const serverMode = patch?.serverMode === 'official' || patch?.serverMode === 'self-hosted'
-    ? patch.serverMode
-    : inferredMode;
-
-  const spaces = patch?.spaces !== undefined ? normalizeSpaces(patch.spaces) : current.spaces;
-  const nextActiveSpace = typeof patch?.activeSpaceId === 'string'
-    ? patch.activeSpaceId.trim()
+  const { serverOrigin, serverMode } = resolveMergedServer(safePatch, current);
+  const spaces = safePatch.spaces !== undefined ? normalizeSpaces(safePatch.spaces) : current.spaces;
+  const nextActive = typeof safePatch.activeSpaceId === 'string'
+    ? safePatch.activeSpaceId.trim()
     : current.activeSpaceId;
-  const activeSpaceId = nextActiveSpace || spaces[0]?.id || '';
-
   const next = {
     serverOrigin,
     serverMode,
-    serverDisplayName: typeof patch?.serverDisplayName === 'string'
-      ? patch.serverDisplayName.trim()
-      : current.serverDisplayName,
-    serverId: typeof patch?.serverId === 'string' ? patch.serverId.trim() : current.serverId,
-    accessToken: typeof patch?.accessToken === 'string' ? patch.accessToken.trim() : current.accessToken,
-    refreshToken: typeof patch?.refreshToken === 'string' ? patch.refreshToken.trim() : current.refreshToken,
-    expiresAtMs: patch?.expiresAtMs === null || (typeof patch?.expiresAtMs === 'number' && Number.isFinite(patch.expiresAtMs))
-      ? patch.expiresAtMs
-      : current.expiresAtMs,
-    activeSpaceId,
-    user: patch?.user !== undefined ? normalizeUserSummary(patch.user) : current.user,
+    serverDisplayName: pickTrimmed(safePatch.serverDisplayName, current.serverDisplayName),
+    serverId: pickTrimmed(safePatch.serverId, current.serverId),
+    accessToken: pickTrimmed(safePatch.accessToken, current.accessToken),
+    refreshToken: pickTrimmed(safePatch.refreshToken, current.refreshToken),
+    expiresAtMs: resolveExpiresAt(safePatch.expiresAtMs, current.expiresAtMs),
+    activeSpaceId: nextActive || spaces[0]?.id || '',
+    user: safePatch.user !== undefined ? normalizeUserSummary(safePatch.user) : current.user,
     spaces,
-    savedAt: typeof patch?.savedAt === 'number' && Number.isFinite(patch.savedAt) ? patch.savedAt : Date.now(),
+    savedAt: typeof safePatch.savedAt === 'number' && Number.isFinite(safePatch.savedAt)
+      ? safePatch.savedAt
+      : Date.now(),
   };
 
   if (storage && typeof storage.setItem === 'function') {
@@ -250,6 +310,7 @@ export function saveCloudSession(patch, storage = globalThis.localStorage) {
  * Update the persisted active Space ID for an existing cloud session.
  * @param {string} spaceId
  * @param {Storage | null | undefined} [storage]
+ * @returns {CloudSessionState}
  */
 export function setActiveCloudSpace(spaceId, storage = globalThis.localStorage) {
   const trimmed = String(spaceId || '').trim();
@@ -261,6 +322,7 @@ export function setActiveCloudSpace(spaceId, storage = globalThis.localStorage) 
  * Clear stored Wisle-Cloud JWT and user credentials on logout.
  * @param {Storage | null | undefined} [storage]
  * @param {{ keepServer?: boolean }} [options]
+ * @returns {CloudSessionState | null}
  */
 export function clearCloudSession(storage = globalThis.localStorage, { keepServer = false } = {}) {
   if (!storage) return null;
@@ -271,6 +333,7 @@ export function clearCloudSession(storage = globalThis.localStorage, { keepServe
     return null;
   }
   const current = loadCloudState(storage);
+  /** @type {CloudSessionState} */
   const cleaned = {
     serverOrigin: current.serverOrigin,
     serverMode: current.serverMode,

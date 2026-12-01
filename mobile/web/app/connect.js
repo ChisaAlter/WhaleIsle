@@ -71,31 +71,38 @@ export async function connectSaved(serverId) {
 export function renderCloudDock() {
   renderCloudDockView({
     busy: connectBusy,
-    onConnect: (spaceId) => connectCloud(spaceId),
+    onConnect: (/** @type {string | undefined} */ spaceId) => connectCloud(spaceId || ''),
   });
 }
 
+/**
+ * @param {Record<string, any>} ack
+ * @param {unknown} client
+ */
+function handleCloudSpaceSync(ack, client) {
+  if (state.cloud?.client !== client) return;
+  const resolvedSpace = ack?.spaceId || state.cloud.spaceId;
+  const matched = (state.cloud.spaces || []).find((/** @type {any} */ s) => s.id === resolvedSpace);
+  const nextName = matched?.name || state.cloud.spaceName || 'Wisle 云端空间';
+  state.cloud.spaceId = resolvedSpace;
+  state.cloud.spaceName = nextName;
+  state.cloud.role = ack?.role || state.cloud.role;
+  state.cloud.runtimeState = ack?.runtimeState || state.cloud.runtimeState;
+  state.cloud.boundDeviceId = ack?.boundDeviceId || '';
+  state.cloud.computerName = nextName;
+  state.hostName = nextName;
+  renderHeader();
+  renderSessions();
+  if (state.settingsOpen) renderSettings();
+}
+
+/** @param {string} [spaceIdOverride] */
 export async function connectCloud(spaceIdOverride = '') {
-  return runInitialConnect(async (signal) => {
+  return runInitialConnect(async (/** @type {AbortSignal} */ signal) => {
     const paired = await openCloudPairedConnection({
       spaceId: spaceIdOverride,
       signal,
-      onSpaceSync: (ack, client) => {
-        if (state.cloud?.client !== client) return;
-        const resolvedSpace = ack?.spaceId || state.cloud.spaceId;
-        const matched = (state.cloud.spaces || []).find((s) => s.id === resolvedSpace);
-        const nextName = matched?.name || state.cloud.spaceName || 'Wisle 云端空间';
-        state.cloud.spaceId = resolvedSpace;
-        state.cloud.spaceName = nextName;
-        state.cloud.role = ack?.role || state.cloud.role;
-        state.cloud.runtimeState = ack?.runtimeState || state.cloud.runtimeState;
-        state.cloud.boundDeviceId = ack?.boundDeviceId || '';
-        state.cloud.computerName = nextName;
-        state.hostName = nextName;
-        renderHeader();
-        renderSessions();
-        if (state.settingsOpen) renderSettings();
-      },
+      onSpaceSync: handleCloudSpaceSync,
     });
     if (paired) {
       paired.refreshComputerName = () => state.cloud?.spaceName || paired.spaceName;
@@ -104,10 +111,11 @@ export async function connectCloud(spaceIdOverride = '') {
   }, { replace: true });
 }
 
+/** @param {string} spaceId */
 export async function switchCloudSpace(spaceId) {
   const cloud = state.cloud;
   if (state.transport !== 'cloud' || !cloud?.client || !spaceId || spaceId === cloud.spaceId) return;
-  const matched = (cloud.spaces || []).find((s) => s.id === spaceId);
+  const matched = (cloud.spaces || []).find((/** @type {any} */ s) => s.id === spaceId);
   const nextName = matched?.name || spaceId;
   await cloud.client.selectSpace(spaceId, nextName);
   setActiveCloudSpace(spaceId, localStorage);
@@ -137,7 +145,9 @@ export async function switchCloudSpace(spaceId) {
 export function logoutCloudAccount() {
   const session = loadCloudSession(localStorage);
   if (session) {
-    void logoutCloudSession(session.serverOrigin, session.accessToken, session.refreshToken).catch(() => {});
+    void logoutCloudSession(session.serverOrigin, session.accessToken, session.refreshToken).catch(() => {
+      /* Best-effort remote revocation; local session is cleared below. */
+    });
   }
   clearCloudSession(localStorage, { keepServer: true });
   forceLogout('', { forget: true });
@@ -254,37 +264,32 @@ export function renderSavedComputers() {
   }
 }
 
+/** @param {any} paired */
+function disposePairedSlot(paired) {
+  try {
+    paired?.dispose?.();
+    const closing = paired?.client?.close?.();
+    if (closing && typeof closing.catch === 'function') {
+      void closing.catch(() => { /* The old paired client may already have disconnected; continue replacing it. */ });
+    }
+  } catch { /* ignore */ }
+}
+
 export function forceLogout(message, { forget = true } = {}) {
   if (forgetConfirmTimer !== null) clearTimeout(forgetConfirmTimer);
   forgetConfirmTimer = null;
   forgetConfirmId = '';
   const serverId = state.chisacode?.serverId;
-  try {
-    state.chisacode?.dispose?.();
-    const closing = state.chisacode?.client?.close?.();
-    if (closing && typeof closing.catch === 'function') {
-      void closing.catch(() => { /* The old paired client may already have disconnected; continue replacing it. */ });
-    }
-  } catch { /* ignore */ }
-  try {
-    state.cloud?.dispose?.();
-    const cloudClosing = state.cloud?.client?.close?.();
-    if (cloudClosing && typeof cloudClosing.catch === 'function') {
-      void cloudClosing.catch(() => { /* Ignore disconnect error on replace/logout. */ });
-    }
-  } catch { /* ignore */ }
-  if (state.transport === 'chisacode' && serverId) {
-    if (forget) {
-      clearSecret(serverId);
-      draftStore?.clearAll();
-    }
-    // The relay keeps the old registration briefly; a fresh id lets the next
-    // pairing in this tab handshake instead of stalling (DEF-REPAIR-INTAB).
-    rotateClientId();
-  }
-  if (state.transport === 'cloud' && forget) {
+  disposePairedSlot(state.chisacode);
+  disposePairedSlot(state.cloud);
+  const hasChisaCode = state.transport === 'chisacode' && Boolean(serverId);
+  if (forget && (hasChisaCode || state.transport === 'cloud')) {
+    if (hasChisaCode) clearSecret(serverId);
     draftStore?.clearAll();
   }
+  // The relay keeps the old registration briefly; a fresh id lets the next
+  // pairing in this tab handshake instead of stalling (DEF-REPAIR-INTAB).
+  if (hasChisaCode) rotateClientId();
   draftStore = null;
   sockets?.close();
   sockets = null;
@@ -570,41 +575,62 @@ function applyChisaCodeConnectedState(paired, transport = 'chisacode') {
   state.hostName = paired.computerName;
 }
 
+/**
+ * @param {any} paired
+ * @param {boolean} reconnected
+ * @param {string} transport
+ */
+function renderConnectedDeviceLine(paired, reconnected, transport) {
+  const prefix = reconnected ? '已重连' : (transport === 'cloud' ? '已连接云端' : '已配对');
+  deviceLine.replaceChildren(
+    h('span', { class: 'live', 'aria-hidden': 'true' }),
+    document.createTextNode(`${prefix} ${paired.computerName}`),
+  );
+}
+
+/**
+ * @param {AbortSignal | undefined} signal
+ * @param {() => boolean} isCurrent
+ */
+async function loadConnectedHostCatalog(signal, isCurrent) {
+  try {
+    await refreshHostCatalog();
+    return '';
+  } catch (error) {
+    if (signal?.aborted || !isCurrent()) return null;
+    state.sessions = [];
+    state.workspaces = { items: [], archivedSessionIds: [] };
+    const loadError = error?.message?.includes('桌面端未启动')
+      ? '桌面端未启动'
+      : `无法加载会话：${error?.message || '电脑没有响应'}`;
+    state.sessionsError = loadError;
+    return loadError;
+  }
+}
+
 async function finishChisaCodeConnect(paired, reconnected, signal, { transport = 'chisacode' } = {}) {
-  const isCurrent = () => (transport === 'cloud' ? state.cloud : state.chisacode) === paired;
+  const isCurrent = () => state[transport === 'cloud' ? 'cloud' : 'chisacode'] === paired;
   if (signal?.aborted) {
     await paired.client.close();
     return;
   }
-  if (transport === 'cloud') state.cloud = paired;
-  else state.chisacode = paired;
+  state[transport === 'cloud' ? 'cloud' : 'chisacode'] = paired;
   const closeOnAbort = () => { void paired.client.close().catch(() => { /* The pairing abort owns the outcome; the client may already be closed. */ }); };
   signal?.addEventListener('abort', closeOnAbort, { once: true });
   attachChisaCodeSubscriptions(paired, transport);
   applyChisaCodeConnectedState(paired, transport);
-  let loadError = '';
   deviceLine.textContent = '已连接，正在同步会话…';
+  let loadError = null;
   try {
-    await refreshHostCatalog();
-  } catch (error) {
-    if (signal?.aborted || !isCurrent()) return;
-    state.sessions = [];
-    state.workspaces = { items: [], archivedSessionIds: [] };
-    loadError = error?.message?.includes('桌面端未启动')
-      ? '桌面端未启动'
-      : `无法加载会话：${error?.message || '电脑没有响应'}`;
-    state.sessionsError = loadError;
+    loadError = await loadConnectedHostCatalog(signal, isCurrent);
   } finally {
     signal?.removeEventListener('abort', closeOnAbort);
   }
-  if (signal?.aborted || !isCurrent()) return;
+  if (loadError === null || signal?.aborted || !isCurrent()) return;
   if (hasOfferFragment(location.hash)) {
     window.history.replaceState(null, '', `${location.pathname}${location.search}`);
   }
-  deviceLine.replaceChildren(
-    h('span', { class: 'live', 'aria-hidden': 'true' }),
-    document.createTextNode(`${reconnected ? '已重连' : transport === 'cloud' ? '已连接云端' : '已配对'} ${paired.computerName}`),
-  );
+  renderConnectedDeviceLine(paired, reconnected, transport);
   showBanner(loadError);
   if (loadError) operationError(loadError, runReconnectResync);
   renderSessions();

@@ -116,7 +116,7 @@ export function renderLog({ anchor = 'auto' } = {}) {
   if (state.timelineError) {
     nodes.push(timelineErrorNode());
   } else {
-    if ((state.transport === 'chisacode' || state.transport === 'cloud') && state.timelinePage.hasOlder) {
+    if (['chisacode', 'cloud'].includes(state.transport) && state.timelinePage.hasOlder) {
       const older = ensureOlderBtn();
       older.disabled = state.timelineLoadingOlder;
       buttonBusy(older, state.timelineLoadingOlder, { label: '加载中…' });

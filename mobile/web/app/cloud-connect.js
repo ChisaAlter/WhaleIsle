@@ -20,6 +20,12 @@ import { setToast } from './chrome.js?v=20261117-app-split';
 import { cloudDockEl } from './context.js?v=20261117-app-split';
 import { descNode, ghostButton, groupNode, hairRow, primaryButton, sectionNode, valueNode } from './nodes.js?v=20261117-app-split';
 
+/**
+ * @typedef {import('../cloud/cloud-store.js').CloudSessionState} CloudSessionState
+ * @typedef {import('../cloud/cloud-store.js').CloudSpaceSummary} CloudSpaceSummary
+ * @typedef {{ busy?: boolean, onConnect?: (spaceId?: string) => Promise<void> | void }} CloudDockHandlers
+ */
+
 const form = {
   expanded: false,
   serverKind: 'official',
@@ -35,6 +41,19 @@ const form = {
   error: '',
   initialized: false,
 };
+
+/**
+ * @param {unknown} error
+ * @param {string} fallback
+ * @returns {string}
+ */
+function errorMessage(error, fallback) {
+  if (error instanceof Error && error.message) return error.message;
+  if (error && typeof error === 'object' && 'message' in error && typeof error.message === 'string' && error.message) {
+    return error.message;
+  }
+  return fallback;
+}
 
 function syncInitialFormFromStorage() {
   if (form.initialized) return;
@@ -52,7 +71,7 @@ function effectiveServerUrl() {
 /**
  * Render the «Wisle 云端空间（24/7 在线）» card inside `#cloud-dock`.
  * Coexists alongside saved computers and QR pairing on the connect screen.
- * @param {{ busy?: boolean, onConnect?: (spaceId?: string) => Promise<void> | void }} [handlers]
+ * @param {CloudDockHandlers} [handlers]
  */
 export function renderCloudDock(handlers = {}) {
   if (!cloudDockEl) return;
@@ -85,7 +104,45 @@ export function renderCloudDock(handlers = {}) {
   cloudDockEl.append(card);
 }
 
-function renderSignedInCard(card, session, { busy, onConnect }) {
+/**
+ * @param {CloudSessionState} session
+ * @param {string} selectedSpaceId
+ * @param {CloudDockHandlers} handlers
+ */
+async function refreshCloudSpacesFromSession(session, selectedSpaceId, handlers) {
+  form.refreshing = true;
+  form.error = '';
+  renderCloudDock({ busy: true, onConnect: handlers.onConnect });
+  try {
+    const me = await loginWithToken(session.serverOrigin, session.accessToken, {
+      spaceId: selectedSpaceId,
+    });
+    saveCloudSession({
+      serverOrigin: session.serverOrigin,
+      serverMode: session.serverMode,
+      serverDisplayName: session.serverDisplayName,
+      serverId: session.serverId,
+      accessToken: session.accessToken,
+      refreshToken: session.refreshToken,
+      user: me.user,
+      spaces: me.spaces,
+      activeSpaceId: me.activeSpace?.id || selectedSpaceId,
+    }, localStorage);
+    setToast('云端空间已更新', { tone: 'success' });
+  } catch (error) {
+    form.error = errorMessage(error, '刷新云端空间失败');
+  } finally {
+    form.refreshing = false;
+    renderCloudDock({ busy: false, onConnect: handlers.onConnect });
+  }
+}
+
+/**
+ * @param {HTMLElement} card
+ * @param {CloudSessionState} session
+ * @param {CloudDockHandlers} handlers
+ */
+function renderSignedInCard(card, session, { busy = false, onConnect }) {
   const userLabel = session.user?.displayName || session.user?.username || 'Wisle 用户';
   const serverLabel = session.serverDisplayName || session.serverOrigin;
   const meta = document.createElement('div');
@@ -95,7 +152,7 @@ function renderSignedInCard(card, session, { busy, onConnect }) {
 
   const spaces = session.spaces.length
     ? session.spaces
-    : (session.activeSpaceId ? [{ id: session.activeSpaceId, name: session.activeSpaceId, role: '' }] : []);
+    : (session.activeSpaceId ? [{ id: session.activeSpaceId, name: session.activeSpaceId, role: '', kind: 'personal', ownerUserId: '', blockServerFallback: false }] : []);
   let selectedSpaceId = session.activeSpaceId || spaces[0]?.id || '';
 
   if (spaces.length > 0) {
@@ -145,32 +202,8 @@ function renderSignedInCard(card, session, { busy, onConnect }) {
   refreshBtn.disabled = busy;
   refreshBtn.textContent = '刷新空间';
   buttonBusy(refreshBtn, form.refreshing, { label: '刷新中…' });
-  refreshBtn.addEventListener('click', async () => {
-    form.refreshing = true;
-    form.error = '';
-    renderCloudDock({ busy: true, onConnect });
-    try {
-      const me = await loginWithToken(session.serverOrigin, session.accessToken, {
-        spaceId: selectedSpaceId,
-      });
-      saveCloudSession({
-        serverOrigin: session.serverOrigin,
-        serverMode: session.serverMode,
-        serverDisplayName: session.serverDisplayName,
-        serverId: session.serverId,
-        accessToken: session.accessToken,
-        refreshToken: session.refreshToken,
-        user: me.user,
-        spaces: me.spaces,
-        activeSpaceId: me.activeSpace?.id || selectedSpaceId,
-      }, localStorage);
-      setToast('云端空间已更新', { tone: 'success' });
-    } catch (error) {
-      form.error = error?.message || '刷新云端空间失败';
-    } finally {
-      form.refreshing = false;
-      renderCloudDock({ busy: false, onConnect });
-    }
+  refreshBtn.addEventListener('click', () => {
+    void refreshCloudSpacesFromSession(session, selectedSpaceId, { onConnect });
   });
 
   const logoutBtn = document.createElement('button');
@@ -179,7 +212,9 @@ function renderSignedInCard(card, session, { busy, onConnect }) {
   logoutBtn.disabled = busy;
   logoutBtn.textContent = '退出登录';
   logoutBtn.addEventListener('click', () => {
-    void logoutCloudSession(session.serverOrigin, session.accessToken, session.refreshToken).catch(() => {});
+    void logoutCloudSession(session.serverOrigin, session.accessToken, session.refreshToken).catch(() => {
+      /* Best-effort remote logout; local credentials are cleared below regardless. */
+    });
     clearCloudSession(localStorage, { keepServer: true });
     form.error = '';
     form.expanded = false;
@@ -191,30 +226,34 @@ function renderSignedInCard(card, session, { busy, onConnect }) {
   card.append(actions);
 }
 
-function renderSignedOutCard(card, { busy, onConnect }) {
-  const lead = document.createElement('div');
-  lead.className = 'cloud-meta';
-  lead.textContent = '支持官方云或自建 Wisle-Cloud，不经过本机电脑也能随时对话与审批。';
-  card.append(lead);
+/** @param {CloudDockHandlers} handlers */
+async function probeConfiguredServer({ onConnect }) {
+  form.probing = true;
+  form.error = '';
+  form.probeNote = '';
+  renderCloudDock({ busy: true, onConnect });
+  try {
+    const origin = normalizeServerUrl(effectiveServerUrl());
+    const info = await fetchServerInfo(origin);
+    const methods = Array.isArray(info?.authMethods) ? info.authMethods.join(', ') : '';
+    form.probeNote = `${info?.displayName || origin} (${info?.serverMode || 'self-hosted'})${methods ? ` · 支持 ${methods}` : ''}`;
+    if (Array.isArray(info?.authMethods) && !info.authMethods.includes('password')) {
+      form.authKind = 'token';
+    }
+  } catch (error) {
+    form.error = errorMessage(error, '无法连接该 Wisle 服务器');
+  } finally {
+    form.probing = false;
+    renderCloudDock({ busy: false, onConnect });
+  }
+}
 
-  const toggle = document.createElement('button');
-  toggle.type = 'button';
-  toggle.className = 'ghost-btn';
-  toggle.disabled = busy;
-  toggle.textContent = form.expanded ? '收起云端登录' : '登录 Wisle 云端空间';
-  toggle.setAttribute('aria-expanded', form.expanded ? 'true' : 'false');
-  toggle.addEventListener('click', () => {
-    form.expanded = !form.expanded;
-    form.error = '';
-    renderCloudDock({ busy, onConnect });
-  });
-  card.append(toggle);
-
-  if (!form.expanded) return;
-
-  const formWrap = document.createElement('form');
-  formWrap.className = 'cloud-form';
-
+/**
+ * @param {HTMLFormElement} formWrap
+ * @param {boolean} busy
+ * @param {CloudDockHandlers['onConnect']} onConnect
+ */
+function appendServerSelector(formWrap, busy, onConnect) {
   const serverTabs = document.createElement('div');
   serverTabs.className = 'cloud-tabs';
   for (const [kind, label] of [['official', '官方云'], ['self-hosted', '自建服务器']]) {
@@ -252,25 +291,8 @@ function renderSignedOutCard(card, { busy, onConnect }) {
     probeBtn.className = 'ghost-btn';
     probeBtn.disabled = busy || form.probing;
     probeBtn.textContent = form.probing ? '探测中…' : '探测';
-    probeBtn.addEventListener('click', async () => {
-      form.probing = true;
-      form.error = '';
-      form.probeNote = '';
-      renderCloudDock({ busy, onConnect });
-      try {
-        const origin = normalizeServerUrl(effectiveServerUrl());
-        const info = await fetchServerInfo(origin);
-        const methods = Array.isArray(info?.authMethods) ? info.authMethods.join(', ') : '';
-        form.probeNote = `${info?.displayName || origin} (${info?.serverMode || 'self-hosted'})${methods ? ` · 支持 ${methods}` : ''}`;
-        if (Array.isArray(info?.authMethods) && !info.authMethods.includes('password')) {
-          form.authKind = 'token';
-        }
-      } catch (error) {
-        form.error = error?.message || '无法连接该 Wisle 服务器';
-      } finally {
-        form.probing = false;
-        renderCloudDock({ busy, onConnect });
-      }
+    probeBtn.addEventListener('click', () => {
+      void probeConfiguredServer({ onConnect });
     });
     serverRow.append(urlInput, probeBtn);
     formWrap.append(serverRow);
@@ -287,7 +309,14 @@ function renderSignedOutCard(card, { busy, onConnect }) {
     note.textContent = form.probeNote;
     formWrap.append(note);
   }
+}
 
+/**
+ * @param {HTMLFormElement} formWrap
+ * @param {boolean} busy
+ * @param {CloudDockHandlers['onConnect']} onConnect
+ */
+function appendCredentialInputs(formWrap, busy, onConnect) {
   const authTabs = document.createElement('div');
   authTabs.className = 'cloud-tabs';
   for (const [kind, label] of [['password', '账密登录'], ['token', 'Token 登录']]) {
@@ -337,6 +366,118 @@ function renderSignedOutCard(card, { busy, onConnect }) {
     tokenInput.addEventListener('input', () => { form.token = tokenInput.value; });
     formWrap.append(tokenInput);
   }
+}
+
+/**
+ * @param {string} origin
+ * @returns {Promise<{ accessToken: string, refreshToken: string, expiresAtMs: number | null, user: any, spaces: CloudSpaceSummary[], activeSpaceId: string }>}
+ */
+async function resolveInitialCredentials(origin) {
+  if (form.authKind !== 'password') {
+    return {
+      accessToken: form.token.trim(),
+      refreshToken: '',
+      expiresAtMs: null,
+      user: null,
+      spaces: [],
+      activeSpaceId: '',
+    };
+  }
+  const res = await loginWithPassword(origin, {
+    usernameOrEmail: form.usernameOrEmail,
+    password: form.password,
+  });
+  return {
+    accessToken: res.accessToken,
+    refreshToken: res.refreshToken || '',
+    expiresAtMs: Number.isFinite(res.expiresInSec) ? Date.now() + res.expiresInSec * 1000 : null,
+    user: res.user,
+    spaces: res.defaultSpace ? [res.defaultSpace] : [],
+    activeSpaceId: res.defaultSpace?.id || '',
+  };
+}
+
+/**
+ * @param {string} origin
+ * @param {Record<string, any> | null} info
+ */
+async function authenticateWithServer(origin, info) {
+  const authMethods = Array.isArray(info?.authMethods) ? info.authMethods : [];
+  if (form.authKind === 'password' && authMethods.length > 0 && !authMethods.includes('password')) {
+    form.authKind = 'token';
+    throw new Error('该服务器未开启账密登录（官方云请改用 Wisle Token 登录）');
+  }
+  const initial = await resolveInitialCredentials(origin);
+  const me = await loginWithToken(origin, initial.accessToken, { spaceId: initial.activeSpaceId });
+  const resolvedSpaces = me.spaces.length ? me.spaces : initial.spaces;
+  const resolvedActiveSpace = me.activeSpace?.id || initial.activeSpaceId || resolvedSpaces[0]?.id || '';
+  return {
+    serverOrigin: origin,
+    serverMode: info?.serverMode === 'official' ? 'official' : 'self-hosted',
+    serverDisplayName: info?.displayName || (origin === OFFICIAL_CLOUD_URL ? 'Wisle Cloud' : origin),
+    serverId: info?.serverId || '',
+    accessToken: initial.accessToken,
+    refreshToken: initial.refreshToken,
+    expiresAtMs: initial.expiresAtMs,
+    user: me.user || initial.user,
+    spaces: resolvedSpaces,
+    activeSpaceId: resolvedActiveSpace,
+  };
+}
+
+/** @param {CloudDockHandlers['onConnect']} onConnect */
+async function handleCloudLoginSubmit(onConnect) {
+  if (form.submitting) return;
+  form.submitting = true;
+  form.error = '';
+  renderCloudDock({ busy: true, onConnect });
+  try {
+    const origin = normalizeServerUrl(effectiveServerUrl());
+    const info = await fetchServerInfo(origin);
+    const sessionPatch = await authenticateWithServer(origin, info);
+    saveCloudSession(sessionPatch, localStorage);
+    form.password = '';
+    form.token = '';
+    form.expanded = false;
+    form.submitting = false;
+    renderCloudDock({ busy: false, onConnect });
+    await onConnect?.(sessionPatch.activeSpaceId);
+  } catch (error) {
+    form.submitting = false;
+    form.error = errorMessage(error, '云端登录失败');
+    renderCloudDock({ busy: false, onConnect });
+  }
+}
+
+/**
+ * @param {HTMLElement} card
+ * @param {CloudDockHandlers} handlers
+ */
+function renderSignedOutCard(card, { busy = false, onConnect }) {
+  const lead = document.createElement('div');
+  lead.className = 'cloud-meta';
+  lead.textContent = '支持官方云或自建 Wisle-Cloud，不经过本机电脑也能随时对话与审批。';
+  card.append(lead);
+
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'ghost-btn';
+  toggle.disabled = busy;
+  toggle.textContent = form.expanded ? '收起云端登录' : '登录 Wisle 云端空间';
+  toggle.setAttribute('aria-expanded', form.expanded ? 'true' : 'false');
+  toggle.addEventListener('click', () => {
+    form.expanded = !form.expanded;
+    form.error = '';
+    renderCloudDock({ busy, onConnect });
+  });
+  card.append(toggle);
+
+  if (!form.expanded) return;
+
+  const formWrap = document.createElement('form');
+  formWrap.className = 'cloud-form';
+  appendServerSelector(formWrap, busy, onConnect);
+  appendCredentialInputs(formWrap, busy, onConnect);
 
   if (form.error) {
     const errEl = document.createElement('p');
@@ -352,72 +493,9 @@ function renderSignedOutCard(card, { busy, onConnect }) {
   submitBtn.textContent = '登录并进入云端空间';
   buttonBusy(submitBtn, form.submitting, { label: '登录中…' });
 
-  formWrap.addEventListener('submit', async (event) => {
+  formWrap.addEventListener('submit', (event) => {
     event.preventDefault();
-    if (form.submitting) return;
-    form.submitting = true;
-    form.error = '';
-    renderCloudDock({ busy: true, onConnect });
-    try {
-      const origin = normalizeServerUrl(effectiveServerUrl());
-      const info = await fetchServerInfo(origin);
-      const authMethods = Array.isArray(info?.authMethods) ? info.authMethods : [];
-      if (form.authKind === 'password' && authMethods.length > 0 && !authMethods.includes('password')) {
-        form.authKind = 'token';
-        throw new Error('该服务器未开启账密登录（官方云请改用 Wisle Token 登录）');
-      }
-
-      let accessToken = '';
-      let refreshToken = '';
-      let expiresAtMs = null;
-      let user = null;
-      let spaces = [];
-      let activeSpaceId = '';
-
-      if (form.authKind === 'password') {
-        const res = await loginWithPassword(origin, {
-          usernameOrEmail: form.usernameOrEmail,
-          password: form.password,
-        });
-        accessToken = res.accessToken;
-        refreshToken = res.refreshToken || '';
-        expiresAtMs = Number.isFinite(res.expiresInSec) ? Date.now() + res.expiresInSec * 1000 : null;
-        user = res.user;
-        activeSpaceId = res.defaultSpace?.id || '';
-        spaces = res.defaultSpace ? [res.defaultSpace] : [];
-      } else {
-        accessToken = form.token.trim();
-      }
-
-      const me = await loginWithToken(origin, accessToken, { spaceId: activeSpaceId });
-      user = me.user || user;
-      spaces = me.spaces?.length ? me.spaces : spaces;
-      activeSpaceId = me.activeSpace?.id || activeSpaceId || spaces[0]?.id || '';
-
-      saveCloudSession({
-        serverOrigin: origin,
-        serverMode: info?.serverMode === 'official' ? 'official' : 'self-hosted',
-        serverDisplayName: info?.displayName || (origin === OFFICIAL_CLOUD_URL ? 'Wisle Cloud' : origin),
-        serverId: info?.serverId || '',
-        accessToken,
-        refreshToken,
-        expiresAtMs,
-        user,
-        spaces,
-        activeSpaceId,
-      }, localStorage);
-
-      form.password = '';
-      form.token = '';
-      form.expanded = false;
-      form.submitting = false;
-      renderCloudDock({ busy: false, onConnect });
-      await onConnect?.(activeSpaceId);
-    } catch (error) {
-      form.submitting = false;
-      form.error = error?.message || '云端登录失败';
-      renderCloudDock({ busy: false, onConnect });
-    }
+    void handleCloudLoginSubmit(onConnect);
   });
 
   formWrap.append(submitBtn);
@@ -425,15 +503,71 @@ function renderSignedOutCard(card, { busy, onConnect }) {
 }
 
 /**
+ * @param {HTMLElement} options
+ * @param {CloudSpaceSummary[]} spaces
+ * @param {string} activeSpaceId
+ * @param {((spaceId: string) => Promise<void> | void) | undefined} onSwitchSpace
+ */
+function appendCloudSpaceSwitcher(options, spaces, activeSpaceId, onSwitchSpace) {
+  if (!spaces.length) return;
+  const spaceGroup = document.createElement('div');
+  spaceGroup.className = 'group';
+  for (const space of spaces) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'sheet-item mode-row';
+    const active = space.id === activeSpaceId;
+    btn.setAttribute('aria-pressed', String(active));
+    const main = document.createElement('span');
+    main.className = 'sheet-item-main';
+    const title = document.createElement('span');
+    title.textContent = space.name;
+    const hint = document.createElement('span');
+    hint.className = 'sheet-hint';
+    hint.textContent = `${space.kind === 'team' ? '团队空间' : '个人空间'} · ${space.role || 'member'}`;
+    main.append(title, hint);
+    btn.append(main);
+    if (active) {
+      const mark = document.createElement('span');
+      mark.className = 'mode-current';
+      mark.textContent = '当前';
+      btn.append(mark);
+    }
+    btn.addEventListener('click', () => {
+      if (!active) void onSwitchSpace?.(space.id);
+    });
+    spaceGroup.append(btn);
+  }
+  options.append(sectionNode('切换云端空间', '切换后立即同步目标空间的会话与审批队列。', spaceGroup));
+}
+
+/**
+ * @param {Record<string, any>} cloud
+ * @param {CloudSessionState | null} session
+ */
+function buildCloudSummaryLabels(cloud, session) {
+  const userLabel = cloud.user?.displayName || cloud.user?.username || session?.user?.displayName || '已登录';
+  const serverLabel = cloud.serverDisplayName || cloud.serverOrigin || session?.serverOrigin || '';
+  const spaceLabel = cloud.spaceName || cloud.spaceId || '默认空间';
+  const statusLabel = [cloud.role || 'member', cloud.runtimeState || 'running'].filter(Boolean).join(' · ');
+  const spaces = Array.isArray(cloud.spaces) && cloud.spaces.length ? cloud.spaces : (session?.spaces || []);
+  return { userLabel, serverLabel, spaceLabel, statusLabel, spaces };
+}
+
+/**
  * Render Wisle Cloud space switcher and logout controls inside Settings -> 连接详情.
+ * @param {{
+ *   options: HTMLElement,
+ *   state: Record<string, any>,
+ *   onSwitchSpace?: (spaceId: string) => Promise<void> | void,
+ *   onDisconnect?: () => void,
+ *   onLogoutAccount?: () => void,
+ * }} params
  */
 export function renderCloudDetailsSection({ options, state, onSwitchSpace, onDisconnect, onLogoutAccount }) {
   const cloud = state.cloud;
   if (!cloud) return;
-  const session = loadCloudSession(localStorage);
-  const userLabel = cloud.user?.displayName || cloud.user?.username || session?.user?.displayName || '已登录';
-  const serverLabel = cloud.serverDisplayName || cloud.serverOrigin || session?.serverOrigin || '';
-  const spaces = cloud.spaces?.length ? cloud.spaces : (session?.spaces || []);
+  const { userLabel, serverLabel, spaceLabel, statusLabel, spaces } = buildCloudSummaryLabels(cloud, loadCloudSession(localStorage));
 
   options.append(sectionNode(
     'Wisle 账号与云空间',
@@ -441,42 +575,12 @@ export function renderCloudDetailsSection({ options, state, onSwitchSpace, onDis
     groupNode(
       hairRow('Wisle 账号', '', valueNode(userLabel)),
       hairRow('服务器', '', valueNode(serverLabel)),
-      hairRow('当前空间', '', valueNode(cloud.spaceName || cloud.spaceId || '默认空间')),
-      hairRow('权限 / 状态', '', valueNode([cloud.role || 'member', cloud.runtimeState || 'running'].filter(Boolean).join(' · '))),
+      hairRow('当前空间', '', valueNode(spaceLabel)),
+      hairRow('权限 / 状态', '', valueNode(statusLabel)),
     ),
   ));
 
-  if (spaces.length > 0) {
-    const spaceGroup = document.createElement('div');
-    spaceGroup.className = 'group';
-    for (const space of spaces) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'sheet-item mode-row';
-      const active = space.id === cloud.spaceId;
-      btn.setAttribute('aria-pressed', String(active));
-      const main = document.createElement('span');
-      main.className = 'sheet-item-main';
-      const title = document.createElement('span');
-      title.textContent = space.name;
-      const hint = document.createElement('span');
-      hint.className = 'sheet-hint';
-      hint.textContent = `${space.kind === 'team' ? '团队空间' : '个人空间'} · ${space.role || 'member'}`;
-      main.append(title, hint);
-      btn.append(main);
-      if (active) {
-        const mark = document.createElement('span');
-        mark.className = 'mode-current';
-        mark.textContent = '当前';
-        btn.append(mark);
-      }
-      btn.addEventListener('click', () => {
-        if (!active) void onSwitchSpace?.(space.id);
-      });
-      spaceGroup.append(btn);
-    }
-    options.append(sectionNode('切换云端空间', '切换后立即同步目标空间的会话与审批队列。', spaceGroup));
-  }
+  appendCloudSpaceSwitcher(options, spaces, cloud.spaceId, onSwitchSpace);
 
   const disconnectBtn = ghostButton('断开云端连接（保留登录）', () => onDisconnect?.());
   const logoutBtn = document.createElement('button');
@@ -491,8 +595,44 @@ export function renderCloudDetailsSection({ options, state, onSwitchSpace, onDis
 }
 
 /**
+ * @param {CloudGatewayClient} client
+ * @param {CloudSessionState} session
+ * @param {Record<string, any> | null} ack
+ * @param {string} targetSpaceId
+ * @param {string} defaultName
+ */
+function buildCloudPairedRecord(client, session, ack, targetSpaceId, defaultName) {
+  const resolvedSpaceId = ack?.spaceId || targetSpaceId;
+  if (resolvedSpaceId) setActiveCloudSpace(resolvedSpaceId, localStorage);
+  const matched = session.spaces.find((s) => s.id === resolvedSpaceId) || session.spaces[0] || null;
+  const resolvedName = matched?.name || defaultName;
+  return {
+    client,
+    serverId: `cloud:${session.serverId || session.serverOrigin}:${resolvedSpaceId || 'default'}`,
+    spaceId: resolvedSpaceId,
+    spaceName: resolvedName,
+    computerName: resolvedName,
+    serverOrigin: session.serverOrigin,
+    serverDisplayName: session.serverDisplayName || session.serverOrigin,
+    user: session.user,
+    spaces: session.spaces,
+    role: ack?.role || matched?.role || 'member',
+    runtimeState: ack?.runtimeState || 'running',
+    boundDeviceId: ack?.boundDeviceId || '',
+    transportMode: 'cloud',
+    getTransportMode: () => 'cloud',
+    refreshComputerName: () => resolvedName,
+    getAuthError: () => client.getAuthError(),
+  };
+}
+
+/**
  * Establish a `CloudGatewayClient` session from stored Wisle-Cloud credentials.
- * @param {{ spaceId?: string, signal?: AbortSignal, onSpaceSync?: (ack: any, client: CloudGatewayClient) => void }} [options]
+ * @param {{
+ *   spaceId?: string,
+ *   signal?: AbortSignal,
+ *   onSpaceSync?: (ack: Record<string, any>, client: CloudGatewayClient) => void,
+ * }} [options]
  */
 export async function openCloudPairedConnection({ spaceId = '', signal, onSpaceSync } = {}) {
   const session = loadCloudSession(localStorage);
@@ -515,9 +655,13 @@ export async function openCloudPairedConnection({ spaceId = '', signal, onSpaceS
     },
     onSpaceChanged: (ack) => onSpaceSync?.(ack, client),
   });
-  const closeOnAbort = () => { void client.close().catch(() => {}); };
+  const closeOnAbort = () => {
+    void client.close().catch(() => {
+      /* Abort signal already rejects or tears down the attempt; ignore duplicate close errors. */
+    });
+  };
   signal?.addEventListener('abort', closeOnAbort, { once: true });
-  let ack;
+  let ack = null;
   try {
     ack = await client.connect();
   } finally {
@@ -527,27 +671,5 @@ export async function openCloudPairedConnection({ spaceId = '', signal, onSpaceS
     await client.close();
     return null;
   }
-  const resolvedSpaceId = ack?.spaceId || targetSpaceId;
-  if (resolvedSpaceId) setActiveCloudSpace(resolvedSpaceId, localStorage);
-  const matched = session.spaces.find((s) => s.id === resolvedSpaceId) || spaceObj;
-  const resolvedName = matched?.name || spaceName;
-  return {
-    client,
-    serverId: `cloud:${session.serverId || session.serverOrigin}:${resolvedSpaceId || 'default'}`,
-    spaceId: resolvedSpaceId,
-    spaceName: resolvedName,
-    computerName: resolvedName,
-    serverOrigin: session.serverOrigin,
-    serverDisplayName: session.serverDisplayName || session.serverOrigin,
-    user: session.user,
-    spaces: session.spaces,
-    role: ack?.role || matched?.role || 'member',
-    runtimeState: ack?.runtimeState || 'running',
-    boundDeviceId: ack?.boundDeviceId || '',
-    transportMode: 'cloud',
-    getTransportMode: () => 'cloud',
-    refreshComputerName: () => resolvedName,
-    getAuthError: () => client.getAuthError(),
-  };
+  return buildCloudPairedRecord(client, session, ack, targetSpaceId, spaceName);
 }
-
