@@ -723,7 +723,7 @@ describe('Client Remote transport readiness', () => {
       const call = vi.fn<ConnectionHandle['rpc']['call']>()
       const rpc: {
         call: ConnectionHandle['rpc']['call']
-        open?: ConnectionHandle['rpc']['open']
+        open?: NonNullable<ConnectionHandle['rpc']['open']>
       } = { call }
       const generation = new GenerationHarness()
       const liveGen: { snapshot: ConnectionGeneration | undefined } = {
@@ -807,7 +807,7 @@ describe('Client Remote transport readiness', () => {
         // Reverse transition back to WebSocket carrier restarts RemoteStreamMuxClient cleanly.
         const thirdPending = iter.next()
         await vi.waitFor(() => { expect(cloudAbort).toBeDefined() })
-        rpc.open = undefined
+        Reflect.deleteProperty(rpc, 'open')
         start.mock.calls[0]![0].onReconnectRequested?.()
         await vi.waitFor(() => { expect(FakeWebSocket.sockets).toHaveLength(2) })
         cloudAbort?.()
