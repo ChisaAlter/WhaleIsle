@@ -237,3 +237,98 @@ it('opens download status while the original download action remains pending and
     statusDialog.resolve(undefined)
   }
 })
+
+it('renders only an icon without inline text across all visible update states and keeps full tooltip copy', async () => {
+  const states: Array<{
+    name: string
+    presentation: import('../src/types.ts').DesktopUpdatePresentation
+    zh: { label: string; detail: string | RegExp }
+    en: { label: string; detail: string | RegExp }
+  }> = [
+    {
+      name: 'available',
+      presentation: { phase: 'available', version: '1.0.1' },
+      zh: { label: zh['desktop.update.available'], detail: `${zh['desktop.update.available']}：1.0.1` },
+      en: { label: en['desktop.update.available'], detail: `${en['desktop.update.available']}: 1.0.1` },
+    },
+    {
+      name: 'checking',
+      presentation: { phase: 'checking', version: '1.0.1' },
+      zh: { label: zh['desktop.update.checking'], detail: `${zh['desktop.update.checking']}：1.0.1` },
+      en: { label: en['desktop.update.checking'], detail: `${en['desktop.update.checking']}: 1.0.1` },
+    },
+    {
+      name: 'downloading',
+      presentation: { phase: 'downloading', version: '1.0.1', percent: 58 },
+      zh: { label: '58%…', detail: /58%[\s\S]*1\.0\.1/ },
+      en: { label: '58%…', detail: /58%[\s\S]*1\.0\.1/ },
+    },
+    {
+      name: 'verifying',
+      presentation: { phase: 'verifying', version: '1.0.1' },
+      zh: { label: zh['desktop.update.verifying'], detail: `${zh['desktop.update.verifying']}：1.0.1` },
+      en: { label: en['desktop.update.verifying'], detail: `${en['desktop.update.verifying']}: 1.0.1` },
+    },
+    {
+      name: 'installing',
+      presentation: { phase: 'installing', version: '1.0.1' },
+      zh: { label: zh['desktop.update.installing'], detail: `${zh['desktop.update.installing']}：1.0.1` },
+      en: { label: en['desktop.update.installing'], detail: `${en['desktop.update.installing']}: 1.0.1` },
+    },
+    {
+      name: 'ready',
+      presentation: { phase: 'ready', version: '1.0.1' },
+      zh: { label: zh['desktop.update.ready'], detail: `${zh['desktop.update.ready']}：1.0.1` },
+      en: { label: en['desktop.update.ready'], detail: `${en['desktop.update.ready']}: 1.0.1` },
+    },
+    {
+      name: 'error',
+      presentation: { phase: 'error', version: '1.0.1', failure: 'download' },
+      zh: { label: zh['desktop.update.retry'], detail: zh['desktop.update.downloadFailed'] },
+      en: { label: en['desktop.update.retry'], detail: en['desktop.update.downloadFailed'] },
+    },
+    {
+      name: 'configurationError',
+      presentation: { phase: 'idle', configurationError: 'format' },
+      zh: { label: zh['desktop.channel.unavailable'], detail: zh['desktop.update.configuration.format'] },
+      en: { label: en['desktop.channel.unavailable'], detail: en['desktop.update.configuration.format'] },
+    },
+  ]
+
+  for (const [locale, dictionary] of [['zh', zh], ['en', en]] as const) {
+    const f = fixture()
+    try {
+      for (const item of states) {
+        await f.emit(item.presentation)
+        f.view.rerender(<f.Indicator dictionary={dictionary} />)
+        const expected = item[locale]
+        const button = screen.getByRole('button', { name: expected.label })
+        expect(button.textContent, `${locale}/${item.name} textContent`).toBe('')
+        expect(button.children).toHaveLength(1)
+        fireEvent.focus(button)
+        const tooltipText = (await screen.findByRole('tooltip')).textContent ?? ''
+        if (typeof expected.detail === 'string') {
+          expect(tooltipText, `${locale}/${item.name} tooltip`).toBe(expected.detail)
+        } else {
+          expect(tooltipText, `${locale}/${item.name} tooltip`).toMatch(expected.detail)
+        }
+      }
+    } finally {
+      f.view.unmount()
+      f.status.resolve({ phase: 'idle' })
+    }
+
+    const failedFixture = fixture()
+    try {
+      await act(async () => { failedFixture.status.reject(new Error('IPC unavailable')) })
+      failedFixture.view.rerender(<failedFixture.Indicator dictionary={dictionary} />)
+      const button = screen.getByRole('button', { name: dictionary['desktop.update.retry'] })
+      expect(button.textContent, `${locale}/failed textContent`).toBe('')
+      expect(button.children).toHaveLength(1)
+      fireEvent.focus(button)
+      expect((await screen.findByRole('tooltip')).textContent).toBe(dictionary['desktop.update.retry'])
+    } finally {
+      failedFixture.view.unmount()
+    }
+  }
+})
