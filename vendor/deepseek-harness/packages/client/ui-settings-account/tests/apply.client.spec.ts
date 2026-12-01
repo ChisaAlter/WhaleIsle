@@ -9,12 +9,19 @@ import type {
 } from '@deepseek-ai/dsh-deepseek-account/types'
 import type { QuotaNoticeOwnerProps } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { ThemeRuntime } from '@deepseek-ai/dsh-client-ui-theme/client'
-import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import { Config as OnboardingConfig } from '../src/index.ts'
 import { ChatSettingsSchema as ChatConfig } from '../../ui-chat/src/chat-settings.ts'
 import { DeveloperToolsSettingsSchema as SettingsConfig } from '../../ui-settings/src/developer-tools-settings.ts'
 import type { DesktopOnboardingInjected } from '../src/client/DesktopOnboardingEntry.tsx'
+import {
+  DeepSeekAccountGlobalOverlay,
+  type DeepSeekAccountGlobalOverlayInjected,
+} from '../src/client/DeepSeekAccountGlobalOverlay.tsx'
+import {
+  DeepSeekAccountModelsHeader,
+  type DeepSeekAccountModelsHeaderInjected,
+} from '../src/client/DeepSeekAccountModelsHeader.tsx'
 import type { AccountSectionInjected } from '../src/client/AccountSection.tsx'
 import { CONTACT_CONFIG_GLOBAL } from '../src/contact-config.ts'
 import { AccountPlatformHost } from '../src/client/AccountPlatformHost.tsx'
@@ -32,8 +39,16 @@ const view: AccountView = {
 const stored: AccountView = { ...view, status: 'credential-stored' }
 const profile: AccountDetails['profile'] = { status: 'ready', value: { id: 'account-user' as AccountUserId, name: 'User', contact: null } }
 function operations(c: TestClient): AccountSectionInjected {
-  const injected: object = c.ctx.slots.entries('settings.launcher')[0]!.inject!()
+  const injected: object = c.ctx.slots.entries('settings.models.sign-in')[0]!.inject!()
   return injected as AccountSectionInjected
+}
+/** Global DeepSeek runtime overlay registered in `shell.overlay`. */
+function runtimeOverlayEntry(c: TestClient) {
+  return c.ctx.slots.entries('shell.overlay').find(entry => entry.options.id === 'deepseek-account.runtime')
+}
+/** DeepSeek account billing/sign-in header registered in `settings.models.header`. */
+function modelsHeaderEntry(c: TestClient) {
+  return c.ctx.slots.entries('settings.models.header').find(entry => entry.options.id === 'deepseek-account')
 }
 /** The account take-over registered into the Chat-owned frame-wide quota notice chain. */
 function quotaNoticeEntry(c: TestClient) {
@@ -60,7 +75,11 @@ it('registers account sign-in in a plain browser without the Desktop-only surfac
   for (const reload of [false, true]) {
     if (reload) await c.reload(SELF)
     await c.mock.streams.opened('account/watch', reload ? 2 : 1)
-    expect(c.ctx.slots.entries('settings.launcher')).toHaveLength(1)
+    expect(c.ctx.slots.entries('settings.launcher')).toHaveLength(0)
+    expect(c.ctx.slots.entries('settings.notice')).toHaveLength(0)
+    expect(c.ctx.slots.entries('settings.section').some(entry => entry.options.id === 'account')).toBe(false)
+    expect(runtimeOverlayEntry(c)?.component).toBe(DeepSeekAccountGlobalOverlay)
+    expect(modelsHeaderEntry(c)?.component).toBe(DeepSeekAccountModelsHeader)
     expect(c.ctx.slots.entries('settings.models.sign-in')).toHaveLength(1)
     expect(quotaNoticeEntry(c)).toBeDefined()
     expect(platformHostEntry(c)).toBeUndefined()
@@ -69,12 +88,15 @@ it('registers account sign-in in a plain browser without the Desktop-only surfac
   }
 }, 60_000)
 
-it('registers account and sign-in UI through the DSHD shell preload', async ({ start, mock }) => {
+it('registers account and sign-in UI through the DSHD shell preload without taking over primary launcher slots', async ({ start, mock }) => {
   vi.stubGlobal('shell', { getConfig: vi.fn(), saveConfig: vi.fn() })
   const c = await start()
-  expect(c.ctx.slots.entries('settings.launcher')).toHaveLength(1)
+  expect(c.ctx.slots.entries('settings.launcher')).toHaveLength(0)
+  expect(c.ctx.slots.entries('settings.notice')).toHaveLength(0)
+  expect(c.ctx.slots.entries('settings.section').some(entry => entry.options.id === 'account')).toBe(false)
+  expect(runtimeOverlayEntry(c)).toBeDefined()
+  expect(modelsHeaderEntry(c)).toBeDefined()
   expect(c.ctx.slots.entries('settings.models.sign-in')).toHaveLength(1)
-  expect(c.ctx.slots.entries('settings.launcher.action').some(entry => entry.options.id === 'whalebridge')).toBe(false)
   expect(mock.log.streams().some(stream => stream.endpoint === 'account/watch')).toBe(true)
   expect(operations(c).hooks.account.getSnapshot().loginVisible).toBe(false)
 }, 60_000)
@@ -86,7 +108,9 @@ it('keeps Settings available without automatic onboarding when the desktop opts 
     if (reload) await c.reload(SELF)
     await c.flush()
     expect(c.ctx.slots.entries('shell.overlay').some(entry => entry.options.id === 'desktop-onboarding')).toBe(false)
-    expect(c.ctx.slots.entries('settings.launcher')).toHaveLength(1)
+    expect(c.ctx.slots.entries('settings.launcher')).toHaveLength(0)
+    expect(runtimeOverlayEntry(c)).toBeDefined()
+    expect(modelsHeaderEntry(c)).toBeDefined()
     expect(c.ctx.slots.entries('settings.models.sign-in')).toHaveLength(1)
     expect(mock.log.streams().some(stream => stream.endpoint === 'account/watch')).toBe(true)
   }
@@ -96,7 +120,9 @@ it('keeps Settings available without automatic onboarding when the desktop opts 
 it('treats a partial shell bridge as a browser account host', async ({ start, mock }) => {
   vi.stubGlobal('shell', { getConfig: vi.fn() })
   const c = await start()
-  expect(c.ctx.slots.entries('settings.launcher')).toHaveLength(1)
+  expect(c.ctx.slots.entries('settings.launcher')).toHaveLength(0)
+  expect(runtimeOverlayEntry(c)).toBeDefined()
+  expect(modelsHeaderEntry(c)).toBeDefined()
   expect(c.ctx.slots.entries('shell.overlay').some(entry => entry.options.id === 'desktop-onboarding')).toBe(false)
   expect(mock.log.streams().some(stream => stream.endpoint === 'account/watch')).toBe(true)
 }, 60_000)
@@ -105,6 +131,9 @@ withoutAccountAccess('opens no account stream and registers no account surface w
   const c = await start()
   expect(c.mock.streams.end('account/watch')).toBe(0)
   expect(c.ctx.slots.entries('settings.launcher')).toHaveLength(0)
+  expect(c.ctx.slots.entries('settings.notice')).toHaveLength(0)
+  expect(runtimeOverlayEntry(c)).toBeUndefined()
+  expect(modelsHeaderEntry(c)).toBeUndefined()
   expect(quotaNoticeEntry(c)).toBeUndefined()
   expect(c.ctx.slots.entries('settings.models.sign-in')).toHaveLength(0)
   expect(c.ctx.slots.entries('settings.section').some(entry => entry.options.id === 'account')).toBe(false)
@@ -158,9 +187,17 @@ it('shares account actions across seats, publishes dialog ownership, and opens c
   c.mock.remote.account.getProfile.mockResolvedValue(ok(profile))
   c.mock.streams.push('account/watch', { type: 'snapshot', state: stored })
   await vi.waitFor(() => { expect(actions.hooks.account.getSnapshot().details?.profile).toEqual(profile) })
-  const entry = c.ctx.slots.entries('settings.section').find(entry => entry.options.id === 'account')!
-  expect(entry.inject!()).toBe(actions)
-  expect(resolveSlotLabel(entry.options.label)).toBe('Account')
+  // Signed-in DeepSeek account lives in the Models header slot and never registers a primary `account` section.
+  expect(c.ctx.slots.entries('settings.section').some(entry => entry.options.id === 'account')).toBe(false)
+  const runtimeInjected = injectedOf(runtimeOverlayEntry(c)!) as DeepSeekAccountGlobalOverlayInjected
+  const headerInjected = injectedOf(modelsHeaderEntry(c)!) as DeepSeekAccountModelsHeaderInjected
+  expect(runtimeInjected.hooks.account).toBe(actions.hooks.account)
+  expect(headerInjected.hooks.account).toBe(actions.hooks.account)
+  const settingsNav = c.ctx.get('settingsNavigation' as never) as { open(sectionId?: string): void } | undefined
+  if (settingsNav !== undefined) {
+    runtimeInjected.openApiKeySettings()
+    expect(runtimeInjected.hooks.settingsNavigation.getSnapshot()).toEqual({ open: true, sectionId: 'models' })
+  }
   actions.contactUs()
   const support = new URL(String(open.mock.calls.at(-1)![0]))
   expect(support.searchParams.get('prefill_uid')).toBe('account-user')
@@ -183,7 +220,8 @@ it('shares account actions across seats, publishes dialog ownership, and opens c
   expect(signedOutAgain.searchParams.has('prefill_uid')).toBe(false)
   expect(signedOutAgain.searchParams.get('hide_uid')).toBe('1')
   await c.unload(SELF)
-  expect(c.ctx.slots.entries('settings.launcher')).toHaveLength(0)
+  expect(runtimeOverlayEntry(c)).toBeUndefined()
+  expect(modelsHeaderEntry(c)).toBeUndefined()
 }, 60_000)
 
 it('prefills the native device description from the Desktop bridge on every click', async ({ start }) => {
@@ -374,8 +412,9 @@ for (const desktop of [false, true]) it(`uses the browser or Desktop login carri
   await expect(actions.signOut()).rejects.toBe(failure.error)
 }, 60_000)
 
-it('opens a waiting Desktop sign-in in the system browser once per attempt', async ({ start, mock }) => {
-  const openExternal = vi.fn().mockRejectedValueOnce(new Error('browser unavailable')).mockResolvedValue(true)
+it('does not invoke shell.openExternal from the renderer when Desktop main owns browser authorization', async ({ start, mock }) => {
+  const openExternal = vi.fn().mockResolvedValue(true)
+  const windowOpen = vi.spyOn(window, 'open').mockReturnValue(null)
   vi.stubGlobal('shell', { getConfig: vi.fn(), saveConfig: vi.fn(), openExternal })
   const c = await start()
   const actions = operations(c)
@@ -388,18 +427,10 @@ it('opens a waiting Desktop sign-in in the system browser once per attempt', asy
   await actions.start()
   await c.mock.streams.opened('account/watch', 1)
   c.mock.streams.push('account/watch', { type: 'snapshot', state: waiting })
-  await vi.waitFor(() => { expect(openExternal).toHaveBeenCalledOnce() })
-  expect(openExternal).toHaveBeenCalledWith('https://platform.deepseek.com/dsh/authorize?state=example&theme=light')
-  const changed = vi.fn()
-  actions.hooks.account.subscribe(changed)
-  c.mock.streams.push('account/watch', { type: 'snapshot', state: waiting })
-  await vi.waitFor(() => { expect(changed).toHaveBeenCalledOnce() })
-  expect(openExternal).toHaveBeenCalledOnce()
+  await vi.waitFor(() => { expect(actions.hooks.account.getSnapshot().view).toEqual(waiting) })
   expect(actions.hooks.account.getSnapshot()).toMatchObject({ view: waiting, loginFailed: false })
-  c.mock.streams.push('account/watch', { type: 'snapshot', state: {
-    ...waiting, attempt: { ...waiting.attempt!, id: 'next-attempt' as SignInAttemptId },
-  } })
-  await vi.waitFor(() => { expect(openExternal).toHaveBeenCalledTimes(2) })
+  expect(openExternal).not.toHaveBeenCalled()
+  expect(windowOpen).not.toHaveBeenCalled()
 })
 
 it('navigates the preopened browser tab to the themed authorization page', async ({ start, mock }) => {

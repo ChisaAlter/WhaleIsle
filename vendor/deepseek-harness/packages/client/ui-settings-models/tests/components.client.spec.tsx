@@ -714,6 +714,24 @@ describe('ModelsSection', () => {
     const cards = cardSeatCalls(renderSlot)
     expect(cards).toContainEqual(['openai', true, true, 'llm-pi-ai'])
     expect(cards).toContainEqual(['deepseek-official', true, false, 'llm-deepseek'])
+    // The header seat renders once at the top before OAuth and provider rows.
+    expect(renderSlot.mock.calls.filter(call => call[0] === 'settings.models.header')).toEqual([
+      ['settings.models.header', {}],
+    ])
+    // The list-based extras seat dispatches alongside each card without entryKey exclusivity.
+    expect(
+      renderSlot.mock.calls
+        .filter(call => call[0] === 'settings.models.provider-card.extras')
+        .map(call => [
+          (call[1] as { provider: { provider: string } }).provider.provider,
+          (call[1] as { configured: boolean }).configured,
+          (call[1] as { keyConfigured: boolean }).keyConfigured,
+          call[2],
+        ]),
+    ).toEqual([
+      ['openai', true, true, undefined],
+      ['deepseek-official', true, false, undefined],
+    ])
     // The footer seat renders once below the rows and the add controls.
     expect(renderSlot.mock.calls.filter(call => call[0] === 'settings.models.footer')).toEqual([
       ['settings.models.footer', {}],
@@ -723,6 +741,11 @@ describe('ModelsSection', () => {
   it('dispatches the provider-card seat inside the first-run setup card', async () => {
     const { renderSlot } = await mountFirstRun()
     expect(cardSeatCalls(renderSlot)).toContainEqual(['deepseek-official', true, false, 'llm-deepseek'])
+    expect(
+      renderSlot.mock.calls
+        .filter(call => call[0] === 'settings.models.provider-card.extras')
+        .map(call => (call[1] as { provider: { provider: string } }).provider.provider),
+    ).toContain('deepseek-official')
   })
 
   it('dispatches the provider-card seat on the add-provider draft with its dormant row', async () => {
@@ -730,6 +753,14 @@ describe('ModelsSection', () => {
     renderSlot.mockClear()
     fireEvent.click(screen.getByRole('button', { name: en.add }))
     expect(cardSeatCalls(renderSlot)).toContainEqual(['anthropic', false, false, 'llm-pi-ai'])
+    expect(
+      renderSlot.mock.calls
+        .filter(call => call[0] === 'settings.models.provider-card.extras')
+        .map(call => [
+          (call[1] as { provider: { provider: string } }).provider.provider,
+          (call[1] as { configured: boolean }).configured,
+        ]),
+    ).toContainEqual(['anthropic', false])
   })
 
   it('derives the draft seat\'s key fact from the page\'s conventional reference', async () => {

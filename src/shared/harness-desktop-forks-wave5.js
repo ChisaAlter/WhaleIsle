@@ -1,0 +1,137 @@
+'use strict';
+
+/**
+ * Wave 5 upstream fork markers for dual-account UI decoupling and Models page extension slots.
+ * @type {Array<{ file: string, includes?: string[], excludes?: string[] }>}
+ */
+const WAVE5_FORK_FILE_MARKERS = [
+  // Models page list extension slots (`settings.models.header` & `settings.models.provider-card.extras`).
+  {
+    file: 'packages/client/ui-settings-models/src/client/slot-contract.ts',
+    includes: [
+      "'settings.models.header': { kind: 'list'; scope: 'root'; owner: ModelsHeaderOwnerProps }",
+      "'settings.models.provider-card.extras': { kind: 'list'; scope: 'root'; owner: ProviderCardExtrasOwnerProps }",
+      'export interface ModelsHeaderOwnerProps',
+      'oauthConfigured?: boolean',
+    ],
+  },
+  {
+    file: 'packages/client/ui-settings-models/src/client/index.ts',
+    includes: [
+      'ModelsHeaderOwnerProps',
+      "'settings.models.header': { kind: 'list', scope: 'root' }",
+      "'settings.models.provider-card.extras': { kind: 'list', scope: 'root' }",
+    ],
+  },
+  {
+    file: 'packages/client/ui-settings-models/src/client/ProviderOAuthControl.tsx',
+    includes: ['extras?: ReactNode', '{extras}'],
+  },
+  {
+    file: 'packages/client/ui-settings-models/src/client/ModelsSection.tsx',
+    includes: [
+      "'settings.models.header'",
+      "'settings.models.provider-card.extras'",
+      'providerCardOwnerProps',
+      'renderProviderCardSeats',
+    ],
+  },
+  {
+    file: 'packages/client/ui-settings-models/tests/apply.client.spec.ts',
+    includes: [
+      "expect(before.slots.spec('settings.models.header')).toMatchObject({ kind: 'list', scope: 'root' })",
+      "expect(before.slots.spec('settings.models.provider-card.extras')).toMatchObject({ kind: 'list', scope: 'root' })",
+    ],
+  },
+  {
+    file: 'packages/client/ui-settings-models/tests/components.client.spec.tsx',
+    includes: ["call[0] === 'settings.models.header'", "call[0] === 'settings.models.provider-card.extras'"],
+  },
+  {
+    file: 'packages/client/ui-settings-models/tests/provider-oauth.client.spec.tsx',
+    includes: ['models-header-slot', 'provider-extras-slot'],
+  },
+  // DeepSeek Account decoupling: yield `settings.launcher`, `settings.notice`, and `settings.section('account')`; mount runtime overlay & Models header.
+  {
+    file: 'packages/client/ui-settings-account/src/client/locales.ts',
+    includes: [
+      "deepSeekAccountTitle: 'DeepSeek Account'",
+      "deepSeekAccountTitle: 'DeepSeek 账号'",
+      "deepSeekAccountSearchBillingHint: '同时用于内置 DeepSeek 搜索与网页抓取计费'",
+    ],
+  },
+  {
+    file: 'packages/client/ui-settings-account/src/client/account-view-helpers.ts',
+    includes: ['isAttemptActive', 'selectBonusWallets', 'formatWalletAmounts', 'resolveAccountStatusText'],
+  },
+  {
+    file: 'packages/client/ui-settings-account/src/client/DeepSeekAccountGlobalOverlay.tsx',
+    includes: [
+      'export function DeepSeekAccountGlobalOverlay',
+      'SettingsNavigationState',
+      'useSettingsNavigation',
+      'modelSignInRequired',
+      'sessionExpired',
+      '<SignInDialog',
+      'openApiKeySettings',
+    ],
+  },
+  {
+    file: 'packages/client/ui-settings-account/src/client/DeepSeekAccountModelsHeader.tsx',
+    includes: [
+      'export function DeepSeekAccountModelsHeader',
+      'deepSeekAccountTitle',
+      'deepSeekAccountSearchBillingHint',
+      'openPlatformPage',
+      '<SignOutDialog',
+      'hasRunningAccountTasks',
+    ],
+  },
+  {
+    file: 'packages/client/ui-settings-account/src/client/DeepSeekAccountModelsHeader.module.css',
+    includes: ['.signedOutIdentity', '.balanceRow', '.amountItem', '.dangerButton:not(:disabled)'],
+  },
+  {
+    file: 'packages/client/ui-settings-account/src/client/index.ts',
+    includes: [
+      "id: 'deepseek-account.runtime'",
+      "id: 'deepseek-account'",
+      "'settings.models.header'",
+      'bindSettingsNavigation',
+    ],
+    excludes: [
+      "inject('settings.launcher'",
+      "inject('settings.notice'",
+      "id: 'account', order: -10",
+      'shell?.openExternal',
+      'settings.launcher.action',
+    ],
+  },
+  {
+    file: 'packages/client/ui-settings-account/tests/apply.client.spec.ts',
+    includes: [
+      'deepseek-account.runtime',
+      'does not invoke shell.openExternal from the renderer when Desktop main owns browser authorization',
+    ],
+  },
+  {
+    file: 'packages/client/ui-settings-account/tests/access-revocation.client.spec.ts',
+    includes: [
+      "'shell.overlay', 'settings.models.header', 'shell.quota-notice', 'settings.models.sign-in'",
+      'legacySurfaces()',
+    ],
+  },
+  {
+    file: 'packages/client/ui-settings-account/tests/global-overlay.client.spec.tsx',
+    includes: [
+      'DeepSeekAccountGlobalOverlay',
+      'renders SignInDialog when loginVisible outside onboarding and opens API key settings',
+    ],
+  },
+  {
+    file: 'packages/client/ui-settings-account/tests/models-header.client.spec.tsx',
+    includes: ['DeepSeekAccountModelsHeader', 'zh.deepSeekAccountSearchBillingHint'],
+  },
+];
+
+module.exports = { WAVE5_FORK_FILE_MARKERS };

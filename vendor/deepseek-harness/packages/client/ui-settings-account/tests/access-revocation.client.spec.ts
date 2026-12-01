@@ -92,22 +92,27 @@ it('withdraws every account surface and the account stream on revocation, and re
     },
   }
   const surfaces = (): Record<string, number | undefined> => Object.fromEntries(
-    ['settings.launcher', 'settings.notice', 'shell.quota-notice', 'settings.models.sign-in', 'settings.section'].map(name => [name, registered.get(name)]),
+    ['shell.overlay', 'settings.models.header', 'shell.quota-notice', 'settings.models.sign-in'].map(name => [name, registered.get(name)]),
+  )
+  const legacySurfaces = (): Record<string, number | undefined> => Object.fromEntries(
+    ['settings.launcher', 'settings.notice', 'settings.section'].map(name => [name, registered.get(name) ?? 0]),
   )
   try {
     apply(ctx as never)
     expect(new Set(guards.map(guard => guard.action))).toEqual(new Set(['account/watch']))
     grant(guards)
     await streams[0]!.accepted
-    expect(surfaces()).toEqual({ 'settings.launcher': 1, 'settings.notice': 1, 'shell.quota-notice': 1, 'settings.models.sign-in': 1, 'settings.section': 1 })
+    expect(surfaces()).toEqual({ 'shell.overlay': 1, 'settings.models.header': 1, 'shell.quota-notice': 1, 'settings.models.sign-in': 1 })
+    expect(legacySurfaces()).toEqual({ 'settings.launcher': 0, 'settings.notice': 0, 'settings.section': 0 })
 
     revoke(guards)
     expect(streams[0]!.signal.aborted).toBe(true)
-    expect(surfaces()).toEqual({ 'settings.launcher': 0, 'settings.notice': 0, 'shell.quota-notice': 0, 'settings.models.sign-in': 0, 'settings.section': 0 })
+    expect(surfaces()).toEqual({ 'shell.overlay': 0, 'settings.models.header': 0, 'shell.quota-notice': 0, 'settings.models.sign-in': 0 })
 
     grant(guards)
     await streams[1]!.accepted
-    expect(surfaces()).toEqual({ 'settings.launcher': 1, 'settings.notice': 1, 'shell.quota-notice': 1, 'settings.models.sign-in': 1, 'settings.section': 1 })
+    expect(surfaces()).toEqual({ 'shell.overlay': 1, 'settings.models.header': 1, 'shell.quota-notice': 1, 'settings.models.sign-in': 1 })
+    expect(legacySurfaces()).toEqual({ 'settings.launcher': 0, 'settings.notice': 0, 'settings.section': 0 })
   } finally {
     revoke(guards)
     for (const dispose of lifetime.reverse()) dispose()
@@ -138,7 +143,7 @@ it('drops reads a revoked grant started, and the next grant shows no account sec
         return () => { dispose?.() }
       },
       register: (entry: { readonly name: string; readonly inject?: () => AccountSectionInjected }) => {
-        if (entry.name === 'settings.launcher') operations = entry.inject?.()
+        if (entry.name === 'settings.models.sign-in') operations = entry.inject?.()
         registered.set(entry.name, (registered.get(entry.name) ?? 0) + 1)
         return () => { registered.set(entry.name, registered.get(entry.name)! - 1) }
       },
@@ -178,7 +183,8 @@ it('drops reads a revoked grant started, and the next grant shows no account sec
     grant(guards)
     firstFrames[0]!.release()
     await firstFrames[0]!.accepted
-    expect(registered.get('settings.section')).toBe(1)
+    expect(registered.get('settings.models.header')).toBe(1)
+    expect(registered.get('settings.section') ?? 0).toBe(0)
 
     // The profile read started under the first grant settles only after the revocation.
     revoke(guards)
@@ -188,10 +194,11 @@ it('drops reads a revoked grant started, and the next grant shows no account sec
     expect(operations!.hooks.account.getSnapshot().details).toBeUndefined()
 
     grant(guards)
-    expect(registered.get('settings.section')).toBe(0)
+    expect(registered.get('settings.models.header')).toBe(1)
     firstFrames[1]!.release()
     await firstFrames[1]!.accepted
-    expect(registered.get('settings.section')).toBe(1)
+    expect(operations!.hooks.account.getSnapshot().view).toEqual(signedIn)
+    expect(registered.get('settings.section') ?? 0).toBe(0)
   } finally {
     revoke(guards)
     for (const dispose of lifetime.reverse()) dispose()
@@ -232,7 +239,7 @@ function revocationHarness(scripts: StreamScript[]) {
         return () => { dispose?.() }
       },
       register: (entry: { readonly name: string; readonly inject?: () => AccountSectionInjected }) => {
-        if (entry.name === 'settings.launcher') operations = entry.inject?.()
+        if (entry.name === 'settings.models.sign-in') operations = entry.inject?.()
         registered.set(entry.name, (registered.get(entry.name) ?? 0) + 1)
         return () => { registered.set(entry.name, registered.get(entry.name)! - 1) }
       },
@@ -283,6 +290,7 @@ it('ignores a frame the stream delivered just before the revocation', async () =
     grant(b.guards)
     await new Promise(resolve => setTimeout(resolve, 0))
     expect(b.operations().hooks.account.getSnapshot().view).toBeUndefined()
+    expect(b.registered.get('settings.models.header') ?? 0).toBe(0)
     expect(b.registered.get('settings.section') ?? 0).toBe(0)
     expect(b.getProfile).not.toHaveBeenCalled()
     expect(b.getNotifications).not.toHaveBeenCalled()

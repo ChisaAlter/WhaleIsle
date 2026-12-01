@@ -33,6 +33,8 @@ export const en = {
   quotaTitle: 'No balance available',
   quotaDescription: 'Wisle cannot start a new task with this account when no balance is available. Would you like to top up? You can also top up later in Settings → Account.',
   quotaTopUp: 'Top up',
+  deepSeekAccountTitle: 'DeepSeek Account',
+  deepSeekAccountSearchBillingHint: 'Also used for built-in DeepSeek search and web fetch billing.',
 } as const
 /** Account locale keys. */
 export type AccountKey = keyof typeof en
@@ -68,6 +70,8 @@ export const zh: Record<AccountKey, string> = {
   quotaTitle: '当前无可用余额',
   quotaDescription: '没有可用额度时，Wisle 无法开始新的任务，是否前往充值？或者可以稍后前往 设置 → 账号与余额 进行充值。',
   quotaTopUp: '去充值',
+  deepSeekAccountTitle: 'DeepSeek 账号',
+  deepSeekAccountSearchBillingHint: '同时用于内置 DeepSeek 搜索与网页抓取计费',
 }
 
 /** Japanese copy, checked against the English keys. */
