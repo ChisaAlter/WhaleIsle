@@ -10,6 +10,7 @@ import { SignInDialog } from './SignInDialog.tsx'
 import { LogoutIcon } from './LogoutIcon.tsx'
 import { AccountAvatar } from './AccountAvatar.tsx'
 import type {} from './account-ui.ts'
+import { hasStoredDeepSeekCredential } from './account-session.ts'
 import css from './AccountMenu.module.css'
 
 /** Account launcher composed by the settings shell. */
@@ -35,7 +36,7 @@ export function AccountMenu({
   const account = useAccount(state => state)
   const colorScheme = useTheme(snapshot => snapshot.active.colorScheme)
   const launcherActions = useLauncherActions(rows => rows)
-  const signedIn = account.view?.status === 'credential-stored'
+  const signedIn = hasStoredDeepSeekCredential(account.view)
   const [signInNotice, setSignInNotice] = useState(0)
   useEffect(() => subscribeModelSignInRequired?.(() => { setSignInNotice(value => value + 1) }), [subscribeModelSignInRequired])
   const [expiryNotice, setExpiryNotice] = useState(false)
@@ -44,6 +45,7 @@ export function AccountMenu({
   const label = profile === undefined ? null : profile.status === 'ready'
     ? profile.value.name ?? profile.value.contact ?? t('signedIn') : t('signedIn')
   const [open, setOpen] = useState(false)
+  useEffect(() => { if (open) void refreshAccount() }, [open, refreshAccount])
   const [selectedAction, setSelectedAction] = useState<string | null>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   useEffect(() => {

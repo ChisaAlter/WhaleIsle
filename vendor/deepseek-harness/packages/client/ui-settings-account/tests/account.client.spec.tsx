@@ -243,6 +243,62 @@ it.each([en, zh])('offers settings, contact and sign-in from the signed-out acco
   expect(operations.contactUs).toHaveBeenCalledOnce()
 })
 
+it('refreshes the account when the menu opens, once per opening', async () => {
+  const operations = operationsOf({ status: 'signed-out', attempt: null })
+  const refreshAccount = vi.fn(() => Promise.resolve())
+  const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
+  const props: AccountMenuProps = {
+    renderSlot: () => null,
+    ...({} as GlobalStandardProps), ...operations, refreshAccount, wide: true, settingsOpen: false,
+    useAccount: selector => selector(operations.hooks.account.getSnapshot()),
+    useTheme: selector => selector(operations.hooks.theme.getSnapshot()),
+    openSettings: vi.fn(), openOnboarding: vi.fn(), t: key => en[key as AccountKey],
+  }
+  const view = render(<AccountMenu {...props} />)
+  expect(refreshAccount).not.toHaveBeenCalled()
+  const trigger = screen.getByRole('button', { name: en.menu })
+  fireEvent.click(trigger)
+  expect(refreshAccount).toHaveBeenCalledOnce()
+  view.rerender(<AccountMenu {...props} />)
+  expect(refreshAccount).toHaveBeenCalledOnce()
+  fireEvent.click(trigger)
+  fireEvent.click(trigger)
+  expect(refreshAccount).toHaveBeenCalledTimes(2)
+})
+
+it('switches the launcher from sign-in to the stored account profile and sign-out', async () => {
+  const operations = operationsOf({ status: 'signed-out', attempt: null })
+  const links = { usageUrl: 'http://localhost:8081/usage', topUpUrl: 'http://localhost:8081/top_up' }
+  let snapshot: AccountSnapshot = {
+    view: { status: 'signed-out', attempt: null, links }, details: undefined, avatar: undefined, failed: false,
+  }
+  const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
+  const props: AccountMenuProps = {
+    renderSlot: () => null,
+    ...({} as GlobalStandardProps), ...operations, wide: true, settingsOpen: false,
+    useAccount: selector => selector(snapshot),
+    useTheme: selector => selector(operations.hooks.theme.getSnapshot()),
+    openSettings: vi.fn(), openOnboarding: vi.fn(), t: key => en[key as AccountKey],
+  }
+  const view = render(<AccountMenu {...props} />)
+  const trigger = screen.getByRole('button', { name: en.menu })
+  expect(trigger.textContent).toBe(en.launcherLabel)
+  fireEvent.click(trigger)
+  expect(screen.getByRole('menuitem', { name: en.signIn })).toBeTruthy()
+  fireEvent.click(trigger)
+
+  snapshot = {
+    view: { status: 'credential-stored', attempt: null, links },
+    details: { profile: { status: 'ready', value: { id: null, name: 'Stored User', contact: null } } },
+    avatar: undefined, failed: false,
+  }
+  view.rerender(<AccountMenu {...props} />)
+  expect(trigger.textContent).toBe('Stored User')
+  fireEvent.click(trigger)
+  expect(screen.queryByRole('menuitem', { name: en.signIn })).toBeNull()
+  expect(screen.getByRole('menuitem', { name: en.signOut })).toBeTruthy()
+})
+
 it.each([true, false])('keeps the account inset local through sign-in changes with wide=%s', async (wide) => {
   const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
   let operations = operationsOf({ status: 'signed-out', attempt: null })

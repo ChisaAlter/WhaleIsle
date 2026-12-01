@@ -10,7 +10,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-api-remote-access/client'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
-import type { AccountUpdate, AccountDetails } from '@deepseek-ai/dsh-deepseek-account/types'
+import type { AccountUpdate, AccountDetails, AccountView } from '@deepseek-ai/dsh-deepseek-account/types'
 import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots'
 import type { OnboardingChange } from './onboarding-contract.ts'
 import type { PlatformBridge } from './PlatformOverlay.tsx'
@@ -33,6 +33,7 @@ import { DesktopOnboardingEntry, type DesktopOnboardingInjected } from './Deskto
 import { readOnboardingApiKeyPresence } from './onboarding-credentials.ts'
 import { refreshAfterReturn } from './account-refresh.ts'
 import { AccountAvatarLoader } from './account-avatar.ts'
+import { hasStoredDeepSeekCredential, sameAccountView } from './account-session.ts'
 export type { AccountSectionInjected, AccountSectionProps } from './AccountSection.tsx'
 export type { AccountMenuProps } from './AccountMenu.tsx'
 export type { AccountSnapshot } from './AccountSection.tsx'
@@ -73,10 +74,33 @@ export function apply(ctx: Context): void {
   let actionsVersion = -1
   let actionsRevision = -1
   let launcherActions: readonly AccountLauncherActionRow[] = []
-  const refresh = (): Promise<void> => {
-    if (snapshot.view?.status !== 'credential-stored') return Promise.resolve()
-    if (refreshing !== undefined) return refreshing
+  type RefreshMode = 'details' | 'full'
+  let refreshingMode: RefreshMode | undefined
+  const publishState = (view: AccountView, generation: number): void => {
+    if (generation !== revision || sameAccountView(snapshot.view, view)) return
+    const reset = snapshot.view?.status !== view.status || snapshot.failed
+    if (reset) avatar.reset()
+    publish({
+      ...snapshot, view, failed: false,
+      details: reset ? undefined : snapshot.details,
+      avatar: reset ? undefined : snapshot.avatar,
+    })
+    browser.update(view)
+    ctx.emit('account-ui/change', snapshot, reset)
+  }
+  const startRefresh = (mode: RefreshMode): Promise<void> => {
     const generation = revision
+    const readState = async (): Promise<void> => {
+      if (mode === 'details') return
+      let value: AccountView | null
+      try {
+        const result = await ctx.remote.account.getState()
+        if (!result.ok) throw new Error('account state failed')
+        value = result.value
+      } catch { value = null }
+      if (value === null) console.error('[deepseek-account] account read failed', { field: 'state' })
+      else publishState(value, generation)
+    }
     const read = async <K extends keyof AccountDetails>(field: K,
       query: () => Promise<AccountDetails[K] | null>) => {
       let value: AccountDetails[K] | null
@@ -85,22 +109,49 @@ export function apply(ctx: Context): void {
       if (value?.status === 'failed') console.error('[deepseek-account] account read failed', { field })
       if (generation === revision && value !== null) publish({ ...snapshot, details: { ...snapshot.details, [field]: value } })
     }
-    const request = Promise.all([
-      read('profile', async () => {
-        const result = await ctx.remote.account.getProfile(client(ctx.locale.getSnapshot().active))
-        if (!result.ok) throw new Error('account profile failed')
-        if (generation === revision && result.value?.status === 'ready') avatar.setUrl(result.value.value.avatarUrl)
-        return result.value
-      }),
-      read('balance', async () => {
-        const result = await ctx.remote.account.getBalance(client(ctx.locale.getSnapshot().active))
-        if (!result.ok) throw new Error('account balance failed')
-        return result.value
-      }),
-    ]).then(() => undefined)
+    const request = (async () => {
+      await readState()
+      if (!hasStoredDeepSeekCredential(snapshot.view)) return
+      await Promise.all([
+        read('profile', async () => {
+          const result = await ctx.remote.account.getProfile(client(ctx.locale.getSnapshot().active))
+          if (!result.ok) throw new Error('account profile failed')
+          if (generation === revision && result.value?.status === 'ready') avatar.setUrl(result.value.value.avatarUrl)
+          return result.value
+        }),
+        read('balance', async () => {
+          const result = await ctx.remote.account.getBalance(client(ctx.locale.getSnapshot().active))
+          if (!result.ok) throw new Error('account balance failed')
+          return result.value
+        }),
+      ])
+    })().then(() => undefined)
     refreshing = request
-    void request.finally(() => { if (refreshing === request) refreshing = undefined })
+    refreshingMode = mode
+    void request.finally(() => {
+      if (refreshing === request) {
+        refreshing = undefined
+        refreshingMode = undefined
+      }
+    })
     return request
+  }
+  const refresh = (mode: RefreshMode = 'details'): Promise<void> => {
+    if (refreshing !== undefined) {
+      if (refreshingMode === 'full' || mode === 'details') return refreshing
+      const pending = refreshing
+      const upgraded = pending.then(() => startRefresh('full'))
+      refreshing = upgraded
+      refreshingMode = 'full'
+      void upgraded.finally(() => {
+        if (refreshing === upgraded) {
+          refreshing = undefined
+          refreshingMode = undefined
+        }
+      })
+      return upgraded
+    }
+    return startRefresh(mode)
   }
   ctx.effect(() => () => { revision++ }, 'account: details request lifetime')
   // The account stream, and the reads it starts, follow access to this host's account state.
@@ -126,6 +177,7 @@ export function apply(ctx: Context): void {
       grant.ended = true
       revision++
       refreshing = undefined
+      refreshingMode = undefined
       avatar.reset()
       browser.dispose()
       const { loginFailed: _loginFailed, ...current } = snapshot
@@ -144,8 +196,9 @@ export function apply(ctx: Context): void {
         accountGeneration = frame.generation
         revision++
         refreshing = undefined
+        refreshingMode = undefined
         avatar.reset()
-        const initialize = view.status === 'credential-stored' && view.attempt?.phase === 'succeeded'
+        const initialize = hasStoredDeepSeekCredential(view) && view.attempt?.phase === 'succeeded'
           && snapshot.view?.attempt?.phase !== 'succeeded'
         publish({ ...snapshot, view, details: undefined, avatar: undefined, failed: false })
         browser.update(view)
@@ -187,7 +240,7 @@ export function apply(ctx: Context): void {
   // Extensions share explicit refreshes; profile and wallet reads remain coalesced.
   const refreshAccount = async (): Promise<void> => {
     avatar.retry()
-    await Promise.all([refresh(), ctx.parallel('account-ui/refresh')])
+    await Promise.all([refresh('full'), ctx.parallel('account-ui/refresh')])
   }
   /**
    * Narrow the shared channel to one surface's post-return read: only a viewer
@@ -370,7 +423,7 @@ export function apply(ctx: Context): void {
   ctx.remoteAccess.whenAccess('account/watch', () => ctx.slots.inject('settings.section', () => {
     let unregister: (() => void) | undefined
     const update = () => {
-      if (snapshot.view?.status === 'credential-stored') {
+      if (hasStoredDeepSeekCredential(snapshot.view)) {
         unregister ??= ctx.slots.register({
           name: 'settings.section', id: 'account', order: -10, label: () => t('nav'),
           locale: 'settings.account', inject: () => operations,

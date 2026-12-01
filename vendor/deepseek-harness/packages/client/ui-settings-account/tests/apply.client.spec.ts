@@ -35,6 +35,10 @@ function operations(c: TestClient): AccountSectionInjected {
   const injected: object = c.ctx.slots.entries('settings.launcher')[0]!.inject!()
   return injected as AccountSectionInjected
 }
+function pushAccount(c: TestClient, state: AccountView): void {
+  c.mock.remote.account.getState.mockResolvedValue(ok(state))
+  c.mock.streams.push('account/watch', { type: 'snapshot', state })
+}
 /** The account take-over registered into the Chat-owned frame-wide quota notice chain. */
 function quotaNoticeEntry(c: TestClient) {
   return c.ctx.slots.entries('shell.quota-notice').find(entry => entry.component === AccountQuotaNotice)
@@ -156,7 +160,7 @@ it('shares account actions across seats, publishes dialog ownership, and opens c
   expect(signedOut.searchParams.has('prefill_uid')).toBe(false)
   expect(signedOut.searchParams.get('hide_uid')).toBe('1')
   c.mock.remote.account.getProfile.mockResolvedValue(ok(profile))
-  c.mock.streams.push('account/watch', { type: 'snapshot', state: stored })
+  pushAccount(c, stored)
   await vi.waitFor(() => { expect(actions.hooks.account.getSnapshot().details?.profile).toEqual(profile) })
   const entry = c.ctx.slots.entries('settings.section').find(entry => entry.options.id === 'account')!
   expect(entry.inject!()).toBe(actions)
@@ -176,7 +180,7 @@ it('shares account actions across seats, publishes dialog ownership, and opens c
     expect(support.searchParams.has(`hide_${field}`)).toBe(false)
   }
   expect(support.searchParams.has('prefill_app_version')).toBe(false)
-  c.mock.streams.push('account/watch', { type: 'snapshot', state: view })
+  pushAccount(c, view)
   await vi.waitFor(() => { expect(actions.hooks.account.getSnapshot().view).toEqual(view) })
   actions.contactUs()
   const signedOutAgain = new URL(String(open.mock.calls.at(-1)![0]))
@@ -229,10 +233,10 @@ it('reports the account sampled by the click when a native read outlasts a sign-
   const c = await start()
   const actions = operations(c)
   c.mock.remote.account.getProfile.mockResolvedValue(ok(profile))
-  c.mock.streams.push('account/watch', { type: 'snapshot', state: stored })
+  pushAccount(c, stored)
   await vi.waitFor(() => { expect(actions.hooks.account.getSnapshot().details?.profile).toEqual(profile) })
   actions.contactUs()
-  c.mock.streams.push('account/watch', { type: 'snapshot', state: view })
+  pushAccount(c, view)
   await vi.waitFor(() => { expect(actions.hooks.account.getSnapshot().view).toEqual(view) })
   device.resolve('platform=darwin; os=15.0; app_arch=arm64; memory_gib=16.0')
   await vi.waitFor(() => { expect(open).toHaveBeenCalledOnce() })
@@ -252,7 +256,7 @@ it('publishes one avatar load and retries it through the shared Settings refresh
     status: 'ready', value: { id: 'account-user' as AccountUserId, name: 'User', contact: null, avatarUrl: 'https://example.test/avatar.png' },
   }
   c.mock.remote.account.getProfile.mockResolvedValue(ok(picture))
-  c.mock.streams.push('account/watch', { type: 'snapshot', state: stored })
+  pushAccount(c, stored)
   await vi.waitFor(() => { expect(images).toHaveLength(1) })
   images[0]!.dispatchEvent(new Event('error'))
   expect(actions.hooks.account.getSnapshot().avatar?.status).toBe('failed')
@@ -275,7 +279,7 @@ it('publishes one avatar load and retries it through the shared Settings refresh
   const successor = actions.hooks.account.getSnapshot().avatar!
   actions.avatarFailed(ready)
   expect(actions.hooks.account.getSnapshot().avatar).toBe(successor)
-  c.mock.streams.push('account/watch', { type: 'snapshot', state: view })
+  pushAccount(c, view)
   await vi.waitFor(() => { expect(actions.hooks.account.getSnapshot().view).toEqual(view) })
   expect(actions.hooks.account.getSnapshot().avatar).toBeUndefined()
   expect(images[3]!.getAttribute('src')).toBeNull()
@@ -291,7 +295,7 @@ it('keeps successful account refreshes silent and reports only failed reads', as
   await actions.refreshAccount()
   c.mock.remote.account.getProfile.mockResolvedValue(ok(profile))
   c.mock.remote.account.getBalance.mockResolvedValue(ok({ status: 'ready', value: [], bonusWallets: [] }))
-  c.mock.streams.push('account/watch', { type: 'snapshot', state: stored })
+  pushAccount(c, stored)
   await vi.waitFor(() => { expect(actions.hooks.account.getSnapshot().details?.profile).toEqual(profile) })
   await actions.refreshAccount()
   for (const spy of [output, info, log]) {
@@ -315,6 +319,27 @@ it('keeps successful account refreshes silent and reports only failed reads', as
   expect(JSON.stringify(output.mock.calls)).not.toContain('private-rpc-detail')
 }, 60_000)
 
+it('re-reads account state in a coalesced refresh and publishes a stored session the watch missed', async ({ start }) => {
+  vi.stubGlobal('dshDesktop', {})
+  const c = await start()
+  const actions = operations(c)
+  await vi.waitFor(() => { expect(actions.hooks.account.getSnapshot().view).toEqual(view) })
+  c.mock.remote.account.getState.mockResolvedValue(ok(stored))
+  c.mock.remote.account.getProfile.mockResolvedValue(ok(profile))
+  c.mock.remote.account.getBalance.mockResolvedValue(ok(null))
+
+  const first = actions.refreshAccount()
+  const second = actions.refreshAccount()
+  expect(c.mock.remote.account.getState).toHaveBeenCalledOnce()
+  await Promise.all([first, second])
+
+  expect(c.mock.remote.account.getState).toHaveBeenCalledOnce()
+  expect(actions.hooks.account.getSnapshot().view).toEqual(stored)
+  expect(actions.hooks.account.getSnapshot().details?.profile).toEqual(profile)
+  expect(c.mock.remote.account.getProfile).toHaveBeenCalledOnce()
+  expect(c.mock.remote.account.getBalance).toHaveBeenCalledOnce()
+}, 60_000)
+
 it('coalesces refreshes, publishes independent failures, and rejects stale responses after sign-out or unload', async ({ start }) => {
   vi.stubGlobal('dshDesktop', {})
   const c = await start()
@@ -322,7 +347,7 @@ it('coalesces refreshes, publishes independent failures, and rejects stale respo
   const pending = Promise.withResolvers<ReturnType<typeof ok<AccountDetails['profile'] | null>>>()
   c.mock.remote.account.getProfile.mockReturnValueOnce(pending.promise)
   c.mock.remote.account.getBalance.mockResolvedValueOnce({ ok: false, error: new RemoteError('gateway/internal', 'offline', {}) })
-  c.mock.streams.push('account/watch', { type: 'snapshot', state: stored })
+  pushAccount(c, stored)
   await vi.waitFor(() => { expect(c.mock.remote.account.getProfile).toHaveBeenCalledOnce() })
   // Two concurrent account refreshes share the one in-flight request, so the
   // second call adds no second read of the profile or the balance.
@@ -330,14 +355,14 @@ it('coalesces refreshes, publishes independent failures, and rejects stale respo
   const concurrently = actions.refreshAccount()
   expect(c.mock.remote.account.getProfile).toHaveBeenCalledOnce()
   expect(c.mock.remote.account.getBalance).toHaveBeenCalledOnce()
-  c.mock.streams.push('account/watch', { type: 'snapshot', state: view })
+  pushAccount(c, view)
   await vi.waitFor(() => { expect(actions.hooks.account.getSnapshot().view).toEqual(view) })
   pending.resolve(ok(profile))
   await Promise.all([a, concurrently])
   expect(actions.hooks.account.getSnapshot().details).toBeUndefined()
   c.mock.remote.account.getProfile.mockResolvedValueOnce({ ok: false, error: new RemoteError('gateway/internal', 'offline', {}) })
   c.mock.remote.account.getBalance.mockRejectedValueOnce(new Error('offline'))
-  c.mock.streams.push('account/watch', { type: 'snapshot', state: stored })
+  pushAccount(c, stored)
   await vi.waitFor(() => { expect(actions.hooks.account.getSnapshot().details).toEqual({ profile: { status: 'failed' }, balance: { status: 'failed' } }) })
   const pendingAgain = Promise.withResolvers<ReturnType<typeof ok<AccountDetails['profile'] | null>>>()
   c.mock.remote.account.getProfile.mockReturnValueOnce(pendingAgain.promise)
@@ -387,18 +412,16 @@ it('opens a waiting Desktop sign-in in the system browser once per attempt', asy
   mock.remote.account.startSignIn.mockResolvedValue(ok({ ...view, attempt: { id, phase: 'initializing' } }))
   await actions.start()
   await c.mock.streams.opened('account/watch', 1)
-  c.mock.streams.push('account/watch', { type: 'snapshot', state: waiting })
+  pushAccount(c, waiting)
   await vi.waitFor(() => { expect(openExternal).toHaveBeenCalledOnce() })
   expect(openExternal).toHaveBeenCalledWith('https://platform.deepseek.com/dsh/authorize?state=example&theme=light')
   const changed = vi.fn()
   actions.hooks.account.subscribe(changed)
-  c.mock.streams.push('account/watch', { type: 'snapshot', state: waiting })
+  pushAccount(c, waiting)
   await vi.waitFor(() => { expect(changed).toHaveBeenCalledOnce() })
   expect(openExternal).toHaveBeenCalledOnce()
   expect(actions.hooks.account.getSnapshot()).toMatchObject({ view: waiting, loginFailed: false })
-  c.mock.streams.push('account/watch', { type: 'snapshot', state: {
-    ...waiting, attempt: { ...waiting.attempt!, id: 'next-attempt' as SignInAttemptId },
-  } })
+  pushAccount(c, { ...waiting, attempt: { ...waiting.attempt!, id: 'next-attempt' as SignInAttemptId } })
   await vi.waitFor(() => { expect(openExternal).toHaveBeenCalledTimes(2) })
 })
 
@@ -412,7 +435,7 @@ it('navigates the preopened browser tab to the themed authorization page', async
   const attempt = { id: 'attempt' as SignInAttemptId, phase: 'waiting-browser' as const, authorizeUrl: 'https://platform.deepseek.com/dsh/authorize' }
   mock.remote.account.startSignIn.mockResolvedValue(ok({ ...view, attempt: { id: attempt.id, phase: 'initializing' } }))
   await actions.start()
-  c.mock.streams.push('account/watch', { type: 'snapshot', state: { ...view, attempt } })
+  pushAccount(c, { ...view, attempt })
   const theme = (c.ctx.get('theme') as ThemeRuntime).getTheme().active.colorScheme
   await vi.waitFor(() => { expect(replace).toHaveBeenCalledExactlyOnceWith(`${attempt.authorizeUrl}?theme=${theme}`) })
 }, 60_000)
@@ -462,7 +485,7 @@ it('re-reads the account when the shared host returns from top-up, and not from 
   c.mock.remote.account.getProfile.mockResolvedValue(ok(profile))
   c.mock.remote.account.getBalance.mockResolvedValue(ok(null))
   c.mock.remote.account.getNotifications.mockResolvedValue(ok({ nextPollAfterSeconds: 300, notifications: [] }))
-  c.mock.streams.push('account/watch', { type: 'snapshot', state: stored })
+  pushAccount(c, stored)
   await vi.waitFor(() => { expect(actions.hooks.account.getSnapshot().view).toEqual(stored) })
   // The account becoming active already ran one shared refresh; measure only the
   // reads each return triggers from here.
@@ -507,7 +530,7 @@ it('re-reads profile and balance but no bonus for the onboarding recharge return
   c.mock.remote.account.getProfile.mockResolvedValue(ok(profile))
   c.mock.remote.account.getBalance.mockResolvedValue(ok(null))
   c.mock.remote.account.getNotifications.mockResolvedValue(ok({ nextPollAfterSeconds: 300, notifications: [] }))
-  c.mock.streams.push('account/watch', { type: 'snapshot', state: stored })
+  pushAccount(c, stored)
   await vi.waitFor(() => { expect(actions.hooks.account.getSnapshot().view).toEqual(stored) })
   await vi.waitFor(() => { expect(c.mock.remote.account.getNotifications).toHaveBeenCalled() })
   await c.flush()
@@ -546,7 +569,7 @@ it('waits for an in-flight pre-return read before the post-top-up read', async (
   await c.reload(SELF)
   const actions = operations(c)
   const host = injectedOf(platformHostEntry(c)!) as AccountPlatformHostInjected
-  c.mock.streams.push('account/watch', { type: 'snapshot', state: stored })
+  pushAccount(c, stored)
   await vi.waitFor(() => { expect(actions.hooks.account.getSnapshot().view).toEqual(stored) })
   await vi.waitFor(() => { expect(c.mock.remote.account.getNotifications).toHaveBeenCalled() })
   await c.flush()
@@ -556,7 +579,7 @@ it('waits for an in-flight pre-return read before the post-top-up read', async (
   const pending = Promise.withResolvers<Awaited<ReturnType<typeof ok<AccountDetails['balance'] | null>>>>()
   c.mock.remote.account.getBalance.mockReturnValueOnce(pending.promise)
   try {
-    c.mock.streams.push('account/watch', { type: 'snapshot', state: stored })
+    pushAccount(c, stored)
     await vi.waitFor(() => { expect(c.mock.remote.account.getProfile).toHaveBeenCalledOnce() })
     // The baseline includes the frame's own notice read, which is not the return read.
     const bonusesBeforeReturn = c.mock.remote.account.getNotifications.mock.calls.length
@@ -613,7 +636,7 @@ it('samples the build version, language, and UTC offset for every account call',
   const actions = operations(c)
   const offset = vi.spyOn(Date.prototype, 'getTimezoneOffset').mockReturnValue(480)
   c.mock.remote.account.getNotifications.mockResolvedValue(ok(null))
-  c.mock.streams.push('account/watch', { type: 'snapshot', state: stored })
+  pushAccount(c, stored)
   await vi.waitFor(() => { expect(c.mock.remote.account.getNotifications).toHaveBeenCalledTimes(1) })
   expect(c.mock.remote.account.getNotifications).toHaveBeenLastCalledWith({
     version: '0.0.0-test', locale: 'en', timezoneOffsetSeconds: -28_800,

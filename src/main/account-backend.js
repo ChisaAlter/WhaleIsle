@@ -30,7 +30,7 @@ function accountView(value) {
     || !('phase' in attempt) || !['initializing', 'waiting-browser', 'exchanging', 'committing', 'succeeded', 'cancelled', 'expired', 'failed'].includes(String(attempt.phase))
     || ('authorizeUrl' in attempt && typeof attempt.authorizeUrl !== 'string')
     || ('expiresAt' in attempt && (typeof attempt.expiresAt !== 'number' || !Number.isFinite(attempt.expiresAt)))
-    || ('errorCode' in attempt && !['network', 'protocol', 'expired', 'storage'].includes(String(attempt.errorCode))))) {
+    || ('errorCode' in attempt && !['no-response', 'network', 'protocol', 'expired', 'storage'].includes(String(attempt.errorCode))))) {
     throw new Error('desktop account: invalid attempt');
   }
   if (attempt !== null && 'authorizeUrl' in attempt) {
@@ -106,8 +106,15 @@ function desktopAccountBackend(origin, invoke, cookies) {
                 return;
               }
               if (frame.streamId !== streamId) throw new Error('desktop account: unexpected stream');
-              if (frame.type === 'item') listener(accountView(frame.value));
-              else socket.close();
+              if (frame.type !== 'item') {
+                socket.close();
+                return;
+              }
+              const update = frame.value;
+              if (!update || typeof update !== 'object' || (update.type !== 'snapshot' && update.type !== 'credentials-changed')) {
+                throw new Error('desktop account: invalid account update');
+              }
+              listener(accountView(update.state));
             } catch {
               socket.close();
             }
