@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   android:
-    if: github.repository == 'ChisaAlter/WhaleIsle' && (!inputs.publish || github.ref == 'refs/heads/main')
+    if: github.repository == 'ChisaAlter/Wisle' && (!inputs.publish || github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:

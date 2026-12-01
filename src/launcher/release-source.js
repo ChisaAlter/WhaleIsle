@@ -15,7 +15,7 @@ const ROUTES = {
     label: 'GitHub',
     detail: '国外线路 · GitHub Releases 直连',
     verified: true,
-    apiBase: 'https://api.github.com/repos/ChisaAlter/WhaleIsle',
+    apiBase: 'https://api.github.com/repos/ChisaAlter/Wisle',
     page: update.RELEASES_PAGE,
   },
   cnb: {

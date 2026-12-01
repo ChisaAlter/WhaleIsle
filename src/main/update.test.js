@@ -294,7 +294,7 @@ test('GitHub rate limits explain recovery without masking permission errors or s
       'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(Math.ceil(Date.now() / 1000) + 1800),
     } });
   });
-  const url = 'https://api.github.com/repos/ChisaAlter/WhaleIsle/releases/latest';
+  const url = 'https://api.github.com/repos/ChisaAlter/Wisle/releases/latest';
   await assert.rejects(githubJson(url), error => {
     assert.equal(error.code, 'GITHUB_RATE_LIMIT');
     assert.match(error.message, /预计 .* 分钟后恢复/);

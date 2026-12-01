@@ -144,7 +144,7 @@ function isRedirectResponse(response) {
 }
 
 /**
- * Check whether the authenticated GitHub user has starred `ChisaAlter/WhaleIsle`.
+ * Check whether the authenticated GitHub user has starred `ChisaAlter/Wisle`.
  * @param {{
  *   fetchImpl?: typeof fetch,
  *   runCmd?: typeof defaultRunCmd,
@@ -189,7 +189,7 @@ async function checkStarStatus(deps = {}) {
 }
 
 /**
- * Star `ChisaAlter/WhaleIsle` using the highest-priority valid GitHub credential.
+ * Star `ChisaAlter/Wisle` using the highest-priority valid GitHub credential.
  * @param {{
  *   fetchImpl?: typeof fetch,
  *   runCmd?: typeof defaultRunCmd,

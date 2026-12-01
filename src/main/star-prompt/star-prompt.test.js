@@ -173,11 +173,11 @@ function createControllerHarness(overrides = {}) {
   };
 }
 
-test('github-star targets ChisaAlter/WhaleIsle and resolves credentials in priority order with deduplication', async () => {
+test('github-star targets ChisaAlter/Wisle and resolves credentials in priority order with deduplication', async () => {
   assert.equal(GITHUB_OWNER, 'ChisaAlter');
-  assert.equal(GITHUB_REPO, 'WhaleIsle');
-  assert.equal(REPO_URL, 'https://github.com/ChisaAlter/WhaleIsle');
-  assert.equal(STAR_API_URL, 'https://api.github.com/user/starred/ChisaAlter/WhaleIsle');
+  assert.equal(GITHUB_REPO, 'Wisle');
+  assert.equal(REPO_URL, 'https://github.com/ChisaAlter/Wisle');
+  assert.equal(STAR_API_URL, 'https://api.github.com/user/starred/ChisaAlter/Wisle');
 
   /** @type {Array<{ cmd: string, args: string[] }>} */
   const runCalls = [];

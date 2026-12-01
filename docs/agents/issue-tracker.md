@@ -1,7 +1,7 @@
 # Issue tracker: GitHub
 
-仓库：ChisaAlter/WhaleIsle。使用 gh CLI 读写 GitHub Issues，
-命令显式指定 --repo ChisaAlter/WhaleIsle。
+仓库：ChisaAlter/Wisle。使用 gh CLI 读写 GitHub Issues，
+命令显式指定 --repo ChisaAlter/Wisle。
 
 GitHub 是任务状态的记录位置。处理相关议题时，先读取最新内容，
 及时同步需求变化、实际进展、阻塞和完成结果，不维护重复本地台账。

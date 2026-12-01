@@ -20,7 +20,7 @@
 
 - Windows 窗口先提交图标、重启命令与产品名，再单独声明 AppUserModelID；不得合并为一次 `setAppDetails`，Electron 的原生实现会先写 ID 并过早触发任务栏刷新。
 - 侧栏头像复用 `assets/whale-head.png` 的透明图像，不显示方形底板。主商标字标统一为 18px 双色 `Wisle`（`W` 为主文字色、`isle` 为品牌蓝 `--dsw-alias-state-business-primary`，不并列中文名或旧版长名）；完整「BASED ON DEEPSEEK HARNESS」来源说明位于下一行且始终可读。
-- `appId`、仓库名（`ChisaAlter/WhaleIsle`）、npm 包名与数据目录路径保持稳定；新版发行安装包文件名统一为 `Wisle-Setup-*`、`Wisle-*-mac-*`、`Wisle-Launcher-Setup-*`、`Wisle-*-android.apk`、`Wisle-delta-*`，安装、进程探测与更新同时兼容旧版 `WhaleIsle`、`Whale Isle` 及 `Deepseek-Harness-Desktop` 的注册表、安装目录、可执行文件与发行资产。
+- `appId`、npm 包名与数据目录路径保持稳定；GitHub 仓库名已统一为 `ChisaAlter/Wisle`（CNB 镜像路径继续保持 `ayasealter/WhaleIsle`）；新版发行安装包文件名统一为 `Wisle-Setup-*`、`Wisle-*-mac-*`、`Wisle-Launcher-Setup-*`、`Wisle-*-android.apk`、`Wisle-delta-*`，安装、进程探测与更新同时兼容旧版 `WhaleIsle`、`Whale Isle` 及 `Deepseek-Harness-Desktop` 的注册表、安装目录、可执行文件与发行资产。
 - Windows 主窗和启动器在首次显示前声明既有 Shell 身份、同源图标、成对的产品名与重启命令。源码图标为真实 ICO，安装版为 EXE 内嵌图标；重启不携带会话、认证、调试或 QA 参数。Windows 原始 Electron 源码运行在通知 presenter 初始化前拒绝系统通知注册，安装版通知保持可用。
 - 安装版桌面启动前恢复旧通知生成的 `Electron.lnk`：固定当前用户开始菜单路径、正式 GUI AppID、普通文件、绝对 Electron EXE 目标、空参数及默认 index 0 图标必须全部匹配。原字节移到 userData 的唯一 `Electron.lnk.backup` 备份，不保留 `.lnk` 扩展名；仅在移动成功后异步通知 Shell 该旧开始菜单条目已删除（`SHCNE_DELETE`：旧路径，第二项 NULL；`SHCNF_PATHW | SHCNF_FLUSH`），不把备份路径登记为新入口——RENAME 会让 Shell 把该 AppID 的快捷方式关联延续到不再是 `.lnk` 的备份文件，首启任务栏解析为白色文档（候选 `36839675533` 单变量 A/B/A 证实）。原生回调最多等待 500ms，失败或超时仍保留备份并继续启动；期限只结束启动等待，不取消原生调用。FLUSH 只保证事件投递，不证明任务栏像素正确，首次冷启动另行验收。不碰用户固定项、其它快捷方式或全局缓存；不匹配、读失败或备份失败时保留原条目且不调用原生桥。
 - 收起态只保留头像作为左上角品牌标记；它仍是既有展开按钮，保留可访问名称、快捷键与焦点反馈。展开态右上角的收起按钮继续显示原面板图标，不放头像。桌面标题栏与普通 Web 侧栏使用同一收起态。
