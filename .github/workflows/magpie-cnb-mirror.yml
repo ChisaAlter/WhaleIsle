@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   mirror:
-    if: github.repository == 'ChisaAlter/WhaleIsle'
+    if: github.repository == 'ChisaAlter/Wisle'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

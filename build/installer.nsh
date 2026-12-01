@@ -209,8 +209,8 @@
   !define MUI_WELCOMEPAGE_TITLE_3LINES
   !define MUI_FINISHPAGE_TITLE_3LINES
   # Language-neutral link on the finish page (product home / releases).
-  !define MUI_FINISHPAGE_LINK "github.com/ChisaAlter/WhaleIsle"
-  !define MUI_FINISHPAGE_LINK_LOCATION "https://github.com/ChisaAlter/WhaleIsle"
+  !define MUI_FINISHPAGE_LINK "github.com/ChisaAlter/Wisle"
+  !define MUI_FINISHPAGE_LINK_LOCATION "https://github.com/ChisaAlter/Wisle"
   !insertmacro MUI_PAGE_WELCOME
 !macroend
 

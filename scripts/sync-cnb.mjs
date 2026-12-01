@@ -253,7 +253,7 @@ async function main() {
   await syncSource({ token, repo: mirrorRepo })
   console.log('CNB main and tags synchronized')
   if (process.env.MIRROR_RELEASE !== '1') return
-  const repo = process.env.GITHUB_REPOSITORY || 'ChisaAlter/WhaleIsle'
+  const repo = process.env.GITHUB_REPOSITORY || 'ChisaAlter/Wisle'
   if (!safeRepo.test(repo)) throw new Error('Invalid GitHub repository')
   const tag = process.env.RELEASE_TAG || ''
   if (tag && !stableTag.test(tag)) throw new Error('RELEASE_TAG must be a stable version tag')

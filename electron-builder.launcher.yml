@@ -39,7 +39,7 @@ electronLanguages:
 publish:
   - provider: github
     owner: ChisaAlter
-    repo: WhaleIsle
+    repo: Wisle
 
 win:
   icon: assets/icon.ico
