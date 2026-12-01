@@ -139,6 +139,38 @@ function installStarPrompt(state, dsh, { shellOverlays, updateCenterWindow }) {
 }
 
 /**
+ * Create main-package Wisle Cloud runtime and bind graceful shutdown on quit commit.
+ * @param {import('./app-shell-state').ShellState} state
+ * @param {import('./dsh').DshManager} dsh
+ * @param {{ taskProtection: any, presentNativeMessageBox?: (options: Record<string, any>) => Promise<any>, deepLinks?: any }} deps
+ */
+function installDesktopCloudRuntime(state, dsh, { taskProtection, presentNativeMessageBox, deepLinks }) {
+  const { createCloudRuntime } = require('./cloud/cloud-runtime');
+  state.cloudRuntime = createCloudRuntime({
+    userDataDir: app.getPath('userData'),
+    clientVersion: currentVersion(),
+    presentNativeMessageBox,
+    getAllowedProxyOrigin: () => getHarnessOrigin() || null,
+    isLauncherPackage,
+    deepLinkCoordinator: deepLinks,
+    log: (/** @type {string} */ line) => dsh.log(line, 'app'),
+  });
+  taskProtection.onCommitCleanup(() => state.cloudRuntime?.stop());
+}
+
+/**
+ * Start Wisle Cloud runtime asynchronously after the startup windows prepare.
+ * @param {import('./app-shell-state').ShellState} state
+ * @param {import('./dsh').DshManager} dsh
+ */
+function startDesktopCloudRuntime(state, dsh) {
+  if (!state.cloudRuntime || typeof state.cloudRuntime.start !== 'function') return;
+  void state.cloudRuntime.start().catch((/** @type {any} */ error) => {
+    dsh.log(`云账号运行时启动失败：${error?.message || String(error)}`, 'error');
+  });
+}
+
+/**
  * The `app.whenReady()` body extracted from index.js (#439 P3-4): legacy
  * shortcut migration, GPU/DSHD_HOME setup, pet and profile configuration, the
  * desktop install control channel, task-control peer, update center, IPC +
@@ -174,6 +206,8 @@ function installStarPrompt(state, dsh, { shellOverlays, updateCenterWindow }) {
  * @param {any} [deps.shellOverlays]
  * @param {(request: Record<string, any>) => Promise<any>} deps.confirmModelAction
  * @param {(request: Record<string, any>) => Promise<{ ok: boolean }>} deps.showDesktopSecret
+ * @param {(options: Record<string, any>) => Promise<any>} [deps.presentNativeMessageBox]
+ * @param {any} [deps.deepLinks]
  * @param {() => Record<string, any>} deps.welcomeClientMetadata
  * @param {() => string|undefined} deps.getWelcomeLocaleId
  */
@@ -204,6 +238,8 @@ async function runAppReady({
   shellOverlays,
   confirmModelAction,
   showDesktopSecret,
+  presentNativeMessageBox,
+  deepLinks,
   welcomeClientMetadata,
   getWelcomeLocaleId,
 }) {
@@ -423,11 +459,13 @@ async function runAppReady({
     state.updateCenter = createDesktopUpdateCenter(/** @type {any} */ ({
       app, loadConfig, saveConfig, taskProtection, log: (/** @type {string} */ line) => dsh.log(line, 'app'),
     }));
+    installDesktopCloudRuntime(state, dsh, { taskProtection, presentNativeMessageBox, deepLinks });
   }
   await yieldTurn();
   const { registerIpc } = require('./ipc');
   state.desktopResources = registerIpc(/** @type {any} */ ({
     updateCenter: state.updateCenter,
+    cloudRuntime: state.cloudRuntime,
     openUpdateCenter,
     dsh,
     harness,
@@ -608,6 +646,7 @@ async function runAppReady({
   await yieldTurn();
   const launcherWin = await prepareLauncher();
   bindLauncherClose(launcherWin);
+  startDesktopCloudRuntime(state, dsh);
   const startupOptions = { activate: !state.backgroundStartup };
   try {
     if (process.argv.includes('--dshd-from-launcher')) {

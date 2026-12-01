@@ -1,0 +1,81 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const EventEmitter = require('node:events');
+const { registerCloudIpc } = require('./cloud-ipc');
+
+test('registerCloudIpc mounts all 16 shell:cloud-* invoke channels and forwards state-changed events', async () => {
+  /** @type {Map<string, Function>} */
+  const handlers = new Map();
+  const emitter = new EventEmitter();
+  /** @type {Array<{ channel: string, payload: any }>} */
+  const sentEvents = [];
+  /** @type {Array<{ name: string, arg: any }>} */
+  const calls = [];
+
+  const mockRuntime = {
+    getState: async () => ({ signedIn: true }),
+    setServer: async (/** @type {any} */ arg) => { calls.push({ name: 'setServer', arg }); return { ok: 1 }; },
+    signInOAuth: async (/** @type {any} */ arg) => { calls.push({ name: 'signInOAuth', arg }); return { ok: 2 }; },
+    signInPassword: async (/** @type {any} */ arg) => { calls.push({ name: 'signInPassword', arg }); return { ok: 3 }; },
+    signOut: async () => { calls.push({ name: 'signOut', arg: null }); return { ok: 4 }; },
+    confirmForeignDevice: async (/** @type {any} */ arg) => { calls.push({ name: 'confirmForeignDevice', arg }); return { ok: 5 }; },
+    listDevices: async (/** @type {any} */ arg) => { calls.push({ name: 'listDevices', arg }); return { ok: 6 }; },
+    revokeDevice: async (/** @type {any} */ arg) => { calls.push({ name: 'revokeDevice', arg }); return { ok: 7 }; },
+    setTrustMode: async (/** @type {any} */ arg) => { calls.push({ name: 'setTrustMode', arg }); return { ok: 8 }; },
+    grantStanding: async (/** @type {any} */ arg) => { calls.push({ name: 'grantStanding', arg }); return { ok: 9 }; },
+    revokeStanding: async (/** @type {any} */ arg) => { calls.push({ name: 'revokeStanding', arg }); return { ok: 10 }; },
+    listSyncedCredentials: async (/** @type {any} */ arg) => { calls.push({ name: 'listSyncedCredentials', arg }); return { ok: 11 }; },
+    setCredentialSync: async (/** @type {any} */ arg) => { calls.push({ name: 'setCredentialSync', arg }); return { ok: 12 }; },
+    setModelRouting: async (/** @type {any} */ arg) => { calls.push({ name: 'setModelRouting', arg }); return { ok: 13 }; },
+    handoffToLocal: async (/** @type {any} */ arg) => { calls.push({ name: 'handoffToLocal', arg }); return { ok: 14 }; },
+    handoffToCloud: async (/** @type {any} */ arg) => { calls.push({ name: 'handoffToCloud', arg }); return { ok: 15 }; },
+    onStateChanged: (/** @type {(s: any) => void} */ fn) => {
+      emitter.on('state', fn);
+      return () => emitter.off('state', fn);
+    },
+  };
+
+  const unsubscribe = registerCloudIpc({
+    cloudRuntime: mockRuntime,
+    registerChannel: ({ channel, handler }) => handlers.set(channel, handler),
+    getHarnessWebContents: () => ({
+      isDestroyed: () => false,
+      send: (channel, payload) => sentEvents.push({ channel, payload }),
+    }),
+  });
+
+  const expectedChannels = [
+    'shell:cloud-get-state',
+    'shell:cloud-set-server',
+    'shell:cloud-sign-in-oauth',
+    'shell:cloud-sign-in-password',
+    'shell:cloud-sign-out',
+    'shell:cloud-confirm-foreign-device',
+    'shell:cloud-list-devices',
+    'shell:cloud-revoke-device',
+    'shell:cloud-set-trust-mode',
+    'shell:cloud-grant-standing',
+    'shell:cloud-revoke-standing',
+    'shell:cloud-credential-sync-list',
+    'shell:cloud-credential-sync-set',
+    'shell:cloud-credential-routing-set',
+    'shell:cloud-handoff-to-local',
+    'shell:cloud-handoff-to-cloud',
+  ];
+  assert.deepEqual(Array.from(handlers.keys()), expectedChannels);
+
+  assert.deepEqual(await handlers.get('shell:cloud-get-state')?.({}), { signedIn: true });
+  await handlers.get('shell:cloud-set-server')?.({}, { mode: 'official' });
+  await handlers.get('shell:cloud-sign-in-oauth')?.({}, undefined);
+  await handlers.get('shell:cloud-handoff-to-cloud')?.({}, { spaceId: 's', sessionId: 'c', sourceRepoPath: '/r' });
+  assert.equal(calls.length, 3);
+
+  emitter.emit('state', { signedIn: false });
+  assert.deepEqual(sentEvents, [{ channel: 'shell:cloud-state-changed', payload: { signedIn: false } }]);
+
+  unsubscribe();
+  emitter.emit('state', { signedIn: true });
+  assert.equal(sentEvents.length, 1);
+});

@@ -15,11 +15,23 @@ const { devToolsShortcutAllowed, attachDevToolsShortcut } = require('./devtools-
  * @param {import('./app-shell-state').ShellState} deps.state
  * @param {() => void} deps.showForeground
  * @param {(message: string) => void} deps.log
+ * @param {(url: string) => void} [deps.onDeepLinkUrl]
+ * @param {(argv: string[]) => void} [deps.onSecondInstanceArgv]
  */
-function registerAppEvents({ state, showForeground, log }) {
-  app.on('second-instance', (_event, commandLine) => {
+function registerAppEvents({ state, showForeground, log, onDeepLinkUrl, onSecondInstanceArgv }) {
+  app.on('second-instance', (/** @type {any} */ _event, /** @type {string[]} */ commandLine) => {
+    if (typeof onSecondInstanceArgv === 'function') {
+      onSecondInstanceArgv(commandLine);
+    }
     if (commandLine.includes('--background')) return;
     showForeground();
+  });
+
+  app.on('open-url', (/** @type {any} */ event, /** @type {string} */ rawUrl) => {
+    event.preventDefault();
+    if (typeof onDeepLinkUrl === 'function') {
+      onDeepLinkUrl(rawUrl);
+    }
   });
 
   // The pet overlay is a fullscreen transparent always-on-top window; a GPU

@@ -29,6 +29,7 @@ const { registerPreviewIpc } = require('./preview');
 const { registerPtyIpc } = require('./pty');
 const { IPC_ROLES, assertIpcSender } = require('./ipc-authorization');
 const { registerIpc: registerChannel } = require('./ipc-register');
+const { registerCloudIpc } = require('./cloud/cloud-ipc');
 
 const HARNESS_ONLY = [IPC_ROLES.HARNESS];
 // Boot page and harness may summon the launcher window; the launcher itself
@@ -89,6 +90,7 @@ function registerIpc({
   getStarPrompt = /** @type {(() => any) | any} */ (() => null),
   updateCenter = null, openUpdateCenter = () => {},
   onConfigChanged = /** @type {((next: Record<string, any>, patch?: Record<string, any>) => void) | undefined} */ (undefined),
+  cloudRuntime = null,
 }) {
   // Every channel mounts through the shared wrapper: the IPC contract
   // authorizes the sender roles and normalizes the argument list before the
@@ -615,6 +617,12 @@ function registerIpc({
     // Component teardown rides the protection commit point so a cancelled
     // quit prompt never leaves supervised services dead.
     onQuitCommit: (fn) => getTaskProtection().onCommitCleanup(fn),
+  });
+
+  registerCloudIpc({
+    cloudRuntime,
+    registerChannel,
+    getHarnessWebContents: () => getHarnessWebContents(getMainWindow()),
   });
 
   return { pty, preview, stopWorkspaceWatch, launcher };

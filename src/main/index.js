@@ -181,7 +181,29 @@ if (!gotLock) {
   console.error(`${PRODUCT_NAME} is already running. Quit the installed app before npm start (same appId single-instance lock).`);
   app.quit();
 } else {
-  registerAppEvents({ state, showForeground: windows.showForeground, log: message => dsh.log(message, 'app') });
+  const { isLauncherPackage } = require('../launcher/product');
+  const { createDeepLinkCoordinator } = require('./cloud/deep-link');
+  const deepLinks = createDeepLinkCoordinator({
+    isLauncherPackage,
+    log: message => dsh.log(message, 'app'),
+  });
+  if (!isLauncherPackage()) {
+    const path = require('node:path');
+    if ((/** @type {any} */ (process)).defaultApp && process.argv.length >= 2) {
+      app.setAsDefaultProtocolClient('wisle', process.execPath, [path.resolve(process.argv[1])]);
+    } else {
+      app.setAsDefaultProtocolClient('wisle');
+    }
+    deepLinks.enqueueArgv(process.argv);
+  }
+
+  registerAppEvents({
+    state,
+    showForeground: windows.showForeground,
+    log: message => dsh.log(message, 'app'),
+    onDeepLinkUrl: (/** @type {string} */ rawUrl) => deepLinks.enqueueUrl(rawUrl),
+    onSecondInstanceArgv: (/** @type {string[]} */ argv) => deepLinks.enqueueArgv(argv),
+  });
 
   app.setName(PRODUCT_NAME);
   app.setAppUserModelId('ai.deepseek.harness.gui');
@@ -215,6 +237,8 @@ if (!gotLock) {
       shellOverlays: dialogs.shellOverlays,
       confirmModelAction: dialogs.confirmModelAction,
       showDesktopSecret: dialogs.showDesktopSecret,
+      presentNativeMessageBox: (options) => dialogs.presentNativeMessageBox(dialogs.firstVisibleWindow(), options),
+      deepLinks,
       welcomeClientMetadata: account.welcomeClientMetadata,
       getWelcomeLocaleId: account.getWelcomeLocaleId,
     });

@@ -93,6 +93,14 @@
     "productName": "Wisle",
     "copyright": "MIT",
     "npmRebuild": false,
+    "protocols": [
+      {
+        "name": "Wisle Protocol",
+        "schemes": [
+          "wisle"
+        ]
+      }
+    ],
     "directories": {
       "output": "dist"
     },
@@ -171,7 +179,10 @@
           "dsh-shared/**",
           "dsh-pad/**",
           "dsh-deepseek-tools/**",
-          "!dsh-deepseek-tools/tests/**"
+          "!dsh-deepseek-tools/tests/**",
+          "dsh-cloud/**",
+          "!dsh-cloud/client-src/**",
+          "!dsh-cloud/**/*.test.*"
         ]
       },
       {

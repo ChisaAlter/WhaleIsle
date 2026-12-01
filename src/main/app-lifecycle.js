@@ -60,7 +60,11 @@ function createAppLifecycle({ state, dsh, harness, quitApp, openLauncher, confir
     shellWork: () => {
       const count = Number(state.desktopResources && state.desktopResources.pty && typeof state.desktopResources.pty.count === 'function'
         ? state.desktopResources.pty.count() : 0);
-      return count > 0 ? [{ kind: 'pty', id: 'desktop-pty', count }] : [];
+      const localItems = count > 0 ? [{ kind: 'pty', id: 'desktop-pty', count }] : [];
+      const cloudTasks = state.cloudRuntime && typeof state.cloudRuntime.activeShellWork === 'function'
+        ? state.cloudRuntime.activeShellWork()
+        : [];
+      return [...localItems, ...cloudTasks];
     },
     log: (message) => dsh.log(message, 'app'),
   });

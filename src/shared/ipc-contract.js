@@ -579,6 +579,25 @@ const IPC_CONTRACT = Object.freeze([
   { channel: 'shell:approval-popup-dismiss', kind: 'send', roles: [SURFACES.APPROVAL_POPUP],
     authorize: OWNED, validate: noArgs },
   { channel: 'shell:approval-popup-changed', kind: 'event', roles: [SURFACES.APPROVAL_POPUP] },
+
+  // --- Wisle Cloud runtime & handoff (harness) ----------------------------------------------
+  { channel: 'shell:cloud-get-state', kind: 'invoke', roles: HARNESS_ONLY, validate: noArgs },
+  { channel: 'shell:cloud-set-server', kind: 'invoke', roles: HARNESS_ONLY, validate: objectArg },
+  { channel: 'shell:cloud-sign-in-oauth', kind: 'invoke', roles: HARNESS_ONLY, validate: optionalObject },
+  { channel: 'shell:cloud-sign-in-password', kind: 'invoke', roles: HARNESS_ONLY, validate: objectArg },
+  { channel: 'shell:cloud-sign-out', kind: 'invoke', roles: HARNESS_ONLY, validate: noArgs },
+  { channel: 'shell:cloud-confirm-foreign-device', kind: 'invoke', roles: HARNESS_ONLY, validate: objectArg },
+  { channel: 'shell:cloud-list-devices', kind: 'invoke', roles: HARNESS_ONLY, validate: optionalObject },
+  { channel: 'shell:cloud-revoke-device', kind: 'invoke', roles: HARNESS_ONLY, validate: objectArg },
+  { channel: 'shell:cloud-set-trust-mode', kind: 'invoke', roles: HARNESS_ONLY, validate: objectArg },
+  { channel: 'shell:cloud-grant-standing', kind: 'invoke', roles: HARNESS_ONLY, validate: objectArg },
+  { channel: 'shell:cloud-revoke-standing', kind: 'invoke', roles: HARNESS_ONLY, validate: objectArg },
+  { channel: 'shell:cloud-credential-sync-list', kind: 'invoke', roles: HARNESS_ONLY, validate: optionalObject },
+  { channel: 'shell:cloud-credential-sync-set', kind: 'invoke', roles: HARNESS_ONLY, validate: objectArg },
+  { channel: 'shell:cloud-credential-routing-set', kind: 'invoke', roles: HARNESS_ONLY, validate: objectArg },
+  { channel: 'shell:cloud-handoff-to-local', kind: 'invoke', roles: HARNESS_ONLY, validate: objectArg },
+  { channel: 'shell:cloud-handoff-to-cloud', kind: 'invoke', roles: HARNESS_ONLY, validate: objectArg },
+  { channel: 'shell:cloud-state-changed', kind: 'event', roles: HARNESS_ONLY },
 ]);
 
 module.exports = {
