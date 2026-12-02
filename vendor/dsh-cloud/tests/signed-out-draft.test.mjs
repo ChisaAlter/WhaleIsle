@@ -142,7 +142,7 @@ async function loadClient(h) {
   return loaded.factory((spec) => (spec === 'react' ? h.reactMock : h.primitivesMock));
 }
 
-test('CloudAccountSignedOut defaults to self-hosted without cloud.wisle.ai and tests server connection', async () => {
+test('CloudAccountSection opens Private Server modal for self-hosted URL & connection test', async () => {
   const h = createHarness({
     signedIn: false,
     officialAvailable: false,
@@ -159,6 +159,11 @@ test('CloudAccountSignedOut defaults to self-hosted without cloud.wisle.ai and t
 
   let tree = h.render(AccountSection, { t });
   assert.equal(h.textOf(tree).includes('cloud.wisle.ai'), false);
+  // Main card keeps clean without inline server input until Private Server modal is opened
+  assert.equal(h.findAll(tree, (n) => n.type === 'input').length, 0);
+
+  h.findAll(tree, (n) => n.props['data-cloud-action'] === 'open-server-modal')[0].props.onClick();
+  tree = h.render(AccountSection, { t });
   assert.equal(h.findAll(tree, (n) => n.type === 'button' && h.textOf(n) === '官方云').length, 0);
 
   const originInput = h.findAll(tree, (n) => n.type === 'input' && n.props['aria-label'] === '服务器地址')[0];
@@ -179,13 +184,14 @@ test('CloudAccountSignedOut defaults to self-hosted without cloud.wisle.ai and t
   store.dispose();
 });
 
-test('CloudAccountSignedOut switches cleanly to self-hosted draft when officialAvailable=true and supports cancelSignIn', async () => {
+test('CloudAccountSection renders waiting OAuth open-auth/cancel controls and switches cleanly to self-hosted draft in modal', async () => {
   const h = createHarness({
     signedIn: false,
     officialAvailable: true,
     signInPending: true,
+    authorizeUrl: 'https://whaleisle.net/login?state=test',
     serverMode: 'official',
-    serverOrigin: 'https://official.wisle.test',
+    serverOrigin: 'https://whaleisle.net',
     spaces: [],
     deviceState: { state: 'unpaired', canConnect: false },
   });
@@ -195,13 +201,17 @@ test('CloudAccountSignedOut switches cleanly to self-hosted draft when officialA
   const AccountSection = mod.createCloudAccountSection({ cloudStore: store, useCloudState: () => store.getSnapshot() });
   const t = (k, v) => translateCloud('zh', k, v);
 
-  // 1) Initial render has segmented official/self-hosted toggle and pending OAuth cancel bar
+  // 1) Initial render shows symmetrical waiting state (open-auth + cancel-oauth)
   let tree = h.render(AccountSection, { t });
+  assert.ok(h.findAll(tree, (n) => n.props['data-wisle-action'] === 'open-auth')[0]);
   const cancelBtn = h.findAll(tree, (n) => n.props['data-cloud-action'] === 'cancel-oauth')[0];
   assert.ok(cancelBtn);
   await cancelBtn.props.onClick();
   assert.equal(h.calls.some((c) => c[0] === 'cancelSignIn'), true);
 
+  // Open Private Server modal to configure self-hosted server draft
+  tree = h.render(AccountSection, { t });
+  h.findAll(tree, (n) => n.props['data-cloud-action'] === 'open-server-modal')[0].props.onClick();
   tree = h.render(AccountSection, { t });
   const selfBtn = h.findAll(tree, (n) => n.type === 'button' && h.textOf(n) === '自建服务器')[0];
   assert.ok(selfBtn);

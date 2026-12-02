@@ -20,19 +20,33 @@ const DEFAULT_DEEP_LINK_REDIRECT_URI = 'wisle://auth/callback';
 const MAX_CONSUMED_STATE_DIGESTS = 256;
 const ACCEPTED_LOOPBACK_PATHS = new Set(['/auth/callback', '/callback']);
 
+const CALLBACK_PAGE_STYLE = [
+  '*{box-sizing:border-box}',
+  'body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;',
+  'background:radial-gradient(circle at 20% 0%,rgba(37,99,235,.28),transparent 52%),#060911;',
+  'color:#f8fafc;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}',
+  'main{width:100%;max-width:420px;padding:30px;border-radius:18px;background:rgba(15,23,42,.82);',
+  'border:1px solid rgba(148,163,184,.2);box-shadow:0 24px 60px rgba(2,6,23,.55);text-align:center}',
+  '.badge{width:52px;height:52px;margin:0 auto 16px;border-radius:50%;display:flex;align-items:center;justify-content:center;',
+  'font-size:24px;font-weight:700}',
+  '.ok{background:rgba(52,211,153,.14);color:#34d399;border:1px solid rgba(52,211,153,.35)}',
+  '.err{background:rgba(248,113,113,.14);color:#f87171;border:1px solid rgba(248,113,113,.35)}',
+  'h1{margin:0 0 8px;font-size:20px;font-weight:700}p{margin:0;font-size:14px;line-height:1.6;color:#94a3b8}',
+].join('');
+
 const SUCCESS_HTML = [
   '<!doctype html>',
   '<html lang="zh-CN">',
-  '<head><meta charset="utf-8"><title>Wisle 登录完成</title></head>',
-  '<body><main><h1>Wisle 授权已完成</h1><p>您可以关闭此标签页并返回 Wisle 桌面端。</p></main></body>',
+  `<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>鲸屿账号授权完成</title><style>${CALLBACK_PAGE_STYLE}</style></head>`,
+  '<body><main><div class="badge ok">✓</div><h1>Wisle 授权已完成</h1><p>凭证已安全回传至 Wisle 桌面端，您可以关闭此页面并返回应用。</p></main></body>',
   '</html>',
 ].join('');
 
 const ERROR_HTML = [
   '<!doctype html>',
   '<html lang="zh-CN">',
-  '<head><meta charset="utf-8"><title>Wisle 登录失败</title></head>',
-  '<body><main><h1>Wisle 授权未完成</h1><p>请返回 Wisle 桌面端查看详情并重试。</p></main></body>',
+  `<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>鲸屿账号授权未完成</title><style>${CALLBACK_PAGE_STYLE}</style></head>`,
+  '<body><main><div class="badge err">!</div><h1>授权未完成</h1><p>授权流程已取消或校验未通过，请返回 Wisle 桌面端查看详情并重试。</p></main></body>',
   '</html>',
 ].join('');
 
@@ -451,6 +465,7 @@ function createOAuthPkceManager(options = {}) {
    *   redirectUri?: string,
    *   enableLoopback?: boolean,
    *   ttlMs?: number,
+   *   onFlowReady?: (flow: OAuthPkceFlowHandle) => void,
    * }} flowOptions
    * @returns {Promise<OAuthPkceFlowHandle>}
    */
@@ -656,11 +671,19 @@ function createOAuthPkceManager(options = {}) {
    *   redirectUri?: string,
    *   enableLoopback?: boolean,
    *   ttlMs?: number,
+   *   onFlowReady?: (flow: OAuthPkceFlowHandle) => void,
    * }} flowOptions
    * @returns {Promise<{ tokens: Record<string, any>, callback: OAuthCallbackResult }>}
    */
   async function authenticateWithBrowser(flowOptions) {
     const flow = await startFlow(flowOptions);
+    if (typeof flowOptions.onFlowReady === 'function') {
+      try {
+        flowOptions.onFlowReady(flow);
+      } catch {
+        // Observer errors must not block login.
+      }
+    }
     try {
       const opened = await openExternal(flow.authorizationUrl);
       if (!opened) {

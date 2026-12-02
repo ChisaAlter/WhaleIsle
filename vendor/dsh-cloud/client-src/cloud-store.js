@@ -228,6 +228,7 @@ export function createEmptyCloudState() {
     loaded: false,
     signedIn: false,
     signInPending: false,
+    authorizeUrl: null,
     officialAvailable: false,
     serverOrigin: '',
     serverMode: 'self-hosted',
@@ -417,12 +418,18 @@ function mergeCloudState(prev, raw) {
   const signedIn = Boolean(src.signedIn);
   const fallbackArr = (val, keep) => (Array.isArray(val) ? val : keep);
   const proxyRaw = typeof src.proxyBaseUrl === 'string' ? src.proxyBaseUrl.trim() : '';
+  const nextSignInPending = typeof src.signInPending === 'boolean' ? src.signInPending : (signedIn ? false : prev.signInPending);
   const next = {
     ...prev,
     available: true,
     loaded: true,
     signedIn,
-    signInPending: typeof src.signInPending === 'boolean' ? src.signInPending : (signedIn ? false : prev.signInPending),
+    signInPending: nextSignInPending,
+    authorizeUrl: nextSignInPending
+      ? (typeof src.authorizeUrl === 'string' && src.authorizeUrl.trim()
+        ? src.authorizeUrl.trim()
+        : (src.authorizeUrl === null ? null : prev.authorizeUrl))
+      : null,
     officialAvailable: typeof src.officialAvailable === 'boolean' ? src.officialAvailable : prev.officialAvailable,
     serverOrigin: typeof src.serverOrigin === 'string' ? src.serverOrigin : prev.serverOrigin,
     serverMode: pickServerMode(src, prev.serverMode),
@@ -657,12 +664,23 @@ export function createCloudStore(options = {}) {
     listAuthProviders,
     signInOAuth: (opts) => runBridgeCall('signInOAuth', opts ? [opts] : []),
     cancelSignIn: async () => {
-      setState((prev) => ({ ...prev, busy: false, signInPending: false, error: '' }));
+      setState((prev) => ({ ...prev, busy: false, signInPending: false, authorizeUrl: null, error: '' }));
       if (bridge && typeof bridge.cancelSignIn === 'function') {
         await bridge.cancelSignIn().catch(() => null);
       }
       await refreshDetails();
       return { ok: true };
+    },
+    openExternalUrl: (rawUrl) => {
+      if (typeof rawUrl !== 'string') return;
+      const target = rawUrl.trim();
+      if (!/^https?:\/\//i.test(target)) return;
+      const win = typeof globalThis !== 'undefined' ? /** @type {any} */ (globalThis).window || globalThis : null;
+      if (typeof win?.shell?.openExternal === 'function') {
+        void win.shell.openExternal(target).catch(() => {});
+        return;
+      }
+      win?.open?.(target, '_blank', 'noopener,noreferrer');
     },
     signInExternalOAuth: (payload) => runBridgeCall('signInExternalOAuth', [payload]),
     signInPassword: (payload) => runBridgeCall('signInPassword', [payload]),

@@ -115,32 +115,16 @@ function buildLauncherMenuItems({ actions, locale, settingsShortcut, hasCloudBri
     return [settingsItem, ...actionItems];
   }
 
-  const accountItems = [
+  return [
+    settingsItem,
+    ...actionItems,
     { type: 'separator', id: 'sep-account' },
     {
       id: 'account-open',
-      label: anySignedIn ? t('launcher.accountManage') : t('launcher.accountSignIn'),
+      label: t('launcher.accountManage'),
       icon: h(IconUserOutlineRegular, { size: 14 }),
     },
   ];
-  if (cloudState.signedIn) {
-    accountItems.push({
-      id: 'signout-wisle',
-      label: t('launcher.signOutWisle'),
-      icon: h(IconUserOutlineRegular, { size: 14 }),
-      disabled: Boolean(cloudState.busy),
-    });
-  }
-  if (deepseekState.signedIn) {
-    accountItems.push({
-      id: 'signout-deepseek',
-      label: t('launcher.signOutDeepSeek'),
-      icon: h(IconUserOutlineRegular, { size: 14 }),
-      disabled: Boolean(deepseekState.busy),
-    });
-  }
-
-  return [settingsItem, ...actionItems, ...accountItems];
 }
 
 /**
@@ -318,10 +302,6 @@ export function createCloudLauncher({
         openSettings('account');
       } else if (typeof id === 'string' && id.startsWith('action:')) {
         setSelectedAction(id.slice('action:'.length));
-      } else if (id === 'signout-wisle') {
-        void cloudStore.signOut();
-      } else if (id === 'signout-deepseek') {
-        void deepseekStore?.signOut?.();
       }
     };
 

@@ -29,10 +29,31 @@ const { createTunnelClient } = require('./tunnel-client');
 const { createTunnelDispatcher } = require('./tunnel-dispatch');
 const { MAX_STANDING_GRANT_TTL_MS, READ_ONLY_METHODS } = require('./trust-policy');
 
-const DEFAULT_OFFICIAL_SERVER_ORIGIN = '';
+const DEFAULT_OFFICIAL_SERVER_ORIGIN = 'https://whaleisle.net';
 const LEGACY_PLACEHOLDER_OFFICIAL_ORIGINS = new Set(['https://cloud.wisle.ai', 'https://cloud.wisle.dev']);
 const SERVER_PREF_FILENAME = 'cloud-server.json';
 const TUNNEL_CAPABILITIES = Object.freeze(['worktree', 'handoff', 'dev-loop', 'ports', 'fs', 'subprocess']);
+
+/**
+ * Resolve user avatar path/URL against the server origin.
+ * @param {string} serverOrigin
+ * @param {unknown} rawAvatarUrl
+ * @returns {string | null}
+ */
+function resolveUserAvatarUrl(serverOrigin, rawAvatarUrl) {
+  if (typeof rawAvatarUrl !== 'string') return null;
+  const trimmed = rawAvatarUrl.trim();
+  if (!trimmed) return null;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (trimmed.startsWith('/') && serverOrigin) {
+    try {
+      return new URL(trimmed, serverOrigin).toString();
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
 
 /**
  * Create the main-process Wisle Cloud runtime orchestrator integrating
@@ -61,7 +82,7 @@ function createCloudRuntime(options) {
     throw createCloudError('VALIDATION_ERROR', 'createCloudRuntime requires userDataDir');
   }
   const userDataDir = path.resolve(options.userDataDir.trim());
-  const rawOfficialOrigin = typeof options.officialServerOrigin === 'string' && options.officialServerOrigin.trim()
+  const rawOfficialOrigin = typeof options.officialServerOrigin === 'string'
     ? options.officialServerOrigin.trim()
     : (typeof process.env.WISLE_OFFICIAL_CLOUD_ORIGIN === 'string' && process.env.WISLE_OFFICIAL_CLOUD_ORIGIN.trim()
       ? process.env.WISLE_OFFICIAL_CLOUD_ORIGIN.trim()
@@ -114,6 +135,7 @@ function createCloudRuntime(options) {
   /** @type {string | null} */
   let activeSpaceId = null;
   let signInPending = false;
+  let pendingAuthorizeUrl = /** @type {string | null} */ (null);
   serverConfig = loadServerPreference();
 
   const oauthPkce = createOAuthPkceManager({ now, openExternal: options.openExternal, fetchImpl });
@@ -176,9 +198,16 @@ function createCloudRuntime(options) {
       if (isPlainObject(parsed)) {
         const rawMode = parsed.mode === 'self-hosted' ? 'self-hosted' : 'official';
         const rawOrigin = typeof parsed.serverOrigin === 'string' ? parsed.serverOrigin.trim() : '';
+        const cleanedRaw = rawOrigin.replace(/\/+$/, '');
         if (rawMode === 'official') {
           if (officialOrigin) {
-            return { mode: 'official', serverOrigin: officialOrigin };
+            const migrated = { mode: /** @type {const} */ ('official'), serverOrigin: officialOrigin };
+            if (cleanedRaw !== officialOrigin.replace(/\/+$/, '')) {
+              try {
+                atomicWriteFileSync(serverPrefPath, JSON.stringify(migrated, null, 2), { encoding: 'utf8', mode: 0o600 });
+              } catch { /* best effort */ }
+            }
+            return migrated;
           }
           const migrated = { mode: /** @type {const} */ ('self-hosted'), serverOrigin: '' };
           try {
@@ -188,7 +217,14 @@ function createCloudRuntime(options) {
           }
           return migrated;
         }
-        if (!rawOrigin || (!officialOrigin && LEGACY_PLACEHOLDER_OFFICIAL_ORIGINS.has(rawOrigin.replace(/\/+$/, '')))) {
+        if (!rawOrigin || LEGACY_PLACEHOLDER_OFFICIAL_ORIGINS.has(cleanedRaw)) {
+          if (officialOrigin) {
+            const migrated = { mode: /** @type {const} */ ('official'), serverOrigin: officialOrigin };
+            try {
+              atomicWriteFileSync(serverPrefPath, JSON.stringify(migrated, null, 2), { encoding: 'utf8', mode: 0o600 });
+            } catch { /* best effort */ }
+            return migrated;
+          }
           return { mode: 'self-hosted', serverOrigin: '' };
         }
         return { mode: 'self-hosted', serverOrigin: normalizeServerOrigin(rawOrigin) };
@@ -239,12 +275,18 @@ function createCloudRuntime(options) {
     return {
       signedIn: Boolean(activeSession && activeSession.accessToken),
       signInPending,
+      authorizeUrl: signInPending ? pendingAuthorizeUrl : null,
       officialAvailable: Boolean(officialOrigin),
       serverOrigin: activeSession ? activeSession.serverOrigin : serverConfig.serverOrigin,
       serverMode: serverConfig.mode,
       serverInfo,
       user: activeSession
-        ? { id: activeSession.userId, email: activeSession.email || null, displayName: activeSession.displayName || null }
+        ? {
+          id: activeSession.userId,
+          email: activeSession.email || null,
+          displayName: activeSession.displayName || null,
+          avatarUrl: resolveUserAvatarUrl(activeSession.serverOrigin, activeSession.avatarUrl) || null,
+        }
         : null,
       activeSpaceId,
       spaces: spaces.map((s) => ({ ...s })),
@@ -388,6 +430,38 @@ function createCloudRuntime(options) {
     return resolvedSpaces[0] && typeof resolvedSpaces[0].id === 'string' ? resolvedSpaces[0].id : null;
   }
 
+  /** @param {Record<string, any> | null | undefined} me */
+  function syncActiveUserProfile(me) {
+    if (!activeSession) return false;
+    let changed = false;
+    if (Array.isArray(me?.spaces)) spaces = me.spaces;
+    if (!activeSpaceId && isPlainObject(me?.activeSpace) && typeof me.activeSpace.id === 'string') {
+      activeSpaceId = me.activeSpace.id;
+    }
+    if (isPlainObject(me?.user)) {
+      const nextEmail = typeof me.user.email === 'string' ? me.user.email.trim() : (activeSession.email || '');
+      const nextDisplayName = typeof me.user.displayName === 'string'
+        ? me.user.displayName.trim()
+        : (activeSession.displayName || '');
+      const nextAvatarUrl = resolveUserAvatarUrl(activeSession.serverOrigin, me.user.avatarUrl) || '';
+      if (
+        nextEmail !== (activeSession.email || '')
+        || nextDisplayName !== (activeSession.displayName || '')
+        || nextAvatarUrl !== (activeSession.avatarUrl || '')
+      ) {
+        activeSession = sessionStore.save({
+          ...activeSession,
+          email: nextEmail,
+          displayName: nextDisplayName,
+          avatarUrl: nextAvatarUrl,
+          activeSpaceId: activeSpaceId || activeSession.activeSpaceId || '',
+        });
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
   /** @param {string} serverOrigin @param {Record<string, any>} authPayload @param {string | null} [preferredSpaceId] */
   async function completeSignIn(serverOrigin, authPayload, preferredSpaceId = null) {
     const cleanOrigin = normalizeServerOrigin(serverOrigin);
@@ -401,6 +475,7 @@ function createCloudRuntime(options) {
       userId,
       email: typeof user?.email === 'string' ? user.email : null,
       displayName: typeof user?.displayName === 'string' ? user.displayName : null,
+      avatarUrl: resolveUserAvatarUrl(cleanOrigin, user?.avatarUrl) || '',
       accessToken,
       refreshToken: typeof authPayload.refreshToken === 'string' ? authPayload.refreshToken : null,
       expiresAtMs: resolveTokenExpiresAtMs(authPayload),
@@ -446,8 +521,7 @@ function createCloudRuntime(options) {
       await cloudProxy.start();
       try {
         const me = await apiClient.fetchCurrentUser(activeSession.serverOrigin, activeSession.accessToken);
-        if (Array.isArray(me?.spaces)) spaces = me.spaces;
-        if (!activeSpaceId && isPlainObject(me?.activeSpace)) activeSpaceId = me.activeSpace.id;
+        syncActiveUserProfile(me);
       } catch (error) {
         log(`cloud startup session validation skipped: ${errorMessageOf(error)}`);
       }
@@ -489,6 +563,7 @@ function createCloudRuntime(options) {
     }
     if (signInPending) {
       signInPending = false;
+      pendingAuthorizeUrl = null;
       await oauthPkce.dispose();
     }
     let probedInfo = null;
@@ -537,6 +612,7 @@ function createCloudRuntime(options) {
       throw createCloudError('OAUTH_UNAVAILABLE', '当前服务器未开启浏览器授权登录，请使用账号密码登录');
     }
     signInPending = true;
+    pendingAuthorizeUrl = null;
     emitStateChanged();
     try {
       const authOutcome = await oauthPkce.authenticateWithBrowser({
@@ -544,12 +620,18 @@ function createCloudRuntime(options) {
         authorizationEndpoint: serverInfo?.oauth?.authorizationEndpoint,
         tokenEndpoint: serverInfo?.oauth?.tokenEndpoint,
         spaceId: typeof opts?.spaceId === 'string' ? opts.spaceId : undefined,
+        onFlowReady: (/** @type {any} */ flow) => {
+          pendingAuthorizeUrl = typeof flow?.authorizationUrl === 'string' ? flow.authorizationUrl : null;
+          emitStateChanged();
+        },
       });
       signInPending = false;
+      pendingAuthorizeUrl = null;
       return await completeSignIn(targetOrigin, authOutcome.tokens, opts?.spaceId || null);
     } finally {
-      if (signInPending) {
+      if (signInPending || pendingAuthorizeUrl) {
         signInPending = false;
+        pendingAuthorizeUrl = null;
         emitStateChanged();
       }
     }
@@ -557,6 +639,7 @@ function createCloudRuntime(options) {
 
   async function cancelSignIn() {
     signInPending = false;
+    pendingAuthorizeUrl = null;
     await oauthPkce.dispose();
     emitStateChanged();
     return getState();
@@ -639,8 +722,14 @@ function createCloudRuntime(options) {
     /** @type {any[]} */
     let serverDevices = [];
     if (activeSession) {
-      const res = await apiClient.listDevices(activeSession.serverOrigin, activeSession.accessToken, targetSpaceId);
+      const [res, me] = await Promise.all([
+        apiClient.listDevices(activeSession.serverOrigin, activeSession.accessToken, targetSpaceId),
+        apiClient.fetchCurrentUser(activeSession.serverOrigin, activeSession.accessToken).catch(() => null),
+      ]);
       serverDevices = Array.isArray(res?.items) ? res.items : (Array.isArray(res) ? res : []);
+      if (me && syncActiveUserProfile(me)) {
+        emitStateChanged();
+      }
     }
     return { localDevices, serverDevices };
   }

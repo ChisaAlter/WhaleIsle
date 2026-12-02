@@ -407,7 +407,7 @@ test('cloud-runtime Phase 2 supports listAuthProviders, external OAuth PKCE, bil
   }, { rmOptions: { maxRetries: 10, retryDelay: 50 } });
 });
 
-test('cloud-runtime defaults to self-hosted without cloud.wisle.ai, migrates stale prefs, fails fast on unreachable OAuth, cancels pending flow, and sanitizes Chinese registration username', async () => {
+test('cloud-runtime defaults to https://whaleisle.net, migrates stale prefs, supports officialServerOrigin override, fails fast on unreachable OAuth, cancels pending flow, and sanitizes Chinese registration username', async () => {
   await withOwnedTempDir('wisle-cloud-ux-', async (tmpDir) => {
     const staleDir = path.join(tmpDir, 'stale-pref');
     fs.mkdirSync(staleDir, { recursive: true });
@@ -426,11 +426,29 @@ test('cloud-runtime defaults to self-hosted without cloud.wisle.ai, migrates sta
     });
     await staleRuntime.start();
     const migrated = staleRuntime.getState();
-    assert.equal(migrated.serverMode, 'self-hosted');
-    assert.equal(migrated.serverOrigin, '');
-    assert.equal(migrated.officialAvailable, false);
+    assert.equal(migrated.serverMode, 'official');
+    assert.equal(migrated.serverOrigin, 'https://whaleisle.net');
+    assert.equal(migrated.officialAvailable, true);
     assert.equal(migrated.signInPending, false);
     await staleRuntime.stop();
+
+    const emptySelfDir = path.join(tmpDir, 'empty-self-pref');
+    fs.mkdirSync(emptySelfDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(emptySelfDir, 'cloud-server.json'),
+      JSON.stringify({ mode: 'self-hosted', serverOrigin: '' }),
+      'utf8',
+    );
+    const emptySelfRuntime = createCloudRuntime({
+      userDataDir: emptySelfDir,
+      safeStorage: createFakeSafeStorage(),
+      workspaceAuthority: createWorkspaceAuthority({ userDataDir: emptySelfDir }),
+      openExternal: async () => true,
+    });
+    await emptySelfRuntime.start();
+    assert.equal(emptySelfRuntime.getState().serverMode, 'official');
+    assert.equal(emptySelfRuntime.getState().serverOrigin, 'https://whaleisle.net');
+    await emptySelfRuntime.stop();
 
     const freshDir = path.join(tmpDir, 'fresh');
     fs.mkdirSync(freshDir, { recursive: true });
@@ -478,6 +496,7 @@ test('cloud-runtime defaults to self-hosted without cloud.wisle.ai, migrates sta
 
     const runtime = createCloudRuntime({
       userDataDir: freshDir,
+      officialServerOrigin: '',
       safeStorage: createFakeSafeStorage(),
       workspaceAuthority: createWorkspaceAuthority({ userDataDir: freshDir }),
       openExternal: async () => { openExternalCount += 1; return true; },

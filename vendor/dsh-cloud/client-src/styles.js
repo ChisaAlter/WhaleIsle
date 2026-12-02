@@ -130,6 +130,15 @@ const CSS = `
 }
 .dshc-bundleFeedbackOk { font-size: 12px; color: var(--dsw-alias-state-success-primary); }
 .dshc-bundleFeedbackErr { font-size: 12px; color: var(--dsw-alias-state-error-primary); }
+.dshc-serverFooter { display: flex; justify-content: flex-end; padding: 2px 4px 0; }
+.dshc-serverLink {
+  border: 0; background: transparent; padding: 4px 8px; border-radius: var(--dsw-radius-sm, 6px);
+  font: inherit; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-tertiary);
+  cursor: pointer; transition: color 0.15s ease, background 0.15s ease;
+}
+.dshc-serverLink:hover { color: var(--dsw-alias-label-secondary); background: var(--dsw-alias-interactive-bg-hover); }
+.dshc-modalDesc { margin: 0 0 12px; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary); }
+.dshc-serverModalBody { padding: 4px; box-sizing: border-box; }
 `;
 
 /**

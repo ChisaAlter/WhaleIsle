@@ -17,7 +17,7 @@ import {
   StateDot,
   Tag,
 } from '@deepseek-ai/dsh-client-ui-primitives';
-import { CloudAccountSignedOut } from './CloudAccountSignedOut.js';
+import { CloudServerModal } from './CloudAccountSignedOut.js';
 import { TRUST_MODES, deviceStateNameOf, normalizeBillingSummary } from './cloud-store.js';
 
 const h = React.createElement;
@@ -557,11 +557,42 @@ function BillingSummaryPanel({ state, cloudStore, t }) {
   );
 }
 
+/** Compact filled whale glyph matching `FishLogo` visual weight in both dark and light themes. */
+function WisleBrandGlyph() {
+  return h(
+    'svg',
+    {
+      width: 18,
+      height: 18,
+      viewBox: '0 0 24 24',
+      fill: 'currentColor',
+      'aria-hidden': 'true',
+    },
+    h('path', {
+      d: 'M3.2 14.3c0-4.4 3.6-7.6 8.3-7.6 3.7 0 6.5 2 7.5 5.1.8-.3 1.8-1 2.2-2.1.2-.5.8-.6 1.2-.3.5.4.7 1.3.4 2.4-.4 1.3-1.4 2.4-2.7 2.9-.7 1.7-2.4 2.8-4.7 2.8H7.1c-2.3 0-3.9-1.2-3.9-3.2Zm4.6-2.1a1.1 1.1 0 1 0 2.2 0 1.1 1.1 0 0 0-2.2 0Z',
+    }),
+    h('path', {
+      d: 'M5.5 19.3c2-.9 3.6-.9 5.5 0 1.5.7 2.8.7 4.4 0 .6-.3 1.3 0 1.5.6.2.6 0 1.2-.6 1.5-2.1.9-4 .9-6 0-1.4-.6-2.6-.6-4.1 0-.6.3-1.2 0-1.5-.6-.2-.6 0-1.2.8-1.5Z',
+      opacity: 0.72,
+    }),
+  );
+}
+
+/** @param {string} origin */
+function formatOriginHost(origin) {
+  if (!origin || typeof origin !== 'string') return '';
+  try {
+    return new URL(origin).host;
+  } catch {
+    return origin.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+  }
+}
+
 /**
- * Render the unified Wisle Account card (signed-out form OR signed-in identity + collapsed advanced panel).
- * @param {{ state: Record<string, any>, cloudStore: any, t: Function }} props
+ * Render the unified Wisle Account card symmetrically with `DeepSeekAccountCard`.
+ * @param {{ state: Record<string, any>, cloudStore: any, onOpenServerModal: () => void, t: Function }} props
  */
-function WisleAccountCard({ state, cloudStore, t }) {
+function WisleAccountCard({ state, cloudStore, onOpenServerModal, t }) {
   const [advancedOpen, setAdvancedOpen] = React.useState(false);
   const user = state.user || {};
   const displayName = user.displayName || user.username || user.email || user.id || user.userId || t('account.wisleTitle');
@@ -570,11 +601,30 @@ function WisleAccountCard({ state, cloudStore, t }) {
   const taskCount = Array.isArray(state.activeTunnelTasks)
     ? state.activeTunnelTasks.length
     : Number(state.activeTunnelTasks || 0);
+  const serverHost = formatOriginHost(state.serverOrigin || '');
+  const isCustomSelfHosted = state.serverMode === 'self-hosted' && Boolean(serverHost);
   const subtitle = state.signedIn
-    ? [user.email || '', state.serverOrigin || ''].filter(Boolean).join(' · ')
-    : t('account.wisleSummarySignedOut');
+    ? [user.email || '', serverHost || ''].filter(Boolean).join(' · ')
+    : (state.signInPending
+      ? t('account.wisleWaiting')
+      : (isCustomSelfHosted
+        ? t('account.wisleSummaryCustom', { host: serverHost })
+        : t('account.wisleSummarySignedOut')));
   const currentDevState = deviceStateNameOf(state);
   const cardWarn = state.signedIn && (currentDevState === 'foreign' || Boolean(state.trustMode?.tamperDetected));
+  const oauthDisabled = isCustomSelfHosted && state.serverInfo?.oauth?.enabled === false;
+  const accountCenterUrl = state.serverOrigin ? (() => {
+    try { return new URL('/account', state.serverOrigin).toString(); } catch { return ''; }
+  })() : '';
+
+  const handlePrimarySignIn = () => {
+    if (!cloudStore.isAvailable()) return;
+    if (state.serverMode === 'self-hosted' && (!state.serverOrigin || oauthDisabled)) {
+      onOpenServerModal();
+      return;
+    }
+    void cloudStore.signInOAuth();
+  };
 
   return h(
     'div',
@@ -593,7 +643,7 @@ function WisleAccountCard({ state, cloudStore, t }) {
           })
           : h(CardAvatar, {
             brand: false,
-            fallbackIcon: h(IconUserOutlineMedium, { size: 18 }),
+            fallbackIcon: h(WisleBrandGlyph),
           }),
         h(
           'div',
@@ -615,37 +665,127 @@ function WisleAccountCard({ state, cloudStore, t }) {
       ),
       state.signedIn
         ? h(
-          Button,
-          {
-            type: 'button',
-            variant: 'outline',
-            size: 'sm',
-            loading: state.busy,
-            disabled: state.busy,
-            onClick: () => void cloudStore.signOut(),
-          },
-          t('account.signOut'),
+          'div',
+          { className: 'dshc-row' },
+          accountCenterUrl
+            ? h(
+              Button,
+              {
+                type: 'button',
+                variant: 'ghost',
+                size: 'sm',
+                'data-wisle-action': 'account-center',
+                onClick: () => cloudStore.openExternalUrl?.(accountCenterUrl),
+              },
+              t('account.wisleAccountCenter'),
+            )
+            : null,
+          h(
+            Button,
+            {
+              type: 'button',
+              variant: 'outline',
+              size: 'sm',
+              'data-wisle-action': 'signout',
+              loading: state.busy,
+              disabled: state.busy,
+              onClick: () => void cloudStore.signOut(),
+            },
+            t('account.signOut'),
+          ),
         )
-        : null,
+        : (state.signInPending
+          ? h(
+            'div',
+            { className: 'dshc-row', 'data-cloud-oauth-pending': 'true' },
+            state.authorizeUrl
+              ? h(
+                Button,
+                {
+                  type: 'button',
+                  variant: 'outline',
+                  size: 'sm',
+                  'data-wisle-action': 'open-auth',
+                  onClick: () => cloudStore.openExternalUrl?.(state.authorizeUrl),
+                },
+                t('account.wisleOpenAuth'),
+              )
+              : null,
+            h(
+              Button,
+              {
+                type: 'button',
+                variant: 'ghost',
+                size: 'sm',
+                'data-wisle-action': 'cancel',
+                'data-cloud-action': 'cancel-oauth',
+                disabled: Boolean(state.busy),
+                onClick: () => void cloudStore.cancelSignIn?.(),
+              },
+              t('account.oauthCancel'),
+            ),
+          )
+          : h(
+            Button,
+            {
+              type: 'button',
+              variant: 'primary',
+              size: 'md',
+              'data-wisle-action': oauthDisabled ? 'open-server-modal' : 'signin',
+              loading: Boolean(state.busy),
+              disabled: !cloudStore.isAvailable() || Boolean(state.busy),
+              onClick: handlePrimarySignIn,
+            },
+            oauthDisabled ? t('account.wislePasswordSignIn') : t('account.wisleSignIn'),
+          )),
     ),
     !cloudStore.isAvailable()
       ? h('div', { className: 'dshc-caption' }, t('account.desktopRequired'))
-      : (!state.signedIn
+      : (state.signedIn
         ? h(
-          'div',
-          { className: 'dshc-col' },
-          h('div', { className: 'dshc-divider' }),
-          h(CloudAccountSignedOut, { state, cloudStore, t }),
-        )
-        : h(
           'div',
           { className: 'dshc-col', 'data-cloud-section': 'identity' },
           taskCount > 0
             ? h('div', { className: 'dshc-caption' }, t('account.activeTasks', { count: taskCount }))
             : null,
-          h('div', { className: 'dshc-divider' }),
-          h(SpacesPanel, { state, t }),
-          h(DevicesPanel, { state, cloudStore, t }),
+          currentDevState === 'foreign'
+            ? h(
+              'div',
+              { className: 'dshc-listItem', 'data-foreign-device-banner': 'true' },
+              h(
+                'div',
+                { className: 'dshc-col dshc-grow' },
+                h('strong', null, t('account.foreignTitle')),
+                h('div', { className: 'dshc-caption' }, t('account.foreignDesc')),
+              ),
+              h(
+                'div',
+                { className: 'dshc-row' },
+                h(
+                  Button,
+                  {
+                    type: 'button',
+                    variant: 'primary',
+                    size: 'sm',
+                    disabled: state.busy,
+                    onClick: () => void cloudStore.confirmForeignDevice({ spaceId: state.activeSpaceId || '', action: 'replace' }),
+                  },
+                  t('account.foreignReplace'),
+                ),
+                h(
+                  Button,
+                  {
+                    type: 'button',
+                    variant: 'ghost',
+                    size: 'sm',
+                    disabled: state.busy,
+                    onClick: () => void cloudStore.confirmForeignDevice({ spaceId: state.activeSpaceId || '', action: 'cancel' }),
+                  },
+                  t('account.foreignCancel'),
+                ),
+              ),
+            )
+            : null,
           h('div', { className: 'dshc-divider' }),
           h(
             SafeDisclosureRow,
@@ -658,12 +798,16 @@ function WisleAccountCard({ state, cloudStore, t }) {
             h(
               'div',
               { className: 'dshc-advancedBody' },
+              h(SpacesPanel, { state, t }),
+              h(DevicesPanel, { state, cloudStore, t }),
+              h('div', { className: 'dshc-divider' }),
               h(BillingSummaryPanel, { state, cloudStore, t }),
               h('div', { className: 'dshc-divider' }),
               h(TrustAndGrantsPanel, { state, cloudStore, t }),
             ),
           ),
-        )),
+        )
+        : null),
   );
 }
 
@@ -872,6 +1016,7 @@ export function createCloudAccountSection({
   return function CloudAccountSection({ indexOnly, t }) {
     const cloudState = useCloudState();
     const deepseekState = typeof useDeepSeekState === 'function' ? useDeepSeekState() : FALLBACK_DEEPSEEK_STATE;
+    const [serverModalOpen, setServerModalOpen] = React.useState(false);
 
     if (indexOnly) {
       return h(
@@ -893,6 +1038,7 @@ export function createCloudAccountSection({
       if (cloudState.error || cloudState.notice) cloudStore.clearFeedback?.();
       if (deepseekState.error) deepseekStore?.clearError?.();
     };
+    const customHost = cloudState.serverMode === 'self-hosted' ? formatOriginHost(cloudState.serverOrigin || '') : '';
 
     return h(
       'div',
@@ -921,8 +1067,34 @@ export function createCloudAccountSection({
           onDone: clearToast,
         })
         : null,
-      h(WisleAccountCard, { state: cloudState, cloudStore, t }),
+      h(WisleAccountCard, {
+        state: cloudState,
+        cloudStore,
+        onOpenServerModal: () => setServerModalOpen(true),
+        t,
+      }),
       h(DeepSeekAccountCard, { state: deepseekState, deepseekStore, t }),
+      h(
+        'div',
+        { className: 'dshc-serverFooter' },
+        h(
+          'button',
+          {
+            type: 'button',
+            className: 'dshc-serverLink',
+            'data-cloud-action': 'open-server-modal',
+            onClick: () => setServerModalOpen(true),
+          },
+          customHost ? t('account.serverCurrentCustom', { host: customHost }) : t('account.serverSwitchLink'),
+        ),
+      ),
+      h(CloudServerModal, {
+        open: serverModalOpen,
+        onClose: () => setServerModalOpen(false),
+        state: cloudState,
+        cloudStore,
+        t,
+      }),
     );
   };
 }

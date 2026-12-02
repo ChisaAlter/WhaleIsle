@@ -521,9 +521,9 @@ test('CloudLauncher uses standard Menu items/side=top, preserves single Settings
   dualBtn.props.onClick();
   dualTree = h.renderTree(DualLauncher, { wide: true, settingsOpen: false, openSettings: () => {}, renderSlot, t });
   const dsMenuIds = findAll(dualTree, (n) => n.type === 'button' && n.props.role === 'menuitem').map((m) => m.props['data-menu-id']);
-  assert.deepEqual(dsMenuIds, ['settings', 'action:remote', 'account-open', 'signout-deepseek']);
+  assert.deepEqual(dsMenuIds, ['settings', 'action:remote', 'account-open']);
 
-  // Signing into Wisle prefers Wisle displayName while retaining signout entries for both accounts
+  // Signing into Wisle prefers Wisle displayName while preserving single account-open entry in menu
   h.setState({ signedIn: true, user: { id: 'w_1', displayName: '鲸屿用户' } });
   await store.refreshDetails();
   dualTree = h.renderTree(DualLauncher, { wide: true, settingsOpen: false, openSettings: () => {}, renderSlot, t });
@@ -531,10 +531,10 @@ test('CloudLauncher uses standard Menu items/side=top, preserves single Settings
   assert.equal(dualBtn.props['data-launcher-source'], 'wisle');
   assert.match(textOf(dualBtn), /鲸屿用户/);
   const dualIds = findAll(dualTree, (n) => n.type === 'button' && n.props.role === 'menuitem').map((m) => m.props['data-menu-id']);
-  assert.deepEqual(dualIds, ['settings', 'action:remote', 'account-open', 'signout-wisle', 'signout-deepseek']);
-  findAll(dualTree, (n) => n.props['data-menu-id'] === 'signout-deepseek')[0].props.onClick();
+  assert.deepEqual(dualIds, ['settings', 'action:remote', 'account-open']);
+  findAll(dualTree, (n) => n.props['data-menu-id'] === 'account-open')[0].props.onClick();
   await new Promise((r) => setTimeout(r, 5));
-  assert.equal(deepseekSignOutCalls, 1);
+  assert.equal(deepseekSignOutCalls, 0);
 
   stopDs();
   dsStore.dispose();
@@ -544,6 +544,7 @@ test('CloudLauncher uses standard Menu items/side=top, preserves single Settings
 test('CloudAccountSection, ModelSyncExtras, HybridExecutionUi, and CloudNotices match real cloud-runtime & credential-broker schemas', async () => {
   const h = createUiHarness({
     signedIn: false,
+    officialAvailable: true,
     serverMode: 'official',
     serverOrigin: 'https://cloud.wisle.dev',
     user: null,
@@ -601,10 +602,13 @@ test('CloudAccountSection, ModelSyncExtras, HybridExecutionUi, and CloudNotices 
   const HeroTarget = loaded.createHeroTargetSelector({ cloudStore: store, useCloudState });
   const HandoffActions = loaded.createSessionHandoffActions({ cloudStore: store, useCloudState });
 
-  // Signed-out renders both Wisle & DeepSeek cards and triggers DeepSeek sign-in
+  // Signed-out renders symmetrical Wisle & DeepSeek cards without inline forms and triggers direct OAuth sign-in
   let accTree = h.renderTree(AccountSection, { t });
-  assert.ok(findAll(accTree, (n) => n.props['data-cloud-section'] === 'wisle')[0]);
+  const wisleCard = findAll(accTree, (n) => n.props['data-cloud-section'] === 'wisle')[0];
+  assert.ok(wisleCard);
   assert.ok(findAll(accTree, (n) => n.props['data-cloud-section'] === 'deepseek')[0]);
+  assert.ok(findAll(wisleCard, (n) => n.props['data-wisle-action'] === 'signin')[0]);
+  assert.equal(findAll(wisleCard, (n) => n.type === 'input').length, 0);
   await findAll(accTree, (n) => n.props['data-deepseek-action'] === 'signin')[0].props.onClick();
   assert.equal(deepseekSignInCalls, 1);
 
@@ -648,21 +652,21 @@ test('CloudAccountSection, ModelSyncExtras, HybridExecutionUi, and CloudNotices 
   const noticeNode = h.renderTree(Notices, { openSettings: () => {}, t });
   assert.equal(noticeNode.props['data-cloud-notice'], 'foreign');
 
-  // Foreign confirm & revokeDevice use canonical labels and reasons
+  // Foreign confirm banner is visible directly; open DisclosureRow for DevicesPanel & TrustAndGrantsPanel
   findAll(accTree, (n) => n.type === 'button' && textOf(n) === '切换到当前账号')[0].props.onClick();
   await new Promise((r) => setTimeout(r, 5));
   assert.equal(h.apiCalls.some((c) => c[0] === 'confirmForeignDevice' && c[1].action === 'replace'), true);
 
-  findAll(accTree, (n) => n.type === 'button' && textOf(n) === '移除')[0].props.onClick();
-  await new Promise((r) => setTimeout(r, 5));
-  assert.equal(h.apiCalls.some((c) => c[0] === 'revokeDevice' && c[1].deviceId === 'dev-1' && c[1].reason === 'revoked'), true);
-
-  // Open DisclosureRow ("高级与安全设置") to interact with trust-grants
+  // Open DisclosureRow ("高级与安全设置") to interact with devices and trust-grants
   findAll(accTree, (n) => n.props['data-cloud-advanced-toggle'] !== undefined)[0]
     .children.find((c) => c.type === 'div')
     .children.find((c) => c.type === 'button').props.onClick();
   accTree = h.renderTree(AccountSection, { t });
   assert.equal(findAll(accTree, (n) => n.props['data-cloud-section'] === 'trust-grants').length, 1);
+
+  findAll(accTree, (n) => n.type === 'button' && textOf(n) === '移除')[0].props.onClick();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(h.apiCalls.some((c) => c[0] === 'revokeDevice' && c[1].deviceId === 'dev-1' && c[1].reason === 'revoked'), true);
 
   const pathInput = findAll(accTree, (n) => n.type === 'input' && n.props.placeholder === '工作区绝对路径（例如 D:\\repo）')[0];
   pathInput.props.onChange({ target: { value: 'D:\\repo' } });
@@ -763,6 +767,7 @@ test('CloudAccountSection, ModelSyncExtras, HybridExecutionUi, and CloudNotices 
 test('Phase 2 UI renders third-party OAuth providers, billing summary, session bundle migration, and client reconnect', async () => {
   const h = createUiHarness({
     signedIn: false,
+    officialAvailable: true,
     serverMode: 'official',
     serverOrigin: 'https://cloud.wisle.dev',
     authProviders: [
@@ -790,8 +795,17 @@ test('Phase 2 UI renders third-party OAuth providers, billing summary, session b
   const AccountSection = loaded.createCloudAccountSection({ cloudStore: store, useCloudState });
   const HandoffActions = loaded.createSessionHandoffActions({ cloudStore: store, useCloudState });
 
-  // 1) Signed-out external OAuth buttons render & invoke signInExternalOAuth
+  // 1) Open Private Server modal and switch to self-hosted to expose external OAuth buttons & invoke signInExternalOAuth
   let accTree = h.renderTree(AccountSection, { t });
+  findAll(accTree, (n) => n.props['data-cloud-action'] === 'open-server-modal')[0].props.onClick();
+  accTree = h.renderTree(AccountSection, { t });
+  const modalSelfBtn = findAll(accTree, (n) => n.type === 'button' && textOf(n) === '自建服务器')[0];
+  assert.ok(modalSelfBtn);
+  modalSelfBtn.props.onClick();
+  accTree = h.renderTree(AccountSection, { t });
+  const modalOriginInput = findAll(accTree, (n) => n.type === 'input' && n.props['aria-label'] === '服务器地址')[0];
+  modalOriginInput.props.onChange({ target: { value: 'https://cloud.wisle.dev' } });
+  accTree = h.renderTree(AccountSection, { t });
   const githubBtn = findAll(accTree, (n) => n.type === 'button' && n.props['data-auth-provider'] === 'github')[0];
   const googleBtn = findAll(accTree, (n) => n.type === 'button' && n.props['data-auth-provider'] === 'google')[0];
   const oidcBtn = findAll(accTree, (n) => n.type === 'button' && n.props['data-auth-provider'] === 'oidc')[0];
