@@ -107,9 +107,29 @@ function syncInitialFormFromStorage() {
   if (form.initialized) return;
   form.initialized = true;
   const saved = loadCloudState(localStorage);
-  form.serverKind = saved.serverMode === 'self-hosted' ? 'self-hosted' : 'official';
-  form.serverUrl = saved.serverMode === 'self-hosted' ? saved.serverOrigin : '';
-  form.authKind = saved.serverMode === 'self-hosted' ? 'password' : 'token';
+  if (saved.serverMode === 'self-hosted') {
+    form.serverKind = 'self-hosted';
+    form.serverUrl = saved.serverOrigin;
+    form.authKind = 'password';
+    return;
+  }
+  const pageOrigin = typeof globalThis.location?.origin === 'string' ? globalThis.location.origin : '';
+  const pagePath = typeof globalThis.location?.pathname === 'string' ? globalThis.location.pathname : '';
+  const hostedOnCustomOrigin =
+    !saved.accessToken &&
+    saved.savedAt === 0 &&
+    /^https?:\/\//i.test(pageOrigin) &&
+    pageOrigin !== OFFICIAL_CLOUD_URL &&
+    pagePath.startsWith('/mobile');
+  if (hostedOnCustomOrigin) {
+    form.serverKind = 'self-hosted';
+    form.serverUrl = pageOrigin;
+    form.authKind = 'password';
+    return;
+  }
+  form.serverKind = 'official';
+  form.serverUrl = '';
+  form.authKind = 'token';
 }
 
 function effectiveServerUrl() {
