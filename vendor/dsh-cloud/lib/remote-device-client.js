@@ -336,7 +336,6 @@ export function extractStagedRestoreParams(staged) {
         ...(typeof env.snapshotCommitSha === 'string' ? { snapshotCommitSha: env.snapshotCommitSha } : {}),
         ...(typeof env.refName === 'string' ? { refName: env.refName } : {}),
         ...(env.baseSha !== undefined ? { expectedBaseSha: env.baseSha } : {}),
-        ...(env.fingerprint !== undefined ? { expectedFingerprint: env.fingerprint } : {}),
       };
     } catch {
       /* Fall back to direct fields below. */

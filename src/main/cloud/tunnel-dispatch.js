@@ -387,7 +387,9 @@ function createTunnelDispatcher(options) {
     handoff_capture: async (params) => {
       const captured = await handoffApi.captureSnapshot({
         repoPath: String(params.repoPath || params.workspacePath || ''),
-        snapshotId: String(params.snapshotId || ''),
+        snapshotId: typeof params.snapshotId === 'string' && params.snapshotId.length > 0
+          ? params.snapshotId
+          : `snap_${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`,
         baseSha: typeof params.baseSha === 'string' ? params.baseSha : undefined,
         includeUntracked: params.includeUntracked !== false,
         packOutPath: typeof params.packOutPath === 'string' ? params.packOutPath : undefined,

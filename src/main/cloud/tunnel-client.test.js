@@ -422,3 +422,61 @@ test('tunnel client reconnects with backoff and persists terminal tombstone and 
     }
   }, { rmOptions: { maxRetries: 10, retryDelay: 50 } });
 });
+
+test('createTunnelDispatcher generates a safe snap_* snapshotId when handoff_capture omits it', async () => {
+  await withOwnedTempDir('wisle-dispatcher-snapid-', async (dir) => {
+    const repoDir = path.join(dir, 'repo');
+    const userDataDir = path.join(dir, 'user-data');
+    fs.mkdirSync(repoDir, { recursive: true });
+    fs.mkdirSync(userDataDir, { recursive: true });
+
+    const authority = createWorkspaceAuthority({ workspace: repoDir });
+    const fakeSafeStorage = createMockSafeStorage();
+    const deviceTrust = createDeviceTrustManager({
+      userDataDir,
+      safeStorage: fakeSafeStorage,
+      workspaceAuthority: authority,
+      confirmNative: async () => true,
+    });
+    deviceTrust.trustWorkspace(repoDir);
+    await deviceTrust.issueStandingGrant({
+      allowedTier: 'run',
+      spaceId: 'sp_1',
+      botId: 'space-actor',
+      toolAllowlist: ['handoff_capture'],
+      pathPrefixes: ['.'],
+      ttlMs: 60_000,
+    });
+
+    const capturedArgs = [];
+    const dispatcher = createTunnelDispatcher({
+      deviceTrust,
+      workspaceAuthority: authority,
+      handoffApi: {
+        captureSnapshot: async (opts) => {
+          capturedArgs.push(opts);
+          return {
+            snapshotId: opts.snapshotId,
+            refName: `refs/wisle/handoff/${opts.snapshotId}`,
+            packBuffer: Buffer.from('PACK-DATA'),
+          };
+        },
+      },
+    });
+
+    try {
+      const res = await dispatcher.dispatch({
+        rpcId: 'rpc-handoff-auto-id',
+        spaceId: 'sp_1',
+        method: 'handoff_capture',
+        params: { repoPath: repoDir },
+      });
+      assert.match(res.snapshotId, /^snap_[a-f0-9]{12}$/);
+      assert.equal(capturedArgs.length, 1);
+      assert.equal(capturedArgs[0].snapshotId, res.snapshotId);
+      assert.equal(res.packBase64, Buffer.from('PACK-DATA').toString('base64'));
+    } finally {
+      await dispatcher.dispose();
+    }
+  });
+});

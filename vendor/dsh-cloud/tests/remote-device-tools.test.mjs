@@ -183,6 +183,7 @@ function handleSpaceHttpMock(method, url) {
           bundleSha256: 'deadbeef',
           packBase64: 'UEFDSw==',
           baseSha: 'commit-base-0',
+          fingerprint: { headSha: 'commit-base-0', statusHash: 'dirty-source-fp' },
         }),
       },
     });
@@ -280,6 +281,8 @@ test('remote-device-tools mounts all 8 tools via @deepseek-ai/dsh-tools defineTo
   const restoreReq = requests.find((r) => r.body?.method === 'handoff_restore');
   assert.equal(restoreReq.body.params.packBase64, 'UEFDSw==');
   assert.equal(restoreReq.body.params.expectedBundleSha256, 'deadbeef');
+  assert.equal(restoreReq.body.params.expectedBaseSha, 'commit-base-0');
+  assert.equal(restoreReq.body.params.expectedFingerprint, undefined);
 
   // 5) wisle_handoff_release (+ worktree_delete + cloud DELETE + validation error)
   const relErr = await registered.get('wisle_handoff_release').execute({});
