@@ -13,6 +13,7 @@ import { Button, Input, StateDot } from '@deepseek-ai/dsh-client-ui-primitives';
 import { extractAuthProviders } from './cloud-store.js';
 
 const h = React.createElement;
+const isComponentType = (comp) => typeof comp === 'function' || (typeof comp === 'object' && comp !== null && '$$typeof' in comp);
 
 /**
  * Render `SegmentedControl` when provided by `ui-primitives`, with clean Button-group fallback.
@@ -20,7 +21,7 @@ const h = React.createElement;
  */
 function SafeSegmentedControl({ id, label, value, options, onChange }) {
   const SegmentedControl = Primitives.SegmentedControl;
-  if (typeof SegmentedControl === 'function') {
+  if (isComponentType(SegmentedControl)) {
     return h(SegmentedControl, { id, label, value, options, onChange });
   }
   return h(

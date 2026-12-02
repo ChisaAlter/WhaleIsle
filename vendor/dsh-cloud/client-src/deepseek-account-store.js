@@ -75,6 +75,14 @@ function normalizeDeepSeekBalance(raw) {
  * Safe no-op when `accountUi` or `remote.account` is absent (e.g. unit harnesses).
  * @param {{ ctx?: any }} [options]
  */
+function safeRead(getter) {
+  try {
+    return getter();
+  } catch {
+    return null;
+  }
+}
+
 export function createDeepSeekAccountStore(options = {}) {
   const ctx = options.ctx || null;
   const listeners = new Set();
@@ -85,19 +93,21 @@ export function createDeepSeekAccountStore(options = {}) {
   /** @type {any} */
   let activeImage = null;
   let pollTimer = null;
+  /** @type {any} */
+  let injectedAccountUi = null;
+  /** @type {any} */
+  let injectedRemoteAccount = null;
+  /** @type {any} */
+  let injectedTheme = null;
 
-  const getAccountUi = () => (typeof ctx?.get === 'function' ? ctx.get('accountUi') : null);
-  const getRemoteAccount = () => (typeof ctx?.get === 'function' ? ctx.get('remote')?.account : null);
-  const getLocale = () => (typeof ctx?.locale?.getSnapshot === 'function'
+  const getAccountUi = () => injectedAccountUi || safeRead(() => (typeof ctx?.get === 'function' ? ctx.get('accountUi') : null));
+  const getRemoteAccount = () => injectedRemoteAccount
+    || safeRead(() => (typeof ctx?.get === 'function' ? ctx.get('remote.account') : null))
+    || safeRead(() => (typeof ctx?.get === 'function' ? ctx.get('remote')?.account : null));
+  const getLocale = () => safeRead(() => (typeof ctx?.locale?.getSnapshot === 'function'
     ? ctx.locale.getSnapshot().active
-    : (typeof ctx?.locale?.current === 'string' ? ctx.locale.current : 'zh-CN'));
-  const getColorScheme = () => {
-    try {
-      return ctx?.get?.('theme')?.getTheme?.()?.active?.colorScheme || 'light';
-    } catch {
-      return 'light';
-    }
-  };
+    : (typeof ctx?.locale?.current === 'string' ? ctx.locale.current : 'zh-CN'))) || 'zh-CN';
+  const getColorScheme = () => safeRead(() => (injectedTheme || ctx?.get?.('theme'))?.getTheme?.()?.active?.colorScheme) || 'light';
 
   const emit = () => {
     for (const fn of [...listeners]) fn();
@@ -316,6 +326,27 @@ export function createDeepSeekAccountStore(options = {}) {
     }
   };
 
+  const ensurePollTimer = () => {
+    if (pollTimer || disposed || typeof setInterval !== 'function') return;
+    if (!getAccountUi() && !getRemoteAccount()) return;
+    let ticks = 0;
+    pollTimer = setInterval(() => {
+      if (disposed || ++ticks > 120) {
+        if (pollTimer) clearInterval(pollTimer);
+        pollTimer = null;
+        return;
+      }
+      const curSnap = getAccountUi()?.getSnapshot?.();
+      if (curSnap?.view?.status === 'credential-stored' && !state.signedIn) {
+        syncFromAccountUi(curSnap);
+        void fetchDetails();
+      } else if (curSnap?.details?.profile?.status === 'ready' && !state.profile) {
+        syncFromAccountUi(curSnap);
+      }
+    }, 1500);
+    if (pollTimer?.unref) pollTimer.unref();
+  };
+
   const start = () => {
     const cleanups = [];
     syncFromAccountUi();
@@ -334,30 +365,42 @@ export function createDeepSeekAccountStore(options = {}) {
       if (typeof offRefresh === 'function') cleanups.push(offRefresh);
     }
     // Lightweight guard when profile/avatar arrives asynchronously after account/watch frame.
-    if (typeof setInterval === 'function' && typeof ctx?.get === 'function' && (getAccountUi() || getRemoteAccount())) {
-      let ticks = 0;
-      pollTimer = setInterval(() => {
-        if (disposed || ++ticks > 120) {
-          if (pollTimer) clearInterval(pollTimer);
-          pollTimer = null;
-          return;
-        }
-        const curSnap = getAccountUi()?.getSnapshot?.();
-        if (curSnap?.view?.status === 'credential-stored' && !state.signedIn) {
-          syncFromAccountUi(curSnap);
-          void fetchDetails();
-        } else if (curSnap?.details?.profile?.status === 'ready' && !state.profile) {
-          syncFromAccountUi(curSnap);
-        }
-      }, 1500);
-      if (pollTimer?.unref) pollTimer.unref();
-    }
+    ensurePollTimer();
     return () => {
       if (pollTimer) {
         clearInterval(pollTimer);
         pollTimer = null;
       }
       for (const fn of cleanups) fn?.();
+    };
+  };
+
+  const bindAccountUi = (svc) => {
+    injectedAccountUi = svc || null;
+    syncFromAccountUi();
+    void fetchDetails();
+    ensurePollTimer();
+    return () => {
+      if (injectedAccountUi === svc) injectedAccountUi = null;
+      syncFromAccountUi();
+    };
+  };
+
+  const bindRemoteAccount = (svc) => {
+    injectedRemoteAccount = svc || null;
+    syncFromAccountUi();
+    void fetchDetails();
+    ensurePollTimer();
+    return () => {
+      if (injectedRemoteAccount === svc) injectedRemoteAccount = null;
+      syncFromAccountUi();
+    };
+  };
+
+  const bindTheme = (svc) => {
+    injectedTheme = svc || null;
+    return () => {
+      if (injectedTheme === svc) injectedTheme = null;
     };
   };
 
@@ -379,6 +422,9 @@ export function createDeepSeekAccountStore(options = {}) {
       return () => listeners.delete(listener);
     },
     start,
+    bindAccountUi,
+    bindRemoteAccount,
+    bindTheme,
     dispose,
     refresh,
     signIn,

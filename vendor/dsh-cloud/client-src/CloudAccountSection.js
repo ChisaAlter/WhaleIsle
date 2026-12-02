@@ -21,6 +21,7 @@ import { CloudAccountSignedOut } from './CloudAccountSignedOut.js';
 import { TRUST_MODES, deviceStateNameOf, normalizeBillingSummary } from './cloud-store.js';
 
 const h = React.createElement;
+const isComponentType = (comp) => typeof comp === 'function' || (typeof comp === 'object' && comp !== null && '$$typeof' in comp);
 const FALLBACK_DEEPSEEK_STATE = Object.freeze({
   available: false,
   signedIn: false,
@@ -61,7 +62,7 @@ function formatDeviceState(t, stateName) {
 function SafeToast({ text, tone, holdMs = 4500, onDone }) {
   if (!text) return null;
   const Toast = Primitives.Toast;
-  if (typeof Toast === 'function') {
+  if (isComponentType(Toast)) {
     return h(Toast, { text, tone, holdMs, onDone });
   }
   return h(
@@ -81,7 +82,7 @@ function SafeToast({ text, tone, holdMs = 4500, onDone }) {
  */
 function SafeDisclosureRow({ icon, title, open, onToggle, children }) {
   const DisclosureRow = Primitives.DisclosureRow;
-  if (typeof DisclosureRow === 'function') {
+  if (isComponentType(DisclosureRow)) {
     return h(
       'div',
       { 'data-cloud-advanced-toggle': open ? 'open' : 'closed' },
@@ -689,9 +690,9 @@ function formatWalletList(wallets) {
 function DeepSeekAccountCard({ state, deepseekStore, t }) {
   const FishLogo = Primitives.FishLogo;
   const GlobeIcon = Primitives.IconGlobeOutlineRegular;
-  const fallbackIcon = typeof FishLogo === 'function'
+  const fallbackIcon = isComponentType(FishLogo)
     ? h(FishLogo, { size: 18 })
-    : (typeof GlobeIcon === 'function' ? h(GlobeIcon, { size: 18 }) : h(IconUserOutlineMedium, { size: 18 }));
+    : (isComponentType(GlobeIcon) ? h(GlobeIcon, { size: 18 }) : h(IconUserOutlineMedium, { size: 18 }));
 
   const profile = state.profile || null;
   const title = state.signedIn ? (profile?.name || profile?.contact || t('deepseek.title')) : t('deepseek.title');

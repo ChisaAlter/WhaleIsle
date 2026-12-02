@@ -211,7 +211,8 @@ function LauncherAvatar({ identity, imgFailed, onImgError, onDeepSeekAvatarError
     );
   }
   const FishLogo = Primitives.FishLogo;
-  if (isDeepSeek && typeof FishLogo === 'function' && (!identity.avatarText || identity.avatarText === '深')) {
+  const isComponentType = (comp) => typeof comp === 'function' || (typeof comp === 'object' && comp !== null && '$$typeof' in comp);
+  if (isDeepSeek && isComponentType(FishLogo) && (!identity.avatarText || identity.avatarText === '深')) {
     return h('span', { className, 'aria-hidden': 'true' }, h(FishLogo, { size: 14 }));
   }
   return h('span', { className, 'aria-hidden': 'true' }, identity.avatarText);

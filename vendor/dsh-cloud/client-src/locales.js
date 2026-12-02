@@ -106,7 +106,7 @@ export const zh = Object.freeze({
   'deepseek.title': 'DeepSeek 账号',
   'deepseek.signedIn': '已登录',
   'deepseek.signedOut': '未登录',
-  'deepseek.summarySignedOut': '登录后可使用 DeepSeek 官方模型服务、联网搜索与账户额度管理。',
+  'deepseek.summarySignedOut': '登录后可使用 DeepSeek 官方模型、联网搜索与额度管理。',
   'deepseek.signIn': '登录 DeepSeek',
   'deepseek.signOut': '退出登录',
   'deepseek.waiting': '正在等待浏览器完成授权…',

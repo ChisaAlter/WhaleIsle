@@ -2921,7 +2921,7 @@ var zh = Object.freeze({
   "deepseek.title": "DeepSeek \u8D26\u53F7",
   "deepseek.signedIn": "\u5DF2\u767B\u5F55",
   "deepseek.signedOut": "\u672A\u767B\u5F55",
-  "deepseek.summarySignedOut": "\u767B\u5F55\u540E\u53EF\u4F7F\u7528 DeepSeek \u5B98\u65B9\u6A21\u578B\u670D\u52A1\u3001\u8054\u7F51\u641C\u7D22\u4E0E\u8D26\u6237\u989D\u5EA6\u7BA1\u7406\u3002",
+  "deepseek.summarySignedOut": "\u767B\u5F55\u540E\u53EF\u4F7F\u7528 DeepSeek \u5B98\u65B9\u6A21\u578B\u3001\u8054\u7F51\u641C\u7D22\u4E0E\u989D\u5EA6\u7BA1\u7406\u3002",
   "deepseek.signIn": "\u767B\u5F55 DeepSeek",
   "deepseek.signOut": "\u9000\u51FA\u767B\u5F55",
   "deepseek.waiting": "\u6B63\u5728\u7B49\u5F85\u6D4F\u89C8\u5668\u5B8C\u6210\u6388\u6743\u2026",
@@ -3986,6 +3986,13 @@ function normalizeDeepSeekBalance(raw) {
   }
   return null;
 }
+function safeRead(getter) {
+  try {
+    return getter();
+  } catch {
+    return null;
+  }
+}
 function createDeepSeekAccountStore(options = {}) {
   const ctx = options.ctx || null;
   const listeners = /* @__PURE__ */ new Set();
@@ -3995,16 +4002,13 @@ function createDeepSeekAccountStore(options = {}) {
   let lastLoadedUrl = "";
   let activeImage = null;
   let pollTimer = null;
-  const getAccountUi = () => typeof ctx?.get === "function" ? ctx.get("accountUi") : null;
-  const getRemoteAccount = () => typeof ctx?.get === "function" ? ctx.get("remote")?.account : null;
-  const getLocale = () => typeof ctx?.locale?.getSnapshot === "function" ? ctx.locale.getSnapshot().active : typeof ctx?.locale?.current === "string" ? ctx.locale.current : "zh-CN";
-  const getColorScheme = () => {
-    try {
-      return ctx?.get?.("theme")?.getTheme?.()?.active?.colorScheme || "light";
-    } catch {
-      return "light";
-    }
-  };
+  let injectedAccountUi = null;
+  let injectedRemoteAccount = null;
+  let injectedTheme = null;
+  const getAccountUi = () => injectedAccountUi || safeRead(() => typeof ctx?.get === "function" ? ctx.get("accountUi") : null);
+  const getRemoteAccount = () => injectedRemoteAccount || safeRead(() => typeof ctx?.get === "function" ? ctx.get("remote.account") : null) || safeRead(() => typeof ctx?.get === "function" ? ctx.get("remote")?.account : null);
+  const getLocale = () => safeRead(() => typeof ctx?.locale?.getSnapshot === "function" ? ctx.locale.getSnapshot().active : typeof ctx?.locale?.current === "string" ? ctx.locale.current : "zh-CN") || "zh-CN";
+  const getColorScheme = () => safeRead(() => (injectedTheme || ctx?.get?.("theme"))?.getTheme?.()?.active?.colorScheme) || "light";
   const emit = () => {
     for (const fn of [...listeners]) fn();
   };
@@ -4212,6 +4216,26 @@ function createDeepSeekAccountStore(options = {}) {
       return { ok: false, error: msg };
     }
   };
+  const ensurePollTimer = () => {
+    if (pollTimer || disposed || typeof setInterval !== "function") return;
+    if (!getAccountUi() && !getRemoteAccount()) return;
+    let ticks = 0;
+    pollTimer = setInterval(() => {
+      if (disposed || ++ticks > 120) {
+        if (pollTimer) clearInterval(pollTimer);
+        pollTimer = null;
+        return;
+      }
+      const curSnap = getAccountUi()?.getSnapshot?.();
+      if (curSnap?.view?.status === "credential-stored" && !state.signedIn) {
+        syncFromAccountUi(curSnap);
+        void fetchDetails();
+      } else if (curSnap?.details?.profile?.status === "ready" && !state.profile) {
+        syncFromAccountUi(curSnap);
+      }
+    }, 1500);
+    if (pollTimer?.unref) pollTimer.unref();
+  };
   const start = () => {
     const cleanups = [];
     syncFromAccountUi();
@@ -4229,30 +4253,39 @@ function createDeepSeekAccountStore(options = {}) {
       });
       if (typeof offRefresh === "function") cleanups.push(offRefresh);
     }
-    if (typeof setInterval === "function" && typeof ctx?.get === "function" && (getAccountUi() || getRemoteAccount())) {
-      let ticks = 0;
-      pollTimer = setInterval(() => {
-        if (disposed || ++ticks > 120) {
-          if (pollTimer) clearInterval(pollTimer);
-          pollTimer = null;
-          return;
-        }
-        const curSnap = getAccountUi()?.getSnapshot?.();
-        if (curSnap?.view?.status === "credential-stored" && !state.signedIn) {
-          syncFromAccountUi(curSnap);
-          void fetchDetails();
-        } else if (curSnap?.details?.profile?.status === "ready" && !state.profile) {
-          syncFromAccountUi(curSnap);
-        }
-      }, 1500);
-      if (pollTimer?.unref) pollTimer.unref();
-    }
+    ensurePollTimer();
     return () => {
       if (pollTimer) {
         clearInterval(pollTimer);
         pollTimer = null;
       }
       for (const fn of cleanups) fn?.();
+    };
+  };
+  const bindAccountUi = (svc) => {
+    injectedAccountUi = svc || null;
+    syncFromAccountUi();
+    void fetchDetails();
+    ensurePollTimer();
+    return () => {
+      if (injectedAccountUi === svc) injectedAccountUi = null;
+      syncFromAccountUi();
+    };
+  };
+  const bindRemoteAccount = (svc) => {
+    injectedRemoteAccount = svc || null;
+    syncFromAccountUi();
+    void fetchDetails();
+    ensurePollTimer();
+    return () => {
+      if (injectedRemoteAccount === svc) injectedRemoteAccount = null;
+      syncFromAccountUi();
+    };
+  };
+  const bindTheme = (svc) => {
+    injectedTheme = svc || null;
+    return () => {
+      if (injectedTheme === svc) injectedTheme = null;
     };
   };
   const dispose = () => {
@@ -4272,6 +4305,9 @@ function createDeepSeekAccountStore(options = {}) {
       return () => listeners.delete(listener);
     },
     start,
+    bindAccountUi,
+    bindRemoteAccount,
+    bindTheme,
     dispose,
     refresh,
     signIn,
@@ -5193,7 +5229,8 @@ function LauncherAvatar({ identity, imgFailed, onImgError, onDeepSeekAvatarError
     );
   }
   const FishLogo3 = Primitives.FishLogo;
-  if (isDeepSeek && typeof FishLogo3 === "function" && (!identity.avatarText || identity.avatarText === "\u6DF1")) {
+  const isComponentType3 = (comp) => typeof comp === "function" || typeof comp === "object" && comp !== null && "$$typeof" in comp;
+  if (isDeepSeek && isComponentType3(FishLogo3) && (!identity.avatarText || identity.avatarText === "\u6DF1")) {
     return h("span", { className, "aria-hidden": "true" }, h(FishLogo3, { size: 14 }));
   }
   return h("span", { className, "aria-hidden": "true" }, identity.avatarText);
@@ -5345,9 +5382,10 @@ var React2 = __toESM(require("react"), 1);
 var Primitives2 = __toESM(require("@deepseek-ai/dsh-client-ui-primitives"), 1);
 var import_dsh_client_ui_primitives2 = require("@deepseek-ai/dsh-client-ui-primitives");
 var h2 = React2.createElement;
+var isComponentType = (comp) => typeof comp === "function" || typeof comp === "object" && comp !== null && "$$typeof" in comp;
 function SafeSegmentedControl({ id, label, value, options, onChange }) {
   const SegmentedControl2 = Primitives2.SegmentedControl;
-  if (typeof SegmentedControl2 === "function") {
+  if (isComponentType(SegmentedControl2)) {
     return h2(SegmentedControl2, { id, label, value, options, onChange });
   }
   return h2(
@@ -5719,6 +5757,7 @@ function CloudAccountSignedOut({ state, cloudStore, t }) {
 
 // vendor/dsh-cloud/client-src/CloudAccountSection.js
 var h3 = React3.createElement;
+var isComponentType2 = (comp) => typeof comp === "function" || typeof comp === "object" && comp !== null && "$$typeof" in comp;
 var FALLBACK_DEEPSEEK_STATE2 = Object.freeze({
   available: false,
   signedIn: false,
@@ -5751,7 +5790,7 @@ function formatDeviceState(t, stateName) {
 function SafeToast({ text, tone, holdMs = 4500, onDone }) {
   if (!text) return null;
   const Toast2 = Primitives3.Toast;
-  if (typeof Toast2 === "function") {
+  if (isComponentType2(Toast2)) {
     return h3(Toast2, { text, tone, holdMs, onDone });
   }
   return h3(
@@ -5766,7 +5805,7 @@ function SafeToast({ text, tone, holdMs = 4500, onDone }) {
 }
 function SafeDisclosureRow({ icon, title, open, onToggle, children }) {
   const DisclosureRow2 = Primitives3.DisclosureRow;
-  if (typeof DisclosureRow2 === "function") {
+  if (isComponentType2(DisclosureRow2)) {
     return h3(
       "div",
       { "data-cloud-advanced-toggle": open ? "open" : "closed" },
@@ -6309,7 +6348,7 @@ function formatWalletList(wallets) {
 function DeepSeekAccountCard({ state, deepseekStore, t }) {
   const FishLogo3 = Primitives3.FishLogo;
   const GlobeIcon = Primitives3.IconGlobeOutlineRegular;
-  const fallbackIcon = typeof FishLogo3 === "function" ? h3(FishLogo3, { size: 18 }) : typeof GlobeIcon === "function" ? h3(GlobeIcon, { size: 18 }) : h3(import_dsh_client_ui_primitives3.IconUserOutlineMedium, { size: 18 });
+  const fallbackIcon = isComponentType2(FishLogo3) ? h3(FishLogo3, { size: 18 }) : isComponentType2(GlobeIcon) ? h3(GlobeIcon, { size: 18 }) : h3(import_dsh_client_ui_primitives3.IconUserOutlineMedium, { size: 18 });
   const profile = state.profile || null;
   const title = state.signedIn ? profile?.name || profile?.contact || t("deepseek.title") : t("deepseek.title");
   const subtitle = state.signedIn ? state.signingIn ? t("deepseek.waiting") : profile?.contact || t("deepseek.loading") : state.signingIn ? t("deepseek.waiting") : t("deepseek.summarySignedOut");
@@ -7217,6 +7256,13 @@ function hasSlotSpec(slots, key) {
   if (typeof slots.spec === "function") return Boolean(slots.spec(key));
   return false;
 }
+function safeGetService(target, key) {
+  try {
+    return typeof target?.get === "function" ? target.get(key) : null;
+  } catch {
+    return null;
+  }
+}
 function apply(ctx) {
   const cloudStore = createCloudStore();
   const deepseekStore = createDeepSeekAccountStore({ ctx });
@@ -7224,12 +7270,33 @@ function apply(ctx) {
   const useDeepSeekState = () => React6.useSyncExternalStore(deepseekStore.subscribe, deepseekStore.getSnapshot, deepseekStore.getSnapshot);
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), "dsh-cloud: dictionaries");
   ctx.effect(installCloudStyles, "dsh-cloud: styles");
+  let injectedConnection = null;
   const t = ctx.locale.bind(NS);
   const muxBridge = bootstrapCloudMultiplexer({
     cloudStore,
-    connection: typeof ctx.get === "function" ? ctx.get("connection") : null,
-    getConnection: () => typeof ctx.get === "function" ? ctx.get("connection") : null
+    connection: safeGetService(ctx, "connection"),
+    getConnection: () => injectedConnection || safeGetService(ctx, "connection")
   });
+  if (typeof ctx.inject === "function") {
+    ctx.inject(["connection"], (scope) => {
+      scope.effect(() => {
+        injectedConnection = scope.connection || safeGetService(scope, "connection");
+        void muxBridge.sync();
+        return () => {
+          injectedConnection = null;
+        };
+      }, "dsh-cloud: connection");
+    });
+    ctx.inject(["accountUi"], (scope) => {
+      scope.effect(() => deepseekStore.bindAccountUi(scope.accountUi || safeGetService(scope, "accountUi")), "dsh-cloud: accountUi");
+    });
+    ctx.inject(["remote", "remote.account"], (scope) => {
+      scope.effect(() => deepseekStore.bindRemoteAccount(scope.remote?.account || safeGetService(scope, "remote.account")), "dsh-cloud: remote.account");
+    });
+    ctx.inject(["theme"], (scope) => {
+      scope.effect(() => deepseekStore.bindTheme(scope.theme || safeGetService(scope, "theme")), "dsh-cloud: theme");
+    });
+  }
   ctx.effect(() => {
     const stopDeepSeek = deepseekStore.start();
     void cloudStore.start().then(() => muxBridge.sync());

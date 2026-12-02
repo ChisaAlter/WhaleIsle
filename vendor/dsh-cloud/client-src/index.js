@@ -33,6 +33,14 @@ function hasSlotSpec(slots, key) {
   return false;
 }
 
+function safeGetService(target, key) {
+  try {
+    return typeof target?.get === 'function' ? target.get(key) : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Wire `dsh-cloud` slots, locale dictionaries, styles, dual-account stores, and multiplexer bootstrap onto Cordis client `ctx`.
  * @param {any} ctx
@@ -46,12 +54,32 @@ export function apply(ctx) {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-cloud: dictionaries');
   ctx.effect(installCloudStyles, 'dsh-cloud: styles');
 
+  let injectedConnection = null;
   const t = ctx.locale.bind(NS);
   const muxBridge = bootstrapCloudMultiplexer({
     cloudStore,
-    connection: typeof ctx.get === 'function' ? ctx.get('connection') : null,
-    getConnection: () => (typeof ctx.get === 'function' ? ctx.get('connection') : null),
+    connection: safeGetService(ctx, 'connection'),
+    getConnection: () => injectedConnection || safeGetService(ctx, 'connection'),
   });
+
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['connection'], (scope) => {
+      scope.effect(() => {
+        injectedConnection = scope.connection || safeGetService(scope, 'connection');
+        void muxBridge.sync();
+        return () => { injectedConnection = null; };
+      }, 'dsh-cloud: connection');
+    });
+    ctx.inject(['accountUi'], (scope) => {
+      scope.effect(() => deepseekStore.bindAccountUi(scope.accountUi || safeGetService(scope, 'accountUi')), 'dsh-cloud: accountUi');
+    });
+    ctx.inject(['remote', 'remote.account'], (scope) => {
+      scope.effect(() => deepseekStore.bindRemoteAccount(scope.remote?.account || safeGetService(scope, 'remote.account')), 'dsh-cloud: remote.account');
+    });
+    ctx.inject(['theme'], (scope) => {
+      scope.effect(() => deepseekStore.bindTheme(scope.theme || safeGetService(scope, 'theme')), 'dsh-cloud: theme');
+    });
+  }
 
   ctx.effect(() => {
     const stopDeepSeek = deepseekStore.start();
