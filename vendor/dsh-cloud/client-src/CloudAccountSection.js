@@ -1,18 +1,41 @@
 /**
- * Permanent `settings.section('account')` UI (`order: -10`):
- * - Signed out: delegates to `CloudAccountSignedOut` (Official vs Self-Hosted + PKCE / password).
- * - Signed in: identity (`user.id` + `activeTunnelTasks` array), Space list, paired devices
- *   (`{ localDevices, serverDevices }` + 6-state lifecycle + `foreign` replace/cancel + `'revoked'`),
- *   `.seal` trust policy (`trustMode` object guard + `lockedToEnforce`), and 30-day `standing-grant`
- *   management (`scope: 'read-only' | 'run'`).
+ * Dual-account `settings.section('account', order: -10)` panel:
+ * 1. Wisle Account card (sign in / register / self-hosted connection test, identity, workspaces,
+ *    paired devices, and collapsed `DisclosureRow` for usage & local execution security).
+ * 2. DeepSeek Account card (bridged from `deepseekStore` via `accountUi` + `remote.account`).
+ * 3. Non-layout-shifting `Toast` feedback for errors and status confirmations.
  */
 
 import * as React from 'react';
-import { Button, Input, SettingsSelect, StateDot, Tag } from '@deepseek-ai/dsh-client-ui-primitives';
+import * as Primitives from '@deepseek-ai/dsh-client-ui-primitives';
+import {
+  Button,
+  IconSettingsOutlineRegular,
+  IconUserOutlineMedium,
+  Input,
+  SettingsSelect,
+  StateDot,
+  Tag,
+} from '@deepseek-ai/dsh-client-ui-primitives';
 import { CloudAccountSignedOut } from './CloudAccountSignedOut.js';
 import { TRUST_MODES, deviceStateNameOf, normalizeBillingSummary } from './cloud-store.js';
 
 const h = React.createElement;
+const FALLBACK_DEEPSEEK_STATE = Object.freeze({
+  available: false,
+  signedIn: false,
+  signingIn: false,
+  failed: false,
+  phase: null,
+  attemptId: null,
+  authorizeUrl: null,
+  links: { usageUrl: '', topUpUrl: '' },
+  profile: null,
+  balance: null,
+  avatar: null,
+  busy: false,
+  error: '',
+});
 
 const DEVICE_STATE_KEYS = Object.freeze([
   'unpaired',
@@ -25,86 +48,133 @@ const DEVICE_STATE_KEYS = Object.freeze([
   'stopped',
 ]);
 
-/**
- * Format localized Capy device state label.
- * @param {Function} t
- * @param {string} stateName
- * @returns {string}
- */
+/** @param {Function} t @param {string} stateName */
 function formatDeviceState(t, stateName) {
   const key = DEVICE_STATE_KEYS.includes(stateName) ? stateName : 'unpaired';
   return t(`account.deviceState.${key}`);
 }
 
-/** @param {{ state: Record<string, any>, cloudStore: any, t: Function }} props */
-function IdentityCard({ state, cloudStore, t }) {
-  const user = state.user || {};
-  const label = user.displayName || user.username || user.email || user.id || user.userId || '-';
-  const serverLabel = state.serverMode === 'self-hosted'
-    ? t('launcher.selfHosted')
-    : t('launcher.officialCloud');
-  const taskCount = Array.isArray(state.activeTunnelTasks)
-    ? state.activeTunnelTasks.length
-    : Number(state.activeTunnelTasks || 0);
+/**
+ * Render `Toast` via ui-primitives Portal when available, falling back to inline status text in unit mocks.
+ * @param {{ text: string, tone: 'error' | 'success' | 'warning', holdMs?: number, onDone?: () => void }} props
+ */
+function SafeToast({ text, tone, holdMs = 4500, onDone }) {
+  if (!text) return null;
+  const Toast = Primitives.Toast;
+  if (typeof Toast === 'function') {
+    return h(Toast, { text, tone, holdMs, onDone });
+  }
   return h(
     'div',
-    { className: 'dshc-card', 'data-cloud-section': 'identity' },
-    h(
-      'div',
-      { className: 'dshc-rowBetween' },
-      h(
-        'div',
-        { className: 'dshc-cardTitle' },
-        h(StateDot, { state: state.tunnelConnected ? 'done' : 'idle' }),
-        h('span', null, t('account.identityTitle')),
-        h(Tag, { tone: 'outline' }, serverLabel),
-      ),
-      h(
-        Button,
-        { variant: 'ghost', size: 'sm', onClick: () => void cloudStore.signOut(), disabled: state.busy },
-        t('account.signOut'),
-      ),
-    ),
-    h('div', { className: 'dshc-row' }, h('strong', null, label), user.email ? h('span', { className: 'dshc-caption' }, user.email) : null),
-    state.serverOrigin ? h('div', { className: 'dshc-caption dshc-mono' }, state.serverOrigin) : null,
-    h(
-      'div',
-      { className: 'dshc-row dshc-caption' },
-      h('span', null, state.tunnelConnected ? t('account.tunnelConnected') : t('account.tunnelDisconnected')),
-      h('span', null, t('account.activeTasks', { count: taskCount })),
-    ),
+    {
+      role: tone === 'error' ? 'alert' : 'status',
+      className: tone === 'error' ? 'dshc-error' : 'dshc-ok',
+      'data-cloud-toast': tone,
+    },
+    text,
   );
+}
+
+/**
+ * Render `DisclosureRow` when provided by ui-primitives, with clean button fallback in minimal unit mocks.
+ * @param {{ icon: any, title: string, open: boolean, onToggle: () => void, children?: any }} props
+ */
+function SafeDisclosureRow({ icon, title, open, onToggle, children }) {
+  const DisclosureRow = Primitives.DisclosureRow;
+  if (typeof DisclosureRow === 'function') {
+    return h(
+      'div',
+      { 'data-cloud-advanced-toggle': open ? 'open' : 'closed' },
+      h(
+        DisclosureRow,
+        {
+          icon,
+          title,
+          open,
+          expandable: true,
+          expandOnRowClick: true,
+          onToggle,
+        },
+        children,
+      ),
+    );
+  }
+  return h(
+    'div',
+    { className: 'dshc-col' },
+    h(
+      Button,
+      {
+        type: 'button',
+        variant: 'ghost',
+        size: 'sm',
+        'data-cloud-advanced-toggle': open ? 'open' : 'closed',
+        'aria-expanded': open,
+        onClick: onToggle,
+      },
+      title,
+    ),
+    open ? children : null,
+  );
+}
+
+/** Render compact circular 36px card avatar with clean image fallback. */
+function CardAvatar({ brand = false, avatarUrl = '', fallbackGlyph = '', fallbackIcon = null, onError }) {
+  const [failed, setFailed] = React.useState(false);
+  React.useEffect(() => {
+    setFailed(false);
+  }, [avatarUrl]);
+  const className = brand ? 'dshc-cardAvatar dshc-cardAvatarBrand' : 'dshc-cardAvatar';
+  if (avatarUrl && !failed) {
+    return h(
+      'span',
+      { className, 'aria-hidden': 'true' },
+      h('img', {
+        className: 'dshc-avatarImg',
+        src: avatarUrl,
+        alt: '',
+        referrerPolicy: 'no-referrer',
+        onError: () => {
+          setFailed(true);
+          onError?.();
+        },
+      }),
+    );
+  }
+  if (fallbackIcon && !fallbackGlyph) {
+    return h('span', { className, 'aria-hidden': 'true' }, fallbackIcon);
+  }
+  return h('span', { className, 'aria-hidden': 'true' }, fallbackGlyph || fallbackIcon);
 }
 
 /** @param {{ state: Record<string, any>, t: Function }} props */
-function SpacesCard({ state, t }) {
+function SpacesPanel({ state, t }) {
   const spaces = Array.isArray(state.spaces) ? state.spaces : [];
+  if (spaces.length === 0) return null;
   return h(
     'div',
-    { className: 'dshc-card', 'data-cloud-section': 'spaces' },
-    h('div', { className: 'dshc-cardTitle' }, t('account.spacesTitle')),
-    spaces.length === 0
-      ? h('div', { className: 'dshc-caption' }, t('account.spacesEmpty'))
-      : h(
-        'div',
-        { className: 'dshc-list' },
-        spaces.map((sp, index) => {
-          const id = typeof sp === 'string' ? sp : (sp?.spaceId || sp?.id || String(index));
-          const title = (typeof sp === 'object' && sp?.name) ? sp.name : id;
-          const active = id === state.activeSpaceId;
-          return h(
-            'div',
-            { key: id, className: 'dshc-listItem' },
-            h('span', null, title),
-            active ? h(Tag, { tone: 'outline' }, 'active') : null,
-          );
-        }),
-      ),
+    { className: 'dshc-col', 'data-cloud-section': 'spaces' },
+    h('div', { className: 'dshc-fieldLabel' }, t('account.spacesTitle')),
+    h(
+      'div',
+      { className: 'dshc-list' },
+      spaces.map((sp, index) => {
+        const id = typeof sp === 'string' ? sp : (sp?.spaceId || sp?.id || String(index));
+        const title = (typeof sp === 'object' && sp?.name) ? sp.name : id;
+        const active = id === state.activeSpaceId;
+        return h(
+          'div',
+          { key: id, className: 'dshc-listItem' },
+          h('span', null, title),
+          active ? h(Tag, { tone: 'outline' }, 'active') : null,
+        );
+      }),
+    ),
   );
 }
 
 /** @param {{ state: Record<string, any>, cloudStore: any, t: Function }} props */
-function DevicesCard({ state, cloudStore, t }) {
+function DevicesPanel({ state, cloudStore, t }) {
   const devices = Array.isArray(state.devices) ? state.devices : [];
   const spaceId = state.activeSpaceId || '';
   const currentDevState = deviceStateNameOf(state);
@@ -112,19 +182,20 @@ function DevicesCard({ state, cloudStore, t }) {
 
   return h(
     'div',
-    { className: currentDevState === 'foreign' ? 'dshc-card dshc-cardWarn' : 'dshc-card', 'data-cloud-section': 'devices' },
+    { className: 'dshc-col', 'data-cloud-section': 'devices' },
     h(
       'div',
       { className: 'dshc-rowBetween' },
       h(
         'div',
-        { className: 'dshc-cardTitle' },
-        h('span', null, t('account.devicesTitle')),
+        { className: 'dshc-row' },
+        h('span', { className: 'dshc-fieldLabel' }, t('account.devicesTitle')),
         h(Tag, { tone: 'outline' }, formatDeviceState(t, currentDevState)),
       ),
       h(
         Button,
         {
+          type: 'button',
           variant: 'ghost',
           size: 'sm',
           disabled: state.busy,
@@ -137,15 +208,20 @@ function DevicesCard({ state, cloudStore, t }) {
     currentDevState === 'foreign'
       ? h(
         'div',
-        { className: 'dshc-col', 'data-foreign-device-banner': 'true' },
-        h('strong', null, t('account.foreignTitle')),
-        h('div', { className: 'dshc-caption' }, t('account.foreignDesc')),
+        { className: 'dshc-listItem', 'data-foreign-device-banner': 'true' },
+        h(
+          'div',
+          { className: 'dshc-col dshc-grow' },
+          h('strong', null, t('account.foreignTitle')),
+          h('div', { className: 'dshc-caption' }, t('account.foreignDesc')),
+        ),
         h(
           'div',
           { className: 'dshc-row' },
           h(
             Button,
             {
+              type: 'button',
               variant: 'primary',
               size: 'sm',
               disabled: state.busy,
@@ -156,6 +232,7 @@ function DevicesCard({ state, cloudStore, t }) {
           h(
             Button,
             {
+              type: 'button',
               variant: 'ghost',
               size: 'sm',
               disabled: state.busy,
@@ -187,6 +264,7 @@ function DevicesCard({ state, cloudStore, t }) {
             h(
               Button,
               {
+                type: 'button',
                 variant: 'ghost',
                 size: 'sm',
                 disabled: state.busy || devState === 'tombstone',
@@ -201,7 +279,7 @@ function DevicesCard({ state, cloudStore, t }) {
 }
 
 /** @param {{ state: Record<string, any>, cloudStore: any, t: Function }} props */
-function TrustAndGrantsCard({ state, cloudStore, t }) {
+function TrustAndGrantsPanel({ state, cloudStore, t }) {
   const [scope, setScope] = React.useState('read-only');
   const [workspacePath, setWorkspacePath] = React.useState('');
   const [logicalRepoKey, setLogicalRepoKey] = React.useState('');
@@ -234,11 +312,11 @@ function TrustAndGrantsCard({ state, cloudStore, t }) {
 
   return h(
     'div',
-    { className: trust.tamperDetected ? 'dshc-card dshc-cardWarn' : 'dshc-card', 'data-cloud-section': 'trust-grants' },
+    { className: 'dshc-col', 'data-cloud-section': 'trust-grants' },
     h(
       'div',
       { className: 'dshc-rowBetween' },
-      h('div', { className: 'dshc-cardTitle' }, t('account.trustTitle')),
+      h('span', { className: 'dshc-fieldLabel' }, t('account.trustTitle')),
       h(Tag, { tone: 'outline', 'data-seal-status': trust.sealIntact === false ? 'tampered' : 'intact' },
         trust.tamperDetected || trust.sealIntact === false ? t('account.sealTampered') : t('account.sealIntact')),
     ),
@@ -251,6 +329,7 @@ function TrustAndGrantsCard({ state, cloudStore, t }) {
         Button,
         {
           key: mode,
+          type: 'button',
           variant: effectiveTrustMode === mode ? 'primary' : 'ghost',
           size: 'sm',
           'aria-pressed': effectiveTrustMode === mode,
@@ -260,7 +339,7 @@ function TrustAndGrantsCard({ state, cloudStore, t }) {
         t(`account.trust.${mode}`),
       )),
     ),
-    h('div', { className: 'dshc-cardTitle', style: { marginTop: 4 } }, t('account.grantsTitle')),
+    h('div', { className: 'dshc-fieldLabel', style: { marginTop: 4 } }, t('account.grantsTitle')),
     grants.length === 0
       ? h('div', { className: 'dshc-caption' }, t('account.grantsEmpty'))
       : h(
@@ -282,6 +361,7 @@ function TrustAndGrantsCard({ state, cloudStore, t }) {
             h(
               Button,
               {
+                type: 'button',
                 variant: 'ghost',
                 size: 'sm',
                 disabled: state.busy,
@@ -333,7 +413,8 @@ function TrustAndGrantsCard({ state, cloudStore, t }) {
       h(
         Button,
         {
-          variant: 'ghost',
+          type: 'button',
+          variant: 'outline',
           size: 'sm',
           disabled: state.busy || grantsLocked || (!workspacePath.trim() && !logicalRepoKey.trim()),
           onClick: handleGrant,
@@ -388,7 +469,7 @@ function BillingLedgerList({ ledger, currency, t }) {
 }
 
 /** @param {{ state: Record<string, any>, cloudStore: any, t: Function }} props */
-function BillingSummaryCard({ state, cloudStore, t }) {
+function BillingSummaryPanel({ state, cloudStore, t }) {
   const [localBilling, setLocalBilling] = React.useState(/** @type {Record<string, any> | null} */ (null));
   const [loading, setLoading] = React.useState(false);
 
@@ -424,19 +505,20 @@ function BillingSummaryCard({ state, cloudStore, t }) {
 
   return h(
     'div',
-    { className: 'dshc-card', 'data-cloud-section': 'billing' },
+    { className: 'dshc-col', 'data-cloud-section': 'billing' },
     h(
       'div',
       { className: 'dshc-rowBetween' },
       h(
         'div',
-        { className: 'dshc-cardTitle' },
-        h('span', null, t('account.billingTitle')),
+        { className: 'dshc-row' },
+        h('span', { className: 'dshc-fieldLabel' }, t('account.billingTitle')),
         summary?.status ? h(Tag, { tone: 'outline' }, summary.status) : null,
       ),
       h(
         Button,
         {
+          type: 'button',
           variant: 'ghost',
           size: 'sm',
           'data-cloud-action': 'refresh-billing',
@@ -475,20 +557,329 @@ function BillingSummaryCard({ state, cloudStore, t }) {
 }
 
 /**
- * Create the `settings.section` ('account', order -10) component bound to `cloudStore`.
- * @param {{ cloudStore: any, useCloudState: () => Record<string, any> }} deps
+ * Render the unified Wisle Account card (signed-out form OR signed-in identity + collapsed advanced panel).
+ * @param {{ state: Record<string, any>, cloudStore: any, t: Function }} props
  */
-export function createCloudAccountSection({ cloudStore, useCloudState }) {
+function WisleAccountCard({ state, cloudStore, t }) {
+  const [advancedOpen, setAdvancedOpen] = React.useState(false);
+  const user = state.user || {};
+  const displayName = user.displayName || user.username || user.email || user.id || user.userId || t('account.wisleTitle');
+  const avatarUrl = typeof user.avatarUrl === 'string' && user.avatarUrl.trim() ? user.avatarUrl.trim() : '';
+  const initialGlyph = String(displayName).trim().slice(0, 1).toUpperCase() || 'W';
+  const taskCount = Array.isArray(state.activeTunnelTasks)
+    ? state.activeTunnelTasks.length
+    : Number(state.activeTunnelTasks || 0);
+  const subtitle = state.signedIn
+    ? [user.email || '', state.serverOrigin || ''].filter(Boolean).join(' · ')
+    : t('account.wisleSummarySignedOut');
+  const currentDevState = deviceStateNameOf(state);
+  const cardWarn = state.signedIn && (currentDevState === 'foreign' || Boolean(state.trustMode?.tamperDetected));
+
+  return h(
+    'div',
+    { className: cardWarn ? 'dshc-card dshc-cardWarn' : 'dshc-card', 'data-cloud-section': 'wisle' },
+    h(
+      'div',
+      { className: 'dshc-cardHead' },
+      h(
+        'div',
+        { className: 'dshc-cardIdentity' },
+        state.signedIn
+          ? h(CardAvatar, {
+            brand: true,
+            avatarUrl,
+            fallbackGlyph: initialGlyph,
+          })
+          : h(CardAvatar, {
+            brand: false,
+            fallbackIcon: h(IconUserOutlineMedium, { size: 18 }),
+          }),
+        h(
+          'div',
+          { className: 'dshc-cardIdentityCopy' },
+          h(
+            'div',
+            { className: 'dshc-cardTitle' },
+            h('span', null, state.signedIn ? displayName : t('account.wisleTitle')),
+            h(
+              Tag,
+              { tone: 'outline' },
+              state.signedIn
+                ? (state.tunnelConnected ? t('account.tunnelConnected') : t('account.wisleBadgeOnline'))
+                : t('account.wisleBadgeOffline'),
+            ),
+          ),
+          subtitle ? h('div', { className: 'dshc-cardSub' }, subtitle) : null,
+        ),
+      ),
+      state.signedIn
+        ? h(
+          Button,
+          {
+            type: 'button',
+            variant: 'outline',
+            size: 'sm',
+            loading: state.busy,
+            disabled: state.busy,
+            onClick: () => void cloudStore.signOut(),
+          },
+          t('account.signOut'),
+        )
+        : null,
+    ),
+    !cloudStore.isAvailable()
+      ? h('div', { className: 'dshc-caption' }, t('account.desktopRequired'))
+      : (!state.signedIn
+        ? h(
+          'div',
+          { className: 'dshc-col' },
+          h('div', { className: 'dshc-divider' }),
+          h(CloudAccountSignedOut, { state, cloudStore, t }),
+        )
+        : h(
+          'div',
+          { className: 'dshc-col', 'data-cloud-section': 'identity' },
+          taskCount > 0
+            ? h('div', { className: 'dshc-caption' }, t('account.activeTasks', { count: taskCount }))
+            : null,
+          h('div', { className: 'dshc-divider' }),
+          h(SpacesPanel, { state, t }),
+          h(DevicesPanel, { state, cloudStore, t }),
+          h('div', { className: 'dshc-divider' }),
+          h(
+            SafeDisclosureRow,
+            {
+              icon: h(IconSettingsOutlineRegular, { size: 16 }),
+              title: t('account.advancedTitle'),
+              open: advancedOpen,
+              onToggle: () => setAdvancedOpen((prev) => !prev),
+            },
+            h(
+              'div',
+              { className: 'dshc-advancedBody' },
+              h(BillingSummaryPanel, { state, cloudStore, t }),
+              h('div', { className: 'dshc-divider' }),
+              h(TrustAndGrantsPanel, { state, cloudStore, t }),
+            ),
+          ),
+        )),
+  );
+}
+
+/**
+ * Format decimal wallet strings matching native DeepSeek currency conventions.
+ * @param {Array<{ currency: string, balance: string }> | undefined} wallets
+ * @returns {string}
+ */
+function formatWalletList(wallets) {
+  if (!Array.isArray(wallets) || wallets.length === 0) return '-';
+  return wallets
+    .map((w) => {
+      const symbol = w?.currency === 'CNY' ? '¥' : '$';
+      const val = Number.parseFloat(String(w?.balance ?? '0'));
+      return Number.isFinite(val) ? `${symbol}${val.toFixed(2)}` : `${symbol}0.00`;
+    })
+    .join(' / ');
+}
+
+/**
+ * Render the DeepSeek official account card inside the unified Account settings page.
+ * @param {{ state: Record<string, any>, deepseekStore: any, t: Function }} props
+ */
+function DeepSeekAccountCard({ state, deepseekStore, t }) {
+  const FishLogo = Primitives.FishLogo;
+  const GlobeIcon = Primitives.IconGlobeOutlineRegular;
+  const fallbackIcon = typeof FishLogo === 'function'
+    ? h(FishLogo, { size: 18 })
+    : (typeof GlobeIcon === 'function' ? h(GlobeIcon, { size: 18 }) : h(IconUserOutlineMedium, { size: 18 }));
+
+  const profile = state.profile || null;
+  const title = state.signedIn ? (profile?.name || profile?.contact || t('deepseek.title')) : t('deepseek.title');
+  const subtitle = state.signedIn
+    ? (state.signingIn
+      ? t('deepseek.waiting')
+      : (profile?.contact || t('deepseek.loading')))
+    : (state.signingIn ? t('deepseek.waiting') : t('deepseek.summarySignedOut'));
+
+  const avatarUrl = state.signedIn && state.avatar?.status === 'ready' ? state.avatar.url : '';
+  const initialGlyph = state.signedIn && profile?.name ? String(profile.name).trim().slice(0, 1).toUpperCase() : '';
+
+  const primaryWallets = Array.isArray(state.balance?.wallets) ? state.balance.wallets : [];
+  const bonusWallets = (Array.isArray(state.balance?.bonusWallets) ? state.balance.bonusWallets : [])
+    .filter((w) => Number.parseFloat(String(w?.balance ?? '0')) > 0);
+  const openExternal = (event, kind, fallbackUrl) => {
+    if (!fallbackUrl) return;
+    if (typeof deepseekStore?.openPlatformUrl === 'function') {
+      event?.preventDefault?.();
+      deepseekStore.openPlatformUrl(kind);
+    }
+  };
+
+  return h(
+    'div',
+    { className: 'dshc-card', 'data-cloud-section': 'deepseek' },
+    h(
+      'div',
+      { className: 'dshc-cardHead' },
+      h(
+        'div',
+        { className: 'dshc-cardIdentity' },
+        h(CardAvatar, {
+          brand: false,
+          avatarUrl,
+          fallbackGlyph: initialGlyph,
+          fallbackIcon,
+          onError: () => deepseekStore?.avatarFailed?.(),
+        }),
+        h(
+          'div',
+          { className: 'dshc-cardIdentityCopy' },
+          h(
+            'div',
+            { className: 'dshc-cardTitle' },
+            h('span', null, title),
+            h(
+              Tag,
+              { tone: 'outline' },
+              state.signedIn ? t('deepseek.signedIn') : t('deepseek.signedOut'),
+            ),
+          ),
+          h('div', { className: 'dshc-cardSub' }, subtitle),
+        ),
+      ),
+      state.signedIn
+        ? h(
+          Button,
+          {
+            type: 'button',
+            variant: 'outline',
+            size: 'sm',
+            'data-deepseek-action': 'signout',
+            loading: Boolean(state.busy),
+            disabled: Boolean(state.busy),
+            onClick: () => void deepseekStore?.signOut?.(),
+          },
+          t('deepseek.signOut'),
+        )
+        : (state.signingIn
+          ? h(
+            'div',
+            { className: 'dshc-row' },
+            state.authorizeUrl
+              ? h(
+                Button,
+                {
+                  type: 'button',
+                  variant: 'outline',
+                  size: 'sm',
+                  'data-deepseek-action': 'open-auth',
+                  onClick: () => deepseekStore?.openAuthorizeUrl?.(),
+                },
+                t('deepseek.openAuth'),
+              )
+              : null,
+            h(
+              Button,
+              {
+                type: 'button',
+                variant: 'ghost',
+                size: 'sm',
+                'data-deepseek-action': 'cancel',
+                disabled: Boolean(state.busy),
+                onClick: () => void deepseekStore?.cancelSignIn?.(),
+              },
+              t('deepseek.cancel'),
+            ),
+          )
+          : h(
+            Button,
+            {
+              type: 'button',
+              variant: 'primary',
+              size: 'md',
+              'data-deepseek-action': 'signin',
+              loading: Boolean(state.busy),
+              disabled: !state.available || Boolean(state.busy),
+              onClick: () => void deepseekStore?.signIn?.(),
+            },
+            t('deepseek.signIn'),
+          )),
+    ),
+    state.signedIn
+      ? h(
+        'div',
+        { className: 'dshc-col' },
+        h('div', { className: 'dshc-divider' }),
+        h(
+          'div',
+          { className: 'dshc-statGrid' },
+          h(
+            'div',
+            { className: 'dshc-statBox', 'data-deepseek-balance': 'primary' },
+            h('span', { className: 'dshc-caption' }, t('deepseek.balance')),
+            h('span', { className: 'dshc-amount' }, state.balance ? formatWalletList(primaryWallets) : t('deepseek.loading')),
+          ),
+          bonusWallets.length > 0
+            ? h(
+              'div',
+              { className: 'dshc-statBox', 'data-deepseek-balance': 'bonus' },
+              h('span', { className: 'dshc-caption' }, t('deepseek.bonusBalance')),
+              h('span', { className: 'dshc-amount' }, formatWalletList(bonusWallets)),
+            )
+            : null,
+        ),
+        (state.links?.usageUrl || state.links?.topUpUrl)
+          ? h(
+            'div',
+            { className: 'dshc-row' },
+            state.links.usageUrl
+              ? h('a', {
+                className: 'dshc-link',
+                href: state.links.usageUrl,
+                target: '_blank',
+                rel: 'noreferrer',
+                onClick: (e) => openExternal(e, 'usage', state.links.usageUrl),
+              }, t('deepseek.usage'))
+              : null,
+            state.links.topUpUrl
+              ? h('a', {
+                className: 'dshc-link',
+                href: state.links.topUpUrl,
+                target: '_blank',
+                rel: 'noreferrer',
+                onClick: (e) => openExternal(e, 'top-up', state.links.topUpUrl),
+              }, t('deepseek.topUp'))
+              : null,
+          )
+          : null,
+      )
+      : null,
+  );
+}
+
+/**
+ * Create the `settings.section` ('account', order -10) component bound to Wisle + DeepSeek stores.
+ * @param {{ cloudStore: any, useCloudState: () => Record<string, any>, deepseekStore?: any, useDeepSeekState?: () => Record<string, any> }} deps
+ */
+export function createCloudAccountSection({
+  cloudStore,
+  useCloudState,
+  deepseekStore = null,
+  useDeepSeekState = null,
+}) {
   /** @param {{ close?: () => void, indexOnly?: boolean, t: Function }} props */
   return function CloudAccountSection({ indexOnly, t }) {
-    const state = useCloudState();
+    const cloudState = useCloudState();
+    const deepseekState = typeof useDeepSeekState === 'function' ? useDeepSeekState() : FALLBACK_DEEPSEEK_STATE;
+
     if (indexOnly) {
       return h(
         'div',
         null,
         h('h2', null, t('account.title')),
         h('p', null, t('account.summary')),
-        h('span', null, t('launcher.officialCloud')),
+        h('span', null, t('account.wisleTitle')),
+        h('span', null, t('deepseek.title')),
         h('span', null, t('launcher.selfHosted')),
         h('span', null, t('account.billingTitle')),
         h('span', null, t('account.trustTitle')),
@@ -496,25 +887,41 @@ export function createCloudAccountSection({ cloudStore, useCloudState }) {
       );
     }
 
+    const activeError = cloudState.error || deepseekState.error || '';
+    const clearToast = () => {
+      if (cloudState.error || cloudState.notice) cloudStore.clearFeedback?.();
+      if (deepseekState.error) deepseekStore?.clearError?.();
+    };
+
     return h(
       'div',
       { className: 'dshc-page', 'data-cloud-account-section': 'true' },
-      h('h2', { className: 'dshc-pageTitle' }, t('account.title')),
-      h('div', { className: 'dshc-caption' }, t('account.summary')),
-      state.error ? h('div', { role: 'alert', className: 'dshc-error' }, state.error) : null,
-      !cloudStore.isAvailable()
-        ? h('div', { className: 'dshc-card' }, h('div', { className: 'dshc-caption' }, t('account.desktopRequired')))
-        : (!state.signedIn
-          ? h(CloudAccountSignedOut, { state, cloudStore, t })
-          : h(
-            'div',
-            { className: 'dshc-col' },
-            h(IdentityCard, { state, cloudStore, t }),
-            h(BillingSummaryCard, { state, cloudStore, t }),
-            h(SpacesCard, { state, t }),
-            h(DevicesCard, { state, cloudStore, t }),
-            h(TrustAndGrantsCard, { state, cloudStore, t }),
-          )),
+      h(
+        'div',
+        { className: 'dshc-pageHeader' },
+        h('h2', { className: 'dshc-pageTitle' }, t('account.title')),
+        h('div', { className: 'dshc-pageSub' }, t('account.summary')),
+      ),
+      activeError
+        ? h(SafeToast, {
+          key: `err:${activeError}`,
+          text: activeError,
+          tone: 'error',
+          holdMs: 5000,
+          onDone: clearToast,
+        })
+        : null,
+      !activeError && cloudState.notice
+        ? h(SafeToast, {
+          key: `notice:${cloudState.notice}`,
+          text: cloudState.notice,
+          tone: 'success',
+          holdMs: 3500,
+          onDone: clearToast,
+        })
+        : null,
+      h(WisleAccountCard, { state: cloudState, cloudStore, t }),
+      h(DeepSeekAccountCard, { state: deepseekState, deepseekStore, t }),
     );
   };
 }

@@ -6,6 +6,7 @@ import * as React from 'react';
 import { NS, en, zh } from './locales.js';
 import { installCloudStyles } from './styles.js';
 import { createCloudStore } from './cloud-store.js';
+import { createDeepSeekAccountStore } from './deepseek-account-store.js';
 import { bootstrapCloudMultiplexer } from './multiplexer-boot.js';
 import { createCloudLauncher, createCloudNotices } from './CloudLauncher.js';
 import { createCloudAccountSection } from './CloudAccountSection.js';
@@ -33,12 +34,14 @@ function hasSlotSpec(slots, key) {
 }
 
 /**
- * Wire `dsh-cloud` slots, locale dictionaries, styles, and multiplexer bootstrap onto Cordis client `ctx`.
+ * Wire `dsh-cloud` slots, locale dictionaries, styles, dual-account stores, and multiplexer bootstrap onto Cordis client `ctx`.
  * @param {any} ctx
  */
 export function apply(ctx) {
   const cloudStore = createCloudStore();
+  const deepseekStore = createDeepSeekAccountStore({ ctx });
   const useCloudState = () => React.useSyncExternalStore(cloudStore.subscribe, cloudStore.getSnapshot, cloudStore.getSnapshot);
+  const useDeepSeekState = () => React.useSyncExternalStore(deepseekStore.subscribe, deepseekStore.getSnapshot, deepseekStore.getSnapshot);
 
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-cloud: dictionaries');
   ctx.effect(installCloudStyles, 'dsh-cloud: styles');
@@ -51,21 +54,31 @@ export function apply(ctx) {
   });
 
   ctx.effect(() => {
+    const stopDeepSeek = deepseekStore.start();
     void cloudStore.start().then(() => muxBridge.sync());
     return () => {
+      stopDeepSeek?.();
+      deepseekStore.dispose();
       muxBridge.dispose();
       cloudStore.dispose();
     };
-  }, 'dsh-cloud: cloud store and multiplexer');
+  }, 'dsh-cloud: dual account stores and multiplexer');
 
   const CloudLauncher = createCloudLauncher({
     slots: ctx.slots,
     locale: ctx.locale,
     cloudStore,
     useCloudState,
+    deepseekStore,
+    useDeepSeekState,
   });
   const CloudNotices = createCloudNotices({ useCloudState });
-  const CloudAccountSection = createCloudAccountSection({ cloudStore, useCloudState });
+  const CloudAccountSection = createCloudAccountSection({
+    cloudStore,
+    useCloudState,
+    deepseekStore,
+    useDeepSeekState,
+  });
   const ModelSyncExtras = createModelSyncExtras({ cloudStore, useCloudState });
   const CloudSessionRowBadge = createSessionRowBadge({ useCloudState });
   const HeroTargetSelector = createHeroTargetSelector({ cloudStore, useCloudState });
@@ -130,6 +143,7 @@ export {
   en,
   zh,
   createCloudStore,
+  createDeepSeekAccountStore,
   bootstrapCloudMultiplexer,
   createCloudLauncher,
   createCloudNotices,

@@ -231,6 +231,7 @@ function harnessApi(renderer, remoteFeature) {
       getState: invoke(renderer, 'shell:cloud-get-state'),
       setServer: invoke(renderer, 'shell:cloud-set-server'),
       signInOAuth: invoke(renderer, 'shell:cloud-sign-in-oauth'),
+      cancelSignIn: invoke(renderer, 'shell:cloud-cancel-sign-in'),
       signInPassword: invoke(renderer, 'shell:cloud-sign-in-password'),
       signOut: invoke(renderer, 'shell:cloud-sign-out'),
       confirmForeignDevice: invoke(renderer, 'shell:cloud-confirm-foreign-device'),

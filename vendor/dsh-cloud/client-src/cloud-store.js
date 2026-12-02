@@ -227,8 +227,10 @@ export function createEmptyCloudState() {
     available: false,
     loaded: false,
     signedIn: false,
+    signInPending: false,
+    officialAvailable: false,
     serverOrigin: '',
-    serverMode: 'official',
+    serverMode: 'self-hosted',
     serverInfo: null,
     authProviders: [],
     user: null,
@@ -253,6 +255,44 @@ export function createEmptyCloudState() {
     error: '',
     notice: '',
   };
+}
+
+/**
+ * Translate raw backend/IPC error codes into concise user-facing text.
+ * @param {unknown} raw
+ * @returns {string}
+ */
+export function formatCloudErrorMessage(raw) {
+  const msg = raw instanceof Error ? raw.message : String(raw || '').trim();
+  if (!msg) return '';
+  if (/SERVER_ORIGIN_REQUIRED|Please.*serverOrigin|填写服务器地址/i.test(msg)) {
+    return '请先填写合法的服务器地址（例如 http://IP:8790）';
+  }
+  if (/SERVER_UNREACHABLE|fetch failed|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|timeout|aborted/i.test(msg)) {
+    return '无法连接服务器，请检查服务器地址或网络连通性';
+  }
+  if (/OFFICIAL_CLOUD_UNAVAILABLE/i.test(msg)) {
+    return '当前未配置官方云服务，请使用自建服务器';
+  }
+  if (/OAUTH_UNAVAILABLE/i.test(msg)) {
+    return '当前服务器未开启浏览器授权，请使用邮箱与密码登录';
+  }
+  if (/OAUTH_CANCELLED/i.test(msg)) {
+    return '';
+  }
+  if (/OAUTH_TIMEOUT/i.test(msg)) {
+    return '浏览器授权超时，请重新发起登录';
+  }
+  if (/AUTH_INVALID_CREDENTIALS|Invalid credentials/i.test(msg)) {
+    return '账号或密码错误';
+  }
+  if (/USER_ALREADY_EXISTS|already exists|already registered/i.test(msg)) {
+    return '该邮箱或用户名已注册，请直接登录';
+  }
+  if (/VALIDATION_ERROR.*(http|origin|url)/i.test(msg)) {
+    return '服务器地址格式无效，请以 http:// 或 https:// 开头';
+  }
+  return msg.replace(/^[A-Z][A-Z0-9_]+:\s*/, '');
 }
 
 /**
@@ -382,6 +422,8 @@ function mergeCloudState(prev, raw) {
     available: true,
     loaded: true,
     signedIn,
+    signInPending: typeof src.signInPending === 'boolean' ? src.signInPending : (signedIn ? false : prev.signInPending),
+    officialAvailable: typeof src.officialAvailable === 'boolean' ? src.officialAvailable : prev.officialAvailable,
     serverOrigin: typeof src.serverOrigin === 'string' ? src.serverOrigin : prev.serverOrigin,
     serverMode: pickServerMode(src, prev.serverMode),
     serverInfo: src.serverInfo !== undefined ? src.serverInfo : prev.serverInfo,
@@ -482,7 +524,7 @@ export function createCloudStore(options = {}) {
       setState(() => nextState);
       return nextState;
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = formatCloudErrorMessage(err);
       setState((prev) => ({ ...prev, error: message }));
       return state;
     }
@@ -503,10 +545,11 @@ export function createCloudStore(options = {}) {
     try {
       const result = await bridge[method](...args);
       if (result && typeof result === 'object' && result.ok === false) {
-        const message = typeof result.error === 'string'
+        const rawMsg = typeof result.error === 'string'
           ? result.error
           : (result.error?.message || `${method} failed`);
-        if (onFailure) onFailure(message);
+        const message = formatCloudErrorMessage(rawMsg);
+        if (onFailure && message) onFailure(message);
         setState((prev) => ({ ...prev, busy: false, error: message }));
         return { ok: false, error: message, raw: result };
       }
@@ -515,8 +558,8 @@ export function createCloudStore(options = {}) {
       setState((prev) => ({ ...prev, busy: false }));
       return result !== undefined && result !== null ? { ok: true, result } : { ok: true };
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      if (onFailure) onFailure(message);
+      const message = formatCloudErrorMessage(err);
+      if (onFailure && message) onFailure(message);
       setState((prev) => ({ ...prev, busy: false, error: message }));
       return { ok: false, error: message };
     }
@@ -613,6 +656,14 @@ export function createCloudStore(options = {}) {
     }),
     listAuthProviders,
     signInOAuth: (opts) => runBridgeCall('signInOAuth', opts ? [opts] : []),
+    cancelSignIn: async () => {
+      setState((prev) => ({ ...prev, busy: false, signInPending: false, error: '' }));
+      if (bridge && typeof bridge.cancelSignIn === 'function') {
+        await bridge.cancelSignIn().catch(() => null);
+      }
+      await refreshDetails();
+      return { ok: true };
+    },
     signInExternalOAuth: (payload) => runBridgeCall('signInExternalOAuth', [payload]),
     signInPassword: (payload) => runBridgeCall('signInPassword', [payload]),
     signOut: () => runBridgeCall('signOut', [], () => {

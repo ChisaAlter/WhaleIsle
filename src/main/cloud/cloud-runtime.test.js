@@ -406,3 +406,127 @@ test('cloud-runtime Phase 2 supports listAuthProviders, external OAuth PKCE, bil
     }
   }, { rmOptions: { maxRetries: 10, retryDelay: 50 } });
 });
+
+test('cloud-runtime defaults to self-hosted without cloud.wisle.ai, migrates stale prefs, fails fast on unreachable OAuth, cancels pending flow, and sanitizes Chinese registration username', async () => {
+  await withOwnedTempDir('wisle-cloud-ux-', async (tmpDir) => {
+    const staleDir = path.join(tmpDir, 'stale-pref');
+    fs.mkdirSync(staleDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(staleDir, 'cloud-server.json'),
+      JSON.stringify({ mode: 'official', serverOrigin: 'https://cloud.wisle.ai' }),
+      'utf8',
+    );
+
+    let openExternalCount = 0;
+    const staleRuntime = createCloudRuntime({
+      userDataDir: staleDir,
+      safeStorage: createFakeSafeStorage(),
+      workspaceAuthority: createWorkspaceAuthority({ userDataDir: staleDir }),
+      openExternal: async () => { openExternalCount += 1; return true; },
+    });
+    await staleRuntime.start();
+    const migrated = staleRuntime.getState();
+    assert.equal(migrated.serverMode, 'self-hosted');
+    assert.equal(migrated.serverOrigin, '');
+    assert.equal(migrated.officialAvailable, false);
+    assert.equal(migrated.signInPending, false);
+    await staleRuntime.stop();
+
+    const freshDir = path.join(tmpDir, 'fresh');
+    fs.mkdirSync(freshDir, { recursive: true });
+    /** @type {any} */
+    let registeredBody = null;
+    const probeServer = http.createServer(async (req, res) => {
+      const parsed = new URL(req.url || '/', 'http://127.0.0.1');
+      const raw = req.method === 'POST'
+        ? /** @type {string} */ (await readBodyLimited(req, 1024 * 1024, { res }))
+        : '';
+      const body = raw ? JSON.parse(raw) : {};
+      const ok = (/** @type {any} */ data, /** @type {number} */ status = 200) => {
+        res.writeHead(status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, data }));
+      };
+      if (parsed.pathname === '/api/v1/server-info') {
+        return ok({ serverId: 'srv_ux', serverMode: 'self-hosted', serverName: 'UX Test Node', oauth: { enabled: false } });
+      }
+      if (req.method === 'POST' && parsed.pathname === '/api/v1/auth/register') {
+        registeredBody = body;
+        return ok({
+          tokenType: 'Bearer',
+          accessToken: 'jwt-cn-user',
+          refreshToken: 'ref-cn-user',
+          expiresInSec: 3600,
+          user: { id: 'u_cn', email: body.email, username: body.username, displayName: body.displayName },
+          defaultSpace: { id: 'sp_cn', name: 'Personal', role: 'owner' },
+        }, 201);
+      }
+      if (req.method === 'POST' && parsed.pathname === '/api/v1/devices/register') {
+        return ok({ deviceId: body.deviceId || 'dev_cn', deviceSecret: 'sec_cn', serverId: 'srv_ux' }, 201);
+      }
+      res.writeHead(404).end();
+    });
+    await new Promise((resolve) => probeServer.listen(0, '127.0.0.1', resolve));
+    const port = /** @type {import('node:net').AddressInfo} */ (probeServer.address()).port;
+    const serverOrigin = `http://127.0.0.1:${port}`;
+
+    // Find a closed port to test fast-fail unreachable probe
+    const closedProbe = http.createServer();
+    await new Promise((resolve) => closedProbe.listen(0, '127.0.0.1', resolve));
+    const deadPort = /** @type {import('node:net').AddressInfo} */ (closedProbe.address()).port;
+    await new Promise((resolve) => closedProbe.close(resolve));
+    const deadOrigin = `http://127.0.0.1:${deadPort}`;
+
+    const runtime = createCloudRuntime({
+      userDataDir: freshDir,
+      safeStorage: createFakeSafeStorage(),
+      workspaceAuthority: createWorkspaceAuthority({ userDataDir: freshDir }),
+      openExternal: async () => { openExternalCount += 1; return true; },
+      socketFactory: () => {
+        const sock = new (require('node:events'))();
+        /** @type {any} */ (sock).send = () => {};
+        /** @type {any} */ (sock).close = () => {};
+        setTimeout(() => sock.emit('open'), 1);
+        return sock;
+      },
+    });
+    await runtime.start();
+    try {
+      // Blank origin fails fast without calling openExternal
+      await assert.rejects(() => runtime.signInOAuth({}), (/** @type {any} */ err) => err?.code === 'SERVER_ORIGIN_REQUIRED');
+      assert.equal(openExternalCount, 0);
+
+      // setServer({ verify: true }) fails fast on dead port
+      await assert.rejects(
+        () => runtime.setServer({ mode: 'self-hosted', serverOrigin: deadOrigin, verify: true }),
+        (/** @type {any} */ err) => err?.code === 'SERVER_UNREACHABLE',
+      );
+
+      // signInOAuth fails fast before opening browser on unreachable server
+      await assert.rejects(() => runtime.signInOAuth({ serverOrigin: deadOrigin }), (/** @type {any} */ err) => err?.code === 'SERVER_UNREACHABLE');
+      assert.equal(openExternalCount, 0);
+
+      // Verify reachable server & cancelSignIn works cleanly
+      const verified = await runtime.setServer({ mode: 'self-hosted', serverOrigin, verify: true });
+      assert.equal(verified.serverInfo?.serverName, 'UX Test Node');
+      const cancelled = await runtime.cancelSignIn();
+      assert.equal(cancelled.signInPending, false);
+      assert.equal(runtime.getState().signInPending, false);
+
+      // Chinese displayName registration produces valid ASCII username and keeps raw Chinese displayName
+      const regRes = await runtime.signInPassword({
+        email: '中文名@example.com',
+        password: 'Password123!',
+        displayName: '鲸屿用户',
+        register: true,
+        serverOrigin,
+      });
+      assert.equal(regRes.signedIn, true);
+      assert.equal(regRes.user?.displayName, '鲸屿用户');
+      assert.match(String(registeredBody?.username || ''), /^[a-zA-Z0-9._-]+$/);
+      assert.equal(registeredBody?.displayName, '鲸屿用户');
+    } finally {
+      await runtime.stop();
+      await new Promise((resolve) => probeServer.close(resolve));
+    }
+  }, { rmOptions: { maxRetries: 10, retryDelay: 50 } });
+});

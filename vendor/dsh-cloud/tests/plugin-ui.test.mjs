@@ -36,6 +36,11 @@ function createUiHarness(initialState) {
       apiCalls.push(['signInOAuth', opts]);
       return { ok: true };
     },
+    async cancelSignIn() {
+      apiCalls.push(['cancelSignIn']);
+      state = { ...state, signInPending: false };
+      return { ok: true };
+    },
     async signInExternalOAuth(payload) {
       apiCalls.push(['signInExternalOAuth', payload]);
       return { ok: true };
@@ -195,16 +200,35 @@ function createUiHarness(initialState) {
     Tag: (p) => reactMock.createElement('span', { 'data-tag': p.tone, ...(p['data-seal-status'] ? { 'data-seal-status': p['data-seal-status'] } : {}) }, ...(Array.isArray(p.children) ? p.children : [p.children])),
     Switch: (p) => reactMock.createElement('button', { role: 'switch', 'aria-checked': p.checked, 'aria-label': p.label, onClick: () => p.onChange?.(!p.checked) }),
     SettingsSelect: (p) => reactMock.createElement('select', p),
+    SegmentedControl: (p) => reactMock.createElement(
+      'div',
+      { role: 'tablist', 'aria-label': p.label, id: p.id },
+      ...(p.options || []).map((opt) => reactMock.createElement(
+        'button',
+        { key: opt.value, type: 'button', role: 'tab', 'aria-selected': p.value === opt.value, onClick: () => p.onChange?.(opt.value) },
+        opt.label,
+      )),
+    ),
+    DisclosureRow: (p) => reactMock.createElement(
+      'div',
+      { 'data-disclosure-open': p.open },
+      reactMock.createElement('button', { type: 'button', role: 'button', 'aria-expanded': p.open, onClick: p.onToggle }, p.title),
+      p.open ? p.children : null,
+    ),
+    Toast: (p) => reactMock.createElement('div', { role: p.tone === 'error' ? 'alert' : 'status', 'data-toast-tone': p.tone }, p.text),
+    FishLogo: (p) => reactMock.createElement('span', { 'data-icon': 'fish-logo', size: p.size }),
     Menu: (p) => reactMock.createElement(
       'div',
       { 'data-menu-open': p.open, 'data-menu-side': p.side, 'data-menu-portal': p.portal, 'data-menu-autofocus': p.autoFocus },
       p.anchor,
       ...(p.open && Array.isArray(p.items)
-        ? p.items.map((item) => reactMock.createElement(
-          'button',
-          { key: item.id, role: 'menuitem', 'data-menu-id': item.id, disabled: item.disabled, onClick: () => p.onSelect?.(item.id) },
-          item.label,
-        ))
+        ? p.items.map((item) => (item.type === 'separator'
+          ? reactMock.createElement('div', { key: item.id, role: 'separator' })
+          : reactMock.createElement(
+            'button',
+            { key: item.id, role: 'menuitem', 'data-menu-id': item.id, disabled: item.disabled, onClick: () => p.onSelect?.(item.id) },
+            item.label,
+          )))
         : []),
     ),
     Modal: (p) => (p.open ? reactMock.createElement('div', { role: 'dialog', 'aria-label': p.title }, p.children, p.footer) : null),
@@ -212,6 +236,8 @@ function createUiHarness(initialState) {
     IconSettingsOutlineMedium: makeIcon('settings-med'),
     IconSettingsOutlineRegular: makeIcon('settings-reg'),
     IconUserOutlineRegular: makeIcon('user'),
+    IconUserOutlineMedium: makeIcon('user-med'),
+    IconGlobeOutlineRegular: makeIcon('globe-reg'),
   };
 
   function renderTree(Component, props) {
@@ -274,7 +300,7 @@ async function loadClientWithMocks(h) {
     shell: { cloud: h.cloudApi },
     __ModuleLoader__: { load(e) { loaded = e; } },
   };
-  vm.runInNewContext(clientCode, { window: fakeWin, globalThis: fakeWin, URL, TextDecoder, AbortController, Response, setTimeout, clearTimeout, console });
+  vm.runInNewContext(clientCode, { window: fakeWin, globalThis: fakeWin, URL, TextDecoder, AbortController, Response, setTimeout, clearTimeout, setInterval, clearInterval, console });
   return loaded.factory((spec) => {
     if (spec === 'react') return h.reactMock;
     if (spec === '@deepseek-ai/dsh-client-ui-primitives') return h.primitivesMock;
@@ -419,24 +445,26 @@ test('CloudLauncher uses standard Menu items/side=top, preserves single Settings
   let focusCalls = 0;
   triggerBtn.props.ref.current = { focus: () => { focusCalls += 1; } };
 
-  // Open menu: verify strictly ONE Settings item, '远程' item, and 'signin' (NOT second Settings button!)
+  // Open menu: verify strictly ONE Settings item, '远程' item, separator, and 'account-open' (NEVER blind signInOAuth!)
   triggerBtn.props.onClick();
   tree = h.renderTree(CloudLauncher, { wide: true, settingsOpen: false, openSettings: (id) => { openedSettingsArgs = id; }, renderSlot, t });
+  assert.equal(textOf(findAll(tree, (n) => n.type === 'button' && n.props['aria-haspopup'] === 'menu')[0]), '设置');
+  assert.equal(findAll(tree, (n) => n.props.role === 'separator').length, 1);
   const menuItems = findAll(tree, (n) => n.type === 'button' && n.props.role === 'menuitem');
   const ids = menuItems.map((m) => m.props['data-menu-id']);
-  assert.deepEqual(ids, ['settings', 'action:remote', 'signin']);
+  assert.deepEqual(ids, ['settings', 'action:remote', 'account-open']);
 
   // Selecting 'settings' restores focus synchronously BEFORE calling openSettings()
   menuItems.find((m) => m.props['data-menu-id'] === 'settings').props.onClick();
   assert.equal(focusCalls, 1);
   assert.equal(openedSettingsArgs, undefined);
 
-  // Selecting 'signin' triggers signInOAuth, never openSettings
+  // Selecting 'account-open' opens Settings -> 'account' and NEVER blindly fires signInOAuth
   triggerBtn.props.onClick();
-  tree = h.renderTree(CloudLauncher, { wide: true, settingsOpen: false, openSettings: () => { throw new Error('must not openSettings'); }, renderSlot, t });
-  findAll(tree, (n) => n.props['data-menu-id'] === 'signin')[0].props.onClick();
-  await new Promise((r) => setTimeout(r, 5));
-  assert.equal(h.apiCalls.some((c) => c[0] === 'signInOAuth'), true);
+  tree = h.renderTree(CloudLauncher, { wide: true, settingsOpen: false, openSettings: (id) => { openedSettingsArgs = id; }, renderSlot, t });
+  findAll(tree, (n) => n.props['data-menu-id'] === 'account-open')[0].props.onClick();
+  assert.equal(openedSettingsArgs, 'account');
+  assert.equal(h.apiCalls.some((c) => c[0] === 'signInOAuth'), false);
 
   // Selecting 'action:remote' -> close() synchronously restores focus to trigger button
   triggerBtn.props.onClick();
@@ -444,8 +472,72 @@ test('CloudLauncher uses standard Menu items/side=top, preserves single Settings
   findAll(tree, (n) => n.props['data-menu-id'] === 'action:remote')[0].props.onClick();
   tree = h.renderTree(CloudLauncher, { wide: true, settingsOpen: false, openSettings: () => {}, renderSlot, t });
   capturedActionOwner.close();
-  assert.equal(focusCalls, 2);
+  assert.equal(focusCalls, 3);
 
+  // Dual-account launcher: DeepSeek-only signed in displays avatar + name, and Wisle takes priority when signed in
+  const deepseekListeners = new Map();
+  let deepseekSignOutCalls = 0;
+  let deepseekSnap = {
+    view: { status: 'credential-stored', attempt: null, links: { usageUrl: 'https://platform.deepseek.com/usage', topUpUrl: 'https://platform.deepseek.com/top_up' } },
+    details: {
+      profile: { status: 'ready', value: { id: 'ds_1', name: '深求测试', contact: 'ds@deepseek.com', avatarUrl: '' } },
+      balance: { status: 'ready', value: [{ currency: 'CNY', balance: '12.50' }], bonusWallets: [{ currency: 'CNY', balance: '3.00' }] },
+    },
+    avatar: null,
+    failed: false,
+  };
+  const dsCtx = {
+    get: (k) => (k === 'accountUi'
+      ? { getSnapshot: () => deepseekSnap, clientMetadata: (loc) => ({ version: '0.3.17', locale: loc, timezoneOffsetSeconds: 28800 }) }
+      : (k === 'remote'
+        ? {
+          account: {
+            getProfile: async () => ({ ok: true, value: deepseekSnap.details.profile }),
+            getBalance: async () => ({ ok: true, value: deepseekSnap.details.balance }),
+            startSignIn: async () => ({ ok: true, value: { id: 'att_1', phase: 'waiting-browser', authorizeUrl: 'https://platform.deepseek.com/auth' } }),
+            cancelSignIn: async () => ({ ok: true }),
+            signOut: async () => { deepseekSignOutCalls += 1; return { ok: true }; },
+          },
+        }
+        : null)),
+    on: (evt, fn) => { deepseekListeners.set(evt, fn); return () => deepseekListeners.delete(evt); },
+    locale: { current: 'zh-CN', getSnapshot: () => ({ active: 'zh-CN' }), subscribe: () => () => {} },
+  };
+  const dsStore = loaded.createDeepSeekAccountStore({ ctx: dsCtx });
+  const stopDs = dsStore.start();
+  const DualLauncher = loaded.createCloudLauncher({
+    slots: ctx.slots,
+    locale: ctx.locale,
+    cloudStore: store,
+    useCloudState: () => store.getSnapshot(),
+    deepseekStore: dsStore,
+    useDeepSeekState: () => dsStore.getSnapshot(),
+  });
+  h.resetHooks();
+  let dualTree = h.renderTree(DualLauncher, { wide: true, settingsOpen: false, openSettings: () => {}, renderSlot, t });
+  let dualBtn = findAll(dualTree, (n) => n.type === 'button' && n.props['aria-haspopup'] === 'menu')[0];
+  assert.equal(dualBtn.props['data-launcher-source'], 'deepseek');
+  assert.match(textOf(dualBtn), /深求测试/);
+  dualBtn.props.onClick();
+  dualTree = h.renderTree(DualLauncher, { wide: true, settingsOpen: false, openSettings: () => {}, renderSlot, t });
+  const dsMenuIds = findAll(dualTree, (n) => n.type === 'button' && n.props.role === 'menuitem').map((m) => m.props['data-menu-id']);
+  assert.deepEqual(dsMenuIds, ['settings', 'action:remote', 'account-open', 'signout-deepseek']);
+
+  // Signing into Wisle prefers Wisle displayName while retaining signout entries for both accounts
+  h.setState({ signedIn: true, user: { id: 'w_1', displayName: '鲸屿用户' } });
+  await store.refreshDetails();
+  dualTree = h.renderTree(DualLauncher, { wide: true, settingsOpen: false, openSettings: () => {}, renderSlot, t });
+  dualBtn = findAll(dualTree, (n) => n.type === 'button' && n.props['aria-haspopup'] === 'menu')[0];
+  assert.equal(dualBtn.props['data-launcher-source'], 'wisle');
+  assert.match(textOf(dualBtn), /鲸屿用户/);
+  const dualIds = findAll(dualTree, (n) => n.type === 'button' && n.props.role === 'menuitem').map((m) => m.props['data-menu-id']);
+  assert.deepEqual(dualIds, ['settings', 'action:remote', 'account-open', 'signout-wisle', 'signout-deepseek']);
+  findAll(dualTree, (n) => n.props['data-menu-id'] === 'signout-deepseek')[0].props.onClick();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(deepseekSignOutCalls, 1);
+
+  stopDs();
+  dsStore.dispose();
   store.dispose();
 });
 
@@ -470,14 +562,66 @@ test('CloudAccountSection, ModelSyncExtras, HybridExecutionUi, and CloudNotices 
   const useCloudState = () => store.getSnapshot();
   const t = (k, v) => translateCloud('zh', k, v);
 
-  const AccountSection = loaded.createCloudAccountSection({ cloudStore: store, useCloudState });
+  let deepseekSignInCalls = 0;
+  let deepseekSnap = {
+    view: { status: 'signed-out', attempt: null, links: { usageUrl: 'https://platform.deepseek.com/usage', topUpUrl: 'https://platform.deepseek.com/top_up' } },
+    details: {},
+    avatar: null,
+    failed: false,
+  };
+  const dsCtx = {
+    get: (k) => (k === 'accountUi'
+      ? { getSnapshot: () => deepseekSnap, clientMetadata: (loc) => ({ version: '0.3.17', locale: loc, timezoneOffsetSeconds: 28800 }) }
+      : (k === 'remote'
+        ? {
+          account: {
+            getProfile: async () => ({ ok: true, value: deepseekSnap.details.profile }),
+            getBalance: async () => ({ ok: true, value: deepseekSnap.details.balance }),
+            startSignIn: async () => { deepseekSignInCalls += 1; return { ok: true, value: { id: 'att_2', phase: 'waiting-browser' } }; },
+            cancelSignIn: async () => ({ ok: true }),
+            signOut: async () => ({ ok: true }),
+          },
+        }
+        : null)),
+    on: () => () => {},
+    locale: { current: 'zh-CN', getSnapshot: () => ({ active: 'zh-CN' }), subscribe: () => () => {} },
+  };
+  const dsStore = loaded.createDeepSeekAccountStore({ ctx: dsCtx });
+  const stopDs = dsStore.start();
+
+  const AccountSection = loaded.createCloudAccountSection({
+    cloudStore: store,
+    useCloudState,
+    deepseekStore: dsStore,
+    useDeepSeekState: () => dsStore.getSnapshot(),
+  });
   const Notices = loaded.createCloudNotices({ useCloudState });
   const ModelExtras = loaded.createModelSyncExtras({ cloudStore: store, useCloudState });
   const Badge = loaded.createSessionRowBadge({ useCloudState });
   const HeroTarget = loaded.createHeroTargetSelector({ cloudStore: store, useCloudState });
   const HandoffActions = loaded.createSessionHandoffActions({ cloudStore: store, useCloudState });
 
+  // Signed-out renders both Wisle & DeepSeek cards and triggers DeepSeek sign-in
+  let accTree = h.renderTree(AccountSection, { t });
+  assert.ok(findAll(accTree, (n) => n.props['data-cloud-section'] === 'wisle')[0]);
+  assert.ok(findAll(accTree, (n) => n.props['data-cloud-section'] === 'deepseek')[0]);
+  await findAll(accTree, (n) => n.props['data-deepseek-action'] === 'signin')[0].props.onClick();
+  assert.equal(deepseekSignInCalls, 1);
+
+  // Transition DeepSeek to signed in with balance + bonus balance
+  deepseekSnap = {
+    view: { status: 'credential-stored', attempt: null, links: { usageUrl: 'https://platform.deepseek.com/usage', topUpUrl: 'https://platform.deepseek.com/top_up' } },
+    details: {
+      profile: { status: 'ready', value: { id: 'ds_2', name: 'DeepSeek 用户', contact: '138****0000', avatarUrl: '' } },
+      balance: { status: 'ready', value: [{ currency: 'CNY', balance: '25.50' }], bonusWallets: [{ currency: 'CNY', balance: '5.00' }] },
+    },
+    avatar: null,
+    failed: false,
+  };
+  await dsStore.refresh();
+
   // Signed-in transition with real object shapes
+  h.resetHooks();
   h.setState({
     signedIn: true,
     user: { id: 'usr_99', displayName: 'Bob', email: 'bob@wisle.test' },
@@ -492,42 +636,54 @@ test('CloudAccountSection, ModelSyncExtras, HybridExecutionUi, and CloudNotices 
   });
   await store.refreshDetails();
 
-  // Identity reads user.id fallback & activeTunnelTasks array length
-  let accTree = h.renderTree(AccountSection, { t });
-  assert.match(textOf(accTree), /活跃隧道任务：2/);
+  // Identity reads user displayName, activeTunnelTasks array length, DeepSeek wallet balance, and collapsed advanced row
+  accTree = h.renderTree(AccountSection, { t });
+  assert.match(textOf(accTree), /进行中的协作任务：2/);
+  assert.match(textOf(accTree), /DeepSeek 用户/);
+  assert.match(textOf(accTree), /¥25\.50/);
+  assert.match(textOf(accTree), /¥5\.00/);
+  assert.equal(findAll(accTree, (n) => n.props['data-cloud-section'] === 'trust-grants').length, 0);
 
   // Notice appears for object deviceState.state === 'foreign'
   const noticeNode = h.renderTree(Notices, { openSettings: () => {}, t });
   assert.equal(noticeNode.props['data-cloud-notice'], 'foreign');
 
-  // Foreign confirm, revokeDevice uses reason: 'revoked', grantStanding uses scope: 'read-only' | 'run'
-  findAll(accTree, (n) => n.type === 'button' && textOf(n) === '替换当前绑定')[0].props.onClick();
+  // Foreign confirm & revokeDevice use canonical labels and reasons
+  findAll(accTree, (n) => n.type === 'button' && textOf(n) === '切换到当前账号')[0].props.onClick();
   await new Promise((r) => setTimeout(r, 5));
   assert.equal(h.apiCalls.some((c) => c[0] === 'confirmForeignDevice' && c[1].action === 'replace'), true);
 
-  findAll(accTree, (n) => n.type === 'button' && textOf(n) === '吊销设备')[0].props.onClick();
+  findAll(accTree, (n) => n.type === 'button' && textOf(n) === '移除')[0].props.onClick();
   await new Promise((r) => setTimeout(r, 5));
   assert.equal(h.apiCalls.some((c) => c[0] === 'revokeDevice' && c[1].deviceId === 'dev-1' && c[1].reason === 'revoked'), true);
 
-  const pathInput = findAll(accTree, (n) => n.type === 'input' && n.props.placeholder === '工作区绝对路径（workspacePath）')[0];
+  // Open DisclosureRow ("高级与安全设置") to interact with trust-grants
+  findAll(accTree, (n) => n.props['data-cloud-advanced-toggle'] !== undefined)[0]
+    .children.find((c) => c.type === 'div')
+    .children.find((c) => c.type === 'button').props.onClick();
+  accTree = h.renderTree(AccountSection, { t });
+  assert.equal(findAll(accTree, (n) => n.props['data-cloud-section'] === 'trust-grants').length, 1);
+
+  const pathInput = findAll(accTree, (n) => n.type === 'input' && n.props.placeholder === '工作区绝对路径（例如 D:\\repo）')[0];
   pathInput.props.onChange({ target: { value: 'D:\\repo' } });
   accTree = h.renderTree(AccountSection, { t });
-  findAll(accTree, (n) => n.type === 'button' && textOf(n) === '授予 30 天持续授权')[0].props.onClick();
+  findAll(accTree, (n) => n.type === 'button' && textOf(n) === '添加授权')[0].props.onClick();
   await new Promise((r) => setTimeout(r, 5));
   assert.equal(
     h.apiCalls.some((c) => c[0] === 'grantStanding' && c[1].scope === 'read-only' && c[1].workspacePath === 'D:\\repo'),
     true,
   );
 
-  // Tampered/locked trustMode disables downgrade buttons and grant creation
-  h.resetHooks();
+  // Tampered/locked trustMode disables downgrade buttons and grant creation (without resetting DisclosureRow open state)
   h.setState({
     trustMode: { mode: 'observe', effectiveMode: 'enforce', sealIntact: false, tamperDetected: true, lockedToEnforce: true, canDowngrade: false, canIssueStandingGrant: false, reason: 'seal tampered' },
   });
   await store.refreshDetails();
   accTree = h.renderTree(AccountSection, { t });
-  assert.equal(findAll(accTree, (n) => n.type === 'button' && textOf(n).includes('observe'))[0].props.disabled, true);
-  assert.equal(findAll(accTree, (n) => n.type === 'button' && textOf(n) === '授予 30 天持续授权')[0].props.disabled, true);
+  assert.equal(findAll(accTree, (n) => n.type === 'button' && textOf(n).includes('仅记录'))[0].props.disabled, true);
+  assert.equal(findAll(accTree, (n) => n.type === 'button' && textOf(n) === '添加授权')[0].props.disabled, true);
+  stopDs();
+  dsStore.dispose();
 
   // ModelSyncExtras: explicit secret prompt, confirmed feedback only on success, credential-broker routing schema
   h.resetHooks();
@@ -672,6 +828,11 @@ test('Phase 2 UI renders third-party OAuth providers, billing summary, session b
   await store.refreshDetails();
 
   accTree = h.renderTree(AccountSection, { t });
+  // Expand collapsed advanced DisclosureRow before checking billing summary
+  findAll(accTree, (n) => n.props['data-cloud-advanced-toggle'] !== undefined)[0]
+    .children.find((c) => c.type === 'div')
+    .children.find((c) => c.type === 'button').props.onClick();
+  accTree = h.renderTree(AccountSection, { t });
   const billingCard = findAll(accTree, (n) => n.props['data-cloud-section'] === 'billing')[0];
   assert.ok(billingCard);
   assert.match(textOf(billingCard), /\$42\.50/);
@@ -743,7 +904,7 @@ test('Phase 2 UI renders third-party OAuth providers, billing summary, session b
   let bundleLoaded = null;
   fakeWindow.__ModuleLoader__ = { load(e) { bundleLoaded = e; } };
   const clientCode = fs.readFileSync(path.join(PLUGIN_ROOT, 'client', 'client.js'), 'utf8');
-  vm.runInNewContext(clientCode, { window: fakeWindow, globalThis: fakeWindow, URL, TextDecoder, AbortController, Response, setTimeout, clearTimeout, console });
+  vm.runInNewContext(clientCode, { window: fakeWindow, globalThis: fakeWindow, URL, TextDecoder, AbortController, Response, setTimeout, clearTimeout, setInterval, clearInterval, console });
   const clientMod = bundleLoaded.factory((spec) => {
     if (spec === 'react') return h.reactMock;
     if (spec === '@deepseek-ai/dsh-client-ui-primitives') return h.primitivesMock;

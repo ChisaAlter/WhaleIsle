@@ -45,6 +45,10 @@ function registerCloudIpc(options) {
     handler: async (_event, opts) => requireRuntime(cloudRuntime).signInOAuth(opts || {}),
   });
   registerChannel({
+    channel: 'shell:cloud-cancel-sign-in',
+    handler: async () => requireRuntime(cloudRuntime).cancelSignIn(),
+  });
+  registerChannel({
     channel: 'shell:cloud-sign-in-password',
     handler: async (_event, payload) => requireRuntime(cloudRuntime).signInPassword(payload),
   });

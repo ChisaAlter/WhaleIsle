@@ -29,7 +29,8 @@ const { createTunnelClient } = require('./tunnel-client');
 const { createTunnelDispatcher } = require('./tunnel-dispatch');
 const { MAX_STANDING_GRANT_TTL_MS, READ_ONLY_METHODS } = require('./trust-policy');
 
-const DEFAULT_OFFICIAL_SERVER_ORIGIN = 'https://cloud.wisle.ai';
+const DEFAULT_OFFICIAL_SERVER_ORIGIN = '';
+const LEGACY_PLACEHOLDER_OFFICIAL_ORIGINS = new Set(['https://cloud.wisle.ai', 'https://cloud.wisle.dev']);
 const SERVER_PREF_FILENAME = 'cloud-server.json';
 const TUNNEL_CAPABILITIES = Object.freeze(['worktree', 'handoff', 'dev-loop', 'ports', 'fs', 'subprocess']);
 
@@ -60,7 +61,12 @@ function createCloudRuntime(options) {
     throw createCloudError('VALIDATION_ERROR', 'createCloudRuntime requires userDataDir');
   }
   const userDataDir = path.resolve(options.userDataDir.trim());
-  const officialOrigin = normalizeServerOrigin(options.officialServerOrigin || DEFAULT_OFFICIAL_SERVER_ORIGIN);
+  const rawOfficialOrigin = typeof options.officialServerOrigin === 'string' && options.officialServerOrigin.trim()
+    ? options.officialServerOrigin.trim()
+    : (typeof process.env.WISLE_OFFICIAL_CLOUD_ORIGIN === 'string' && process.env.WISLE_OFFICIAL_CLOUD_ORIGIN.trim()
+      ? process.env.WISLE_OFFICIAL_CLOUD_ORIGIN.trim()
+      : DEFAULT_OFFICIAL_SERVER_ORIGIN);
+  const officialOrigin = rawOfficialOrigin ? normalizeServerOrigin(rawOfficialOrigin) : '';
   const clientVersion = typeof options.clientVersion === 'string' && options.clientVersion.trim()
     ? options.clientVersion.trim()
     : '0.0.0';
@@ -98,7 +104,7 @@ function createCloudRuntime(options) {
   });
 
   /** @type {{ mode: 'official' | 'self-hosted', serverOrigin: string }} */
-  let serverConfig = loadServerPreference();
+  let serverConfig = { mode: officialOrigin ? 'official' : 'self-hosted', serverOrigin: officialOrigin };
   /** @type {Record<string, any> | null} */
   let serverInfo = null;
   /** @type {import('./session-store').CloudSessionRecord | null} */
@@ -107,6 +113,8 @@ function createCloudRuntime(options) {
   let spaces = [];
   /** @type {string | null} */
   let activeSpaceId = null;
+  let signInPending = false;
+  serverConfig = loadServerPreference();
 
   const oauthPkce = createOAuthPkceManager({ now, openExternal: options.openExternal, fetchImpl });
 
@@ -166,17 +174,31 @@ function createCloudRuntime(options) {
     try {
       const parsed = JSON.parse(fs.readFileSync(serverPrefPath, 'utf8'));
       if (isPlainObject(parsed)) {
-        /** @type {'official' | 'self-hosted'} */
-        const mode = parsed.mode === 'self-hosted' ? 'self-hosted' : 'official';
-        const origin = mode === 'official'
-          ? officialOrigin
-          : normalizeServerOrigin(parsed.serverOrigin || officialOrigin);
-        return { mode, serverOrigin: origin };
+        const rawMode = parsed.mode === 'self-hosted' ? 'self-hosted' : 'official';
+        const rawOrigin = typeof parsed.serverOrigin === 'string' ? parsed.serverOrigin.trim() : '';
+        if (rawMode === 'official') {
+          if (officialOrigin) {
+            return { mode: 'official', serverOrigin: officialOrigin };
+          }
+          const migrated = { mode: /** @type {const} */ ('self-hosted'), serverOrigin: '' };
+          try {
+            atomicWriteFileSync(serverPrefPath, JSON.stringify(migrated, null, 2), { encoding: 'utf8', mode: 0o600 });
+          } catch {
+            /* Best-effort migration cleanup. */
+          }
+          return migrated;
+        }
+        if (!rawOrigin || (!officialOrigin && LEGACY_PLACEHOLDER_OFFICIAL_ORIGINS.has(rawOrigin.replace(/\/+$/, '')))) {
+          return { mode: 'self-hosted', serverOrigin: '' };
+        }
+        return { mode: 'self-hosted', serverOrigin: normalizeServerOrigin(rawOrigin) };
       }
     } catch {
-      // Missing/corrupt non-secret server preference safely falls back to official cloud.
+      // Missing/corrupt non-secret server preference safely falls back to configured default.
     }
-    return { mode: 'official', serverOrigin: officialOrigin };
+    return officialOrigin
+      ? { mode: 'official', serverOrigin: officialOrigin }
+      : { mode: 'self-hosted', serverOrigin: '' };
   }
 
   /** @param {'official' | 'self-hosted'} mode @param {string} serverOrigin */
@@ -216,6 +238,8 @@ function createCloudRuntime(options) {
     const tunnelState = tunnelClient.getState();
     return {
       signedIn: Boolean(activeSession && activeSession.accessToken),
+      signInPending,
+      officialAvailable: Boolean(officialOrigin),
       serverOrigin: activeSession ? activeSession.serverOrigin : serverConfig.serverOrigin,
       serverMode: serverConfig.mode,
       serverInfo,
@@ -415,7 +439,7 @@ function createCloudRuntime(options) {
     }
     if (activeSession) {
       serverConfig = {
-        mode: activeSession.serverOrigin === officialOrigin ? 'official' : 'self-hosted',
+        mode: officialOrigin && activeSession.serverOrigin === officialOrigin ? 'official' : 'self-hosted',
         serverOrigin: activeSession.serverOrigin,
       };
       activeSpaceId = activeSession.activeSpaceId || null;
@@ -445,29 +469,55 @@ function createCloudRuntime(options) {
     emitStateChanged();
   }
 
-  /** @param {{ mode: 'official' | 'self-hosted', serverOrigin?: string }} payload */
+  /** @param {{ mode: 'official' | 'self-hosted', serverOrigin?: string, verify?: boolean }} payload */
   async function setServer(payload) {
     if (!isPlainObject(payload) || (payload.mode !== 'official' && payload.mode !== 'self-hosted')) {
       throw createCloudError('VALIDATION_ERROR', "mode must be 'official' or 'self-hosted'");
     }
-    const targetOrigin = payload.mode === 'official' ? officialOrigin : normalizeServerOrigin(payload.serverOrigin);
-    saveServerPreference(payload.mode, targetOrigin);
-    try {
-      serverInfo = await apiClient.getServerInfo(targetOrigin);
-    } catch {
-      serverInfo = null;
+    if (payload.mode === 'official' && !officialOrigin) {
+      throw createCloudError('OFFICIAL_CLOUD_UNAVAILABLE', '当前未配置官方云服务，请使用自建服务器');
     }
+    let targetOrigin = '';
+    if (payload.mode === 'official') {
+      targetOrigin = officialOrigin;
+    } else {
+      const rawOrigin = typeof payload.serverOrigin === 'string' ? payload.serverOrigin.trim() : '';
+      if (!rawOrigin) {
+        throw createCloudError('SERVER_ORIGIN_REQUIRED', '请填写服务器地址');
+      }
+      targetOrigin = normalizeServerOrigin(rawOrigin);
+    }
+    if (signInPending) {
+      signInPending = false;
+      await oauthPkce.dispose();
+    }
+    let probedInfo = null;
+    try {
+      probedInfo = await apiClient.getServerInfo(targetOrigin);
+    } catch (error) {
+      if (payload.verify) {
+        throw error;
+      }
+      probedInfo = null;
+    }
+    saveServerPreference(payload.mode, targetOrigin);
+    serverInfo = probedInfo;
     emitStateChanged();
     return getState();
   }
 
   /** @param {string | undefined} requestedOrigin */
   function resolveAuthTargetOrigin(requestedOrigin) {
-    const targetOrigin = typeof requestedOrigin === 'string' && requestedOrigin.trim()
-      ? normalizeServerOrigin(requestedOrigin)
+    const candidate = typeof requestedOrigin === 'string' && requestedOrigin.trim()
+      ? requestedOrigin.trim()
       : serverConfig.serverOrigin;
+    if (!candidate) {
+      throw createCloudError('SERVER_ORIGIN_REQUIRED', '请先填写服务器地址');
+    }
+    const targetOrigin = normalizeServerOrigin(candidate);
     if (targetOrigin !== serverConfig.serverOrigin) {
-      saveServerPreference(targetOrigin === officialOrigin ? 'official' : 'self-hosted', targetOrigin);
+      const nextMode = officialOrigin && targetOrigin === officialOrigin ? 'official' : 'self-hosted';
+      saveServerPreference(nextMode, targetOrigin);
     }
     return targetOrigin;
   }
@@ -477,16 +527,39 @@ function createCloudRuntime(options) {
     const targetOrigin = resolveAuthTargetOrigin(opts?.serverOrigin);
     try {
       serverInfo = await apiClient.getServerInfo(targetOrigin);
-    } catch {
-      // Allow OAuth flow to fall back to standard endpoint defaults if offline probe fails.
+    } catch (error) {
+      if (error && /** @type {any} */ (error).code === 'SERVER_UNREACHABLE') {
+        throw error;
+      }
+      serverInfo = null;
     }
-    const authOutcome = await oauthPkce.authenticateWithBrowser({
-      serverOrigin: targetOrigin,
-      authorizationEndpoint: serverInfo?.oauth?.authorizationEndpoint,
-      tokenEndpoint: serverInfo?.oauth?.tokenEndpoint,
-      spaceId: typeof opts?.spaceId === 'string' ? opts.spaceId : undefined,
-    });
-    return await completeSignIn(targetOrigin, authOutcome.tokens, opts?.spaceId || null);
+    if (serverInfo && serverInfo.oauth && serverInfo.oauth.enabled === false) {
+      throw createCloudError('OAUTH_UNAVAILABLE', '当前服务器未开启浏览器授权登录，请使用账号密码登录');
+    }
+    signInPending = true;
+    emitStateChanged();
+    try {
+      const authOutcome = await oauthPkce.authenticateWithBrowser({
+        serverOrigin: targetOrigin,
+        authorizationEndpoint: serverInfo?.oauth?.authorizationEndpoint,
+        tokenEndpoint: serverInfo?.oauth?.tokenEndpoint,
+        spaceId: typeof opts?.spaceId === 'string' ? opts.spaceId : undefined,
+      });
+      signInPending = false;
+      return await completeSignIn(targetOrigin, authOutcome.tokens, opts?.spaceId || null);
+    } finally {
+      if (signInPending) {
+        signInPending = false;
+        emitStateChanged();
+      }
+    }
+  }
+
+  async function cancelSignIn() {
+    signInPending = false;
+    await oauthPkce.dispose();
+    emitStateChanged();
+    return getState();
   }
 
   /** @param {{ email: string, password: string, displayName?: string, register?: boolean, serverOrigin?: string }} payload */
@@ -752,6 +825,7 @@ function createCloudRuntime(options) {
     ),
     setServer,
     signInOAuth,
+    cancelSignIn,
     signInPassword,
     signOut,
     confirmForeignDevice,

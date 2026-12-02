@@ -47,7 +47,7 @@ function createCloudApiClient(options = {}) {
   /**
    * @param {string} serverOrigin
    * @param {string} apiPath
-   * @param {{ method?: string, accessToken?: string, body?: unknown, fallbackCode?: string }} [reqOpts]
+   * @param {{ method?: string, accessToken?: string, body?: unknown, fallbackCode?: string, timeoutMs?: number }} [reqOpts]
    */
   async function requestJson(serverOrigin, apiPath, reqOpts = {}) {
     const origin = normalizeServerOrigin(serverOrigin);
@@ -63,11 +63,25 @@ function createCloudApiClient(options = {}) {
       headers['Content-Type'] = 'application/json';
       bodyText = JSON.stringify(reqOpts.body);
     }
-    const response = await fetchImpl(url, {
-      method: reqOpts.method || 'GET',
-      headers,
-      body: bodyText,
-    });
+    const timeoutMs = Number.isFinite(reqOpts.timeoutMs) && Number(reqOpts.timeoutMs) > 0
+      ? Number(reqOpts.timeoutMs)
+      : 15_000;
+    const signal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+      ? AbortSignal.timeout(timeoutMs)
+      : undefined;
+    /** @type {Response} */
+    let response;
+    try {
+      response = await fetchImpl(url, {
+        method: reqOpts.method || 'GET',
+        headers,
+        body: bodyText,
+        ...(signal ? { signal } : {}),
+      });
+    } catch (error) {
+      const msg = errorMessageOf(error) || `无法连接到服务器 ${origin}`;
+      throw createCloudError('SERVER_UNREACHABLE', `无法连接服务器 ${origin}：${msg}`);
+    }
     return await unwrapApiResponse(response, reqOpts.fallbackCode || 'CLOUD_API_FAILED');
   }
 
@@ -76,6 +90,7 @@ function createCloudApiClient(options = {}) {
     return await requestJson(serverOrigin, '/api/v1/server-info', {
       method: 'GET',
       fallbackCode: 'SERVER_INFO_FAILED',
+      timeoutMs: 5_000,
     });
   }
 
@@ -88,9 +103,10 @@ function createCloudApiClient(options = {}) {
     const password = normalizeNonEmptyId(payload.password, 'password', 512);
     if (payload.register) {
       const localPart = email.includes('@') ? email.split('@')[0] : email;
-      const username = (payload.displayName && payload.displayName.trim())
-        || localPart.replace(/[^a-zA-Z0-9._-]/g, '_')
-        || 'wisle_user';
+      const sanitized = localPart.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/^[_.-]+|[_.-]+$/g, '');
+      const username = sanitized.length >= 3
+        ? sanitized.slice(0, 64)
+        : `wisle_${crypto.createHash('sha1').update(email).digest('hex').slice(0, 8)}`;
       return await requestJson(serverOrigin, '/api/v1/auth/register', {
         method: 'POST',
         body: {

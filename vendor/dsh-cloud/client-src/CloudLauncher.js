@@ -1,15 +1,15 @@
 /**
- * Sidebar account launcher (`settings.launcher`) and notice banner (`settings.notice`).
+ * Sidebar dual-account launcher (`settings.launcher`) and notice banner (`settings.notice`).
  *
- * Strictly mirrors `AccountMenu.tsx` & `docs/features/account-settings-entry.md`:
- * - Uses `<Menu>` with `side: 'top'`, `portal: true`, `autoFocus: true`, `items`, `onSelect`, `onClose`.
- * - Declares `settings.launcher.action` child slot and renders contributed items (e.g. `remote`).
- * - Single Settings menu entry (`id: 'settings'`), synchronously restoring focus to `triggerRef.current`
- *   before calling `openSettings()`.
- * - `closeAction` synchronously restores focus to `triggerRef.current`.
+ * - Signed out (neither Wisle nor DeepSeek): renders `IconSettingsOutlineMedium` + Settings label.
+ * - Signed in (Wisle and/or DeepSeek): renders 24px circular avatar + display name (Wisle preferred).
+ * - Menu preserves single `settings` entry invariant, restores focus to `triggerRef.current`,
+ *   renders contributed `settings.launcher.action` entries, and routes account sign-in/management
+ *   straight to `openSettings('account')`.
  */
 
 import * as React from 'react';
+import * as Primitives from '@deepseek-ai/dsh-client-ui-primitives';
 import {
   IconDeviceOutline16,
   IconSettingsOutlineMedium,
@@ -22,6 +22,16 @@ import { NS } from './locales.js';
 import { deviceStateNameOf } from './cloud-store.js';
 
 const h = React.createElement;
+const FALLBACK_DEEPSEEK_STATE = Object.freeze({
+  available: false,
+  signedIn: false,
+  signingIn: false,
+  profile: null,
+  balance: null,
+  avatar: null,
+  busy: false,
+  error: '',
+});
 
 /**
  * Resolve slot label string across function and literal label definitions.
@@ -81,7 +91,7 @@ function useLauncherActions(slots, localeService) {
  * Build `<Menu items={...}>` entries preserving the single Settings entry invariant.
  * @param {Record<string, any>} params
  */
-function buildLauncherMenuItems({ actions, locale, settingsShortcut, hasCloudBridge, state, t }) {
+function buildLauncherMenuItems({ actions, locale, settingsShortcut, hasCloudBridge, cloudState, deepseekState, t }) {
   const settingsItem = {
     id: 'settings',
     label: t('launcher.settings'),
@@ -98,50 +108,145 @@ function buildLauncherMenuItems({ actions, locale, settingsShortcut, hasCloudBri
         : h(IconSettingsOutlineMedium, { size: 16 }),
     };
   });
-  const authItems = [];
-  if (hasCloudBridge) {
-    authItems.push(state.signedIn
-      ? { id: 'signout', label: t('launcher.signOut'), icon: h(IconUserOutlineRegular, { size: 14 }), disabled: state.busy }
-      : { id: 'signin', label: t('launcher.signIn'), icon: h(IconUserOutlineRegular, { size: 14 }), disabled: state.busy });
+
+  const anySignedIn = Boolean(cloudState.signedIn || deepseekState.signedIn);
+  const showAccountEntries = Boolean(hasCloudBridge || deepseekState.available || anySignedIn);
+  if (!showAccountEntries) {
+    return [settingsItem, ...actionItems];
   }
-  return [settingsItem, ...actionItems, ...authItems];
+
+  const accountItems = [
+    { type: 'separator', id: 'sep-account' },
+    {
+      id: 'account-open',
+      label: anySignedIn ? t('launcher.accountManage') : t('launcher.accountSignIn'),
+      icon: h(IconUserOutlineRegular, { size: 14 }),
+    },
+  ];
+  if (cloudState.signedIn) {
+    accountItems.push({
+      id: 'signout-wisle',
+      label: t('launcher.signOutWisle'),
+      icon: h(IconUserOutlineRegular, { size: 14 }),
+      disabled: Boolean(cloudState.busy),
+    });
+  }
+  if (deepseekState.signedIn) {
+    accountItems.push({
+      id: 'signout-deepseek',
+      label: t('launcher.signOutDeepSeek'),
+      icon: h(IconUserOutlineRegular, { size: 14 }),
+      disabled: Boolean(deepseekState.busy),
+    });
+  }
+
+  return [settingsItem, ...actionItems, ...accountItems];
 }
 
 /**
- * Compute avatar glyph, label text, and connection dot state for launcher button.
- * @param {Record<string, any>} state
+ * Resolve signed-in visual identity across Wisle and DeepSeek accounts (Wisle preferred).
+ * @param {Record<string, any>} cloudState
+ * @param {Record<string, any>} deepseekState
  * @param {Function} t
  */
-function launcherDisplayMeta(state, t) {
-  const user = state.user;
-  const label = state.signedIn
-    ? (user?.displayName || user?.email || user?.id || user?.userId || t('launcher.account'))
-    : t('launcher.signIn');
-  const avatarText = state.signedIn ? (String(label).trim().slice(0, 1).toUpperCase() || 'W') : 'W';
-  const dotState = deviceStateNameOf(state) === 'active' && state.tunnelConnected ? 'done' : 'idle';
-  return { label, avatarText, dotState };
+function resolveLauncherIdentity(cloudState, deepseekState, t) {
+  if (cloudState.signedIn) {
+    const user = cloudState.user || {};
+    const displayName = user.displayName || user.username || user.email || user.id || user.userId || t('launcher.account');
+    const avatarUrl = typeof user.avatarUrl === 'string' && user.avatarUrl.trim() ? user.avatarUrl.trim() : '';
+    const dotState = deviceStateNameOf(cloudState) === 'active' && cloudState.tunnelConnected ? 'done' : 'idle';
+    return {
+      source: 'wisle',
+      signedIn: true,
+      label: String(displayName),
+      avatarUrl,
+      avatarText: String(displayName).trim().slice(0, 1).toUpperCase() || 'W',
+      dotState,
+    };
+  }
+  if (deepseekState.signedIn) {
+    const profile = deepseekState.profile || {};
+    const displayName = profile.name || profile.contact || t('deepseek.title');
+    const readyAvatar = deepseekState.avatar?.status === 'ready' ? deepseekState.avatar.url : '';
+    return {
+      source: 'deepseek',
+      signedIn: true,
+      label: String(displayName),
+      avatarUrl: readyAvatar || '',
+      avatarText: String(displayName).trim().slice(0, 1).toUpperCase() || 'D',
+      dotState: null,
+    };
+  }
+  return {
+    source: 'none',
+    signedIn: false,
+    label: t('launcher.settings'),
+    avatarUrl: '',
+    avatarText: '',
+    dotState: null,
+  };
 }
 
 /**
- * Create the `settings.launcher` component bound to `ctx` and `cloudStore`.
- * @param {{ slots: any, locale: any, cloudStore: any, useCloudState: () => Record<string, any> }} deps
+ * Render the 24px circular launcher avatar for the active identity.
+ * @param {Record<string, any>} props
  */
-export function createCloudLauncher({ slots, locale: localeService, cloudStore, useCloudState }) {
+function LauncherAvatar({ identity, imgFailed, onImgError, onDeepSeekAvatarError }) {
+  const isDeepSeek = identity.source === 'deepseek';
+  const className = isDeepSeek ? 'dshc-avatar dshc-avatarDeepSeek' : 'dshc-avatar';
+  if (identity.avatarUrl && !imgFailed) {
+    return h(
+      'span',
+      { className, 'aria-hidden': 'true' },
+      h('img', {
+        className: 'dshc-avatarImg',
+        src: identity.avatarUrl,
+        alt: '',
+        referrerPolicy: 'no-referrer',
+        onError: () => {
+          onImgError();
+          if (isDeepSeek) onDeepSeekAvatarError?.();
+        },
+      }),
+    );
+  }
+  const FishLogo = Primitives.FishLogo;
+  if (isDeepSeek && typeof FishLogo === 'function' && (!identity.avatarText || identity.avatarText === '深')) {
+    return h('span', { className, 'aria-hidden': 'true' }, h(FishLogo, { size: 14 }));
+  }
+  return h('span', { className, 'aria-hidden': 'true' }, identity.avatarText);
+}
+
+/**
+ * Create the `settings.launcher` component bound to Wisle + DeepSeek stores.
+ * @param {{ slots: any, locale: any, cloudStore: any, useCloudState: () => Record<string, any>, deepseekStore?: any, useDeepSeekState?: () => Record<string, any> }} deps
+ */
+export function createCloudLauncher({
+  slots,
+  locale: localeService,
+  cloudStore,
+  useCloudState,
+  deepseekStore = null,
+  useDeepSeekState = null,
+}) {
   /**
    * @param {{ wide?: boolean, settingsOpen?: boolean, settingsShortcut?: { keys: readonly string[], aria?: string }, openSettings: (sectionId?: string) => void, renderSlot: Function, t: Function }} props
    */
   return function CloudLauncher(props) {
     const { wide = true, settingsOpen = false, settingsShortcut, openSettings, renderSlot, t } = props;
-    const state = useCloudState();
+    const cloudState = useCloudState();
+    const deepseekState = typeof useDeepSeekState === 'function' ? useDeepSeekState() : FALLBACK_DEEPSEEK_STATE;
     const { entries: actions, locale } = useLauncherActions(slots, localeService);
     const [menuOpen, setMenuOpen] = React.useState(false);
     const [selectedAction, setSelectedAction] = React.useState(/** @type {string | null} */ (null));
+    const [imgFailed, setImgFailed] = React.useState(false);
     const triggerRef = React.useRef(/** @type {HTMLButtonElement | null} */ (null));
     const settingsWasOpen = React.useRef(false);
 
     React.useEffect(() => {
       if (settingsOpen && !settingsWasOpen.current) {
         void cloudStore.refreshDetails();
+        void deepseekStore?.refresh?.();
       }
       settingsWasOpen.current = settingsOpen;
     }, [settingsOpen]);
@@ -152,12 +257,17 @@ export function createCloudLauncher({ slots, locale: localeService, cloudStore, 
       }
     }, [actions, selectedAction]);
 
+    const identity = resolveLauncherIdentity(cloudState, deepseekState, t);
+
+    React.useEffect(() => {
+      setImgFailed(false);
+    }, [identity.avatarUrl, identity.source]);
+
     const closeAction = React.useCallback(() => {
       setSelectedAction(null);
       triggerRef.current?.focus?.();
     }, []);
 
-    const { label: displayName, avatarText, dotState } = launcherDisplayMeta(state, t);
     const hasCloudBridge = cloudStore.isAvailable();
 
     const triggerButton = h(
@@ -167,18 +277,24 @@ export function createCloudLauncher({ slots, locale: localeService, cloudStore, 
         type: 'button',
         className: 'dshc-launcherTrigger',
         'data-collapsed': !wide,
-        'data-signed-out': !state.signedIn,
+        'data-signed-out': !identity.signedIn,
+        'data-launcher-source': identity.source,
         'aria-haspopup': 'menu',
         'aria-expanded': menuOpen,
         'aria-label': t('launcher.menu'),
-        'data-cloud-launcher': state.signedIn ? 'signed-in' : 'signed-out',
+        'data-cloud-launcher': identity.signedIn ? 'signed-in' : 'signed-out',
         onClick: () => setMenuOpen((prev) => !prev),
       },
-      state.signedIn
-        ? h('span', { className: 'dshc-avatar', 'aria-hidden': 'true' }, avatarText)
+      identity.signedIn
+        ? h(LauncherAvatar, {
+          identity,
+          imgFailed,
+          onImgError: () => setImgFailed(true),
+          onDeepSeekAvatarError: () => deepseekStore?.avatarFailed?.(),
+        })
         : h(IconSettingsOutlineMedium, { size: 16 }),
-      wide ? h('span', { className: 'dshc-launcherLabel' }, displayName) : null,
-      wide && state.signedIn ? h(StateDot, { state: dotState }) : null,
+      wide ? h('span', { className: 'dshc-launcherLabel' }, identity.label) : null,
+      wide && identity.dotState ? h(StateDot, { state: identity.dotState }) : null,
     );
 
     const menuItems = buildLauncherMenuItems({
@@ -186,7 +302,8 @@ export function createCloudLauncher({ slots, locale: localeService, cloudStore, 
       locale,
       settingsShortcut,
       hasCloudBridge,
-      state,
+      cloudState,
+      deepseekState,
       t,
     });
 
@@ -195,12 +312,15 @@ export function createCloudLauncher({ slots, locale: localeService, cloudStore, 
       if (id === 'settings') {
         triggerRef.current?.focus?.();
         openSettings();
+      } else if (id === 'account-open') {
+        triggerRef.current?.focus?.();
+        openSettings('account');
       } else if (typeof id === 'string' && id.startsWith('action:')) {
         setSelectedAction(id.slice('action:'.length));
-      } else if (id === 'signin') {
-        void cloudStore.signInOAuth();
-      } else if (id === 'signout') {
+      } else if (id === 'signout-wisle') {
         void cloudStore.signOut();
+      } else if (id === 'signout-deepseek') {
+        void deepseekStore?.signOut?.();
       }
     };
 
@@ -208,7 +328,7 @@ export function createCloudLauncher({ slots, locale: localeService, cloudStore, 
       'div',
       {
         className: wide ? 'dshc-launcherLayer' : 'dshc-launcherLayer dshc-launcherRail',
-        'data-inset': state.signedIn && wide,
+        'data-inset': identity.signedIn && wide,
       },
       h(Menu, {
         open: menuOpen,

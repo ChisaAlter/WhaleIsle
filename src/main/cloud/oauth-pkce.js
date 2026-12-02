@@ -13,7 +13,7 @@ const {
 } = require('./crypto-envelope');
 
 const DEFAULT_CLIENT_ID = 'wisle-desktop';
-const DEFAULT_FLOW_TTL_MS = 10 * 60 * 1000;
+const DEFAULT_FLOW_TTL_MS = 5 * 60 * 1000;
 const DEFAULT_LOOPBACK_HOST = '127.0.0.1';
 const DEFAULT_LOOPBACK_PATH = '/auth/callback';
 const DEFAULT_DEEP_LINK_REDIRECT_URI = 'wisle://auth/callback';

@@ -90,9 +90,13 @@ function createPhase2CloudOps(deps) {
     if (opts !== undefined && opts !== null && !isPlainObject(opts)) {
       throw createCloudError('VALIDATION_ERROR', 'listAuthProviders options must be an object');
     }
-    const targetOrigin = typeof opts?.serverOrigin === 'string' && opts.serverOrigin.trim()
-      ? normalizeServerOrigin(opts.serverOrigin)
+    const rawOrigin = typeof opts?.serverOrigin === 'string' && opts.serverOrigin.trim()
+      ? opts.serverOrigin.trim()
       : (deps.getActiveSession()?.serverOrigin || deps.getServerOrigin());
+    if (!rawOrigin) {
+      return { ok: true, serverOrigin: '', providers: [] };
+    }
+    const targetOrigin = normalizeServerOrigin(rawOrigin);
     const data = await deps.apiClient.listAuthProviders(targetOrigin);
     const providers = Array.isArray(data?.providers)
       ? data.providers
@@ -118,8 +122,11 @@ function createPhase2CloudOps(deps) {
     try {
       serverInfo = await deps.apiClient.getServerInfo(targetOrigin);
       if (typeof deps.setServerInfo === 'function') deps.setServerInfo(serverInfo);
-    } catch {
-      /* Proceed with default /oauth/token path when server-info probe is unavailable. */
+    } catch (error) {
+      if (error && /** @type {any} */ (error).code === 'SERVER_UNREACHABLE') {
+        throw error;
+      }
+      /* Proceed with default /oauth/token path when reachable server lacks /server-info. */
     }
     const authOutcome = await deps.oauthPkce.authenticateWithBrowser({
       serverOrigin: targetOrigin,
