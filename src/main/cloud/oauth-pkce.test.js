@@ -138,3 +138,28 @@ test('completes full loopback HTTP OAuth PKCE flow with a real local server and 
     await new Promise((resolve) => tokenServer.close(resolve));
   }
 });
+
+test('onFlowReady cancellation aborts authenticateWithBrowser before calling openExternal', async () => {
+  let openExternalCount = 0;
+  const manager = createOAuthPkceManager({
+    openExternal: async () => {
+      openExternalCount += 1;
+      return true;
+    },
+  });
+  try {
+    await assert.rejects(
+      () => manager.authenticateWithBrowser({
+        serverOrigin: 'https://cloud.wisle.example',
+        onFlowReady: (flow) => {
+          void flow.cancel('cancelled in onFlowReady');
+        },
+      }),
+      (/** @type {any} */ err) => err?.code === 'OAUTH_CANCELLED',
+    );
+    assert.equal(openExternalCount, 0);
+    assert.equal(manager.pendingCount(), 0);
+  } finally {
+    await manager.dispose();
+  }
+});

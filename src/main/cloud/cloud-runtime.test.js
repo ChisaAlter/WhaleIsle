@@ -710,32 +710,110 @@ test('cloud-runtime signOut emits signed-out state and drains proxy WebSocket be
   }, { rmOptions: { maxRetries: 10, retryDelay: 50 } });
 });
 
-test('cloud-runtime isolates OAuth cancel/retry tokens and tracks signInPending during external OAuth', async () => {
+test('cloud-runtime enforces auth attempt generation across password override, /me, /server-info preflight, and external OAuth', async () => {
   await withOwnedTempDir('wisle-cloud-oauth-token-', async (tmpDir) => {
-    const server = http.createServer((req, res) => {
+    /** @type {(() => void) | null} */
+    let releaseServerInfoA = null;
+    /** @type {(() => void) | null} */
+    let resolveServerInfoHitA = null;
+    const serverInfoHitA = new Promise((resolve) => { resolveServerInfoHitA = () => resolve(undefined); });
+    let gateServerInfoA = false;
+
+    /** @type {(() => void) | null} */
+    let releaseMeA = null;
+    /** @type {(() => void) | null} */
+    let resolveMeHitA = null;
+    const meHitA = new Promise((resolve) => { resolveMeHitA = () => resolve(undefined); });
+    let gateMeA = false;
+
+    const serverA = http.createServer(async (req, res) => {
       const parsed = new URL(req.url || '/', 'http://127.0.0.1');
       const ok = (/** @type {any} */ data) => {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: true, data }));
       };
       if (req.method === 'GET' && parsed.pathname === '/api/v1/server-info') {
-        return ok({ serverId: 'srv_oauth', serverMode: 'official', displayName: 'OAuth Token Node', oauth: { enabled: true } });
+        if (gateServerInfoA) {
+          resolveServerInfoHitA?.();
+          await new Promise((resolve) => { releaseServerInfoA = () => resolve(undefined); });
+        }
+        return ok({ serverId: 'srv_a', serverMode: 'self-hosted', displayName: 'Node A', oauth: { enabled: true } });
       }
-      if (req.method === 'GET' && parsed.pathname === '/api/v1/auth/providers') {
-        return ok({ providers: [{ id: 'github', name: 'GitHub' }] });
+      if (req.method === 'POST' && parsed.pathname === '/api/v1/auth/oauth/token') {
+        return ok({ tokenType: 'Bearer', accessToken: 'jwt-a', expiresInSec: 3600 });
+      }
+      if (req.method === 'GET' && parsed.pathname === '/api/v1/auth/me') {
+        if (gateMeA) {
+          resolveMeHitA?.();
+          await new Promise((resolve) => { releaseMeA = () => resolve(undefined); });
+        }
+        return ok({ user: { id: 'u_a', email: 'a@example.com' }, spaces: [{ id: 'sp_a', name: 'Space A' }] });
+      }
+      if (req.method === 'POST' && parsed.pathname === '/api/v1/devices/register') {
+        return ok({ deviceId: 'dev_a', deviceSecret: 'sec_a', serverId: 'srv_a' });
       }
       res.writeHead(404).end();
     });
-    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-    const port = /** @type {import('node:net').AddressInfo} */ (server.address()).port;
-    const serverOrigin = `http://127.0.0.1:${port}`;
 
+    const serverB = http.createServer((req, res) => {
+      const parsed = new URL(req.url || '/', 'http://127.0.0.1');
+      const ok = (/** @type {any} */ data) => {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, data }));
+      };
+      if (req.method === 'GET' && parsed.pathname === '/api/v1/server-info') {
+        return ok({ serverId: 'srv_b', serverMode: 'self-hosted', displayName: 'Node B', oauth: { enabled: true } });
+      }
+      if (req.method === 'POST' && parsed.pathname === '/api/v1/auth/login') {
+        return ok({
+          tokenType: 'Bearer',
+          accessToken: 'jwt-b',
+          refreshToken: 'ref-b',
+          expiresInSec: 3600,
+          user: { id: 'u_b', email: 'b@example.com' },
+          defaultSpace: { id: 'sp_b', name: 'Space B', role: 'owner' },
+        });
+      }
+      if (req.method === 'POST' && parsed.pathname === '/api/v1/devices/register') {
+        return ok({ deviceId: 'dev_b', deviceSecret: 'sec_b', serverId: 'srv_b' });
+      }
+      res.writeHead(404).end();
+    });
+
+    await new Promise((resolve) => serverA.listen(0, '127.0.0.1', resolve));
+    await new Promise((resolve) => serverB.listen(0, '127.0.0.1', resolve));
+    const originA = `http://127.0.0.1:${/** @type {import('node:net').AddressInfo} */ (serverA.address()).port}`;
+    const originB = `http://127.0.0.1:${/** @type {import('node:net').AddressInfo} */ (serverB.address()).port}`;
+
+    let openCount = 0;
+    let completeNextOpen = false;
+    /** @type {string | null} */
+    let lastOpenedUrl = null;
     const runtime = createCloudRuntime({
       userDataDir: tmpDir,
-      officialServerOrigin: serverOrigin,
+      officialServerOrigin: originA,
       safeStorage: createFakeSafeStorage(),
       workspaceAuthority: createWorkspaceAuthority({ userDataDir: tmpDir }),
-      openExternal: async () => true,
+      openExternal: async (url) => {
+        openCount += 1;
+        lastOpenedUrl = url;
+        if (completeNextOpen) {
+          completeNextOpen = false;
+          const parsed = new URL(url);
+          const cb = new URL(parsed.searchParams.get('redirect_uri') || '');
+          cb.searchParams.set('code', 'oauth-code-a');
+          cb.searchParams.set('state', parsed.searchParams.get('state') || '');
+          void fetch(cb.toString()).catch(() => undefined);
+        }
+        return true;
+      },
+      webSocketFactory: () => {
+        const sock = new (require('node:events'))();
+        /** @type {any} */ (sock).send = () => {};
+        /** @type {any} */ (sock).close = () => {};
+        setTimeout(() => sock.emit('open'), 1);
+        return sock;
+      },
     });
     await runtime.start();
     try {
@@ -751,40 +829,76 @@ test('cloud-runtime isolates OAuth cancel/retry tokens and tracks signInPending 
         throw new Error(`Timed out waiting for signInPending (${expectedUrlPart}), state=${JSON.stringify(runtime.getState())}`);
       };
 
-      const firstSignIn = runtime.signInOAuth();
-      firstSignIn.catch(() => undefined);
-      const firstState = await waitForPending('/auth/authorize');
-      assert.equal(firstState.signInPending, true);
+      // 1) Switching server during /server-info preflight aborts stale OAuth before openExternal runs.
+      gateServerInfoA = true;
+      const preflightSignIn = runtime.signInOAuth({ serverOrigin: originA });
+      preflightSignIn.catch(() => undefined);
+      await serverInfoHitA;
+      assert.equal(openCount, 0);
+      await runtime.setServer({ mode: 'self-hosted', serverOrigin: originB, verify: true });
+      gateServerInfoA = false;
+      releaseServerInfoA?.();
+      await assert.rejects(() => preflightSignIn, (/** @type {any} */ err) => err?.code === 'OAUTH_CANCELLED');
+      assert.equal(openCount, 0);
+      assert.equal(runtime.getState().serverOrigin, originB);
 
-      const cancelled = await runtime.cancelSignIn();
-      assert.equal(cancelled.signInPending, false);
-      assert.equal(cancelled.authorizeUrl, null);
-      await assert.rejects(() => firstSignIn, (/** @type {any} */ err) => err?.code === 'OAUTH_CANCELLED');
-
-      const secondSignIn = runtime.signInOAuth();
-      secondSignIn.catch(() => undefined);
-      await waitForPending('/auth/authorize');
-      await new Promise((r) => setTimeout(r, 30));
-      const midState = runtime.getState();
-      assert.equal(midState.signInPending, true);
-      assert.ok(midState.authorizeUrl);
-
-      await runtime.cancelSignIn();
-      await assert.rejects(() => secondSignIn, (/** @type {any} */ err) => err?.code === 'OAUTH_CANCELLED');
+      // 2) Switching server while /me is still pending keeps signInPending true until commit and discards late A profile.
+      gateMeA = true;
+      completeNextOpen = true;
+      const meRaceSignIn = runtime.signInOAuth({ serverOrigin: originA });
+      meRaceSignIn.catch(() => undefined);
+      await meHitA;
+      assert.equal(runtime.getState().signInPending, true);
+      assert.equal(runtime.getState().signedIn, false);
+      await runtime.setServer({ mode: 'self-hosted', serverOrigin: originB, verify: true });
       assert.equal(runtime.getState().signInPending, false);
+      gateMeA = false;
+      releaseMeA?.();
+      await assert.rejects(() => meRaceSignIn, (/** @type {any} */ err) => err?.code === 'OAUTH_CANCELLED');
+      assert.equal(runtime.getState().signedIn, false);
+      assert.equal(runtime.getState().user, null);
+      assert.equal(runtime.getState().serverOrigin, originB);
 
-      const extSignIn = runtime.signInExternalOAuth({ provider: 'github' });
+      // 3) Submitting password sign-in on B while A OAuth waits supersedes A and rejects late callback.
+      const pendingOAuthA = runtime.signInOAuth({ serverOrigin: originA });
+      pendingOAuthA.catch(() => undefined);
+      await waitForPending('/auth/authorize');
+      const staleAuthUrl = new URL(lastOpenedUrl || '');
+      const pwSignedIn = await runtime.signInPassword({
+        email: 'b@example.com',
+        password: 'Password123!',
+        serverOrigin: originB,
+      });
+      assert.equal(pwSignedIn.signedIn, true);
+      assert.equal(pwSignedIn.user?.id, 'u_b');
+      assert.equal(pwSignedIn.serverOrigin, originB);
+      assert.equal(pwSignedIn.signInPending, false);
+      await assert.rejects(() => pendingOAuthA, (/** @type {any} */ err) => err?.code === 'OAUTH_CANCELLED');
+
+      const staleCb = new URL(staleAuthUrl.searchParams.get('redirect_uri') || '');
+      staleCb.searchParams.set('code', 'stale-code-a');
+      staleCb.searchParams.set('state', staleAuthUrl.searchParams.get('state') || '');
+      await fetch(staleCb.toString()).catch(() => undefined);
+      assert.equal(runtime.getState().user?.id, 'u_b');
+      assert.equal(runtime.getState().serverOrigin, originB);
+
+      await runtime.signOut();
+
+      // 4) External OAuth enters signInPending with authorizeUrl and cancels cleanly.
+      const extSignIn = runtime.signInExternalOAuth({ provider: 'github', serverOrigin: originA });
       extSignIn.catch(() => undefined);
       const extState = await waitForPending('/api/v1/auth/external/github/start');
       assert.equal(extState.signInPending, true);
-
       const extCancelled = await runtime.cancelSignIn();
       assert.equal(extCancelled.signInPending, false);
       assert.equal(extCancelled.authorizeUrl, null);
       await assert.rejects(() => extSignIn, (/** @type {any} */ err) => err?.code === 'OAUTH_CANCELLED');
     } finally {
+      releaseServerInfoA?.();
+      releaseMeA?.();
       await runtime.stop();
-      await new Promise((resolve) => server.close(resolve));
+      await new Promise((resolve) => serverA.close(resolve));
+      await new Promise((resolve) => serverB.close(resolve));
     }
   }, { rmOptions: { maxRetries: 10, retryDelay: 50 } });
 });

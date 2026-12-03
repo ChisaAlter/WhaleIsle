@@ -284,9 +284,25 @@ test('CloudAccountSection keeps cancel-oauth enabled while real cloud-runtime wa
       }
       res.writeHead(404).end();
     });
+    const serverB = http.createServer((req, res) => {
+      const parsed = new URL(req.url || '/', 'http://127.0.0.1');
+      if (req.method === 'GET' && parsed.pathname === '/api/v1/server-info') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, data: { serverId: 'srv-b', serverMode: 'self-hosted', displayName: 'Server B', oauth: { enabled: true } } }));
+        return;
+      }
+      if (req.method === 'GET' && parsed.pathname === '/api/v1/auth/providers') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, data: { providers: [] } }));
+        return;
+      }
+      res.writeHead(404).end();
+    });
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    await new Promise((resolve) => serverB.listen(0, '127.0.0.1', resolve));
     const port = server.address().port;
     const serverOrigin = `http://127.0.0.1:${port}`;
+    const serverOriginB = `http://127.0.0.1:${serverB.address().port}`;
 
     const runtime = createCloudRuntime({
       userDataDir: tmpDir,
@@ -301,12 +317,17 @@ test('CloudAccountSection keeps cancel-oauth enabled while real cloud-runtime wa
     });
     await runtime.start();
 
+    const signInPromises = [];
     const h = createHarness({});
     h.cloudApi = {
       getState: () => Promise.resolve(runtime.getState()),
       setServer: (payload) => runtime.setServer(payload),
       listAuthProviders: (opts) => runtime.listAuthProviders(opts),
-      signInOAuth: (opts) => runtime.signInOAuth(opts),
+      signInOAuth: (opts) => {
+        const p = runtime.signInOAuth(opts);
+        signInPromises.push(p);
+        return p;
+      },
       signInExternalOAuth: (payload) => runtime.signInExternalOAuth(payload),
       cancelSignIn: () => runtime.cancelSignIn(),
       onStateChanged: (fn) => runtime.onStateChanged(fn),
@@ -366,7 +387,7 @@ test('CloudAccountSection keeps cancel-oauth enabled while real cloud-runtime wa
         () => store.getSnapshot().signInPending === true && Boolean(store.getSnapshot().authorizeUrl),
         () => `retry signInPending=true (${JSON.stringify(store.getSnapshot())})`,
       );
-      await new Promise((r) => setTimeout(r, 30));
+      await assert.rejects(() => signInPromises[0], (err) => err?.code === 'OAUTH_CANCELLED');
       assert.equal(store.getSnapshot().signInPending, true);
       assert.equal(store.getSnapshot().busy, false);
       assert.equal(store.getSnapshot().error, '');
@@ -379,6 +400,18 @@ test('CloudAccountSection keeps cancel-oauth enabled while real cloud-runtime wa
         () => store.getSnapshot().signInPending === false && store.getSnapshot().busy === false,
         () => `retry cancel (${JSON.stringify(store.getSnapshot())})`,
       );
+
+      // Switching server while OAuth waits disposes pending OAuth cleanly without surfacing a spurious error toast.
+      void store.signInOAuth({ serverOrigin });
+      await waitForCondition(
+        () => store.getSnapshot().signInPending === true && Boolean(store.getSnapshot().authorizeUrl),
+        () => `before setServer (${JSON.stringify(store.getSnapshot())})`,
+      );
+      const switchRes = await store.setServer({ mode: 'self-hosted', serverOrigin: serverOriginB, verify: true });
+      assert.equal(switchRes.ok, true);
+      assert.equal(store.getSnapshot().signInPending, false);
+      assert.equal(store.getSnapshot().busy, false);
+      assert.equal(store.getSnapshot().error, '');
 
       void store.signInExternalOAuth({ provider: 'github' });
       await waitForCondition(
@@ -398,7 +431,55 @@ test('CloudAccountSection keeps cancel-oauth enabled while real cloud-runtime wa
     } finally {
       store.dispose();
       await runtime.stop();
+      server.closeAllConnections?.();
+      serverB.closeAllConnections?.();
       await new Promise((resolve) => server.close(resolve));
+      await new Promise((resolve) => serverB.close(resolve));
     }
   }, { rmOptions: { maxRetries: 10, retryDelay: 50 } });
+});
+
+test('cloud-store surfaces cancelSignIn failures and keeps original OAuth timeout feedback alive', async () => {
+  let state = { signInPending: true, authorizeUrl: 'https://whaleisle.net/auth?s=1' };
+  /** @type {((s: any) => void) | null} */
+  let onChange = null;
+  const loginDeferred = Promise.withResolvers();
+  const h = createHarness({});
+  const mod = await loadClient(h);
+  const store = mod.createCloudStore({
+    cloudApi: {
+      getState: async () => ({ ...state }),
+      onStateChanged: (fn) => {
+        onChange = fn;
+        return () => { onChange = null; };
+      },
+      signInOAuth: () => loginDeferred.promise,
+      cancelSignIn: async () => {
+        throw new Error('bridge cancel failed');
+      },
+    },
+  });
+  await store.start();
+  try {
+    const signInPromise = store.signInOAuth();
+    onChange?.({ ...state });
+
+    const cancelRes = await store.cancelSignIn();
+    assert.equal(cancelRes.ok, false);
+    assert.match(cancelRes.error, /bridge cancel failed/);
+    assert.match(store.getSnapshot().error, /bridge cancel failed/);
+    assert.equal(store.getSnapshot().signInPending, true);
+    assert.equal(store.getSnapshot().busy, false);
+
+    state = { signInPending: false, authorizeUrl: null };
+    onChange?.({ ...state });
+    loginDeferred.reject(new Error('OAUTH_TIMEOUT'));
+    const signInRes = await signInPromise;
+    assert.equal(signInRes.ok, false);
+    assert.equal(store.getSnapshot().signInPending, false);
+    assert.equal(store.getSnapshot().busy, false);
+    assert.equal(store.getSnapshot().error, '浏览器授权超时，请重新发起登录');
+  } finally {
+    store.dispose();
+  }
 });

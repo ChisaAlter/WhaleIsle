@@ -242,6 +242,7 @@ function createOAuthPkceManager(options = {}) {
    * @property {number} expiresAtMs
    * @property {http.Server | null} server
    * @property {ReturnType<typeof setTimeout> | null} timer
+   * @property {Promise<void> | null} closePromise
    * @property {boolean} settled
    * @property {Promise<OAuthCallbackResult>} promise
    * @property {(result: OAuthCallbackResult) => void} resolve
@@ -270,10 +271,14 @@ function createOAuthPkceManager(options = {}) {
       clearTimeout(flow.timer);
       flow.timer = null;
     }
+    if (flow.closePromise) {
+      await flow.closePromise;
+      return;
+    }
     const server = flow.server;
     flow.server = null;
     if (!server) return;
-    await new Promise((resolve) => {
+    flow.closePromise = new Promise((resolve) => {
       try {
         if (typeof server.closeAllConnections === 'function') {
           server.closeAllConnections();
@@ -283,6 +288,7 @@ function createOAuthPkceManager(options = {}) {
         resolve(undefined);
       }
     });
+    await flow.closePromise;
   }
 
   /**
@@ -542,6 +548,7 @@ function createOAuthPkceManager(options = {}) {
       expiresAtMs: now() + ttlMs,
       server,
       timer: null,
+      closePromise: null,
       settled: false,
       promise,
       resolve: resolvePromise,
@@ -685,6 +692,10 @@ function createOAuthPkceManager(options = {}) {
       }
     }
     try {
+      if (!pendingFlows.has(flow.flowId)) {
+        await flow.waitForCallback();
+        throw createCloudError('OAUTH_CANCELLED', 'OAuth PKCE flow cancelled');
+      }
       const opened = await openExternal(flow.authorizationUrl);
       if (!opened) {
         throw createCloudError('OAUTH_OPEN_BROWSER_FAILED', 'Refused to open non-HTTP OAuth authorization URL');

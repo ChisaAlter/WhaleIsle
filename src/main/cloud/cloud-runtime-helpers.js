@@ -301,6 +301,146 @@ function buildStandingGrantPayload(payload, activeSpaceId, authority) {
   };
 }
 
+/**
+ * Single owner of in-flight auth attempt generation, browser-wait state, and PKCE disposal.
+ * @param {{
+ *   oauthPkce: ReturnType<import('./oauth-pkce').createOAuthPkceManager>,
+ *   emitStateChanged: () => void,
+ * }} deps
+ */
+function createAuthAttemptController({ oauthPkce, emitStateChanged }) {
+  let seq = 0;
+  /** @type {{ gen: number, kind: 'browser' | 'password', pendingBrowser: boolean, authorizeUrl: string | null } | null} */
+  let active = null;
+
+  /** @param {number} gen */
+  function isCurrent(gen) {
+    return active?.gen === gen;
+  }
+
+  /** @param {number} gen */
+  function assertCurrent(gen) {
+    if (!isCurrent(gen)) {
+      throw createCloudError('OAUTH_CANCELLED', 'OAuth sign-in cancelled');
+    }
+  }
+
+  function getPendingState() {
+    const pendingBrowser = Boolean(active?.pendingBrowser);
+    return {
+      signInPending: pendingBrowser,
+      pendingAuthorizeUrl: pendingBrowser ? active?.authorizeUrl || null : null,
+    };
+  }
+
+  /** @param {'browser' | 'password'} kind */
+  async function begin(kind) {
+    const gen = ++seq;
+    const hadPending = Boolean(active && (active.pendingBrowser || active.authorizeUrl));
+    active = { gen, kind, pendingBrowser: false, authorizeUrl: null };
+    if (hadPending) {
+      emitStateChanged();
+    }
+    await oauthPkce.dispose();
+    assertCurrent(gen);
+    return gen;
+  }
+
+  /** @param {number} gen */
+  function enterBrowserWait(gen) {
+    assertCurrent(gen);
+    if (!active) return;
+    active.pendingBrowser = true;
+    active.authorizeUrl = null;
+    emitStateChanged();
+  }
+
+  /** @param {number} gen @param {import('./oauth-pkce').OAuthPkceFlowHandle} flow */
+  function onFlowReady(gen, flow) {
+    if (!isCurrent(gen) || !active) {
+      void flow.cancel('OAuth sign-in cancelled').catch(() => undefined);
+      return;
+    }
+    active.authorizeUrl = typeof flow.authorizationUrl === 'string' ? flow.authorizationUrl : null;
+    emitStateChanged();
+  }
+
+  /** @param {number} gen */
+  function commitIfCurrent(gen) {
+    assertCurrent(gen);
+    active = null;
+  }
+
+  /** @param {number} gen */
+  function clearIfCurrent(gen) {
+    if (!isCurrent(gen)) return;
+    const hadPending = Boolean(active && (active.pendingBrowser || active.authorizeUrl));
+    active = null;
+    if (hadPending) {
+      emitStateChanged();
+    }
+  }
+
+  async function invalidate() {
+    seq += 1;
+    const hadPending = Boolean(active && (active.pendingBrowser || active.authorizeUrl));
+    active = null;
+    await oauthPkce.dispose();
+    return hadPending;
+  }
+
+  return {
+    getPendingState,
+    isCurrent,
+    assertCurrent,
+    begin,
+    enterBrowserWait,
+    onFlowReady,
+    commitIfCurrent,
+    clearIfCurrent,
+    invalidate,
+  };
+}
+
+/**
+ * @param {unknown} payload
+ * @param {string} officialOrigin
+ * @returns {{ mode: 'official' | 'self-hosted', targetOrigin: string, verify: boolean }}
+ */
+function resolveServerTargetOrigin(payload, officialOrigin) {
+  if (!isPlainObject(payload) || (payload.mode !== 'official' && payload.mode !== 'self-hosted')) {
+    throw createCloudError('VALIDATION_ERROR', "mode must be 'official' or 'self-hosted'");
+  }
+  if (payload.mode === 'official') {
+    if (!officialOrigin) {
+      throw createCloudError('OFFICIAL_CLOUD_UNAVAILABLE', '当前未配置官方云服务，请使用自建服务器');
+    }
+    return { mode: 'official', targetOrigin: officialOrigin, verify: Boolean(payload.verify) };
+  }
+  const rawOrigin = typeof payload.serverOrigin === 'string' ? payload.serverOrigin.trim() : '';
+  if (!rawOrigin) {
+    throw createCloudError('SERVER_ORIGIN_REQUIRED', '请填写服务器地址');
+  }
+  return { mode: 'self-hosted', targetOrigin: normalizeServerOrigin(rawOrigin), verify: Boolean(payload.verify) };
+}
+
+/**
+ * @param {{ getServerInfo: (origin: string) => Promise<any> }} apiClient
+ * @param {string} targetOrigin
+ * @param {() => void} [onBeforeThrow]
+ */
+async function probeServerInfoForAuth(apiClient, targetOrigin, onBeforeThrow) {
+  try {
+    return await apiClient.getServerInfo(targetOrigin);
+  } catch (error) {
+    if (error && /** @type {any} */ (error).code === 'SERVER_UNREACHABLE') {
+      onBeforeThrow?.();
+      throw error;
+    }
+    return null;
+  }
+}
+
 module.exports = {
   TUNNEL_CAPABILITIES,
   resolveConfiguredOfficialOrigin,
@@ -313,4 +453,7 @@ module.exports = {
   pickInitialSpaceId,
   computeNextUserProfile,
   buildStandingGrantPayload,
+  createAuthAttemptController,
+  resolveServerTargetOrigin,
+  probeServerInfoForAuth,
 };
