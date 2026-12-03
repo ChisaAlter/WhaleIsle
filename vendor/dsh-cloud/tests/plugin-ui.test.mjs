@@ -953,3 +953,48 @@ test('Phase 2 UI renders third-party OAuth providers, billing summary, session b
   disposers.forEach((d) => d());
   store.dispose();
 });
+
+test('cloud-store commits getState immediately without blocking officialAvailable on slow listAuthProviders', async () => {
+  const h = createUiHarness({
+    signedIn: false,
+    officialAvailable: true,
+    serverMode: 'official',
+    serverOrigin: 'https://whaleisle.net',
+    spaces: [],
+    deviceState: { state: 'unpaired', canConnect: false },
+  });
+  let listProvidersStarted = false;
+  h.cloudApi.listAuthProviders = () => {
+    listProvidersStarted = true;
+    return new Promise(() => {});
+  };
+
+  const store = createCloudStore({ cloudApi: h.cloudApi });
+  void store.start();
+  // Yield microtasks so synchronous/local getState() finishes while listAuthProviders remains pending
+  await new Promise((r) => setTimeout(r, 10));
+
+  assert.equal(listProvidersStarted, true);
+  const snap = store.getSnapshot();
+  assert.equal(snap.loaded, true);
+  assert.equal(snap.officialAvailable, true);
+  assert.equal(snap.serverMode, 'official');
+  assert.equal(snap.serverOrigin, 'https://whaleisle.net');
+
+  const clientCode = fs.readFileSync(path.join(PLUGIN_ROOT, 'client', 'client.js'), 'utf8');
+  let loaded = null;
+  const fakeWin = { shell: { cloud: h.cloudApi }, __ModuleLoader__: { load(e) { loaded = e; } } };
+  vm.runInNewContext(clientCode, { window: fakeWin, globalThis: fakeWin, URL, TextDecoder, AbortController, Response, setTimeout, clearTimeout, console });
+  const mod = loaded.factory((spec) => (spec === 'react' ? h.reactMock : h.primitivesMock));
+  const AccountSection = mod.createCloudAccountSection({
+    cloudStore: store,
+    useCloudState: () => store.getSnapshot(),
+  });
+  const t = (k, v) => translateCloud('zh', k, v);
+  let tree = h.renderTree(AccountSection, { t });
+  findAll(tree, (n) => n.props['data-cloud-action'] === 'open-server-modal')[0].props.onClick();
+  tree = h.renderTree(AccountSection, { t });
+  assert.ok(findAll(tree, (n) => n.type === 'button' && textOf(n) === '官方云')[0]);
+  assert.ok(findAll(tree, (n) => n.type === 'button' && textOf(n) === '自建服务器')[0]);
+  store.dispose();
+});

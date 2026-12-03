@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const http = require('node:http');
+const zlib = require('node:zlib');
 const { readBodyLimited } = require('../../shared/secret');
 const { createCloudProxyServer } = require('./cloud-proxy');
 
@@ -269,6 +270,130 @@ test('cloud-proxy forwards WebSocket upgrades with Bearer JWT, strips sensitive 
     });
     assert.equal(signedOutProbe.statusCode, 401);
     assert.equal(upgradeCaptures.length, 2);
+  } finally {
+    await proxy.stop();
+    await new Promise((resolve) => {
+      if (typeof upstream.closeAllConnections === 'function') upstream.closeAllConnections();
+      upstream.close(resolve);
+    });
+  }
+});
+
+test('cloud-proxy strips upstream Content-Encoding and Keep-Alive after fetch decompression', async () => {
+  const samplePayload = { ok: true, items: [{ id: 'ses_1', title: 'Gzipped session list' }] };
+  const compressed = zlib.gzipSync(Buffer.from(JSON.stringify(samplePayload), 'utf8'));
+  const upstream = http.createServer((_req, res) => {
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Content-Encoding': 'gzip',
+      'Keep-Alive': 'timeout=99, max=123',
+      'Content-Length': String(compressed.byteLength),
+    });
+    res.end(compressed);
+  });
+  await new Promise((resolve) => upstream.listen(0, '127.0.0.1', resolve));
+  const upAddr = /** @type {import('node:net').AddressInfo} */ (upstream.address());
+  const upstreamOrigin = `http://127.0.0.1:${upAddr.port}`;
+  const proxy = createCloudProxyServer({
+    getSession: () => ({ serverOrigin: upstreamOrigin, accessToken: 'jwt-gzip' }),
+  });
+  try {
+    const proxyBaseUrl = await proxy.start();
+    const proxyUrl = new URL(`${proxyBaseUrl}/sp_gzip/spaces/sp_gzip/api/session/list`);
+    const rawResp = await new Promise((resolve, reject) => {
+      const req = http.request({
+        hostname: proxyUrl.hostname,
+        port: Number(proxyUrl.port),
+        path: `${proxyUrl.pathname}${proxyUrl.search}`,
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Connection: 'close',
+        },
+      }, (res) => {
+        /** @type {Buffer[]} */
+        const chunks = [];
+        res.on('data', (c) => chunks.push(Buffer.from(c)));
+        res.on('end', () => resolve({
+          statusCode: res.statusCode,
+          headers: res.headers,
+          body: Buffer.concat(chunks),
+        }));
+      });
+      req.once('error', reject);
+      req.end('{}');
+    });
+    assert.equal(rawResp.statusCode, 200);
+    assert.equal(rawResp.headers['content-encoding'], undefined);
+    assert.equal(rawResp.headers['keep-alive'], undefined);
+    assert.equal(Number(rawResp.headers['content-length']), rawResp.body.byteLength);
+    assert.deepEqual(JSON.parse(rawResp.body.toString('utf8')), samplePayload);
+  } finally {
+    await proxy.stop();
+    await new Promise((resolve) => {
+      if (typeof upstream.closeAllConnections === 'function') upstream.closeAllConnections();
+      upstream.close(resolve);
+    });
+  }
+});
+
+test('cloud-proxy stop({ drainTimeoutMs }) waits for active WebSocket close before closing server', async () => {
+  let upstreamSawCleanClose = false;
+  const upstream = http.createServer((_req, res) => {
+    res.writeHead(426);
+    res.end();
+  });
+  upstream.on('upgrade', (_req, socket) => {
+    const key = String(_req.headers['sec-websocket-key'] || '');
+    const accept = crypto
+      .createHash('sha1')
+      .update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
+      .digest('base64');
+    socket.write(
+      `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\nSec-WebSocket-Protocol: wisle.v1\r\n\r\n`,
+    );
+    socket.on('data', (chunk) => {
+      if ((chunk[0] & 0x0f) === 0x08) {
+        upstreamSawCleanClose = true;
+        socket.end(Buffer.from([0x88, 0x02, 0x03, 0xe8]));
+      }
+    });
+    socket.once('error', () => {
+      if (!socket.destroyed) socket.destroy();
+    });
+  });
+
+  await new Promise((resolve) => upstream.listen(0, '127.0.0.1', resolve));
+  const upAddr = /** @type {import('node:net').AddressInfo} */ (upstream.address());
+  const proxy = createCloudProxyServer({
+    getSession: () => ({ serverOrigin: `http://127.0.0.1:${upAddr.port}`, accessToken: 'jwt-drain' }),
+  });
+  try {
+    const proxyBaseUrl = await proxy.start();
+    const ws = new WebSocket(`${proxyBaseUrl.replace(/^http:/, 'ws:')}/sp_drain/spaces/sp_drain/api/remote.mux`, 'wisle.v1');
+    /** @type {unknown[]} */
+    const wsErrors = [];
+    let closeEvt = null;
+    const closed = new Promise((resolve) => {
+      ws.addEventListener('error', (err) => wsErrors.push(err));
+      ws.addEventListener('close', (evt) => {
+        closeEvt = { code: evt.code, wasClean: evt.wasClean };
+        resolve(undefined);
+      });
+    });
+    await new Promise((resolve, reject) => {
+      ws.addEventListener('open', () => resolve(undefined), { once: true });
+      ws.addEventListener('error', reject, { once: true });
+    });
+
+    const stopPromise = proxy.stop({ drainTimeoutMs: 500 });
+    await new Promise((r) => setTimeout(r, 20));
+    ws.close(1000, 'client-drain');
+
+    await Promise.all([stopPromise, closed]);
+    assert.equal(upstreamSawCleanClose, true);
+    assert.equal(wsErrors.length, 0);
+    assert.deepEqual(closeEvt, { code: 1000, wasClean: true });
   } finally {
     await proxy.stop();
     await new Promise((resolve) => {

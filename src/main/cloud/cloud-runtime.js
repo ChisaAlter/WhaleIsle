@@ -661,21 +661,25 @@ function createCloudRuntime(options) {
   }
 
   async function signOut() {
-    if (activeSession) {
-      try {
-        await apiClient.logout(activeSession.serverOrigin, activeSession.accessToken, activeSession.refreshToken);
-      } catch {
-        // Remote logout revocation is best-effort; local credentials must still clear.
-      }
-    }
+    const previousSession = activeSession;
     credentialBroker.clearCache();
-    await tunnelClient.stop({ keepDispatcher: false });
-    await cloudProxy.stop();
     sessionStore.clear();
     deviceStore.markAllSignedOut();
     activeSession = null;
     spaces = [];
     activeSpaceId = null;
+    emitStateChanged();
+    await Promise.all([
+      cloudProxy.stop({ drainTimeoutMs: 300 }),
+      tunnelClient.stop({ keepDispatcher: false }),
+    ]);
+    if (previousSession) {
+      try {
+        await apiClient.logout(previousSession.serverOrigin, previousSession.accessToken, previousSession.refreshToken);
+      } catch {
+        // Remote logout revocation is best-effort; local credentials must still clear.
+      }
+    }
     emitStateChanged();
     return getState();
   }

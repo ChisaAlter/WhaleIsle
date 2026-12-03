@@ -549,3 +549,134 @@ test('cloud-runtime defaults to https://whaleisle.net, migrates stale prefs, sup
     }
   }, { rmOptions: { maxRetries: 10, retryDelay: 50 } });
 });
+
+test('cloud-runtime signOut emits signed-out state and drains proxy WebSocket before remote logout teardown', async () => {
+  await withOwnedTempDir('wisle-cloud-signout-drain-', async (freshDir) => {
+    /** @type {string[]} */
+    const sequence = [];
+    const server = http.createServer(async (req, res) => {
+      const parsed = new URL(req.url || '/', 'http://127.0.0.1');
+      const ok = (/** @type {any} */ data, status = 200) => {
+        res.writeHead(status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, data }));
+      };
+      if (req.method === 'GET' && parsed.pathname === '/api/v1/server-info') {
+        return ok({ serverId: 'srv_so', serverMode: 'self-hosted', displayName: 'SignOut Drain Node' });
+      }
+      if (req.method === 'POST' && parsed.pathname === '/api/v1/auth/login') {
+        return ok({
+          tokenType: 'Bearer',
+          accessToken: 'jwt-so-user',
+          refreshToken: 'ref-so-user',
+          expiresInSec: 3600,
+          user: { id: 'u_so', email: 'so@example.com', displayName: 'SignOut User' },
+          defaultSpace: { id: 'sp_so', name: 'SO Space', role: 'owner' },
+        });
+      }
+      if (req.method === 'POST' && parsed.pathname === '/api/v1/devices/register') {
+        return ok({ deviceId: 'dev_so', deviceSecret: 'sec_so', serverId: 'srv_so' }, 201);
+      }
+      if (req.method === 'POST' && parsed.pathname === '/api/v1/auth/logout') {
+        sequence.push('http:logout');
+        return ok({ loggedOut: true });
+      }
+      res.writeHead(404).end();
+    });
+
+    server.on('upgrade', (req, socket) => {
+      if (!String(req.url || '').startsWith('/spaces/sp_so/api/remote.mux')) {
+        socket.destroy();
+        return;
+      }
+      const key = String(req.headers['sec-websocket-key'] || '');
+      const accept = crypto
+        .createHash('sha1')
+        .update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
+        .digest('base64');
+      socket.write(
+        `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\nSec-WebSocket-Protocol: wisle.v1\r\n\r\n`,
+      );
+      socket.on('data', (chunk) => {
+        if ((chunk[0] & 0x0f) === 0x08) {
+          socket.end(Buffer.from([0x88, 0x02, 0x03, 0xe8]));
+        }
+      });
+      socket.once('error', () => {
+        if (!socket.destroyed) socket.destroy();
+      });
+    });
+
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const port = /** @type {import('node:net').AddressInfo} */ (server.address()).port;
+    const serverOrigin = `http://127.0.0.1:${port}`;
+
+    const runtime = createCloudRuntime({
+      userDataDir: freshDir,
+      officialServerOrigin: '',
+      safeStorage: createFakeSafeStorage(),
+      workspaceAuthority: createWorkspaceAuthority({ userDataDir: freshDir }),
+      socketFactory: () => {
+        const sock = new (require('node:events'))();
+        /** @type {any} */ (sock).send = () => {};
+        /** @type {any} */ (sock).close = () => {};
+        setTimeout(() => sock.emit('open'), 1);
+        return sock;
+      },
+    });
+    await runtime.start();
+    try {
+      const signedIn = await runtime.signInPassword({
+        email: 'so@example.com',
+        password: 'Password123!',
+        serverOrigin,
+      });
+      assert.equal(signedIn.signedIn, true);
+      assert.ok(signedIn.proxyBaseUrl);
+
+      const wsUrl = `${signedIn.proxyBaseUrl.replace(/^http:/, 'ws:')}/sp_so/spaces/sp_so/api/remote.mux`;
+      /** @type {unknown[]} */
+      const wsErrors = [];
+      let wsCloseInfo = null;
+      const ws = new WebSocket(wsUrl, ['wisle.v1']);
+      const wsClosedPromise = new Promise((resolve) => {
+        ws.addEventListener('error', (err) => wsErrors.push(err));
+        ws.addEventListener('close', (evt) => {
+          wsCloseInfo = { code: evt.code, wasClean: evt.wasClean };
+          sequence.push(`ws:closed:${evt.code}:${evt.wasClean}`);
+          resolve(undefined);
+        });
+      });
+      await new Promise((resolve, reject) => {
+        ws.addEventListener('open', () => resolve(undefined), { once: true });
+        ws.addEventListener('error', reject, { once: true });
+      });
+
+      const unsub = runtime.onStateChanged((st) => {
+        if (!st.signedIn) {
+          sequence.push(`state:signedOut:${st.proxyBaseUrl === null}`);
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.close(1000, 'detachMux');
+          }
+        }
+      });
+
+      const signedOut = await runtime.signOut();
+      unsub();
+      await wsClosedPromise;
+
+      assert.equal(signedOut.signedIn, false);
+      assert.equal(signedOut.proxyBaseUrl, null);
+      assert.equal(wsErrors.length, 0);
+      assert.deepEqual(wsCloseInfo, { code: 1000, wasClean: true });
+      const idxState = sequence.indexOf('state:signedOut:true');
+      const idxWs = sequence.indexOf('ws:closed:1000:true');
+      const idxLogout = sequence.indexOf('http:logout');
+      assert.ok(idxState >= 0, `Expected signedOut event, got ${JSON.stringify(sequence)}`);
+      assert.ok(idxWs > idxState, `Expected ws close after signedOut event, got ${JSON.stringify(sequence)}`);
+      assert.ok(idxLogout > idxWs, `Expected remote logout after ws drain, got ${JSON.stringify(sequence)}`);
+    } finally {
+      await runtime.stop();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  }, { rmOptions: { maxRetries: 10, retryDelay: 50 } });
+});

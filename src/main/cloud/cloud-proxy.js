@@ -24,7 +24,9 @@ const STRIPPED_RESPONSE_HEADERS = new Set([
   'www-authenticate',
   'authorization',
   'connection',
+  'keep-alive',
   'transfer-encoding',
+  'content-encoding',
   'content-length',
   'access-control-allow-origin',
   'access-control-allow-credentials',
@@ -480,7 +482,25 @@ function createCloudProxyServer(options) {
    * @returns {Promise<string>}
    */
   /** @type {Set<import('node:stream').Duplex>} */
-  const activeUpgradeSockets = new Set();
+  const rawUpgradeSockets = new Set();
+  /** @type {Set<() => void>} */
+  const drainWaiters = new Set();
+  const activeUpgradeSockets = {
+    /** @param {import('node:stream').Duplex} sock */
+    add(sock) {
+      rawUpgradeSockets.add(sock);
+      return activeUpgradeSockets;
+    },
+    /** @param {import('node:stream').Duplex} sock */
+    delete(sock) {
+      const deleted = rawUpgradeSockets.delete(sock);
+      if (deleted && rawUpgradeSockets.size === 0) {
+        for (const wake of [...drainWaiters]) wake();
+        drainWaiters.clear();
+      }
+      return deleted;
+    },
+  };
 
   async function start() {
     if (server && baseUrl) return baseUrl;
@@ -520,16 +540,36 @@ function createCloudProxyServer(options) {
 
   /**
    * Close the loopback proxy server gracefully.
+   * @param {{ drainTimeoutMs?: number }} [stopOpts]
    * @returns {Promise<void>}
    */
-  async function stop() {
+  async function stop(stopOpts = {}) {
     const srv = server;
+    const drainTimeoutMs = Number.isFinite(stopOpts?.drainTimeoutMs) && Number(stopOpts.drainTimeoutMs) > 0
+      ? Number(stopOpts.drainTimeoutMs)
+      : 0;
+    if (drainTimeoutMs > 0 && rawUpgradeSockets.size > 0) {
+      await new Promise((resolve) => {
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          drainWaiters.delete(finish);
+          clearTimeout(timer);
+          resolve(undefined);
+        };
+        const timer = setTimeout(finish, drainTimeoutMs);
+        if (typeof timer.unref === 'function') timer.unref();
+        drainWaiters.add(finish);
+        if (rawUpgradeSockets.size === 0) finish();
+      });
+    }
     server = null;
     baseUrl = null;
-    for (const sock of activeUpgradeSockets) {
+    for (const sock of rawUpgradeSockets) {
       if (!sock.destroyed) sock.destroy();
     }
-    activeUpgradeSockets.clear();
+    rawUpgradeSockets.clear();
     if (!srv) return;
     await new Promise((resolve) => {
       if (typeof srv.closeAllConnections === 'function') srv.closeAllConnections();

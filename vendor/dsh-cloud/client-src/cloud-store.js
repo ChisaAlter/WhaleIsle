@@ -511,9 +511,10 @@ export function createCloudStore(options = {}) {
     try {
       const nextRaw = await bridge.getState();
       if (gen !== refreshGen) return state;
-      let nextState = mergeCloudState(state, nextRaw);
-      if (nextState.signedIn) {
-        const arg = nextState.activeSpaceId ? { spaceId: nextState.activeSpaceId } : undefined;
+      const immediateState = mergeCloudState(state, nextRaw);
+      setState(() => immediateState);
+      if (immediateState.signedIn) {
+        const arg = immediateState.activeSpaceId ? { spaceId: immediateState.activeSpaceId } : undefined;
         const call = (fn) => (typeof fn === 'function' ? fn(arg).catch(() => null) : null);
         const [devRes, credRes, billRes] = await Promise.all([
           call(bridge.listDevices),
@@ -521,15 +522,16 @@ export function createCloudStore(options = {}) {
           call(bridge.getBillingSummary),
         ]);
         if (gen !== refreshGen) return state;
-        nextState = applySignedInResponses(nextState, devRes, credRes, billRes);
+        setState((prev) => applySignedInResponses(prev, devRes, credRes, billRes));
       } else if (typeof bridge.listAuthProviders === 'function') {
-        const opts = nextState.serverOrigin ? { serverOrigin: nextState.serverOrigin } : undefined;
+        const opts = immediateState.serverOrigin ? { serverOrigin: immediateState.serverOrigin } : undefined;
         const provRes = await bridge.listAuthProviders(opts).catch(() => null);
         if (gen !== refreshGen) return state;
-        if (provRes) nextState = { ...nextState, authProviders: extractAuthProviders(provRes) };
+        if (provRes) {
+          setState((prev) => ({ ...prev, authProviders: extractAuthProviders(provRes) }));
+        }
       }
-      setState(() => nextState);
-      return nextState;
+      return state;
     } catch (err) {
       const message = formatCloudErrorMessage(err);
       setState((prev) => ({ ...prev, error: message }));
