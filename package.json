@@ -80,7 +80,7 @@
     "globals": "^17.14.0",
     "knip": "6.43.0",
     "pnpm": "12.16.0",
-    "semver": "^7.8.5",
+    "semver": "^7.8.6",
     "typescript": "6.0.3",
     "undici-types": "8.12.3"
   },
