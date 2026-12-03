@@ -597,9 +597,10 @@ test('a background second instance does not raise the owner, while ordinary laun
   let listener;
   let raised = 0;
   vm.runInNewContext(source.slice(start, end), {
-    app: { on(_event, fn) { listener = fn; } },
+    app: { on(event, fn) { if (event === 'second-instance') listener = fn; } },
     showForeground() { raised++; },
   });
+  assert.equal(typeof listener, 'function');
   listener({}, ['electron.exe', '.', '--background']);
   assert.equal(raised, 0);
   listener({}, ['electron.exe', '.']);

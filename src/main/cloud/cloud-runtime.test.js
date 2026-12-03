@@ -132,6 +132,31 @@ test('cloud-runtime coordinates server switch, password sign-in, foreign device 
     let activeSocket = null;
     /** @type {any[]} */
     const socketSent = [];
+    /** @type {Set<() => void>} */
+    const socketWaiters = new Set();
+    /**
+     * @param {string} rpcId
+     * @param {number} [timeoutMs]
+     * @returns {Promise<any>}
+     */
+    const waitForRpcReply = (rpcId, timeoutMs = 3000) => {
+      const existing = socketSent.find((m) => m.rpcId === rpcId);
+      if (existing) return Promise.resolve(existing);
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          socketWaiters.delete(check);
+          reject(new Error(`Timed out waiting for RPC reply: ${rpcId}`));
+        }, timeoutMs);
+        const check = () => {
+          const found = socketSent.find((m) => m.rpcId === rpcId);
+          if (!found) return;
+          clearTimeout(timer);
+          socketWaiters.delete(check);
+          resolve(found);
+        };
+        socketWaiters.add(check);
+      });
+    };
     const authority = createWorkspaceAuthority({ workspace: sourceRepo, extraWorkspaces: [targetRepo] });
 
     const runtime = createCloudRuntime({
@@ -144,7 +169,10 @@ test('cloud-runtime coordinates server switch, password sign-in, foreign device 
         const ws = new EventEmitter();
         activeSocket = ws;
         /** @type {any} */ (ws).readyState = 1;
-        /** @type {any} */ (ws).send = (/** @type {string} */ raw) => socketSent.push(JSON.parse(raw));
+        /** @type {any} */ (ws).send = (/** @type {string} */ raw) => {
+          socketSent.push(JSON.parse(raw));
+          for (const notify of socketWaiters) notify();
+        };
         /** @type {any} */ (ws).close = () => ws.emit('close', 1000, 'closed');
         setImmediate(() => {
           ws.emit('open');
@@ -233,9 +261,10 @@ test('cloud-runtime coordinates server switch, password sign-in, foreign device 
         method: 'fs.write',
         params: { workspacePath: targetRepo, targetPath: 'sg-nope.txt', content: 'blocked' },
       }));
-      await new Promise((resolve) => setTimeout(resolve, 60));
-      const sgOkReply = socketSent.find((m) => m.rpcId === 'rpc-sg-ok');
-      const sgDeniedReply = socketSent.find((m) => m.rpcId === 'rpc-sg-wrong-bot');
+      const [sgOkReply, sgDeniedReply] = await Promise.all([
+        waitForRpcReply('rpc-sg-ok'),
+        waitForRpcReply('rpc-sg-wrong-bot'),
+      ]);
       assert.equal(sgOkReply?.ok, true);
       assert.equal(fs.readFileSync(path.join(targetRepo, 'sg-ok.txt'), 'utf8'), 'from-standing-grant');
       assert.equal(sgDeniedReply?.ok, false);

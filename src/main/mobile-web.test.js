@@ -45,7 +45,7 @@ test('mobile app boots offer v2 through DaemonClient instead of retired HTTP log
   const root = resolveMobileWebRoot();
   const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
   const connect = fs.readFileSync(path.join(root, 'app/connect.js'), 'utf8');
-  assert.match(app, /import \{ connect, connectSaved \} from '\.\/app\/connect\.js\?[^']+'/);
+  assert.match(app, /import \{ connect, connectCloud, connectSaved \} from '\.\/app\/connect\.js\?[^']+'/);
   assert.match(connect, /pairFromOfferUrl\(api, offerUrl, \{ signal \}\)/);
   assert.match(app, /connect\(window\.location\.href\)/);
   assert.doesNotMatch(app + connect, /loginWithOffer/);
