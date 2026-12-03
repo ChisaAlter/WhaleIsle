@@ -709,3 +709,82 @@ test('cloud-runtime signOut emits signed-out state and drains proxy WebSocket be
     }
   }, { rmOptions: { maxRetries: 10, retryDelay: 50 } });
 });
+
+test('cloud-runtime isolates OAuth cancel/retry tokens and tracks signInPending during external OAuth', async () => {
+  await withOwnedTempDir('wisle-cloud-oauth-token-', async (tmpDir) => {
+    const server = http.createServer((req, res) => {
+      const parsed = new URL(req.url || '/', 'http://127.0.0.1');
+      const ok = (/** @type {any} */ data) => {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, data }));
+      };
+      if (req.method === 'GET' && parsed.pathname === '/api/v1/server-info') {
+        return ok({ serverId: 'srv_oauth', serverMode: 'official', displayName: 'OAuth Token Node', oauth: { enabled: true } });
+      }
+      if (req.method === 'GET' && parsed.pathname === '/api/v1/auth/providers') {
+        return ok({ providers: [{ id: 'github', name: 'GitHub' }] });
+      }
+      res.writeHead(404).end();
+    });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const port = /** @type {import('node:net').AddressInfo} */ (server.address()).port;
+    const serverOrigin = `http://127.0.0.1:${port}`;
+
+    const runtime = createCloudRuntime({
+      userDataDir: tmpDir,
+      officialServerOrigin: serverOrigin,
+      safeStorage: createFakeSafeStorage(),
+      workspaceAuthority: createWorkspaceAuthority({ userDataDir: tmpDir }),
+      openExternal: async () => true,
+    });
+    await runtime.start();
+    try {
+      const waitForPending = async (/** @type {string} */ expectedUrlPart) => {
+        const deadline = Date.now() + 2000;
+        while (Date.now() < deadline) {
+          const st = runtime.getState();
+          if (st.signInPending && typeof st.authorizeUrl === 'string' && st.authorizeUrl.includes(expectedUrlPart)) {
+            return st;
+          }
+          await new Promise((r) => setTimeout(r, 5));
+        }
+        throw new Error(`Timed out waiting for signInPending (${expectedUrlPart}), state=${JSON.stringify(runtime.getState())}`);
+      };
+
+      const firstSignIn = runtime.signInOAuth();
+      firstSignIn.catch(() => undefined);
+      const firstState = await waitForPending('/auth/authorize');
+      assert.equal(firstState.signInPending, true);
+
+      const cancelled = await runtime.cancelSignIn();
+      assert.equal(cancelled.signInPending, false);
+      assert.equal(cancelled.authorizeUrl, null);
+      await assert.rejects(() => firstSignIn, (/** @type {any} */ err) => err?.code === 'OAUTH_CANCELLED');
+
+      const secondSignIn = runtime.signInOAuth();
+      secondSignIn.catch(() => undefined);
+      await waitForPending('/auth/authorize');
+      await new Promise((r) => setTimeout(r, 30));
+      const midState = runtime.getState();
+      assert.equal(midState.signInPending, true);
+      assert.ok(midState.authorizeUrl);
+
+      await runtime.cancelSignIn();
+      await assert.rejects(() => secondSignIn, (/** @type {any} */ err) => err?.code === 'OAUTH_CANCELLED');
+      assert.equal(runtime.getState().signInPending, false);
+
+      const extSignIn = runtime.signInExternalOAuth({ provider: 'github' });
+      extSignIn.catch(() => undefined);
+      const extState = await waitForPending('/api/v1/auth/external/github/start');
+      assert.equal(extState.signInPending, true);
+
+      const extCancelled = await runtime.cancelSignIn();
+      assert.equal(extCancelled.signInPending, false);
+      assert.equal(extCancelled.authorizeUrl, null);
+      await assert.rejects(() => extSignIn, (/** @type {any} */ err) => err?.code === 'OAUTH_CANCELLED');
+    } finally {
+      await runtime.stop();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  }, { rmOptions: { maxRetries: 10, retryDelay: 50 } });
+});
