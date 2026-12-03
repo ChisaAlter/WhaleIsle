@@ -95,23 +95,30 @@ internal fun NativeSettingsScreen(vm: DshViewModel, onClose: () -> Unit) {
                         if (vm.computers.isEmpty()) SettingsNote("尚未保存电脑。配对成功后会在这里显示。")
                         vm.computers.sortedByDescending { it.savedAt }.forEach { computer ->
                             val current = vm.selectedComputerId == computer.serverId && vm.route == Route.Chat
+                            val hint = if (current) "" else vm.computerConnectionHints[computer.serverId].orEmpty()
                             val endpointLabel = listOfNotNull(
                                 computer.lanEndpoints.firstOrNull()?.let { "LAN $it" },
                                 computer.relayEndpoint.takeIf { it.isNotBlank() },
                             ).joinToString(" / ")
-                            val modeSuffix = if (current) {
-                                if (vm.chat.offline) "连接已断开 · "
-                                else {
+                            val modePrefix = when {
+                                current && vm.chat.offline -> "连接已断开"
+                                current -> {
                                     val label = vm.transportMode?.displayLabel
-                                    if (label != null) "当前电脑 · $label · " else "当前电脑 · "
+                                    if (label != null) "当前电脑 · $label" else "当前电脑"
                                 }
-                            } else ""
+                                else -> hint
+                            }
+                            val detailText = listOf(modePrefix, endpointLabel).filter { it.isNotBlank() }.joinToString(" · ")
+                            val connectComputer = {
+                                if (vm.connecting && vm.autoConnecting) vm.leaveComputer()
+                                vm.reopenComputer(computer.serverId)
+                            }
                             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(colors.bgModule).padding(4.dp)) {
                                 NativeChoiceRow(computer.computerName.ifBlank { "我的电脑" }, selected = current,
-                                    detail = modeSuffix + endpointLabel,
-                                    onClick = { vm.reopenComputer(computer.serverId) })
+                                    detail = detailText,
+                                    onClick = connectComputer)
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                    TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = { vm.reopenComputer(computer.serverId) }) { Text(if (current) "重新连接" else "连接") }
+                                    TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = connectComputer) { Text(if (current) "重新连接" else "连接") }
                                     TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = { removing = computer.serverId }) { Text("移除", color = colors.error) }
                                 }
                             }

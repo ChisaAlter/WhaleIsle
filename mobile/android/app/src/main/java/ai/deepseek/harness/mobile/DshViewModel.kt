@@ -69,9 +69,15 @@ class DshViewModel(
     var error by mutableStateOf("")
     var connecting by mutableStateOf(false)
         private set
+    var autoConnecting by mutableStateOf(false)
+        private set
     var connectionStatus by mutableStateOf("")
         private set
     var transportMode by mutableStateOf<TransportMode?>(null)
+        private set
+    var computerConnectionHints by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
+    var cloudConnectionHint by mutableStateOf("")
         private set
     var iceConfigJson by mutableStateOf(if (deferInitialStoreLoad) "" else store.iceConfigJson)
         private set
@@ -372,12 +378,48 @@ class DshViewModel(
             val preferRestoredComputer = pendingRestoredRoute == Route.Chat.name && pendingRestoredServer.isNotBlank() &&
                 computers.any { it.serverId == pendingRestoredServer }
             when {
-                preferRestoredCloud -> connectCloudSpace(cloud!!.activeSpaceId)
-                preferRestoredComputer -> reopenComputer(pendingRestoredServer)
+                preferRestoredCloud -> connectCloudSpace(cloud!!.activeSpaceId, automatic = true)
+                preferRestoredComputer -> reopenComputer(pendingRestoredServer, automatic = true)
                 cloud != null && (latestComputer == null || cloud.savedAt > latestComputer.savedAt) ->
-                    connectCloudSpace(cloud.activeSpaceId)
-                hasRememberedComputer -> reopenComputer()
+                    connectCloudSpace(cloud.activeSpaceId, automatic = true)
+                hasRememberedComputer -> reopenComputer(automatic = true)
             }
+        }
+    }
+    private fun formatConnectionError(failure: Throwable, targetKind: ActiveTargetKind): String =
+        if (failure is TimeoutCancellationException) {
+            if (targetKind == ActiveTargetKind.CLOUD) "连接云端超时，请稍后重试"
+            else "连接电脑超时，请确认电脑端已开启远程"
+        } else {
+            failure.message?.takeIf { it.isNotBlank() } ?: "连接失败"
+        }
+
+    private fun formatTargetConnectionHint(failure: Throwable): String = when (failure) {
+        is RelayAuthenticationException -> "授权已失效"
+        is CloudGatewayAuthException -> "登录已失效"
+        is CloudGatewayForbiddenException -> "无权访问"
+        else -> "连接不上"
+    }
+
+    private fun formatRpcError(
+        failure: Throwable,
+        fallback: String,
+        timeoutMessage: String = "请求超时，请稍后重试",
+    ): String =
+        if (failure is TimeoutCancellationException) timeoutMessage
+        else failure.message?.takeIf { it.isNotBlank() } ?: fallback
+
+    private fun clearTargetHint(targetKind: ActiveTargetKind, serverKey: String) {
+        if (targetKind == ActiveTargetKind.CLOUD) cloudConnectionHint = ""
+        else if (serverKey in computerConnectionHints) computerConnectionHints = computerConnectionHints - serverKey
+    }
+
+    private fun recordTargetHint(targetKind: ActiveTargetKind, serverKey: String, failure: Throwable) {
+        val hint = formatTargetConnectionHint(failure)
+        if (targetKind == ActiveTargetKind.CLOUD) {
+            if (cloudSession != null) cloudConnectionHint = hint
+        } else if (computers.any { it.serverId == serverKey }) {
+            computerConnectionHints = computerConnectionHints + (serverKey to hint)
         }
     }
     fun connectFromPaste() = pair(paste)
@@ -418,10 +460,10 @@ class DshViewModel(
         if (PairingIntent.fromViewIntent(action, dataString) != null) pair(dataString.orEmpty())
         else if (action == PairingIntent.ACTION_VIEW && dataString != null) error = "打开的链接里没有配对密钥——请扫桌面远程弹窗里的二维码"
     }
-    fun reopenComputer(serverId: String = selectedServer) {
+    fun reopenComputer(serverId: String = selectedServer, automatic: Boolean = false) {
         if (connecting) return
         val saved = computers.find { it.serverId == serverId } ?: computers.maxByOrNull { it.savedAt } ?: return
-        connect(saved.offer(), saved, preserveTasks = route == Route.Chat && selectedServer == saved.serverId)
+        connect(saved.offer(), saved, preserveTasks = route == Route.Chat && selectedServer == saved.serverId, automatic = automatic)
     }
     private fun retireDesktopLogin(): Boolean {
         val attempt = desktop.pendingLoginAttempt().takeIf { it.isNotBlank() } ?: return false
@@ -452,7 +494,7 @@ class DshViewModel(
         uiOwnerEpoch = "$generation:$spaceSwitchCounter"
         reconnectEnabled = false; catalogReady = false; catalogDirty = false
         networkProbeJob?.cancel(); networkProbeJob = null; probingClient = null
-        startupHandled = true; connecting = false; connectionStatus = ""; transportMode = null; lastConnectionOffer = null; lastCloudSpaceId = ""; activeTargetKind = ActiveTargetKind.NONE; catalogSyncEpoch = null
+        startupHandled = true; connecting = false; autoConnecting = false; error = ""; connectionStatus = ""; transportMode = null; lastConnectionOffer = null; lastCloudSpaceId = ""; activeTargetKind = ActiveTargetKind.NONE; catalogSyncEpoch = null
         connectionJob?.cancel(); observerJob?.cancel(); pollJob?.cancel()
         if (!closeDeferred) client?.close()
         client = null
@@ -467,7 +509,10 @@ class DshViewModel(
         chat = NativeChatState(); panel = ""; panelData = obj(); panelBusy = false; route = Route.Connect
     }
     fun forgetComputer(serverId: String) {
-        if (activeTargetKind == ActiveTargetKind.COMPUTER && selectedServer == serverId) leaveComputer()
+        computerConnectionHints = computerConnectionHints - serverId
+        if ((activeTargetKind == ActiveTargetKind.COMPUTER && selectedServer == serverId) || lastConnectionOffer?.serverId == serverId) {
+            leaveComputer()
+        }
         WhaleUiStateMemory.clearForServer(serverId)
         val prefix = "$serverId/"
         synchronized(store) {
@@ -522,7 +567,7 @@ class DshViewModel(
             } catch (failure: Throwable) {
                 if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
                 cloudAuthProviders = emptyList()
-                cloudProvidersError = failure.message ?: "无法加载第三方登录入口"
+                cloudProvidersError = formatRpcError(failure, "无法加载第三方登录入口")
             } finally {
                 cloudProvidersBusy = false
             }
@@ -546,7 +591,7 @@ class DshViewModel(
                 openExternal(safeUrl)
             } catch (failure: Throwable) {
                 if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
-                val msg = failure.message ?: "无法发起第三方登录"
+                val msg = formatRpcError(failure, "无法发起第三方登录")
                 cloudAuthError = msg
                 cloudProvidersError = msg
             } finally {
@@ -580,7 +625,7 @@ class DshViewModel(
                 val latest = cloudSession
                 if (latest?.serverOrigin == current.serverOrigin && latest.activeSpaceId == targetSpace) {
                     cloudBillingSummary = null
-                    cloudBillingError = failure.message ?: "无法获取云端余额与配额"
+                    cloudBillingError = formatRpcError(failure, "无法获取云端余额与配额")
                 }
             } finally {
                 cloudBillingBusy = false
@@ -597,7 +642,7 @@ class DshViewModel(
                 cloudAuthProviders = runCatching { cloudApi.fetchAuthProviders(serverUrl) }.getOrElse { emptyList() }
             } catch (failure: Throwable) {
                 if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
-                cloudAuthError = failure.message ?: "无法探测 Wisle 服务器"
+                cloudAuthError = formatRpcError(failure, "无法探测 Wisle 服务器")
             } finally {
                 cloudAuthBusy = false
             }
@@ -621,7 +666,7 @@ class DshViewModel(
             } catch (failure: Throwable) {
                 if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
                 cloudAuthBusy = false
-                cloudAuthError = failure.message ?: "Wisle 云端登录失败"
+                cloudAuthError = formatRpcError(failure, "Wisle 云端登录失败")
             }
         }
     }
@@ -643,7 +688,7 @@ class DshViewModel(
             } catch (failure: Throwable) {
                 if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
                 cloudAuthBusy = false
-                cloudAuthError = failure.message ?: "Wisle Token 登录失败"
+                cloudAuthError = formatRpcError(failure, "Wisle Token 登录失败")
             }
         }
     }
@@ -659,7 +704,7 @@ class DshViewModel(
                 refreshCloudBilling(refreshed.activeSpaceId)
             } catch (failure: Throwable) {
                 if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
-                cloudAuthError = failure.message ?: "刷新 Wisle 空间失败"
+                cloudAuthError = formatRpcError(failure, "刷新 Wisle 空间失败")
             } finally {
                 cloudAuthBusy = false
             }
@@ -673,6 +718,7 @@ class DshViewModel(
             }
         }
         persistCloudSession(null)
+        cloudConnectionHint = ""
         cloudAuthError = ""
         cloudProbeInfo = null
         cloudAuthProviders = emptyList()
@@ -757,7 +803,7 @@ class DshViewModel(
                         if (firstSession.isNotBlank()) openSession(firstSession)
                     } catch (failure: Throwable) {
                         if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
-                        if (epoch == generation && spaceSwitchCounter == switchEpoch) report(failure.message ?: "切换云端空间失败")
+                        if (epoch == generation && spaceSwitchCounter == switchEpoch) report(formatRpcError(failure, "切换云端空间失败"))
                     }
                 }
             } else {
@@ -765,7 +811,11 @@ class DshViewModel(
             }
         }
     }
-    fun connectCloudSpace(spaceId: String = cloudSession?.activeSpaceId.orEmpty(), preserveTasks: Boolean = false) {
+    fun connectCloudSpace(
+        spaceId: String = cloudSession?.activeSpaceId.orEmpty(),
+        preserveTasks: Boolean = false,
+        automatic: Boolean = false,
+    ) {
         if (connecting && !preserveTasks) return
         val session = cloudSession ?: run {
             error = "请先登录 Wisle 账号"
@@ -784,6 +834,7 @@ class DshViewModel(
             serverKey = serverKey,
             initialHostName = displayTitle,
             preserveTasks = preserveTasks,
+            automatic = automatic,
             persistSelectedComputer = false,
             connectStatusText = "正在连接 Wisle 云端空间…",
             syncStatusText = "正在同步云端会话…",
@@ -827,7 +878,12 @@ class DshViewModel(
             canReconnect = { readCloudSession() != null },
         )
     }
-    private fun connect(offer: Offer, saved: SavedComputer?, preserveTasks: Boolean = false) {
+    private fun connect(
+        offer: Offer,
+        saved: SavedComputer?,
+        preserveTasks: Boolean = false,
+        automatic: Boolean = false,
+    ) {
         lastCloudSpaceId = ""
         lastConnectionOffer = offer
         var nextOffer = offer
@@ -837,6 +893,7 @@ class DshViewModel(
             serverKey = offer.serverId,
             initialHostName = saved?.computerName.orEmpty(),
             preserveTasks = preserveTasks,
+            automatic = automatic,
             persistSelectedComputer = true,
             connectStatusText = "正在连接电脑…",
             syncStatusText = "正在同步电脑上的会话…",
@@ -865,6 +922,7 @@ class DshViewModel(
         serverKey: String,
         initialHostName: String,
         preserveTasks: Boolean,
+        automatic: Boolean = false,
         persistSelectedComputer: Boolean,
         connectStatusText: String,
         syncStatusText: String,
@@ -917,7 +975,8 @@ class DshViewModel(
         chat = NativeChatState(epoch = uiOwnerEpoch, route = "chat", offline = true, loading = true, connLabel = connectStatusText, hostName = initialHostName,
             sessionId = restoredSession, sessions = if (keepTasks) chat.sessions else emptyList(), draft = draftData.string(draftKey(restoredSession)), attachments = imageDrafts[draftKey(restoredSession)].orEmpty(),
             modelOptions = seededModels, slashCommands = seededCommands)
-        error = ""; connecting = !keepTasks; connectionStatus = connectStatusText; transportMode = null
+        clearTargetHint(targetKind, serverKey)
+        error = ""; connecting = !keepTasks; autoConnecting = automatic && !keepTasks; connectionStatus = connectStatusText; transportMode = null
         route = if (keepTasks) Route.Chat else Route.Connect
         connectionJob = viewModelScope.launch {
             var retryDelay = 1_000L
@@ -929,9 +988,16 @@ class DshViewModel(
                     buildTransport(epoch)
                 } catch (failure: Exception) {
                     if (epoch == generation) {
-                        val message = failure.message ?: "无效的连接配置"
+                        val message = formatConnectionError(failure, targetKind)
                         if (route == Route.Chat) update { copy(connected = false, loading = true, offline = true, error = message, connLabel = message) }
-                        else { connecting = false; connectionStatus = "连接失败"; error = message; route = Route.Connect }
+                        else {
+                            connecting = false
+                            autoConnecting = false
+                            recordTargetHint(targetKind, serverKey, failure)
+                            connectionStatus = if (automatic) "" else "连接失败"
+                            error = if (automatic) "" else message
+                            route = Route.Connect
+                        }
                     }
                     return@launch
                 }
@@ -956,7 +1022,11 @@ class DshViewModel(
                 }
                 observerJob = observer
                 val failure = try {
-                    connection.connect()
+                    if (automatic && targetKind == ActiveTargetKind.COMPUTER) {
+                        withTimeout(AUTO_CONNECT_COMPUTER_TIMEOUT_MS) { connection.connect() }
+                    } else {
+                        connection.connect()
+                    }
                     if (epoch != generation) return@launch
                     authRefreshedThisRound = false
                     retryDelay = 1_000L
@@ -981,7 +1051,8 @@ class DshViewModel(
                         pendingRestoredServer = ""
                         panel = if (restorePanel == "git") "" else restorePanel
                         update { copy(transportLabel = resolvedMode?.displayLabel.orEmpty()) }
-                        route = Route.Chat; connecting = false; connectionStatus = "已连接"; error = ""
+                        clearTargetHint(targetKind, serverKey)
+                        route = Route.Chat; connecting = false; autoConnecting = false; connectionStatus = "已连接"; error = ""
                         if (restorePanel == "git" && currentSession()?.cwd?.isNotBlank() == true) {
                             openGit()
                         } else if (restorePanel == "desktop") {
@@ -1001,7 +1072,7 @@ class DshViewModel(
                 if (epoch != generation) return@launch
                 pollJob?.cancel()
                 transportMode = null
-                val message = failure.message ?: "连接失败"
+                val message = formatConnectionError(failure, targetKind)
                 val isForbiddenFailure = failure is CloudGatewayForbiddenException
                 val isAuthFailure = failure is RelayAuthenticationException || failure is CloudGatewayAuthException
                 if (isForbiddenFailure) {
@@ -1014,10 +1085,12 @@ class DshViewModel(
                     catalogReady = false
                     client = null
                     connecting = false
-                    connectionStatus = "无权访问"
+                    autoConnecting = false
+                    recordTargetHint(targetKind, serverKey, failure)
                     val stayInChat = route == Route.Chat
+                    connectionStatus = if (automatic && !stayInChat) "" else "无权访问"
                     if (!stayInChat) {
-                        error = message
+                        error = if (automatic) "" else message
                         route = Route.Connect
                     }
                     update { copy(connected = false, offline = true, loading = false, error = if (stayInChat) message else "", connLabel = message, transportLabel = "") }
@@ -1049,7 +1122,11 @@ class DshViewModel(
                     spaceSwitchCounter = 0L
                     uiOwnerEpoch = "$generation:$spaceSwitchCounter"
                     reconnectEnabled = false; catalogReady = false; client = null
-                    connecting = false; connectionStatus = "连接失败"; error = message; route = Route.Connect
+                    connecting = false; autoConnecting = false
+                    recordTargetHint(targetKind, serverKey, failure)
+                    connectionStatus = if (automatic) "" else "连接失败"
+                    error = if (automatic) "" else message
+                    route = Route.Connect
                     update { copy(connected = false, offline = true, loading = false, error = "", connLabel = message, transportLabel = "") }
                     return@launch
                 }
@@ -1107,7 +1184,7 @@ class DshViewModel(
             if (epoch == generation) {
                 catalogReady = false
                 if (failConnection) throw failure
-                update { copy(loading = false, error = failure.message ?: "无法同步电脑上的会话") }
+                update { copy(loading = false, error = formatRpcError(failure, "无法同步电脑上的会话")) }
             }
         } finally {
             if (catalogSyncEpoch == epoch) catalogSyncEpoch = null
@@ -1120,7 +1197,7 @@ class DshViewModel(
         val epoch = generation
         viewModelScope.launch {
             try { work(connection, epoch) } catch (failure: Throwable) {
-                if ((failure !is CancellationException || failure is TimeoutCancellationException) && epoch == generation) report(failure.message ?: "电脑没有响应")
+                if ((failure !is CancellationException || failure is TimeoutCancellationException) && epoch == generation) report(formatRpcError(failure, "电脑没有响应"))
             }
         }
     }
@@ -1313,7 +1390,7 @@ class DshViewModel(
             try { loadSession(connection, epoch, id, opened.first, opened.second) }
             catch (failure: Throwable) {
                 if ((failure !is CancellationException || failure is TimeoutCancellationException) && epoch == generation && chat.sessionId == id && sessionRevision == opened.second)
-                    update { copy(loading = false, error = failure.message ?: "无法载入会话") }
+                    update { copy(loading = false, error = formatRpcError(failure, "无法载入会话")) }
             }
         }
     }
@@ -2180,7 +2257,7 @@ class DshViewModel(
             val msg = if (unsupported) {
                 "当前电脑端版本不支持仅生成 PR 草稿（请升级电脑端），已取消以免误建真实 PR"
             } else {
-                raw.ifBlank { "生成 PR 草稿失败" }
+                formatRpcError(failure, "生成 PR 草稿失败")
             }
             if (epoch == generation && ownsGitReview() && revision == gitReviewRevision) {
                 panelError = msg
@@ -2224,7 +2301,7 @@ class DshViewModel(
             catch (failure: Throwable) {
                 if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
                 if (epoch == generation && chat.sessionId == originSession && panel == originPanel && panelRevision == originPanelRevision) {
-                    val message = failure.message ?: "电脑没有响应"
+                    val message = formatRpcError(failure, "电脑没有响应")
                     if (originPanel in setOf("new", "work")) panelError = message else report(message)
                 }
             } finally { if (epoch == generation) panelBusy = false }
@@ -2277,7 +2354,7 @@ class DshViewModel(
         }
         legacyMigrationRequired = false
         computers = readComputers()
-        if (route == Route.Connect && computers.isNotEmpty()) reopenComputer()
+        if (route == Route.Connect && computers.isNotEmpty()) reopenComputer(automatic = true)
     }
     override fun onCleared() {
         if (draftSaveJob?.isActive == true) flushDrafts()
@@ -2301,6 +2378,7 @@ class DshViewModel(
         private const val MAX_IMAGE_DRAFTS = 16
         private const val MAX_UNCONFIRMED_PROMPTS = 16
         private const val NETWORK_PROBE_TIMEOUT_MS = 2_500L
+        private const val AUTO_CONNECT_COMPUTER_TIMEOUT_MS = 12_000L
         private val RETAINED_TASK_PANELS = setOf("work", "new", "settings", "sessions", "browse", "desktop")
         private val TERMINAL_OR_INTERACTIVE_SESSION_EVENTS = setOf(
             "turn/end", "turn/completed", "turn/error", "turn/interrupt",

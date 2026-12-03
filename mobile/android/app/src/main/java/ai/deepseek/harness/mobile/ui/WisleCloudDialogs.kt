@@ -69,9 +69,12 @@ internal fun WisleCloudSpaceRow(
             formatBillingSummaryLine(it)
         }.orEmpty()
     }
+    val isCloudAutoConnecting = vm.connecting && vm.autoConnecting && vm.activeTargetKind == ActiveTargetKind.CLOUD
+    val cloudHint = if (isCloudAutoConnecting) "" else vm.cloudConnectionHint
     val cloudConnected = vm.isCloudConnected && !vm.chat.offline
     val rowDotColor = when {
         vm.activeTargetKind == ActiveTargetKind.CLOUD && vm.chat.error.isNotBlank() -> palette.error
+        cloudHint.isNotBlank() -> palette.error.copy(alpha = 0.72f)
         cloudConnected -> palette.buttonInfoFill
         else -> c.mark
     }
@@ -87,7 +90,10 @@ internal fun WisleCloudSpaceRow(
                 .weight(1f)
                 .heightIn(min = 52.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .dshClickable { vm.connectCloudSpace(session.activeSpaceId) }
+                .dshClickable(enabled = !isCloudAutoConnecting) {
+                    if (vm.connecting && vm.autoConnecting) vm.leaveComputer()
+                    vm.connectCloudSpace(session.activeSpaceId)
+                }
                 .padding(horizontal = 4.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -103,14 +109,10 @@ internal fun WisleCloudSpaceRow(
                     .padding(horizontal = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Text(
-                    text = spaceTitle,
-                    color = c.ink,
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                ConnectionTargetTitleRow(
+                    title = spaceTitle,
+                    connecting = isCloudAutoConnecting,
+                    statusHint = cloudHint,
                 )
                 if (subtitle.isNotBlank()) {
                     Text(
@@ -134,21 +136,40 @@ internal fun WisleCloudSpaceRow(
                 }
             }
         }
-        Box(
-            modifier = Modifier
-                .widthIn(min = 48.dp)
-                .heightIn(min = 48.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .dshClickable(onClick = onManage)
-                .padding(horizontal = 8.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = "管理",
-                color = c.muted,
-                fontSize = 12.sp,
-                lineHeight = 18.sp,
-            )
+        if (isCloudAutoConnecting) {
+            Box(
+                modifier = Modifier
+                    .widthIn(min = 48.dp)
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .dshClickable(onClick = vm::cancelConnecting)
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "取消",
+                    color = c.muted,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                )
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .widthIn(min = 48.dp)
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .dshClickable(onClick = onManage)
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "管理",
+                    color = c.muted,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                )
+            }
         }
     }
 }
