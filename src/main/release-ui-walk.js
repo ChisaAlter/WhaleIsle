@@ -157,13 +157,18 @@ async function waitUntil(probe, timeoutMs, intervalMs = 200, isReady) {
 function probeSignedOutAccountMenu(wc, timeoutMs = 5_000) {
   return waitUntil(() => pageEval(wc, () => {
     const menu = Array.from(document.querySelectorAll('[role="menu"]')).find((el) =>
-      dshShown(el) && (dshFind('^sign in$|^登录$', el) || dshFind('^contact us$|^联系我们$', el)));
+      dshShown(el) && (dshFind('^manage accounts$|^账号管理$', el) || dshFind('^sign in$|^登录$|^contact us$|^联系我们$', el)));
     if (!menu) return null;
-    return {
-      signIn: Boolean(dshFind('^sign in$|^登录$', menu)),
-      contact: Boolean(dshFind('^contact us$|^联系我们$', menu)),
-    };
-  }), timeoutMs, 200, (state) => state?.signIn && state?.contact);
+    const [accountManage, signIn, contact] = [
+      '^manage accounts$|^账号管理$',
+      '^sign in$|^登录$',
+      '^contact us$|^联系我们$',
+    ].map((re) => Boolean(dshFind(re, menu)));
+    const settings = Boolean(dshFind('^settings|^设置', menu));
+    const ok = (settings && accountManage) || (signIn && contact);
+    const detail = accountManage ? `settings=${settings} accountManage=${accountManage}` : `signIn=${signIn} contact=${contact}`;
+    return { ok, settings, accountManage, signIn, contact, detail };
+  }), timeoutMs, 200, (state) => Boolean(state?.ok));
 }
 
 function probeAppearanceControls(wc, timeoutMs = 10_000) {
@@ -611,7 +616,7 @@ function probeGitCommitMenu(wc, timeoutMs = 5_000) {
 /** Verify the current account entry or its documented sidebar fallback. */
 async function probeRemoteEntry(wc, timeoutMs = 5_000) {
   const entry = await pageEval(wc, () => {
-    const account = dshFind('^account menu|^账号菜单');
+    const account = dshFind('^account menu|^account & settings menu|^账号菜单|^账号与设置菜单');
     const footer = document.querySelector('[data-dsh-remote-trigger], [data-sidebar-action="remote"]');
     const footerShown = Boolean(footer && dshShown(footer));
     if (account) account.click();
@@ -1375,12 +1380,11 @@ async function runReleaseUiWalk(wc, helpers) {
     `open=${terminalOpened} body=${Boolean(termSurface)}`);
 
   await dismiss();
-  const accountLauncher = await pageEval(wc, () => Boolean(dshFind('^account menu|^账号菜单')));
+  const accountLauncher = await pageEval(wc, () => Boolean(dshFind('^account menu|^account & settings menu|^账号菜单|^账号与设置菜单')));
   rec('account.launcher', accountLauncher, accountLauncher ? '' : 'desktop account launcher missing');
-  if (accountLauncher) await clickNamed(wc, '^account menu|^账号菜单');
+  if (accountLauncher) await clickNamed(wc, '^account menu|^account & settings menu|^账号菜单|^账号与设置菜单');
   const accountMenu = accountLauncher ? await probeSignedOutAccountMenu(wc) : null;
-  rec('account.signedOutMenu', Boolean(accountMenu?.signIn && accountMenu?.contact),
-    accountMenu ? `signIn=${accountMenu.signIn} contact=${accountMenu.contact}` : 'account menu missing');
+  rec('account.signedOutMenu', Boolean(accountMenu?.ok), accountMenu?.detail || 'account menu missing');
   await dismiss();
   const settingsTrigger = await pageEval(wc, () =>
     Boolean(document.querySelector('[data-dsh-settings-trigger]')));

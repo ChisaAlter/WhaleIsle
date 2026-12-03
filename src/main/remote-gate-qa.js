@@ -170,7 +170,7 @@ function evalRemoteEntryStep(wc, action) {
     if (action === 'open-entry') {
       const footer = document.querySelector('[data-dsh-remote-trigger], [data-sidebar-action="remote"]');
       if (footer && dshShown(footer)) { footer.click(); return 'footer'; }
-      const account = dshFind('^account menu|^账号菜单')
+      const account = dshFind('^account menu|^account & settings menu|^账号菜单|^账号与设置菜单')
         || Array.from(document.querySelectorAll('[data-dsh-settings-trigger]')).find(dshShown);
       if (account && typeof account.click === 'function') { account.click(); return 'account'; }
       return '';
@@ -199,7 +199,7 @@ async function probeRemoteTrigger(wc, helpers, timeoutMs = 5_000) {
   });
   if (footer) return 'footer';
   const entry = await pageEval(wc, () => {
-    const account = dshFind('^account menu|^账号菜单')
+    const account = dshFind('^account menu|^account & settings menu|^账号菜单|^账号与设置菜单')
       || Array.from(document.querySelectorAll('[data-dsh-settings-trigger]')).find((el) => el.getBoundingClientRect().width > 0);
     if (account instanceof HTMLElement) account.click();
     return Boolean(account);
