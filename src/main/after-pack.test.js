@@ -25,6 +25,7 @@ const {
   missingPluginRuntimeClosure,
   missingDshImRuntimeClosure,
   assertDshImSharpRuntime,
+  formatSharpProbeFailure,
   assertLibreOfficeKitEngine,
 } = require('../../scripts/after-pack');
 
@@ -709,6 +710,50 @@ test('sharp runtime verification rejects a different host before executing a tar
   assert.throws(() => assertDshImSharpRuntime('unused', 'must-not-execute', {
     platform: process.platform === 'darwin' ? 'win32' : 'darwin', arch: process.arch,
   }), /native runner matching/);
+});
+
+test('assertDshImSharpRuntime surfaces child status hex, node binary path, and stderr on failure', (t) => {
+  const missingSharpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'after-pack-sharp-fail-'));
+  t.after(() => fs.rmSync(missingSharpDir, { recursive: true, force: true }));
+  assert.throws(
+    () => assertDshImSharpRuntime(missingSharpDir, process.execPath),
+    (error) => {
+      assert.match(error.message, /status=1 \(0x00000001\)/);
+      assert.ok(error.message.includes(process.execPath));
+      assert.match(error.message, /Cannot find module 'sharp'/);
+      return true;
+    },
+  );
+});
+
+test('formatSharpProbeFailure decodes 0xC0000142 unsigned/signed NTSTATUS and spawn errors', () => {
+  const unsignedFailure = formatSharpProbeFailure(
+    { status: 3221225794, signal: null, stderr: '', stdout: '', error: null },
+    'C:\\dist\\node.exe',
+    'C:\\dist\\vendor\\dsh-im',
+    'win32',
+  );
+  assert.match(unsignedFailure, /0xC0000142/);
+  assert.match(unsignedFailure, /STATUS_DLL_INIT_FAILED/);
+  assert.match(unsignedFailure, /Low Mandatory Level/);
+
+  const signedFailure = formatSharpProbeFailure(
+    { status: -1073741502, signal: null, stderr: '', stdout: '', error: null },
+    'C:\\dist\\node.exe',
+    'C:\\dist\\vendor\\dsh-im',
+    'win32',
+  );
+  assert.match(signedFailure, /0xC0000142/);
+  assert.match(signedFailure, /STATUS_DLL_INIT_FAILED/);
+  assert.match(signedFailure, /Low Mandatory Level/);
+
+  const spawnFailure = formatSharpProbeFailure(
+    { status: null, signal: null, stderr: '', stdout: '', error: new Error('spawn ENOENT') },
+    'C:\\missing\\node.exe',
+    'C:\\dist\\vendor\\dsh-im',
+    'win32',
+  );
+  assert.match(spawnFailure, /spawn ENOENT/);
 });
 
 test('installPluginRuntimeDeps fails closed when the install does not repair the tree', (t) => {
