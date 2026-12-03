@@ -235,6 +235,26 @@ const WAVE5_FORK_FILE_MARKERS = [
       'restarts workspace/follow and applies the replacement baseline on new Connection generation',
     ],
   },
+  // Cold-startup profile resolution fast paths: native realpath, memoized traversal, zero-cost relocate bypass.
+  {
+    file: 'packages/boot/app-boot/src/profile-resolution/resolver.ts',
+    includes: [
+      "import { realModuleDirectory } from './legacy-links.ts'",
+      'function prefixesFrom(path: string, canonical: string)',
+      'hasMovedDirectories(): boolean',
+      "if (!router.hasMovedDirectories() || !result.url.startsWith('file:')) return result",
+      'if (!router.hasMovedDirectories() || !isAbsolute(filename)) return filename',
+    ],
+  },
+  {
+    file: 'packages/boot/app-boot/src/profile.ts',
+    includes: [
+      'interface ResolutionTraversalCache',
+      'function createResolutionTraversalCache()',
+      'function cachedRealModuleDirectory(',
+      'function searchPathsForAnchor(',
+    ],
+  },
 ];
 
 module.exports = { WAVE5_FORK_FILE_MARKERS };
