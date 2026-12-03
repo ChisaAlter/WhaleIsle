@@ -112,7 +112,12 @@
   background: var(--dsw-alias-settings-card-fill);
 }
 
-.card > * + * {
+.card > .row + .row,
+.card > .row + .field,
+.card > .row + .legacy,
+.card > .field + .field,
+.card > .field + .row,
+.card > .field + .legacy {
   border-top: 0.5px solid var(--dsw-alias-border-l2);
 }
 
