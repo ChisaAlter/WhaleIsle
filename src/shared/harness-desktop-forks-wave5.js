@@ -175,6 +175,14 @@ const WAVE5_FORK_FILE_MARKERS = [
       'tracks settings.launcher occupancy reactively via launcherOccupied hook',
     ],
   },
+  {
+    file: 'packages/client/ui-account-notifications/tests/apply.client.spec.ts',
+    includes: [
+      "entries('settings.models.sign-in')",
+      '@deepseek-ai/test-notice-host',
+      "'settings.launcher.notifications'",
+    ],
+  },
   // Connection dynamic __DSH_TRANSPORT__ proxy for cloud multiplexer hot-reconnect.
   {
     file: 'packages/client/connection/src/client/index.ts',
