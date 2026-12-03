@@ -2,32 +2,48 @@ package ai.deepseek.harness.mobile.ui
 
 import ai.deepseek.harness.mobile.ui.theme.DshPalette
 import ai.deepseek.harness.mobile.ui.theme.dsh
+import android.content.ComponentCallbacks2
 import android.content.Context
-import android.graphics.Typeface
 import android.graphics.Canvas
 import android.graphics.ColorFilter
 import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.text.Layout
+import android.text.Spanned
 import android.text.StaticLayout
 import android.text.TextPaint
-import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.HorizontalScrollView
 import android.widget.TableLayout
 import android.widget.TableRow
 import android.widget.TextView
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -36,19 +52,23 @@ import io.noties.markwon.Markwon
 import io.noties.markwon.core.MarkwonTheme
 import io.noties.markwon.ext.latex.JLatexMathNode
 import io.noties.markwon.ext.latex.JLatexMathPlugin
+import io.noties.markwon.ext.strikethrough.StrikethroughPlugin
 import io.noties.markwon.ext.tables.Table
-import org.commonmark.ext.gfm.tables.TablesExtension
-import org.commonmark.parser.Parser
+import io.noties.markwon.ext.tasklist.TaskListPlugin
 import io.noties.markwon.inlineparser.InlineProcessor
 import io.noties.markwon.inlineparser.MarkwonInlineParserPlugin
 import io.noties.markwon.linkify.LinkifyPlugin
+import kotlinx.coroutines.delay
 import org.commonmark.ext.gfm.tables.TableBlock
+import org.commonmark.ext.gfm.tables.TablesExtension
 import org.commonmark.node.*
+import org.commonmark.parser.Parser
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 internal sealed interface NativeMarkdownPart {
     data class Prose(val document: Document) : NativeMarkdownPart
-    data class Code(val text: String) : NativeMarkdownPart
+    data class Code(val text: String, val language: String = "") : NativeMarkdownPart
     data class Ui(
         val title: String?,
         val language: String = "whale-ui",
@@ -75,10 +95,6 @@ internal fun uiFenceLanguage(info: String?): String? {
 
 internal fun isWhaleUiFenceLang(lang: String?): Boolean = uiFenceLanguage(lang) != null
 
-/**
- * Interactive UI programs render as live components via NativeWhaleUiCard.
- * @param info the fenced code block's info string (language plus optional attrs)
- */
 internal fun isUiFenceInfo(info: String?): Boolean = uiFenceLanguage(info) != null
 
 internal fun hasUnclosedUiFence(source: String): Boolean {
@@ -105,7 +121,7 @@ internal fun hasUnclosedUiFence(source: String): Boolean {
     return openChar != null && openIsUi
 }
 
-/** Split the parsed AST, retaining resolved links and nested lists/quotes around scrollable blocks. */
+/** Split the parsed AST, retaining resolved links, language tags, and nested lists/quotes. */
 internal fun nativeMarkdownParts(
     parent: Node,
     source: String = "",
@@ -139,7 +155,8 @@ internal fun nativeMarkdownParts(
                         instanceKey = "$instancePrefix-$idx",
                     )
                 } else {
-                    result += NativeMarkdownPart.Code(node.literal)
+                    val lang = node.info?.trim()?.substringBefore(' ').orEmpty()
+                    result += NativeMarkdownPart.Code(node.literal, lang)
                 }
             }
             is IndentedCodeBlock -> { flush(); result += NativeMarkdownPart.Code(node.literal) }
@@ -165,16 +182,12 @@ internal fun nativeMarkdownParts(
     return result
 }
 
-/** Like Markwon's official TableEntryPlugin: parse tables, without the single-TextView cell visitor.
- * TablePlugin consumes cell text into row spans, so Table.parse(render(cell)) would return empty cells.
- */
 internal class NativeTablePlugin : AbstractMarkwonPlugin() {
     override fun configureParser(builder: Parser.Builder) {
         builder.extensions(listOf(TablesExtension.create()))
     }
 }
 
-/** Markwon's official math inline processor handles $$; add single-dollar math without rewriting code. */
 internal class NativeInlineMathProcessor : InlineProcessor() {
     override fun specialCharacter() = '$'
     override fun parse(): Node? {
@@ -200,7 +213,6 @@ internal class NativeInlineMathProcessor : InlineProcessor() {
     }
 }
 
-/** Invalid TeX remains readable as source instead of disappearing inside an async image span. */
 private class NativeMathErrorDrawable(source: String, size: Float, color: Int, width: Int) : Drawable() {
     private val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = size; this.color = color }
     private val layout = StaticLayout.Builder.obtain(source, 0, source.length, paint, width.coerceAtLeast(1))
@@ -212,6 +224,212 @@ private class NativeMathErrorDrawable(source: String, size: Float, color: Int, w
     override fun setColorFilter(filter: ColorFilter?) { paint.colorFilter = filter }
     @Deprecated("Required by Drawable") override fun getOpacity() = PixelFormat.TRANSLUCENT
 }
+
+private class CellBorderDrawable(
+    private val strokeWidthPx: Float,
+    private val borderColor: Int,
+    private val drawLeft: Boolean,
+    private val drawRight: Boolean,
+    private val drawBottom: Boolean,
+) : Drawable() {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = borderColor
+        strokeWidth = strokeWidthPx
+        style = Paint.Style.STROKE
+    }
+
+    override fun draw(canvas: Canvas) {
+        val b = bounds
+        val half = strokeWidthPx / 2f
+        if (drawLeft) {
+            val x = b.left + half
+            canvas.drawLine(x, b.top.toFloat(), x, b.bottom.toFloat(), paint)
+        }
+        if (drawRight) {
+            val x = b.right - half
+            canvas.drawLine(x, b.top.toFloat(), x, b.bottom.toFloat(), paint)
+        }
+        if (drawBottom) {
+            val y = b.bottom - half
+            canvas.drawLine(b.left.toFloat(), y, b.right.toFloat(), y, paint)
+        }
+    }
+
+    override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+    override fun setColorFilter(filter: ColorFilter?) { paint.colorFilter = filter }
+    @Deprecated("Required by Drawable") override fun getOpacity() = PixelFormat.TRANSLUCENT
+}
+
+internal object SharedMarkdownPool {
+    private const val MAX_MARKWON_INSTANCES = 8
+    private const val MAX_PARSED_PARTS = 256
+    private const val MAX_SPANNED_ENTRIES = 256
+
+    private data class Key(
+        val textSizePx: Int,
+        val primaryArgb: Int,
+        val infoArgb: Int,
+        val inlineCodeArgb: Int,
+        val tertiaryArgb: Int,
+        val borderArgb: Int,
+        val checkedFillArgb: Int,
+        val checkMarkArgb: Int,
+    )
+
+    private data class PartsKey(
+        val text: String,
+        val instancePrefix: String,
+    )
+
+    internal data class SpannedKey(
+        val text: String,
+        val partPath: String,
+        val textSizePx: Int,
+        val paletteHash: Int,
+    )
+
+    val mathExecutor: ExecutorService by lazy {
+        Executors.newFixedThreadPool(2) { runnable ->
+            Thread(runnable, "dsh-markdown-math").apply { isDaemon = true }
+        }
+    }
+
+    private val cache = BoundedLruCache<Key, Markwon>(MAX_MARKWON_INSTANCES)
+    private val partsCache = BoundedLruCache<PartsKey, List<NativeMarkdownPart>>(MAX_PARSED_PARTS)
+    private val spannedCache = BoundedLruCache<SpannedKey, Spanned>(MAX_SPANNED_ENTRIES)
+
+    fun trimMemory(level: Int = ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+        spannedCache.clear()
+        partsCache.clear()
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            cache.clear()
+        }
+    }
+
+    fun paletteHash(colors: DshPalette): Int {
+        var result = colors.labelPrimary.toArgb()
+        result = 31 * result + colors.buttonInfoFill.toArgb()
+        result = 31 * result + colors.markdownInlineCode.toArgb()
+        result = 31 * result + colors.labelTertiary.toArgb()
+        result = 31 * result + colors.borderL2.toArgb()
+        result = 31 * result + colors.labelPrimaryForeground.toArgb()
+        return result
+    }
+
+    fun getOrCreate(context: Context, colors: DshPalette, textSizePx: Float): Markwon {
+        val appCtx = context.applicationContext ?: context
+        val key = Key(
+            textSizePx = textSizePx.toInt(),
+            primaryArgb = colors.labelPrimary.toArgb(),
+            infoArgb = colors.buttonInfoFill.toArgb(),
+            inlineCodeArgb = colors.markdownInlineCode.toArgb(),
+            tertiaryArgb = colors.labelTertiary.toArgb(),
+            borderArgb = colors.borderL2.toArgb(),
+            checkedFillArgb = colors.buttonInfoFill.toArgb(),
+            checkMarkArgb = colors.labelPrimaryForeground.toArgb(),
+        )
+        cache[key]?.let { return it }
+        val inlines = MarkwonInlineParserPlugin.create()
+        inlines.factoryBuilder().addInlineProcessor(NativeInlineMathProcessor())
+        val built = Markwon.builder(appCtx)
+            .usePlugin(LinkifyPlugin.create())
+            .usePlugin(NativeTablePlugin())
+            .usePlugin(StrikethroughPlugin.create())
+            .usePlugin(TaskListPlugin.create(key.checkedFillArgb, key.borderArgb, key.checkMarkArgb))
+            .usePlugin(inlines)
+            .usePlugin(
+                JLatexMathPlugin.create(textSizePx) { builder ->
+                    builder.inlinesEnabled(true).executorService(mathExecutor)
+                        .errorHandler { latex, _ ->
+                            val trimmed = latex.trimEnd()
+                            val delimiter = if (trimmed.contains('\n')) "$$" else "$"
+                            NativeMathErrorDrawable(
+                                delimiter + trimmed + delimiter,
+                                textSizePx,
+                                key.primaryArgb,
+                                appCtx.resources.displayMetrics.widthPixels.coerceAtLeast(1),
+                            )
+                        }
+                    builder.theme().textColor(key.primaryArgb)
+                },
+            )
+            .usePlugin(object : AbstractMarkwonPlugin() {
+                override fun configureTheme(builder: MarkwonTheme.Builder) {
+                    builder.linkColor(key.infoArgb)
+                        .codeTextColor(key.primaryArgb)
+                        .codeBlockTextColor(key.primaryArgb)
+                        .codeBackgroundColor(key.inlineCodeArgb)
+                        .codeBlockBackgroundColor(key.inlineCodeArgb)
+                        .codeTypeface(Typeface.MONOSPACE).codeBlockTypeface(Typeface.MONOSPACE)
+                        .blockQuoteColor(key.tertiaryArgb)
+                        .headingBreakColor(key.borderArgb)
+                        .thematicBreakColor(key.borderArgb)
+                }
+            })
+            .build()
+        cache[key] = built
+        return built
+    }
+
+    fun getOrParseParts(
+        markdown: Markwon,
+        text: String,
+        streaming: Boolean,
+        instanceKey: String,
+    ): List<NativeMarkdownPart> {
+        if (streaming) {
+            return nativeMarkdownParts(markdown.parse(text), source = text, streaming = true, instancePrefix = instanceKey)
+        }
+        val key = PartsKey(text, instanceKey)
+        partsCache[key]?.let { return it }
+        val parsed = nativeMarkdownParts(markdown.parse(text), source = text, streaming = false, instancePrefix = instanceKey)
+        partsCache[key] = parsed
+        return parsed
+    }
+
+    fun getOrRenderProse(
+        markdown: Markwon,
+        document: Document,
+        sourceText: String,
+        partPath: String,
+        textSizePx: Int,
+        paletteHash: Int,
+        streaming: Boolean,
+    ): Pair<Spanned, SpannedKey?> {
+        if (streaming || sourceText.isEmpty()) {
+            return markdown.render(document) to null
+        }
+        val key = SpannedKey(sourceText, partPath, textSizePx, paletteHash)
+        spannedCache[key]?.let { return it to key }
+        val rendered = markdown.render(document)
+        spannedCache[key] = rendered
+        return rendered to key
+    }
+}
+
+private data class ProseViewTag(
+    val spannedKey: SharedMarkdownPool.SpannedKey?,
+    val renderedIdentity: Spanned,
+    val paletteHash: Int,
+    val lineHeight: Float,
+    val scale: Float,
+    val isRtl: Boolean,
+)
+
+private data class GridViewTag(
+    val table: Table,
+    val paletteHash: Int,
+    val lineHeight: Float,
+    val scale: Float,
+    val isRtl: Boolean,
+)
+
+private data class CodeViewTag(
+    val text: String,
+    val paletteHash: Int,
+    val lineHeight: Float,
+    val scale: Float,
+)
 
 @Composable
 internal fun NativeMarkdown(
@@ -226,44 +444,27 @@ internal fun NativeMarkdown(
     val scale = LocalMobilePreferences.current?.messageScale ?: 1f
     val textSize = with(density) { (14 * scale).sp.toPx() }
     val lineHeight = with(density) { (22 * scale).sp.toPx() }
-    val source by rememberUpdatedState(text)
-    val mathExecutor = remember(context) { Executors.newSingleThreadExecutor() }
-    DisposableEffect(mathExecutor) { onDispose { mathExecutor.shutdownNow() } }
-    val markdown = remember(context, colors, textSize, mathExecutor) {
-        val inlines = MarkwonInlineParserPlugin.create()
-        inlines.factoryBuilder().addInlineProcessor(NativeInlineMathProcessor())
-        Markwon.builder(context)
-            .usePlugin(LinkifyPlugin.create())
-            .usePlugin(NativeTablePlugin())
-            .usePlugin(inlines)
-            .usePlugin(JLatexMathPlugin.create(textSize) { builder ->
-                builder.inlinesEnabled(true).executorService(mathExecutor)
-                    .errorHandler { latex, _ ->
-                        val double = source.contains("$$" + latex.trim() + "$$") || source.contains("$$\n" + latex.trim())
-                        val delimiter = if (double) "$$" else "$"
-                        NativeMathErrorDrawable(delimiter + latex.trimEnd() + delimiter, textSize,
-                            colors.labelPrimary.toArgb(), context.resources.displayMetrics.widthPixels.coerceAtLeast(1))
-                    }
-                builder.theme().textColor(colors.labelPrimary.toArgb())
-            })
-            .usePlugin(object : AbstractMarkwonPlugin() {
-                override fun configureTheme(builder: MarkwonTheme.Builder) {
-                    builder.linkColor(colors.buttonInfoFill.toArgb())
-                        .codeTextColor(colors.labelPrimary.toArgb())
-                        .codeBlockTextColor(colors.labelPrimary.toArgb())
-                        .codeBackgroundColor(colors.bgModule.toArgb())
-                        .codeBlockBackgroundColor(colors.bgModule.toArgb())
-                        .codeTypeface(Typeface.MONOSPACE).codeBlockTypeface(Typeface.MONOSPACE)
-                        .blockQuoteColor(colors.labelTertiary.toArgb())
-                        .headingBreakColor(colors.borderL2.toArgb())
-                        .thematicBreakColor(colors.borderL2.toArgb())
-                }
-            }).build()
+    val paletteHash = remember(colors) { SharedMarkdownPool.paletteHash(colors) }
+    val markdown = remember(context, colors, textSize) {
+        SharedMarkdownPool.getOrCreate(context, colors, textSize)
     }
     val parts = remember(markdown, text, streaming, instanceKey) {
-        nativeMarkdownParts(markdown.parse(text), source = text, streaming = streaming, instancePrefix = instanceKey)
+        SharedMarkdownPool.getOrParseParts(markdown, text, streaming, instanceKey)
     }
-    NativeMarkdownParts(parts, markdown, colors, lineHeight, scale, instanceKey, onActionPrompt)
+    NativeMarkdownParts(
+        parts = parts,
+        markdown = markdown,
+        colors = colors,
+        sourceText = text,
+        textSizePx = textSize.toInt(),
+        paletteHash = paletteHash,
+        streaming = streaming,
+        lineHeight = lineHeight,
+        scale = scale,
+        instanceKey = instanceKey,
+        partPathPrefix = "",
+        onActionPrompt = onActionPrompt,
+    )
 }
 
 @Composable
@@ -271,122 +472,345 @@ private fun NativeMarkdownParts(
     parts: List<NativeMarkdownPart>,
     markdown: Markwon,
     colors: DshPalette,
+    sourceText: String,
+    textSizePx: Int,
+    paletteHash: Int,
+    streaming: Boolean,
     lineHeight: Float,
     scale: Float,
     instanceKey: String = "md-ui",
+    partPathPrefix: String = "",
     onActionPrompt: ((String) -> Unit)? = null,
 ) {
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        parts.forEachIndexed { idx, part -> when (part) {
-            is NativeMarkdownPart.Prose -> {
-                val rendered = remember(markdown, part) { markdown.render(part.document) }
-                AndroidView(modifier = Modifier.fillMaxWidth(), factory = { nativeText(it, colors, lineHeight, scale) }, update = { view ->
-                    styleText(view, colors, lineHeight, scale)
-                    if (view.tag !== rendered) { markdown.setParsedMarkdown(view, rendered); view.tag = rendered }
-                })
-            }
-            is NativeMarkdownPart.Code -> AndroidView(modifier = Modifier.fillMaxWidth(), factory = { context ->
-                HorizontalScrollView(context).apply {
-                    isFillViewport = true
-                    isHorizontalScrollBarEnabled = true
-                    addView(nativeText(context, colors, lineHeight, scale).apply {
-                        typeface = Typeface.MONOSPACE
-                        setHorizontallyScrolling(true)
-                        val pad = dp(context, 12)
-                        setPadding(pad, pad, pad, pad)
-                    }, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-                }
-            }, update = { scroll ->
-                scroll.setBackgroundColor(colors.bgModule.toArgb())
-                val view = scroll.getChildAt(0) as TextView
-                styleText(view, colors, lineHeight, scale)
-                if (view.text.toString() != part.text) view.text = part.text
-            })
-            is NativeMarkdownPart.Ui -> {
-                if (part.program.isNotBlank() || part.streaming) {
-                    NativeWhaleUiCard(
-                        payload = NativeWhaleUiPayload(
-                            instanceKey = part.instanceKey.ifBlank { "$instanceKey-$idx" },
-                            language = part.language,
-                            program = part.program,
-                            title = part.title.orEmpty(),
-                            streaming = part.streaming,
-                        ),
-                        onSendAssistantMessage = onActionPrompt,
+        parts.forEachIndexed { idx, part ->
+            val partPath = "$partPathPrefix/$idx"
+            when (part) {
+                is NativeMarkdownPart.Prose -> {
+                    val (rendered, spannedKey) = remember(markdown, part, sourceText, partPath, textSizePx, paletteHash, streaming) {
+                        SharedMarkdownPool.getOrRenderProse(
+                            markdown = markdown,
+                            document = part.document,
+                            sourceText = sourceText,
+                            partPath = partPath,
+                            textSizePx = textSizePx,
+                            paletteHash = paletteHash,
+                            streaming = streaming,
+                        )
+                    }
+                    AndroidView(
+                        modifier = Modifier.fillMaxWidth(),
+                        factory = { nativeText(it, colors, lineHeight, scale, isRtl) },
+                        onReset = { view ->
+                            view.clearFocus()
+                            view.tag = null
+                            view.text = ""
+                        },
+                        update = { view ->
+                            val targetTag = ProseViewTag(spannedKey, rendered, paletteHash, lineHeight, scale, isRtl)
+                            val prev = view.tag as? ProseViewTag
+                            if (prev != null &&
+                                prev.spannedKey != null &&
+                                prev.spannedKey == targetTag.spannedKey &&
+                                prev.lineHeight == targetTag.lineHeight &&
+                                prev.scale == targetTag.scale &&
+                                prev.isRtl == targetTag.isRtl
+                            ) {
+                                return@AndroidView
+                            }
+                            if (prev == null || prev.paletteHash != paletteHash || prev.lineHeight != lineHeight || prev.scale != scale || prev.isRtl != isRtl) {
+                                styleText(view, colors, lineHeight, scale, isRtl)
+                            }
+                            if (prev == null || (prev.spannedKey == null && prev.renderedIdentity !== rendered) || prev.spannedKey != spannedKey) {
+                                markdown.setParsedMarkdown(view, rendered)
+                            }
+                            view.tag = targetTag
+                        },
                     )
-                } else {
-                    Row(Modifier.fillMaxWidth().background(colors.bgModule).padding(horizontal = 12.dp, vertical = 10.dp)) {
-                        Text(
-                            if (part.title != null) "交互卡片「${part.title}」需要在电脑端查看" else "交互卡片需要在电脑端查看",
-                            color = colors.labelTertiary, fontSize = (13 * scale).sp, lineHeight = (20 * scale).sp,
+                }
+                is NativeMarkdownPart.Code -> {
+                    NativeCodeBlock(part = part, colors = colors, paletteHash = paletteHash, lineHeight = lineHeight, scale = scale)
+                }
+                is NativeMarkdownPart.Ui -> {
+                    if (part.program.isNotBlank() || part.streaming) {
+                        NativeWhaleUiCard(
+                            payload = NativeWhaleUiPayload(
+                                instanceKey = part.instanceKey.ifBlank { "$instanceKey-$idx" },
+                                language = part.language,
+                                program = part.program,
+                                title = part.title.orEmpty(),
+                                streaming = part.streaming,
+                            ),
+                            onSendAssistantMessage = onActionPrompt,
+                        )
+                    } else {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(colors.bgModule)
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                        ) {
+                            Text(
+                                if (part.title != null) "交互卡片「${part.title}」需要在电脑端查看" else "交互卡片需要在电脑端查看",
+                                color = colors.labelTertiary,
+                                fontSize = (13 * scale).sp,
+                                lineHeight = (20 * scale).sp,
+                            )
+                        }
+                    }
+                }
+                is NativeMarkdownPart.Grid -> {
+                    val table = remember(markdown, part) { Table.parse(markdown, part.node) }
+                    if (table != null) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            color = colors.bgBase,
+                            border = BorderStroke(1.dp, colors.borderL2),
+                        ) {
+                            AndroidView(
+                                modifier = Modifier.fillMaxWidth(),
+                                factory = { context ->
+                                    HorizontalScrollView(context).apply {
+                                        isFillViewport = true
+                                        isHorizontalScrollBarEnabled = true
+                                        installHorizontalDrawerGuard()
+                                        addView(
+                                            TableLayout(context).apply {
+                                                isShrinkAllColumns = false
+                                                isStretchAllColumns = false
+                                            },
+                                            ViewGroup.LayoutParams(
+                                                ViewGroup.LayoutParams.WRAP_CONTENT,
+                                                ViewGroup.LayoutParams.WRAP_CONTENT,
+                                            ),
+                                        )
+                                    }
+                                },
+                                update = { scroll ->
+                                    val gridTag = GridViewTag(table, paletteHash, lineHeight, scale, isRtl)
+                                    if (scroll.tag == gridTag) return@AndroidView
+                                    scroll.layoutDirection = if (isRtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+                                    val layout = scroll.getChildAt(0) as TableLayout
+                                    layout.layoutDirection = if (isRtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+                                    layout.removeAllViews()
+                                    val tableRows = table.rows()
+                                    val lastRowIdx = tableRows.lastIndex
+                                    val strokePx = layout.resources.displayMetrics.density * 0.75f
+                                    val borderArgb = colors.borderL2.toArgb()
+                                    tableRows.forEachIndexed { rIdx, row ->
+                                        val tableRow = TableRow(layout.context).apply {
+                                            isBaselineAligned = false
+                                            layoutDirection = if (isRtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+                                        }
+                                        tableRow.setBackgroundColor((if (row.header()) colors.bgModule else colors.bgBase).toArgb())
+                                        val cols = row.columns()
+                                        val lastColIdx = cols.lastIndex
+                                        cols.forEachIndexed { cIdx, column ->
+                                            val cell = nativeText(layout.context, colors, lineHeight, scale, isRtl).apply {
+                                                minWidth = dp(layout.context, 80)
+                                                maxWidth = dp(layout.context, 240)
+                                                gravity = Gravity.TOP or when (column.alignment()) {
+                                                    Table.Alignment.CENTER -> Gravity.CENTER_HORIZONTAL
+                                                    Table.Alignment.RIGHT -> Gravity.END
+                                                    else -> Gravity.START
+                                                }
+                                                if (row.header()) typeface = Typeface.DEFAULT_BOLD
+                                                val pad = dp(layout.context, 8)
+                                                setPadding(pad, pad, pad, pad)
+                                                background = CellBorderDrawable(
+                                                    strokeWidthPx = strokePx,
+                                                    borderColor = borderArgb,
+                                                    drawLeft = isRtl && cIdx < lastColIdx,
+                                                    drawRight = !isRtl && cIdx < lastColIdx,
+                                                    drawBottom = rIdx < lastRowIdx,
+                                                )
+                                            }
+                                            markdown.setParsedMarkdown(cell, column.content())
+                                            tableRow.addView(
+                                                cell,
+                                                TableRow.LayoutParams(
+                                                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                                ),
+                                            )
+                                        }
+                                        layout.addView(tableRow)
+                                    }
+                                    scroll.tag = gridTag
+                                },
+                            )
+                        }
+                    }
+                }
+                is NativeMarkdownPart.Quote -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                    Box(Modifier.width(3.dp).fillMaxHeight().background(colors.borderL2))
+                    Box(Modifier.weight(1f).padding(start = 10.dp)) {
+                        NativeMarkdownParts(
+                            parts = part.parts,
+                            markdown = markdown,
+                            colors = colors,
+                            sourceText = sourceText,
+                            textSizePx = textSizePx,
+                            paletteHash = paletteHash,
+                            streaming = streaming,
+                            lineHeight = lineHeight,
+                            scale = scale,
+                            instanceKey = "$instanceKey-q$idx",
+                            partPathPrefix = "$partPath/q",
+                            onActionPrompt = onActionPrompt,
                         )
                     }
                 }
-            }
-            is NativeMarkdownPart.Grid -> {
-                val table = remember(markdown, part) { Table.parse(markdown, part.node) }
-                if (table != null) AndroidView(modifier = Modifier.fillMaxWidth(), factory = { context ->
-                    HorizontalScrollView(context).apply {
-                        isFillViewport = true
-                        isHorizontalScrollBarEnabled = true
-                        addView(TableLayout(context).apply { isShrinkAllColumns = false; isStretchAllColumns = false },
-                            ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-                    }
-                }, update = { scroll ->
-                    if (scroll.tag !== table) {
-                        val layout = scroll.getChildAt(0) as TableLayout
-                        layout.removeAllViews()
-                        table.rows().forEach { row ->
-                            val tableRow = TableRow(layout.context).apply { isBaselineAligned = false }
-                            tableRow.setBackgroundColor((if (row.header()) colors.bgModule else colors.bgBase).toArgb())
-                            row.columns().forEach { column ->
-                                val cell = nativeText(layout.context, colors, lineHeight, scale).apply {
-                                    minWidth = dp(layout.context, 80)
-                                    maxWidth = dp(layout.context, 240)
-                                    gravity = Gravity.TOP or when (column.alignment()) {
-                                        Table.Alignment.CENTER -> Gravity.CENTER_HORIZONTAL
-                                        Table.Alignment.RIGHT -> Gravity.RIGHT
-                                        else -> Gravity.LEFT
-                                    }
-                                    if (row.header()) typeface = Typeface.DEFAULT_BOLD
-                                    val pad = dp(layout.context, 8)
-                                    setPadding(pad, pad, pad, pad)
-                                    background = GradientDrawable().apply {
-                                        setColor(android.graphics.Color.TRANSPARENT)
-                                        setStroke(dp(layout.context, 1), colors.borderL2.toArgb())
-                                    }
-                                }
-                                markdown.setParsedMarkdown(cell, column.content())
-                                tableRow.addView(cell, TableRow.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                is NativeMarkdownPart.Items -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    part.items.forEachIndexed { index, item ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                            Text(
+                                part.start?.let { "${it + index}${part.delimiter}" } ?: "•",
+                                Modifier.widthIn(min = 24.dp).padding(end = 6.dp),
+                                color = colors.labelPrimary,
+                                fontSize = (14 * scale).sp,
+                                lineHeight = (22 * scale).sp,
+                            )
+                            Box(Modifier.weight(1f)) {
+                                NativeMarkdownParts(
+                                    parts = item,
+                                    markdown = markdown,
+                                    colors = colors,
+                                    sourceText = sourceText,
+                                    textSizePx = textSizePx,
+                                    paletteHash = paletteHash,
+                                    streaming = streaming,
+                                    lineHeight = lineHeight,
+                                    scale = scale,
+                                    instanceKey = "$instanceKey-i$idx-$index",
+                                    partPathPrefix = "$partPath/i$index",
+                                    onActionPrompt = onActionPrompt,
+                                )
                             }
-                            layout.addView(tableRow)
                         }
-                        scroll.tag = table
                     }
-                })
+                }
             }
-            is NativeMarkdownPart.Quote -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                Box(Modifier.width(3.dp).fillMaxHeight().background(colors.borderL2))
-                Box(Modifier.weight(1f).padding(start = 10.dp)) { NativeMarkdownParts(part.parts, markdown, colors, lineHeight, scale, "$instanceKey-q$idx", onActionPrompt) }
-            }
-            is NativeMarkdownPart.Items -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                part.items.forEachIndexed { index, item -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                    Text(part.start?.let { "${it + index}${part.delimiter}" } ?: "•", Modifier.widthIn(min = 24.dp).padding(end = 6.dp),
-                        color = colors.labelPrimary, fontSize = (14 * scale).sp, lineHeight = (22 * scale).sp)
-                    Box(Modifier.weight(1f)) { NativeMarkdownParts(item, markdown, colors, lineHeight, scale, "$instanceKey-i$idx-$index", onActionPrompt) }
-                } }
-            }
-        } }
+        }
     }
 }
 
-private fun nativeText(context: Context, colors: DshPalette, lineHeight: Float, scale: Float) = TextView(context).apply {
-    includeFontPadding = false
-    setTextIsSelectable(true)
-    styleText(this, colors, lineHeight, scale)
+@Composable
+private fun NativeCodeBlock(
+    part: NativeMarkdownPart.Code,
+    colors: DshPalette,
+    paletteHash: Int,
+    lineHeight: Float,
+    scale: Float,
+) {
+    val clipboard = LocalClipboardManager.current
+    var copied by remember(part.text) { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(1_500)
+            copied = false
+        }
+    }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = colors.bgModule,
+        border = BorderStroke(1.dp, colors.borderL2),
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.bgLayer1.copy(alpha = 0.5f))
+                    .padding(start = 12.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = part.language.ifBlank { "code" },
+                    modifier = Modifier.weight(1f),
+                    color = colors.labelTertiary,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                Row(
+                    modifier = Modifier
+                        .widthIn(min = 48.dp)
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .semantics { contentDescription = if (copied) "已复制代码" else "复制代码" }
+                        .clickable(role = Role.Button) {
+                            clipboard.setText(AnnotatedString(part.text.trimEnd('\n')))
+                            copied = true
+                        }
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    NativeIcon(
+                        glyph = if (copied) NativeGlyph.Check else NativeGlyph.Copy,
+                        modifier = Modifier.size(12.dp),
+                        tint = if (copied) colors.success else colors.labelSecondary,
+                    )
+                    Text(
+                        text = if (copied) "已复制" else "复制",
+                        color = if (copied) colors.success else colors.labelSecondary,
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                    )
+                }
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(colors.borderL1))
+            val trimmed = remember(part.text) { part.text.trimEnd('\r', '\n') }
+            AndroidView(
+                modifier = Modifier.fillMaxWidth(),
+                factory = { context ->
+                    HorizontalScrollView(context).apply {
+                        isFillViewport = true
+                        isHorizontalScrollBarEnabled = true
+                        layoutDirection = View.LAYOUT_DIRECTION_LTR
+                        installHorizontalDrawerGuard()
+                        addView(
+                            nativeText(context, colors, lineHeight, scale, isRtl = false).apply {
+                                typeface = Typeface.MONOSPACE
+                                textDirection = View.TEXT_DIRECTION_LTR
+                                setHorizontallyScrolling(true)
+                                val pad = dp(context, 12)
+                                setPadding(pad, pad, pad, pad)
+                            },
+                            ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+                        )
+                    }
+                },
+                update = { scroll ->
+                    val codeTag = CodeViewTag(trimmed, paletteHash, lineHeight, scale)
+                    if (scroll.tag == codeTag) return@AndroidView
+                    val view = scroll.getChildAt(0) as TextView
+                    val prev = scroll.tag as? CodeViewTag
+                    if (prev == null || prev.paletteHash != paletteHash || prev.lineHeight != lineHeight || prev.scale != scale) {
+                        styleText(view, colors, lineHeight, scale, isRtl = false)
+                    }
+                    if (view.text.toString() != trimmed) view.text = trimmed
+                    scroll.tag = codeTag
+                },
+            )
+        }
+    }
 }
 
-private fun styleText(view: TextView, colors: DshPalette, lineHeight: Float, scale: Float) {
+private fun nativeText(context: Context, colors: DshPalette, lineHeight: Float, scale: Float, isRtl: Boolean) = TextView(context).apply {
+    includeFontPadding = false
+    setTextIsSelectable(true)
+    styleText(this, colors, lineHeight, scale, isRtl)
+}
+
+private fun styleText(view: TextView, colors: DshPalette, lineHeight: Float, scale: Float, isRtl: Boolean) {
+    view.layoutDirection = if (isRtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+    view.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
     view.textSize = 14f * scale
     view.setTextColor(colors.labelPrimary.toArgb())
     view.setLinkTextColor(colors.buttonInfoFill.toArgb())

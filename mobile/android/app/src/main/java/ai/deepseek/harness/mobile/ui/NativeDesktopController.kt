@@ -24,6 +24,8 @@ internal class NativeDesktopController(
 ) {
     var state by mutableStateOf(NativeDesktopState())
         private set
+    val notifications: List<JsonObject>
+        get() = state.data["notifications"].objectValue().objects("notifications")
     private var revision = 0L
     private var login: NativeAccountLogin? = null
     private var loginJob: Job? = null
@@ -52,8 +54,11 @@ internal class NativeDesktopController(
     private fun args(vararg values: Pair<String, Any?>) = obj("args" to obj(*values))
     private fun fileArgs(path: String, vararg values: Pair<String, Any?>) = args("workspaceFileScopeId" to sessionId(), "path" to path.ifBlank { "." }, *values)
     fun reset() { revision++; loginJob?.cancel(); loginJob = null; login?.close(); login = null; loginAttemptId = ""; installRequestId = ""; installUncertain = false; uncertainInstallRequestId = ""; state = NativeDesktopState() }
-    fun open(section: String) { revision++; state = NativeDesktopState(section = section); refresh() }
-    fun dismissDetail() { revision++; state = state.copy(detail = obj(), busy = false, error = "", notice = "") }
+    fun open(section: String, initialPath: String = "") { revision++; state = NativeDesktopState(section = section, path = initialPath); refresh() }
+    fun dismissDetail() {
+        revision++
+        state = state.copy(detail = obj(), path = if (state.section == "diff") "" else state.path, busy = false, error = "", notice = "")
+    }
     fun clearFeedback() { state = state.copy(error = "", notice = "") }
 
     private fun run(work: suspend () -> NativeDesktopState) {
@@ -67,7 +72,7 @@ internal class NativeDesktopController(
                 if (request == revision && owner() == identity) state = result.copy(busy = false, loaded = true, error = "")
             } catch (failure: Throwable) {
                 if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
-                if (request == revision && owner() == identity) state = state.copy(error = failure.message ?: "电脑没有响应")
+                if (request == revision && owner() == identity) state = state.copy(error = formatDesktopError(failure))
             } finally { if (request == revision) state = state.copy(busy = false) }
         }
     }
@@ -89,9 +94,15 @@ internal class NativeDesktopController(
         "account" -> readAccount()
         else -> error("未知的电脑功能")
     }
-    fun refresh() = run { state.copy(data = readSection()) }
+    fun refresh() = run {
+        val data = readSection()
+        val preselected = if (state.section == "diff" && state.path.isNotBlank()) {
+            data.objects("files").find { it.string("path") == state.path } ?: obj()
+        } else obj()
+        state.copy(data = data, detail = preselected)
+    }
     fun listFiles(path: String) { if (!state.busy) { state = state.copy(path = path, detail = obj(), loaded = false); refresh() } }
-    fun diff(baseRef: String) { if (!state.busy) { state = state.copy(baseRef = baseRef.trim(), detail = obj(), loaded = false); refresh() } }
+    fun diff(baseRef: String) { if (!state.busy) { state = state.copy(baseRef = baseRef.trim(), path = "", detail = obj(), loaded = false); refresh() } }
     fun readFile(path: String, offset: Int = 1) = run {
         require(sessionId().isNotBlank()) { "先打开有工作目录的会话" }
         val image = path.substringAfterLast('.', "").lowercase() in setOf("png", "jpg", "jpeg", "gif", "webp", "bmp")
@@ -186,12 +197,54 @@ internal class NativeDesktopController(
         val info = host("credentials.describe", args("refs" to listOf(ref))).objectValue()
         state.copy(detail = JsonObject(state.detail + ("credential" to info)))
     }
+    private fun formatDesktopError(failure: Throwable): String {
+        val raw = failure.message?.trim().orEmpty()
+        if (raw.contains("official-plugins.md", ignoreCase = true) ||
+            (raw.contains("ENOENT", ignoreCase = true) && state.section == "skills")
+        ) {
+            return "桌面端技能列表读取失败（宿主机内置推荐技能模板 official-plugins.md 缺失，ENOENT）。请升级桌面端或检查宿主安装目录完整性。"
+        }
+        if (raw.contains("ENOENT", ignoreCase = true)) {
+            return "电脑端文件或资源不存在（ENOENT）：$raw"
+        }
+        return raw.ifBlank { "电脑没有响应" }
+    }
+
+    private fun isMissingMethodError(failure: Throwable): Boolean {
+        val msg = failure.message.orEmpty()
+        return msg.contains("404") ||
+            msg.contains("not found", ignoreCase = true) ||
+            msg.contains("unknown", ignoreCase = true) ||
+            msg.contains("不允许", ignoreCase = true) ||
+            msg.contains("未知", ignoreCase = true) ||
+            msg.contains("unsupported", ignoreCase = true)
+    }
+
     private suspend fun readAccount(): JsonObject {
         val view = host("account.getState", args()).objectValue()
         if (view.string("status") != "credential-stored") return obj("view" to view)
         suspend fun query(method: String): JsonElement = try { host(method, args("client" to clientMetadata())) }
         catch (failure: Exception) { currentCoroutineContext().ensureActive(); obj("status" to "failed", "error" to (failure.message ?: "读取失败")) }
-        return obj("view" to view, "profile" to query("account.getProfile"), "balance" to query("account.getBalance"), "bonuses" to query("account.getUnnotifiedBonuses"))
+        val notifications = try {
+            val raw = host("account.getNotifications", args("client" to clientMetadata()))
+            when (raw) {
+                is JsonObject -> raw
+                else -> obj("notifications" to emptyList<JsonObject>())
+            }
+        } catch (failure: Exception) {
+            currentCoroutineContext().ensureActive()
+            if (isMissingMethodError(failure)) {
+                obj("notifications" to emptyList<JsonObject>())
+            } else {
+                obj("status" to "failed", "error" to (failure.message ?: "读取通知失败"), "notifications" to emptyList<JsonObject>())
+            }
+        }
+        return obj(
+            "view" to view,
+            "profile" to query("account.getProfile"),
+            "balance" to query("account.getBalance"),
+            "notifications" to notifications,
+        )
     }
     fun checkSignOut() = run { state.copy(detail = obj("signOut" to true, "running" to host("account.hasRunningAccountTasks", args()))) }
     fun signOut() = mutate("account.signOut", args("client" to clientMetadata()))
@@ -221,6 +274,7 @@ internal class NativeDesktopController(
             require(attemptId.isNotBlank()) { "账户服务未返回登录身份" }
             loginAttemptId = attemptId
             loginJob = scope.launch(NativeDesktopOwner(identity)) {
+                var signInCompleted = false
                 try {
                     suspend fun ownedAccount(method: String, payload: JsonObject): JsonElement {
                         check(owner() == identity) { "电脑或会话已切换，请重新登录" }
@@ -251,6 +305,7 @@ internal class NativeDesktopController(
                         check(owner() == identity) { "电脑或会话已切换，请重新登录" }
                         openUrl(url)
                         callbackJob.await()
+                        signInCompleted = true
                         if (owner() == identity && state.section == "account") state = state.copy(data = readAccount(), notice = "账户已登录")
                     } finally { callbackJob.cancel(); callback.close() }
                 } catch (failure: Throwable) {
@@ -260,9 +315,11 @@ internal class NativeDesktopController(
                     callback.close()
                     if (login === callback) login = null
                     if (loginAttemptId == attemptId) loginAttemptId = ""
-                    withContext(NonCancellable) {
-                        try { connection("account.cancelSignIn", args("attemptId" to attemptId)) }
-                        catch (_: Exception) { /* A closed initiating connection leaves only its expiring server attempt. */ }
+                    if (!signInCompleted) {
+                        withContext(NonCancellable) {
+                            try { connection("account.cancelSignIn", args("attemptId" to attemptId)) }
+                            catch (_: Exception) { /* A closed initiating connection leaves only its expiring server attempt. */ }
+                        }
                     }
                 }
             }
@@ -270,5 +327,37 @@ internal class NativeDesktopController(
         } catch (failure: Throwable) { callback.close(); login = null; throw failure }
         }
     }
-    fun acknowledgeBonus(accountId: String, orderId: String) = mutate("account.ackBonusNotified", args("accountId" to accountId, "orderId" to orderId, "client" to clientMetadata()))
+    fun loadNotificationContent(id: String) = run {
+        require(id.isNotBlank()) { "缺少通知 ID" }
+        val content = host("account.getNotificationContent", args("id" to id, "client" to clientMetadata()))
+        state.copy(detail = obj("notification" to content))
+    }
+
+    fun reportNotificationEvent(id: String, event: String) {
+        require(event in setOf("displayed", "cta_clicked", "dismissed")) { "无效的通知交互类型：$event" }
+        if (id.isBlank()) return
+        if (event == "displayed") {
+            val identity = owner()
+            scope.launch(NativeDesktopOwner(identity)) {
+                runCatching { host("account.reportNotificationEvent", args("id" to id, "event" to event, "client" to clientMetadata())) }
+            }
+            return
+        }
+        run {
+            try {
+                host("account.reportNotificationEvent", args("id" to id, "event" to event, "client" to clientMetadata()))
+            } catch (failure: Exception) {
+                currentCoroutineContext().ensureActive()
+                if (!isMissingMethodError(failure)) throw failure
+            }
+            state.copy(
+                data = readSection(),
+                detail = obj(),
+                notice = if (event == "dismissed") "已忽略通知" else "",
+            )
+        }
+    }
+
+    @Deprecated("Use reportNotificationEvent(orderId, \"dismissed\")")
+    fun acknowledgeBonus(accountId: String, orderId: String) = reportNotificationEvent(orderId, "dismissed")
 }

@@ -1,13 +1,63 @@
 package ai.deepseek.harness.mobile.ui.theme
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 
 val LocalDshPalette = staticCompositionLocalOf { DshTokens.Light }
+
+val DshTypography = Typography(
+    headlineSmall = TextStyle(
+        fontSize = 20.sp,
+        lineHeight = 28.sp,
+        fontWeight = FontWeight.SemiBold,
+    ),
+    titleMedium = TextStyle(
+        fontSize = 16.sp,
+        lineHeight = 24.sp,
+        fontWeight = FontWeight.SemiBold,
+    ),
+    titleSmall = TextStyle(
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        fontWeight = FontWeight.Medium,
+    ),
+    bodyLarge = TextStyle(
+        fontSize = 15.sp,
+        lineHeight = 22.sp,
+        fontWeight = FontWeight.Normal,
+    ),
+    bodyMedium = TextStyle(
+        fontSize = 14.sp,
+        lineHeight = 22.sp,
+        fontWeight = FontWeight.Normal,
+    ),
+    bodySmall = TextStyle(
+        fontSize = 12.sp,
+        lineHeight = 18.sp,
+        fontWeight = FontWeight.Normal,
+    ),
+    labelMedium = TextStyle(
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        fontWeight = FontWeight.Medium,
+    ),
+    labelSmall = TextStyle(
+        fontFamily = FontFamily.Monospace,
+        fontSize = 12.sp,
+        lineHeight = 18.sp,
+        fontWeight = FontWeight.Normal,
+    ),
+)
 
 @Composable
 fun DshTheme(dark: Boolean, content: @Composable () -> Unit) {
@@ -19,7 +69,7 @@ fun DshTheme(dark: Boolean, content: @Composable () -> Unit) {
         onPrimaryContainer = palette.labelPrimary,
         secondary = palette.buttonInfoFill,
         onSecondary = palette.labelPrimaryForeground,
-        secondaryContainer = palette.navActive,
+        secondaryContainer = palette.navActiveAccent,
         onSecondaryContainer = palette.labelPrimary,
         tertiary = palette.buttonInfoFill,
         onTertiary = palette.labelPrimaryForeground,
@@ -31,7 +81,7 @@ fun DshTheme(dark: Boolean, content: @Composable () -> Unit) {
         onSurface = palette.labelPrimary,
         surfaceVariant = palette.bgModule,
         onSurfaceVariant = palette.labelSecondary,
-        surfaceTint = androidx.compose.ui.graphics.Color.Transparent,
+        surfaceTint = Color.Transparent,
         surfaceBright = palette.bgLayer2,
         surfaceDim = palette.bgBase,
         surfaceContainer = palette.bgLayer1,
@@ -51,7 +101,11 @@ fun DshTheme(dark: Boolean, content: @Composable () -> Unit) {
         scrim = palette.mask,
     )
     CompositionLocalProvider(LocalDshPalette provides palette) {
-        MaterialTheme(colorScheme = scheme, content = content)
+        MaterialTheme(
+            colorScheme = scheme,
+            typography = DshTypography,
+            content = content,
+        )
     }
 }
 

@@ -6,19 +6,27 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class NativeChatStateTest {
-    @Test fun sidebarGroupsPreserveWorkspaceOrderEmptyDirectoriesAndUnregisteredSessions() {
-        val workspaces = listOf(NativeWorkspace("w2", "Second", "C:/two"), NativeWorkspace("w1", "", "C:\\first"), NativeWorkspace("empty", "Empty", "/empty"))
+    @Test fun sidebarGroupsPreserveWorkspaceOrderFilterEmptyGroupsAndKeepUnregisteredSessions() {
+        val workspaces = listOf(
+            NativeWorkspace("w2", "Second", "C:/two"),
+            NativeWorkspace("w1", "", "C:\\first"),
+            NativeWorkspace("empty", "Empty", "/empty"),
+            NativeWorkspace("subonly", "SubOnly", "/subonly"),
+        )
         val sessions = listOf(
             NativeSession("s1", "One", "", false, false, cwd = "C:\\first", workspaceId = "w1"),
             NativeSession("s2", "Two", "Second", true, false, cwd = "C:/two", workspaceId = "w2"),
+            NativeSession("sub-1", "Child", "SubOnly", false, true, cwd = "/subonly", workspaceId = "subonly", origin = "subagent", parentSessionId = "s1"),
+            NativeSession("sub-orphan", "Orphan", "SubOnly", false, true, cwd = "/subonly", workspaceId = "subonly", origin = "subagent", parentSessionId = "missing"),
             NativeSession("loose", "Loose", "", false, false, cwd = "/old/directory", workspaceId = "old"),
             NativeSession("scratch", "Scratch", "", false, false),
             NativeSession("archived", "Archived", "", false, true, workspaceId = "w1", archived = true),
         )
         val groups = nativeSessionGroups(workspaces, sessions)
-        assertEquals(listOf("Second", "first", "Empty", "directory", "无工作目录"), groups.map { it.title })
-        assertEquals(listOf("s2", "s1", "loose", "scratch"), groups.flatMap { it.sessions }.map { it.id })
-        assertTrue(groups[2].sessions.isEmpty())
+        assertEquals(listOf("Second", "first", "directory", "无工作目录"), groups.map { it.title })
+        assertEquals(listOf("s2", "s1", "sub-1", "loose", "scratch"), groups.flatMap { it.sessions }.map { it.id })
+        assertTrue(groups.none { it.title == "Empty" || it.title == "SubOnly" })
+        assertTrue(groups.flatMap { it.sessions }.none { it.id == "sub-orphan" })
         assertTrue(nativeSessionGroups(emptyList(), emptyList()).isEmpty())
     }
     private fun event(seq:Long,type:String,data:kotlinx.serialization.json.JsonObject=obj())=obj("event" to obj("seq" to seq,"type" to type,"data" to data))
@@ -150,5 +158,24 @@ class NativeChatStateTest {
         assertEquals(2, (displayItems[0] as DisplayItem.TurnProcess).rows.size)
         assertTrue(displayItems[1] is DisplayItem.SingleRow)
         assertEquals("ui-1", (displayItems[1] as DisplayItem.SingleRow).row.id)
+    }
+
+    @Test fun agentMessageSourceKindIsRenderedWithSenderAttribution() {
+        val rows = foldNativeHistory(
+            listOf(
+                event(
+                    1,
+                    "user/message",
+                    obj(
+                        "id" to "agent-msg-1",
+                        "source" to obj("kind" to "agent-message", "senderName" to "Researcher"),
+                        "content" to listOf(obj("type" to "text", "text" to "已核查完成")),
+                    ),
+                ),
+            ),
+        )
+        assertEquals(1, rows.size)
+        assertEquals("agent", rows[0].role)
+        assertEquals("来自 Researcher：已核查完成", rows[0].text)
     }
 }

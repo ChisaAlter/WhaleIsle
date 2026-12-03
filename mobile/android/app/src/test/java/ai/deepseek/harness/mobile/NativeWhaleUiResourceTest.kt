@@ -96,4 +96,62 @@ class NativeWhaleUiResourceTest {
             whaleUiHttpGetJson("https://resource.invalid/", client)
         }
     }
+
+    @Test
+    fun formStateLruEvictsOldestAndClearsByServerPrefix() {
+        val srv1 = "srv-lru-test-1"
+        val srv2 = "srv-lru-test-2"
+        ai.deepseek.harness.mobile.ui.WhaleUiStateMemory.clearForServer(srv1)
+        ai.deepseek.harness.mobile.ui.WhaleUiStateMemory.clearForServer(srv2)
+        for (i in 0 until 70) {
+            ai.deepseek.harness.mobile.ui.WhaleUiStateMemory.putFormState("$srv1/s1", "item-$i", obj("i" to i))
+        }
+        assertNull(ai.deepseek.harness.mobile.ui.WhaleUiStateMemory.getFormState("$srv1/s1", "item-0"))
+        assertNotNull(ai.deepseek.harness.mobile.ui.WhaleUiStateMemory.getFormState("$srv1/s1", "item-69"))
+        ai.deepseek.harness.mobile.ui.WhaleUiStateMemory.putFormState("$srv2/s1", "keep", obj("k" to 1))
+        ai.deepseek.harness.mobile.ui.WhaleUiStateMemory.clearForServer(srv1)
+        assertNull(ai.deepseek.harness.mobile.ui.WhaleUiStateMemory.getFormState("$srv1/s1", "item-69"))
+        assertNotNull(ai.deepseek.harness.mobile.ui.WhaleUiStateMemory.getFormState("$srv2/s1", "keep"))
+        ai.deepseek.harness.mobile.ui.WhaleUiStateMemory.clearForServer(srv2)
+    }
+
+    @Test
+    fun whaleBundleAllowlistIncludesMapLibreAndBootstrapInjectsInlineFavicon() {
+        assertTrue(ai.deepseek.harness.mobile.ui.ALLOWED_WHALE_BUNDLES.contains("maplibre.js"))
+        assertTrue(ai.deepseek.harness.mobile.ui.ALLOWED_WHALE_BUNDLES.contains("echarts-core.js"))
+        assertFalse(ai.deepseek.harness.mobile.ui.ALLOWED_WHALE_BUNDLES.contains("../secret.js"))
+
+        val injected = ai.deepseek.harness.mobile.ui.injectWhaleUiBootstrap(
+            "<html><head><title>x</title></head><body><script src=\"app.js\"></script></body></html>",
+            "inst-1",
+        )
+        assertTrue(injected.contains("""<link rel="icon" href="data:,">"""))
+        assertTrue(injected.contains("window.name = \"whale-ui:\" + instanceId"))
+    }
+
+    @Suppress("DEPRECATION")
+    @Test
+    fun whaleUiMemoryTrimRespectsLevelsAndScopePrefixCleanup() {
+        val mem = ai.deepseek.harness.mobile.ui.WhaleUiStateMemory
+        mem.viewerHtmlCache["whale-ui/viewer.html"] = "<html></html>"
+        mem.bundleBase64Cache["whale-ui/assets/a.js"] = "YQ=="
+        mem.bundleBase64Cache["whale-ui/assets/b.js"] = "Yg=="
+        mem.bundleBase64Cache["whale-ui/assets/c.js"] = "Yw=="
+        mem.putFormState("srv/1:0/s1", "k1", obj("v" to 1))
+        mem.putFormState("srv/1:1/s1", "k2", obj("v" to 2))
+
+        mem.clearForScopePrefix("srv/1:0/")
+        assertNull(mem.getFormState("srv/1:0/s1", "k1"))
+        assertNotNull(mem.getFormState("srv/1:1/s1", "k2"))
+
+        mem.trimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+        assertEquals(2, mem.bundleBase64Cache.size())
+        assertEquals(1, mem.viewerHtmlCache.size())
+
+        mem.trimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_MODERATE)
+        assertEquals(0, mem.viewerHtmlCache.size())
+        assertEquals(0, mem.bundleBase64Cache.size())
+        assertEquals(0, mem.assetBytesCache.size())
+        mem.clearForScopePrefix("srv/1:1/")
+    }
 }

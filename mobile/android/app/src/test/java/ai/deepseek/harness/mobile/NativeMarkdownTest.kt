@@ -110,7 +110,9 @@ class NativeMarkdownTest {
         assertEquals("dsh-ui", ui[1].language)
         assertEquals("{\"type\":\"Card\"}", ui[1].program)
         assertFalse(ui[1].streaming)
-        assertEquals(listOf("val x = 1\n"), parts.filterIsInstance<NativeMarkdownPart.Code>().map { it.text })
+        val kotlinCode = parts.filterIsInstance<NativeMarkdownPart.Code>().single()
+        assertEquals("val x = 1\n", kotlinCode.text)
+        assertEquals("kotlin", kotlinCode.language)
         assertEquals("前言", parts.filterIsInstance<NativeMarkdownPart.Prose>()
             .flatMap { descendants(it.document) }.filterIsInstance<Paragraph>().joinToString("") { descendants(it).filterIsInstance<Text>().joinToString("") { t -> t.literal } })
     }

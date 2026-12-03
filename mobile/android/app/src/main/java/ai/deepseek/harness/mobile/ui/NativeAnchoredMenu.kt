@@ -22,6 +22,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.paneTitle
@@ -58,6 +59,8 @@ internal fun nativeAnchoredMenuBounds(
     contentSize: IntSize,
     gap: Int,
     margin: Int,
+    allowFlipBelow: Boolean = false,
+    layoutDirection: LayoutDirection = LayoutDirection.Ltr,
 ): IntRect {
     val horizontalMargin = margin.coerceIn(0, ((viewport.width - 1) / 2).coerceAtLeast(0))
     val verticalMargin = margin.coerceIn(0, ((viewport.height - 1) / 2).coerceAtLeast(0))
@@ -67,8 +70,13 @@ internal fun nativeAnchoredMenuBounds(
     val bottom = (viewport.bottom - verticalMargin).coerceAtLeast(top + 1)
     val width = contentSize.width.coerceIn(1, right - left)
     val height = contentSize.height.coerceIn(1, bottom - top)
-    val x = (anchor.right - width).coerceIn(left, right - width)
-    val y = (anchor.top - gap - height).coerceIn(top, bottom - height)
+    val idealX = if (layoutDirection == LayoutDirection.Rtl) anchor.left else anchor.right - width
+    val x = idealX.coerceIn(left, right - width)
+    val aboveSpace = (anchor.top - gap - top).coerceAtLeast(0)
+    val belowSpace = (bottom - (anchor.bottom + gap)).coerceAtLeast(0)
+    val placeBelow = allowFlipBelow && contentSize.height > aboveSpace && belowSpace > aboveSpace
+    val idealY = if (placeBelow) anchor.bottom + gap else anchor.top - gap - height
+    val y = idealY.coerceIn(top, bottom - height)
     return IntRect(x, y, x + width, y + height)
 }
 
@@ -84,16 +92,23 @@ internal fun NativeAnchoredMenu(
     title: String,
     onDismiss: () -> Unit,
     onBack: (() -> Unit)? = null,
+    backLabel: String = "返回",
+    minWidth: Dp = 180.dp,
+    maxWidth: Dp = 320.dp,
+    maxHeight: Dp = 420.dp,
+    allowFlipBelow: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = dsh()
     val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
     val keyboard = LocalSoftwareKeyboardController.current
     var popupImeVisible by remember { mutableStateOf(false) }
     var visibleFrame by remember { mutableStateOf<IntRect?>(null) }
     val gap = with(density) { 8.dp.roundToPx() }
     val margin = with(density) { 12.dp.roundToPx() }
-    val preferredSize = with(density) { IntSize(320.dp.roundToPx(), 420.dp.roundToPx()) }
+    val minWidthPx = with(density) { minWidth.roundToPx() }
+    val preferredSize = with(density) { IntSize(maxWidth.roundToPx(), maxHeight.roundToPx()) }
     Popup(
         popupPositionProvider = MenuWindowOrigin,
         onDismissRequest = { if (popupImeVisible) keyboard?.hide() else if (onBack != null) onBack() else onDismiss() },
@@ -123,7 +138,7 @@ internal fun NativeAnchoredMenu(
                 border = BorderStroke(1.dp, colors.borderL2), shadowElevation = 8.dp) {
                 Column {
                     if (onBack != null) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        NativeIconButton(NativeGlyph.Back, "返回模型", onBack)
+                        NativeIconButton(NativeGlyph.Back, backLabel, onBack)
                         Text(title, Modifier.weight(1f), color = colors.labelSecondary, fontSize = 12.sp, lineHeight = 18.sp,
                             fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -138,10 +153,11 @@ internal fun NativeAnchoredMenu(
             val safeRight = minOf(constraints.maxWidth, viewport.right, frame?.right ?: constraints.maxWidth).coerceAtLeast(safeLeft + 1)
             val safeBottom = minOf(constraints.maxHeight, viewport.bottom, frame?.bottom ?: constraints.maxHeight).coerceAtLeast(safeTop + 1)
             val safeViewport = IntRect(safeLeft, safeTop, safeRight, safeBottom)
-            val maximum = nativeAnchoredMenuBounds(anchor.bounds, safeViewport, preferredSize, gap, margin)
+            val maximum = nativeAnchoredMenuBounds(anchor.bounds, safeViewport, preferredSize, gap, margin, allowFlipBelow, layoutDirection)
+            val resolvedMinW = minWidthPx.coerceIn(1, maximum.width)
             val outside = measurables[0].measure(Constraints.fixed(constraints.maxWidth, constraints.maxHeight))
-            val menu = measurables[1].measure(Constraints(minWidth = maximum.width, maxWidth = maximum.width, maxHeight = maximum.height))
-            val placed = nativeAnchoredMenuBounds(anchor.bounds, safeViewport, IntSize(menu.width, menu.height), gap, margin)
+            val menu = measurables[1].measure(Constraints(minWidth = resolvedMinW, maxWidth = maximum.width, maxHeight = maximum.height))
+            val placed = nativeAnchoredMenuBounds(anchor.bounds, safeViewport, IntSize(menu.width, menu.height), gap, margin, allowFlipBelow, layoutDirection)
             layout(constraints.maxWidth, constraints.maxHeight) {
                 outside.place(0, 0)
                 menu.place(placed.left, placed.top)

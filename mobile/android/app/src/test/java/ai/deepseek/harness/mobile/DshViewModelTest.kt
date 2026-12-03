@@ -54,8 +54,69 @@ class DshViewModelTest {
         val vm=DshViewModel(FakeStore()); vm.route=Route.Scan; vm.openPasteEntry()
         assertEquals(Route.Connect,vm.route); assertTrue(vm.pasteExpanded); assertEquals(1L,vm.pasteFocusRequestId)
     }
+    @Test fun corruptedStorageJsonDoesNotCrashAndForgetComputerCleansDraftsAndCatalogCache() {
+        val store = FakeStore(
+            computersJson = "{not-valid-json",
+            draftsJson = "invalid-drafts",
+            catalogCacheJson = "invalid-cache",
+            recoveryNotice = "安全存储已重置",
+        )
+        val corruptedVm = DshViewModel(store)
+        assertTrue(corruptedVm.computers.isEmpty())
+        assertTrue(corruptedVm.error.contains("安全存储已重置"))
+
+        val saved1 = SavedComputer("c1", "d1", "s1", "k1", "relay1:443", true)
+        val saved2 = SavedComputer("c2", "d2", "s2", "k2", "relay2:443", true)
+        val cleanStore = FakeStore(
+            computersJson = Json.encodeToString(listOf(saved1, saved2)),
+            draftsJson = """{"c1/s1":"draft1","c2/s1":"draft2"}""",
+            catalogCacheJson = """{"c1":{"models":[]},"c2":{"models":[]}}""",
+        )
+        val vm = DshViewModel(cleanStore)
+        vm.forgetComputer("c1")
+        assertEquals(listOf("c2"), vm.computers.map { it.serverId })
+        val remDrafts = Json.parseToJsonElement(cleanStore.draftsJson).objectValue()
+        assertFalse("c1/s1" in remDrafts)
+        assertEquals("draft2", remDrafts.string("c2/s1"))
+        val remCache = Json.parseToJsonElement(cleanStore.catalogCacheJson).objectValue()
+        assertFalse("c1" in remCache)
+        assertTrue("c2" in remCache)
+    }
+    @Test fun malformedLegacyPayloadsDoNotCrashOrOverwriteValidNativeDataAndClearNeedsMigration() {
+        val existing = SavedComputer("c1", "dev", "sec", "key", "relay:443", true, "Existing")
+        val store = FakeStore(
+            webAppUrl = "https://appassets.androidplatform.net/assets/web/index.html",
+            computersJson = Json.encodeToString(listOf(existing)),
+            draftsJson = """{"c1/s1":"keep-native"}""",
+        )
+        val vm = DshViewModel(store)
+        assertTrue(vm.needsLegacyMigration)
+        vm.route = Route.Scan
+
+        // Corrupted outer JSON should still mark migration done cleanly without destroying native data
+        vm.importLegacy("{not-json-at-all")
+        assertTrue(store.nativeMigrationDone)
+        assertFalse(vm.needsLegacyMigration)
+        assertEquals(listOf("c1"), vm.computers.map { it.serverId })
+
+        // Mixed valid/invalid computer items and invalid nested drafts string
+        val partialComputers = obj(
+            "bad" to obj("deviceId" to "only-id"),
+            "c2" to obj("deviceId" to "d2", "deviceSecret" to "s2", "daemonPublicKeyB64" to "k2", "relayEndpoint" to "relay2:443", "useTls" to false),
+        ).toString()
+        val partialDrafts = obj(
+            "bad-draft-entry" to "not-json-object",
+            "c1" to obj("s1" to "stale-old", "s2" to "migrated-s2").toString(),
+        )
+        vm.importLegacy(obj("computers" to partialComputers, "drafts" to partialDrafts).toString())
+        assertEquals(setOf("c1", "c2"), vm.computers.map { it.serverId }.toSet())
+        val drafts = Json.parseToJsonElement(store.draftsJson).objectValue()
+        assertEquals("keep-native", drafts.string("c1/s1"))
+        assertEquals("migrated-s2", drafts.string("c1/s2"))
+    }
     private class FakeStore(
         override var webAppUrl:String="",override var scheme:String="system",override var computersJson:String="[]",
-        override var draftsJson:String="{}",override var catalogCacheJson:String="{}",override var selectedComputer:String="",override var nativeMigrationDone:Boolean=false
+        override var draftsJson:String="{}",override var catalogCacheJson:String="{}",override var selectedComputer:String="",override var nativeMigrationDone:Boolean=false,
+        override val recoveryNotice:String=""
     ):DeviceStore { var legacyClearCalls=0; override fun clearLegacyHttpCredentials() {legacyClearCalls++} }
 }

@@ -31,11 +31,11 @@
 
 ## Android
 
-工程在 `mobile/android/`（包名 `ai.deepseek.harness.mobile`，minSdk 26，compileSdk/targetSdk 36）。当前版本与候选状态见[手机远程模块](../docs/handbook/modules/mobile-remote.md#架构要点)，构建和发布工具统一读取 `app/build.gradle.kts` 的版本。CameraX 扫码、粘贴与系统 VIEW handoff 解析同一条 offer v2 URL；页面地址仅用于识别配对链接，通信直接连接 offer 的中继。
+工程在 `mobile/android/`（包名 `ai.deepseek.harness.mobile`，minSdk 26，compileSdk/targetSdk 36，当前候选 `0.3.17` / `versionCode 6`）。当前版本与候选状态见[手机远程模块](../docs/handbook/modules/mobile-remote.md#架构要点)，构建和发布工具统一读取 `app/build.gradle.kts` 的版本。CameraX 扫码、粘贴与系统 VIEW handoff 解析同一条 offer v2 URL；也可在入口登录 Wisle 账号直连云端 Workspace Gateway。
 
-Kotlin `protocol` 模块以 OkHttp WebSocket、TweetNaCl Java 的 Curve25519 / XSalsa20-Poly1305、HMAC-SHA256 实现现有桌面 wire 协议，校验消息认证、salt 和单调序号。首次配对保存设备凭据，后续连接用新挑战证明，不重放一次性 token。凭据与文字草稿使用 Android 加密存储，草稿按电脑/会话隔离；图片附件在进程内按同样归属保留。
+Kotlin `protocol` 模块以 OkHttp WebSocket、TweetNaCl Java 的 Curve25519 / XSalsa20-Poly1305、HMAC-SHA256 实现现有桌面 wire 协议与云端网关，校验消息认证、salt、序号与非本地环境 HTTPS/WSS 约束；`AndroidWebRtcPeerFactory` 串行化 JNI 生命周期并用单帧上限与 DataChannel 水位防抖保障直连稳定。首次配对保存设备凭据，后续连接用新挑战证明，不重放一次性 token；凭据 KeyStore 损坏时自动重置并通知。
 
-Android 主界面固定竖屏。Compose 提供会话列表、分页历史、运行中的回复更新、原生 Markdown、工具详情、审批、发送/停止、模型/思考、权限与斜杠命令，以及目录浏览/创建、工作区和会话管理、搜索、Git 与外观设置。子智能体历史携带直接父会话地址，只读打开；普通 Fork 保持可编辑。历史图片逐项读取，单张失败显示独立原因，其余图片继续显示；在途读取和结果缓存只属于当前打开会话，切换时释放。Files / Diff / MCP / 技能保留与 Web 相同的未接入说明。系统相册/相机通过受控 URI 返回附件；IME 返回先收键盘，已连接的前台恢复同步目录与历史并保留任务页，成功连接后的网络中断用保存凭据自动重连。同一电脑、同一会话恢复时保留新建、设置、目录浏览和搜索面板及输入，离线或同步中禁止远端提交，恢复后由用户继续操作；切电脑、重新配对或离开会重置这些任务的归属。Git 审阅在断线时关闭，未完成的写操作不会自动重放。
+Android 主界面固定竖屏。Compose 提供全屏 Edge-to-Edge 与自适应图标、统一顶部 `NativeToast`、可分组折叠抽屉（隐藏子智能体主列表并在父会话展示计数徽章）、Markdown 缓存与删除线/任务列表渲染、Scheme 03 分组模型选择与内联思考档位、按需 `agentPreset.list` 与 `subagent.list`、虚拟化 Git 操作及一键跳 Diff、Files 面包屑/行号/一键复制及路径插入聊天，以及完整的 MCP/技能/插件/电脑设置与 DeepSeek 账户管理。APK 构建包含 `:app:verifyWhaleUiAssets` 门禁，确保 Whale UI 离线渲染资源随包同步打入。
 
 原生 Markdown 支持表格、单/双美元数学公式，表格与代码块分别水平滚动，正文自然换行；保持明暗主题和文字选择。侧栏话题比目录轻缩进，固定状态槽显示运行转圈或审批提醒，底部有独立「设置」入口。完整设置提供搜索、电脑配对/切换/移除、外观和消息字号、思考过程与工具详情、Enter 发送、运行中排队或发送到当前回复、当前会话模型/权限/Plan、归档和会话 token 用量。阅读与发送偏好仅存手机；模型选择显式不修改电脑默认模型。待发队列有数据才展示，可编辑非空纯文本、移除，或在当前回复进行时转入；含附件不允许只编辑文字，失败不先清空本地列表。
 

@@ -49,5 +49,14 @@ class NativeAnchoredMenuTest {
         assertTrue(menu.right <= viewport.right && menu.bottom <= viewport.bottom)
         val topTrigger = nativeAnchoredMenuBounds(IntRect(16, 40, 64, 88), IntRect(0, 24, 320, 320), IntSize(280, 180), 8, 12)
         assertEquals(IntRect(12, 36, 292, 216), topTrigger)
+        val flippedBelow = nativeAnchoredMenuBounds(
+            anchor = IntRect(16, 40, 64, 88),
+            viewport = IntRect(0, 24, 320, 420),
+            contentSize = IntSize(220, 180),
+            gap = 8,
+            margin = 12,
+            allowFlipBelow = true,
+        )
+        assertEquals(IntRect(12, 96, 232, 276), flippedBelow)
     }
 }

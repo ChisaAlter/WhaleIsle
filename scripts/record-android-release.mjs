@@ -16,6 +16,11 @@ export function validateAndroidManifest(manifest, { version, versionCode }) {
   assert.doesNotMatch(manifest, /android:debuggable[^\n]*(?:0xffffffff|true)/)
 }
 
+export function validateAndroidApkAssets(assetList) {
+  assert.match(assetList, /^assets\/whale-ui\/viewer\.html$/m, 'APK must bundle Whale UI viewer.html')
+  assert.match(assetList, /^assets\/whale-ui\/assets\/echarts-core\.js$/m, 'APK must bundle Whale UI echarts-core.js')
+}
+
 async function recordAndroidRelease() {
   const directory = 'dist/android'
   const { version, versionCode, apkName: name } = await readAndroidVersion()
@@ -29,6 +34,8 @@ async function recordAndroidRelease() {
   // xmltree reads the binary manifest directly without resolving framework icons.
   const manifest = execFileSync(join(tools, 'aapt'), ['dump', 'xmltree', file, 'AndroidManifest.xml'], { encoding: 'utf8' })
   validateAndroidManifest(manifest, { version, versionCode })
+  const apkAssets = execFileSync(join(tools, 'aapt'), ['list', file], { encoding: 'utf8' })
+  validateAndroidApkAssets(apkAssets)
   const smoke = JSON.parse(await readFile(join(directory, 'smoke/smoke.json'), 'utf8'))
   assert.equal(smoke.ok, true, 'Emulator check must pass before publication')
   const lint = await readFile('mobile/android/app/build/reports/lint-results-release.xml', 'utf8')

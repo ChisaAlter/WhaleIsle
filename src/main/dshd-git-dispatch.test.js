@@ -84,3 +84,66 @@ test('dispatchGitTunnel maps stacked commit payload onto gitCommit', async () =>
     options: { featureBranch: 'feat' },
   });
 });
+
+test('git-generate-change-request-draft is allowed and never triggers gh PR creation', async () => {
+  assert.equal(isAllowedGitAction('git-generate-change-request-draft'), true);
+  assert.ok(GIT_TUNNEL_ACTIONS.has('git-generate-change-request-draft'));
+  let draftCalls = 0;
+  let createCalls = 0;
+  const git = {
+    gitGenerateChangeRequestDraft: async (cwd) => {
+      draftCalls += 1;
+      return { ok: true, title: 'feat: draft only', body: 'generated from diff', cwd };
+    },
+    gitCreateChangeRequest: async () => {
+      createCalls += 1;
+      return { ok: true };
+    },
+  };
+  const result = await dispatchGitTunnel({
+    action: 'git-generate-change-request-draft',
+    cwd: 'C:\\proj',
+    payload: { input: { generateOnly: true } },
+    git,
+  });
+  assert.equal(draftCalls, 1);
+  assert.equal(createCalls, 0);
+  assert.deepEqual(result, { ok: true, title: 'feat: draft only', body: 'generated from diff', cwd: 'C:\\proj' });
+});
+
+test('gitGenerateChangeRequestDraft reads local git commits without running gh pr create', async () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { execFileSync } = require('node:child_process');
+  const { createWorkspaceAuthority } = require('./workspace-authority');
+  const { gitGenerateChangeRequestDraft, gitCreateChangeRequest, setWorkspaceAuthority } = require('./git');
+  const repoDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wisle-git-draft-test-'));
+  setWorkspaceAuthority(createWorkspaceAuthority({ workspace: repoDir }));
+  try {
+    const run = (...args) => execFileSync('git', args, { cwd: repoDir, encoding: 'utf8' });
+    run('init');
+    run('config', 'user.email', 'test@example.com');
+    run('config', 'user.name', 'Test User');
+    fs.writeFileSync(path.join(repoDir, 'README.md'), 'init\n');
+    run('add', 'README.md');
+    run('commit', '-m', 'chore: initial commit');
+    run('checkout', '-b', 'feat/draft-preview');
+    fs.writeFileSync(path.join(repoDir, 'feature.txt'), 'draft body\n');
+    run('add', 'feature.txt');
+    run('commit', '-m', 'feat: add preview draft');
+
+    const draft = await gitGenerateChangeRequestDraft(repoDir);
+    assert.equal(draft.ok, true, JSON.stringify(draft));
+    assert.ok(typeof draft.title === 'string' && draft.title.length > 0);
+    assert.ok(typeof draft.body === 'string');
+
+    const viaGuard = await gitCreateChangeRequest(repoDir, { generateOnly: true });
+    assert.equal(viaGuard.ok, true);
+    assert.equal(viaGuard.title, draft.title);
+    assert.equal(viaGuard.body, draft.body);
+  } finally {
+    setWorkspaceAuthority(null);
+    fs.rmSync(repoDir, { recursive: true, force: true });
+  }
+});

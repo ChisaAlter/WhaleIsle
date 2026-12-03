@@ -786,4 +786,258 @@ class AdaptiveUpgradeTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun oversizedFrameFailsLocallyWithoutFatalDisconnectAndBackpressureDeliversCleanly() = runBlocking {
+        val hostCrypto = MockHostCrypto()
+        val clientCrypto = RelayCrypto(hostCrypto.publicKeyB64)
+        hostCrypto.attachClient(clientCrypto.publicKeyB64)
+
+        val peerFactory = FakeWebRtcPeerFactory()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val offerDef = CompletableDeferred<JsonObject>()
+        val fatalErrors = CopyOnWriteArrayList<Throwable>()
+        val modeDef = CompletableDeferred<TransportMode>()
+        val echoedDef = CompletableDeferred<Int>()
+        val hostChunkDecoder = RtcChunkDecoder()
+        lateinit var ctrl: AdaptiveUpgradeController
+        var bufferedReads = 0
+
+        ctrl = AdaptiveUpgradeController(
+            scope = scope,
+            crypto = clientCrypto,
+            peerFactory = peerFactory,
+            iceServers = listOf(IceServerConfig(listOf("turn:t.example:3478?transport=udp", "stun:s.example:3478", "turn:t.example:3478?transport=tcp"))),
+            sendRelayEncrypted = { b64 ->
+                val (_, plain) = hostCrypto.decryptBase64(b64)
+                val frame = Json.parseToJsonElement(plain).objectValue()
+                if (frame.string("type") == "rtc_upgrade_offer") offerDef.complete(frame)
+                true
+            },
+            closeDrainedRelay = { _, _ -> },
+            onDecryptedPlaintext = { plain ->
+                val frame = Json.parseToJsonElement(plain).objectValue()
+                if (frame.string("type").startsWith("rtc_upgrade_")) ctrl.onSignalingFrame(frame)
+            },
+            onModeChanged = { modeDef.complete(it) },
+            onFatalError = { fatalErrors.add(it) },
+            keepaliveIntervalMs = 0L,
+            disconnectedGraceMs = 0L,
+        )
+
+        try {
+            ctrl.startUpgrade()
+            val offer = withTimeout(3_000) { offerDef.await() }
+            val attemptId = offer.string("attemptId")
+            val pc = withTimeout(3_000) { peerFactory.firstConnection.await() }
+            assertEquals(
+                listOf("stun:s.example:3478", "turn:t.example:3478?transport=tcp", "turn:t.example:3478?transport=udp"),
+                pc.iceServers.first().urls,
+            )
+
+            val dc = object : WebRtcDataChannel {
+                override val label = "dsh"
+                @Volatile var obs: WebRtcDataChannelObserver? = null
+                override fun setObserver(observer: WebRtcDataChannelObserver?) { obs = observer }
+                override fun bufferedAmount(): Long = if (bufferedReads++ < 2) RTC_DC_BUFFERED_HIGH_WATER_BYTES + 1L else 0L
+                override fun send(bytes: ByteArray): Boolean {
+                    val merged = hostChunkDecoder.feed(bytes) ?: return true
+                    val dshu = DshuFrameCodec.decode(merged)
+                    val (_, plain) = hostCrypto.decryptRaw(dshu.bundle)
+                    val msg = Json.parseToJsonElement(plain).objectValue()
+                    echoedDef.complete(msg.string("payload").length)
+                    return true
+                }
+                override fun close() {}
+            }
+            val (_, answerB64) = hostCrypto.encryptBase64WithSeq(
+                obj(
+                    "type" to "rtc_upgrade_answer",
+                    "attemptId" to attemptId,
+                    "sdp" to "v=0\r\ns=answer\r\n",
+                    "iceServers" to listOf(
+                        obj("urls" to "turn:t2.example:3478"),
+                        obj("urls" to "stun:s2.example:3478"),
+                    ),
+                ).toString(),
+            )
+            ctrl.onRelayEncryptedFrame(answerB64)
+            withTimeout(3_000) { pc.remoteDescriptionSet.await() }
+            assertEquals(listOf("stun:s2.example:3478", "turn:t2.example:3478"), ctrl.answerIceServers.flatMap { it.urls })
+
+            // Activate using the fake DC created by pc
+            val realDc = withTimeout(3_000) { pc.channelCreated.await() }
+            realDc.simulateOpen()
+            val hostEndSeq = hostCrypto.sendSeq
+            val (_, activatedB64) = hostCrypto.encryptBase64WithSeq(
+                obj("type" to "rtc_upgrade_activated", "attemptId" to attemptId, "mode" to "p2p", "hostPreviousLegEndSeq" to hostEndSeq).toString(),
+            )
+            ctrl.onRelayEncryptedFrame(activatedB64)
+            assertEquals(TransportMode.P2P, withTimeout(3_000) { modeDef.await() })
+
+            // Oversized > 4MiB frame must throw locally WITHOUT killing the active session!
+            val tooLarge = "X".repeat(RTC_MAX_APP_FRAME_BYTES + 64)
+            var thrown: IllegalArgumentException? = null
+            try {
+                ctrl.sendAppFrame(obj("type" to "too_big", "payload" to tooLarge))
+            } catch (e: IllegalArgumentException) {
+                thrown = e
+            }
+            assertNotNull(thrown)
+            assertTrue(fatalErrors.isEmpty())
+            assertEquals(AdaptiveUpgradeController.State.ACTIVE, ctrl.state)
+
+            // Replace DC with backpressure-reporting DC via reflection on dataChannel field for backpressure verification
+            val dcField = AdaptiveUpgradeController::class.java.getDeclaredField("dataChannel").apply { isAccessible = true }
+            dcField.set(ctrl, dc)
+            ctrl.sendAppFrame(obj("type" to "ok", "payload" to "hello"))
+            assertEquals(5, withTimeout(3_000) { echoedDef.await() })
+            assertTrue(bufferedReads >= 3)
+            assertTrue(fatalErrors.isEmpty())
+        } finally {
+            ctrl.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun activatingDcCloseNotifiesHostAndLateActivatedAfterFallbackSendsAbort() = runBlocking {
+        val hostCrypto = MockHostCrypto()
+        val clientCrypto = RelayCrypto(hostCrypto.publicKeyB64)
+        hostCrypto.attachClient(clientCrypto.publicKeyB64)
+        val peerFactory = FakeWebRtcPeerFactory()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sentAbortReasons = CopyOnWriteArrayList<String>()
+        val offerDef = CompletableDeferred<JsonObject>()
+        var fatalCalled = false
+        lateinit var ctrl: AdaptiveUpgradeController
+
+        ctrl = AdaptiveUpgradeController(
+            scope = scope,
+            crypto = clientCrypto,
+            peerFactory = peerFactory,
+            iceServers = emptyList(),
+            fallbackToDefaultStun = false,
+            sendRelayEncrypted = { b64 ->
+                val (_, plain) = hostCrypto.decryptBase64(b64)
+                val frame = Json.parseToJsonElement(plain).objectValue()
+                when (frame.string("type")) {
+                    "rtc_upgrade_offer" -> offerDef.complete(frame)
+                    "rtc_upgrade_abort" -> sentAbortReasons.add(frame.string("reason"))
+                }
+                true
+            },
+            closeDrainedRelay = { _, _ -> },
+            onDecryptedPlaintext = { plain ->
+                val frame = Json.parseToJsonElement(plain).objectValue()
+                if (frame.string("type").startsWith("rtc_upgrade_")) ctrl.onSignalingFrame(frame)
+            },
+            onModeChanged = { throw AssertionError("Should not switch mode after fallback") },
+            onFatalError = { fatalCalled = true },
+            keepaliveIntervalMs = 0L,
+            disconnectedGraceMs = 0L,
+        )
+
+        try {
+            ctrl.startUpgrade()
+            val offer = withTimeout(3_000) { offerDef.await() }
+            val attemptId = offer.string("attemptId")
+            val pc = withTimeout(3_000) { peerFactory.firstConnection.await() }
+            val dc = withTimeout(3_000) { pc.channelCreated.await() }
+
+            dc.simulateOpen()
+            assertEquals(AdaptiveUpgradeController.State.ACTIVATING, ctrl.state)
+
+            // Closing DC while ACTIVATING must send rtc_upgrade_abort to Host!
+            dc.simulateClose()
+            assertEquals(AdaptiveUpgradeController.State.FALLBACK, ctrl.state)
+            assertTrue(sentAbortReasons.contains("dc_closed_before_active"))
+
+            // Late rtc_upgrade_activated arriving after FALLBACK must reply with rtc_upgrade_abort(already_fell_back)!
+            val (_, activatedB64) = hostCrypto.encryptBase64WithSeq(
+                obj("type" to "rtc_upgrade_activated", "attemptId" to attemptId, "mode" to "p2p", "hostPreviousLegEndSeq" to hostCrypto.sendSeq).toString(),
+            )
+            ctrl.onRelayEncryptedFrame(activatedB64)
+            assertTrue(sentAbortReasons.contains("already_fell_back"))
+            assertFalse(fatalCalled)
+        } finally {
+            ctrl.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun activeKeepaliveTimeoutAndDisconnectedGraceWorkCorrectly() = runBlocking {
+        val hostCrypto = MockHostCrypto()
+        val clientCrypto = RelayCrypto(hostCrypto.publicKeyB64)
+        hostCrypto.attachClient(clientCrypto.publicKeyB64)
+        val peerFactory = FakeWebRtcPeerFactory()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val offerDef = CompletableDeferred<JsonObject>()
+        val modeDef = CompletableDeferred<TransportMode>()
+        val pingDef = CompletableDeferred<JsonObject>()
+        val fatalDef = CompletableDeferred<Throwable>()
+        val hostChunkDecoder = RtcChunkDecoder()
+        lateinit var ctrl: AdaptiveUpgradeController
+
+        ctrl = AdaptiveUpgradeController(
+            scope = scope,
+            crypto = clientCrypto,
+            peerFactory = peerFactory,
+            iceServers = emptyList(),
+            fallbackToDefaultStun = false,
+            sendRelayEncrypted = { b64 ->
+                val (_, plain) = hostCrypto.decryptBase64(b64)
+                val frame = Json.parseToJsonElement(plain).objectValue()
+                if (frame.string("type") == "rtc_upgrade_offer") offerDef.complete(frame)
+                true
+            },
+            closeDrainedRelay = { _, _ -> },
+            onDecryptedPlaintext = { plain ->
+                val frame = Json.parseToJsonElement(plain).objectValue()
+                if (frame.string("type").startsWith("rtc_upgrade_")) ctrl.onSignalingFrame(frame)
+            },
+            onModeChanged = { modeDef.complete(it) },
+            onFatalError = { fatalDef.complete(it) },
+            keepaliveIntervalMs = 80L,
+            keepaliveTimeoutMs = 120L,
+            disconnectedGraceMs = 200L,
+        )
+
+        try {
+            ctrl.startUpgrade()
+            val offer = withTimeout(3_000) { offerDef.await() }
+            val attemptId = offer.string("attemptId")
+            val pc = withTimeout(3_000) { peerFactory.firstConnection.await() }
+            val dc = withTimeout(3_000) { pc.channelCreated.await() }
+            dc.onSendHook = hook@{ bytes ->
+                val merged = hostChunkDecoder.feed(bytes) ?: return@hook
+                val dshu = DshuFrameCodec.decode(merged)
+                val (_, plain) = hostCrypto.decryptRaw(dshu.bundle)
+                val wire = Json.parseToJsonElement(plain).objectValue()
+                val msg = wire["message"].objectValue()
+                if (msg.string("type") == "ping") pingDef.complete(msg)
+            }
+            dc.simulateOpen()
+            val (_, activatedB64) = hostCrypto.encryptBase64WithSeq(
+                obj("type" to "rtc_upgrade_activated", "attemptId" to attemptId, "mode" to "p2p", "hostPreviousLegEndSeq" to hostCrypto.sendSeq).toString(),
+            )
+            ctrl.onRelayEncryptedFrame(activatedB64)
+            assertEquals(TransportMode.P2P, withTimeout(3_000) { modeDef.await() })
+
+            // Brief DISCONNECTED -> CONNECTED recovery must cancel disconnect grace!
+            pc.observer.onConnectionStateChange(WebRtcConnectionState.DISCONNECTED)
+            delay(40)
+            pc.observer.onConnectionStateChange(WebRtcConnectionState.CONNECTED)
+
+            // Wait for keepalive ping and do NOT answer with pong -> must trigger onFatalError
+            val ping = withTimeout(2_000) { pingDef.await() }
+            assertEquals("ping", ping.string("type"))
+            val timeoutErr = withTimeout(2_000) { fatalDef.await() }
+            assertTrue(timeoutErr.message?.contains("超时断开") == true)
+        } finally {
+            ctrl.close()
+            scope.cancel()
+        }
+    }
 }
