@@ -4,16 +4,18 @@
 
 ## 开发检查
 
-[Development CI](../../../.github/workflows/test.yml) 在 PR 和 main 推送时运行。路径选择位于 `scripts/ci-scope.mjs`，只有产品、工具、上游、窗口四个固定分组，没有候选验收计划。
+[Development CI](../../../.github/workflows/test.yml) 在 PR 和 main 推送时运行。路径选择位于 `scripts/ci-scope.mjs`，按六个固定分组（`product`、`harness`、`vendor_plugins`、`whale_web`、`tools`、`motion`）与 `release` 输出控制各作业开关，不生成候选验收计划。除 Markdown 文档与 `*.test.(js|mjs)` 之外的 `.github/actions/`（含 [setup-whale](../../../.github/actions/setup-whale/action.yml)）改动会触发 `product`、`tools`、`harness` 与 `whale_web`。
 
 - 纯文档与规则说明不启动产品构建。
-- Windows 产品检查构建官方 profile，执行桌面回归，生成 NSIS 安装包并启动 unpacked 应用。后者证明分发树能启动，不冒充已经验证所有安装和升级场景。
-- 上游和窗口检查仅在相应改动时执行。
+- `windows` 作业在 `product=true` 时运行。它在 `npm ci` 之前先运行 `node --test src/shared/harness-css-invalidation.test.js` 提前拦截选择器失效退化，随后构建官方 profile、执行 `npm test`、运行 `Maturity eval harness`、按影响执行 `check-skip-compose-contract.js`、`check-built-shell.mjs` 与 `run-window-motion-qa.mjs`，再生成 NSIS 安装包并执行 `smoke:packaged` 启动 unpacked 应用。后者证明分发树能启动，不冒充已经验证所有安装和升级场景。`npm test` 仍保留完整桌面行为覆盖。
+- `windows-harness` 作业在 `harness=true` 时于独立 `windows-latest` 运行器上与 `windows` 并行执行。它透传 `is-release` 与 `harness-changed` 以保持缓存隔离，先执行 `setup:harness` 与 `prepare:whale-ui` 准备官方 profile 与 Whale UI 宿主产物，再运行 `vendor/deepseek-harness` 的四组套件（`test:gui`、Core behavior 套件、`headless.snapshot.ts` 的 `replays malformed-tool-call-retry`、Hardening & maturity 套件）。
+- `web` 作业在 `whale_web=true` 时运行。它在 `npm run setup:harness` 之后、安装 Playwright Chromium 之前先运行 `packages/client/ui-theme/tests/corner-shape-styles.client.spec.ts` 静态拦截圆角样式回归，随后执行 `run-whale-big-fish-qa.mjs` 与 web e2e 套件，不削减 `windows-harness` 中 `test:gui` 的完整覆盖。
+- 手动运行（`workflow_dispatch`）会开启全部六个分组；`main` 推送且 `package.json` 版本号变化时置 `release=true`，强制开启 `harness`、`whale_web` 与 `motion` 并触发 `macos` 打包，同时按 `is-release` 关闭 `dsh-stages` 缓存恢复。普通推送下 `vendor_plugins` 和 `motion` 仅在相应改动时触发对应检查。
 - 工具测试独立运行，不混入 `npm test`。
 - [Flaky test detection](../../../.github/workflows/flaky.yml) 每周一 03:23 UTC 或手动在 Windows、Linux、macOS 上各运行三轮完整桌面行为测试。Job summary 分开列出间歇失败与持续失败，JUnit 原始结果保留 14 天；任一轮失败都会让检测失败，应修复根因，不以重试转绿。
 - 版本号变化的 main 推送会同时构建 macOS 安装包，Release 把它和 Windows 安装包一起发布；Mac 构建失败时整次 CI 失败，这个版本不会发布。其他时候需要 macOS 包，手动运行 Development CI 并勾选 `include_macos`。
 - `Release macOS single-file diagnosis` 的手动运行负责 Mac 打包与真实包内窗口验收。普通运行检查当前 ref；显式填写 `source_tag` 时检出该不可变产品标签，只覆盖两项已记录哈希的客户端构建工具，并输出产品提交与构建工具提交的来源记录。工作流本身不发布；新版本仍使用同次 main Development CI 原始附件，既有版本的 Mac 补发使用下述独立入口。
-- 汇总检查名为 `CI`，失败或取消不会变成通过。main 的 GitHub 分支保护要求经 PR 合并，并要求 GitHub Actions 的 `CI` 检查通过；管理员同样受保护，禁止强推与删除。不强制第二位审查者批准，合并仍由用户决定。保护设置不要求分支必须追上最新 main，避免仅因无关合并重复构建。
+- 汇总检查名为 `CI`（`result` 作业），要求所有前置作业（含 `windows-harness`）结果为 `success` 或 `skipped`，失败或取消不会变成通过。main 的 GitHub 分支保护要求经 PR 合并，并要求 GitHub Actions 的 `CI` 检查通过；管理员同样受保护，禁止强推与删除。不强制第二位审查者批准，合并仍由用户决定。保护设置不要求分支必须追上最新 main，避免仅因无关合并重复构建。
 
 安装或升级行为发生变化时，在开发阶段验证相应实际操作，并在 PR 说明结果。没有固定的每版人工验收全表。
 
