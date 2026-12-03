@@ -24,6 +24,12 @@ test('desktop CI scheduling changes run Windows and tools without rebuilding the
     { product: true, harness: false, vendor_plugins: false, whale_web: false, tools: true, motion: false })
   assert.equal(selectChecks(['.github/workflows/test.yml', 'vendor/deepseek-harness/apps/web/src/index.ts']).harness, true)
 })
+test('setup-whale composite action edits run product, tools, harness, and whale_web while its README stays ignored', () => {
+  assert.deepEqual(selectChecks(['.github/actions/setup-whale/action.yml']),
+    { product: true, harness: true, vendor_plugins: false, whale_web: true, tools: true, motion: false })
+  assert.deepEqual(selectChecks(['.github/actions/setup-whale/README.md']),
+    { product: false, harness: false, vendor_plugins: false, whale_web: false, tools: false, motion: false })
+})
 test('relocated ACP source and tests retain plugin checks while its docs stay lightweight', () => {
   for (const file of ['dsh-acp/lib/index.js', 'dsh-acp/tests/plugin.test.mjs']) {
     assert.deepEqual(selectChecks([file]), { product: true, harness: false, vendor_plugins: true, whale_web: false, tools: false, motion: false })

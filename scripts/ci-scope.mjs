@@ -29,6 +29,25 @@ const generatedWatch = (() => {
 })()
 
 /** @typedef {{ product: boolean, harness: boolean, vendor_plugins: boolean, whale_web: boolean, tools: boolean, motion: boolean }} CiScope */
+/** @typedef {keyof CiScope} ScopeKey */
+
+const CI_INFRA_RE = /^\.github\/(?:workflows|actions)\//
+const PACKAGE_MANIFEST_RE = /^package(-lock)?\.json$/
+
+/** @param {string} path */
+function isDeepseekHarnessPath(path) {
+  return path.startsWith('vendor/deepseek-harness/')
+}
+
+/** @param {string} path */
+function isVendorPluginPath(path) {
+  return /^(vendor\/(?!deepseek-harness\/)[^/]+|dsh-acp)\//.test(path)
+}
+
+/** @param {string} path */
+function isDshWhalePath(path) {
+  return path.startsWith('vendor/dsh-whale/')
+}
 
 /** @param {string} path */
 function isIgnoredDocPath(path) {
@@ -39,9 +58,26 @@ function isIgnoredDocPath(path) {
 }
 
 /** @param {string} path */
+function isTypecheckSourcePath(path) {
+  return /^tsconfig\.check(\.(dom|launcher|pet))?\.json$/.test(path) ||
+    (/^(src\/(shared|preload|main|main-launcher|host|launcher|renderer)\/|mobile\/web\/)/.test(path) && !/\.test\.(js|mjs|cjs)$/.test(path))
+}
+
+/** @param {string} path */
+function isToolOnlyInfraPath(path) {
+  return /^\.github\/workflows\/(?:magpie-)?cnb-mirror\.yml$/.test(path) ||
+    /^scripts\/(verify-md-links\.mjs|check-regression-guards\.mjs|lib\/(?:gate|cnb-client)\.mjs|publish-release\.mjs|publish-macos-supplement\.mjs|sync-cnb\.mjs|sync-magpie-cnb\.mjs|release-download\.mjs|ci-scope\.mjs)$/.test(path)
+}
+
+/** @param {string} path */
+function isGeneratedWatchPath(path) {
+  return generatedWatch.some((watch) => path === watch || path.startsWith(watch + '/'))
+}
+
+/** @param {string} path */
 function isHarnessTrigger(path) {
-  return /^vendor\/deepseek-harness\//.test(path) ||
-    /^vendor\/harness-upstream\.json$/.test(path) ||
+  return isDeepseekHarnessPath(path) ||
+    path === 'vendor/harness-upstream.json' ||
     /^src\/shared\/harness-(?:desktop-forks.*|upstream\.js)$/.test(path) ||
     /^scripts\/(?:setup-harness\.js|sync-upstream\.js|check-skip-compose-contract\.js|check-built-shell\.mjs)$/.test(path) ||
     /^(?:\.nvmrc|\.github\/actions\/)/.test(path)
@@ -53,49 +89,67 @@ function isHarnessTrigger(path) {
  */
 function classifyTestPath(path, scope) {
   if (!path.startsWith('scripts/')) scope.product = true
-  if (/^vendor\/deepseek-harness\//.test(path)) { scope.harness = true; scope.whale_web = true }
-  if (/^(vendor\/(?!deepseek-harness\/)[^/]+|dsh-acp)\//.test(path)) scope.vendor_plugins = true
-  if (/^vendor\/dsh-whale\//.test(path)) scope.whale_web = true
+  if (isDeepseekHarnessPath(path)) { scope.harness = true; scope.whale_web = true }
+  if (isVendorPluginPath(path)) scope.vendor_plugins = true
+  if (isDshWhalePath(path)) scope.whale_web = true
 }
 
 /** @param {string} path */
 function isMotionPath(path) {
   return /^src\/main\/(native-window-motion|window-|index\.js|chrome-theme|shell-silhouette)/.test(path) ||
-    /^src\/native\//.test(path) ||
-    /^scripts\/build-window-acrylic\.cjs$/.test(path) ||
-    /^(package(-lock)?\.json|vendor\/deepseek-harness\/)/.test(path)
+    path.startsWith('src/native/') ||
+    path === 'scripts/build-window-acrylic.cjs' ||
+    PACKAGE_MANIFEST_RE.test(path) ||
+    isDeepseekHarnessPath(path)
 }
+
+/** @type {readonly { scopes: readonly ScopeKey[], test: (path: string) => boolean }[]} */
+const SCOPE_RULES = [
+  {
+    scopes: ['product'],
+    test: (path) => /^(src\/|mobile\/|dsh-acp\/|assets\/|build\/)/.test(path) ||
+      /^(pnpm(-lock\.yaml|-workspace\.yaml)|\.npmrc|electron-builder.*\.yml)$/.test(path),
+  },
+  {
+    // Vendor content changes can tamper with checked-in artifacts; the tools
+    // job runs check-vendor-provenance so those edits still gate.
+    scopes: ['product', 'tools'],
+    test: (path) => /^(eslint\.config\.mjs|eslint-suppressions\.json|\.nvmrc)$/.test(path) ||
+      CI_INFRA_RE.test(path) ||
+      path.startsWith('scripts/') ||
+      path.startsWith('vendor/'),
+  },
+  {
+    scopes: ['product', 'tools', 'motion'],
+    test: (path) => PACKAGE_MANIFEST_RE.test(path),
+  },
+  { scopes: ['harness'], test: isHarnessTrigger },
+  { scopes: ['vendor_plugins'], test: isVendorPluginPath },
+  {
+    scopes: ['whale_web'],
+    test: (path) => isDshWhalePath(path) ||
+      /^scripts\/(?:build-dsh-whale-client|run-whale-big-fish-qa)\.mjs$/.test(path),
+  },
+  { scopes: ['tools'], test: isGeneratedWatchPath },
+  { scopes: ['motion'], test: isMotionPath },
+]
 
 /**
  * @param {string} path
  * @param {CiScope} scope
  */
 function classifyPath(path, scope) {
-  if (path.startsWith('scripts/')) scope.tools = true
   // #437/#438: checkJs covers all own JS — shared/preload/main directly;
   // main-launcher/host/launcher/renderer, mobile/web, scripts and own vendor
   // plugins via the tsconfig.check* programs (test files excluded). A
   // source edit in any of them still has to run the tools job's typecheck.
-  if (/^tsconfig\.check(\.(dom|launcher|pet))?\.json$/.test(path) ||
-      (/^(src\/(shared|preload|main|main-launcher|host|launcher|renderer)\/|mobile\/web\/)/.test(path) && !/\.test\.(js|mjs|cjs)$/.test(path))) {
-    scope.tools = true
-  }
-  if (/^(eslint\.config\.mjs|eslint-suppressions\.json)$/.test(path)) { scope.product = true; scope.tools = true }
-  if (/^\.github\/workflows\/(?:magpie-)?cnb-mirror\.yml$/.test(path)) { scope.tools = true; return }
-  if (/^scripts\/(verify-md-links\.mjs|check-regression-guards\.mjs|lib\/(?:gate|cnb-client)\.mjs|publish-release\.mjs|publish-macos-supplement\.mjs|sync-cnb\.mjs|sync-magpie-cnb\.mjs|release-download\.mjs|ci-scope\.mjs)$/.test(path)) return
+  if (path.startsWith('scripts/') || isTypecheckSourcePath(path)) scope.tools = true
+  if (isToolOnlyInfraPath(path)) { scope.tools = true; return }
   if (/\.test\.(js|mjs)$/.test(path)) { classifyTestPath(path, scope); return }
-  if (/^(src\/|mobile\/|vendor\/|dsh-acp\/|assets\/|build\/|scripts\/|\.github\/workflows\/)/.test(path) ||
-      /^(package(-lock)?\.json|pnpm(-lock\.yaml|-workspace\.yaml)|\.nvmrc|\.npmrc|electron-builder.*\.yml)$/.test(path)) scope.product = true
-  if (isHarnessTrigger(path)) scope.harness = true
-  if (/^(vendor\/(?!deepseek-harness\/)[^/]+|dsh-acp)\//.test(path)) scope.vendor_plugins = true
-  if (/^vendor\/dsh-whale\//.test(path) ||
-      /^scripts\/(?:build-dsh-whale-client|run-whale-big-fish-qa)\.mjs$/.test(path)) scope.whale_web = true
-  // Vendor content changes can tamper with checked-in artifacts; the tools
-  // job runs check-vendor-provenance so those edits still gate.
-  if (/^vendor\//.test(path)) scope.tools = true
-  if (generatedWatch.some((watch) => path === watch || path.startsWith(watch + '/'))) scope.tools = true
-  if (isMotionPath(path)) scope.motion = true
-  if (/^(package(-lock)?\.json|\.nvmrc|\.github\/workflows\/)/.test(path)) scope.tools = true
+  for (const rule of SCOPE_RULES) {
+    if (!rule.test(path)) continue
+    for (const key of rule.scopes) scope[key] = true
+  }
 }
 
 // Fixed groups, not a dependency graph or a generated acceptance plan.
