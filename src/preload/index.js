@@ -227,6 +227,12 @@ function harnessApi(renderer, remoteFeature) {
     previewClose: invoke(renderer, 'shell:preview-close'),
     onPreviewStateChange: subscribe(renderer, 'shell:preview-state-change'),
     onOpenPreviewUrl: subscribe(renderer, 'shell:open-preview-url'),
+    bgDesktop: {
+      status: invoke(renderer, 'shell:bg-desktop-status'),
+      openPanel: invoke(renderer, 'shell:bg-desktop-open-panel'),
+      command: invoke(renderer, 'shell:bg-desktop-command'),
+      onState: subscribe(renderer, 'shell:bg-desktop-state'),
+    },
     ...(remoteFeature ? {
       getRemote: invoke(renderer, 'shell:get-remote'),
       saveRemote: invoke(renderer, 'shell:save-remote'),

@@ -2,7 +2,7 @@ const { Menu, shell, app, webContents } = require('electron');
 const { openHarnessSettings, openMarketplace } = require('./window');
 const { loadConfig } = require('./config');
 
-function buildMenu({ onOpenWorkspace, onOpenLauncher, onRestart, onReload, shortcuts }) {
+function buildMenu({ onOpenWorkspace, onOpenLauncher, onRestart, onReload, onOpenBgDesktop = /** @type {(() => void) | undefined} */ (undefined), shortcuts }) {
   // Commands with a registry owner dispatch by command id so the accepted
   // configuration, modal policy, and revision checks all apply; their menu
   // keycaps mirror the effective binding and refresh on config change.
@@ -118,6 +118,9 @@ function buildMenu({ onOpenWorkspace, onOpenLauncher, onRestart, onReload, short
           accelerator: 'CmdOrCtrl+F5',
           click: () => onReload(),
         },
+        ...(typeof onOpenBgDesktop === 'function'
+          ? [{ type: 'separator' }, { label: '后台桌面…', click: () => onOpenBgDesktop() }]
+          : []),
       ],
     },
     {

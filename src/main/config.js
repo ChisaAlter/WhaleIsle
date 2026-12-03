@@ -76,6 +76,8 @@ const DEFAULTS = {
   dshImEnabled: true,
   // External ACP agents (dsh-acp-agents, Settings → 内置功能) — off by default; toggling restarts Harness.
   acpAgentsEnabled: false,
+  // Windows RDP Child Session background desktop host — opt-in.
+  backgroundDesktopEnabled: false,
   starPrompt: {
     starredAt: '',
     dismissedForever: false,
@@ -174,7 +176,7 @@ function normalizeRendererConfigPatch(patch) {
   }
   const next = {};
   for (const [key, value] of Object.entries(patch)) {
-    if (['closeToTray', 'approvalPopupEnabled', 'openAtLogin', 'openDevTools', 'harnessAutoRestart', 'autoStartDesktop', 'projectEnabled', 'whaleAssistantEnabled', 'remoteWorkspaceEnabled', 'dshImEnabled', 'acpAgentsEnabled'].includes(key)) {
+    if (['closeToTray', 'approvalPopupEnabled', 'openAtLogin', 'openDevTools', 'harnessAutoRestart', 'autoStartDesktop', 'projectEnabled', 'whaleAssistantEnabled', 'remoteWorkspaceEnabled', 'dshImEnabled', 'acpAgentsEnabled', 'backgroundDesktopEnabled'].includes(key)) {
       if (typeof value !== 'boolean') {
         throw new TypeError(`${key} must be a boolean`);
       }
@@ -346,6 +348,7 @@ function normalizeLauncherSettings(config) {
   return {
     ...config,
     acpAgentsEnabled: config.acpAgentsEnabled === true,
+    backgroundDesktopEnabled: config.backgroundDesktopEnabled === true,
     approvalPopupEnabled: config.approvalPopupEnabled !== false,
     quitAfterStart: config.quitAfterStart !== false,
     autoStartDesktop: config.autoStartDesktop !== false,
@@ -761,13 +764,9 @@ function parkRemoteSnapshot(snap) {
 }
 
 function readDisabledPlugins(options = {}) {
-  if (Array.isArray(options.disabledPlugins)) {
-    return options.disabledPlugins;
-  }
+  if (Array.isArray(options.disabledPlugins)) return options.disabledPlugins;
   try {
-    if (!app?.getPath) {
-      return [];
-    }
+    if (!app?.getPath) return [];
     return loadConfig().disabledPlugins || [];
   } catch {
     return [];
