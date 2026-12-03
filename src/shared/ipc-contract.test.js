@@ -247,6 +247,13 @@ test('main-process registrations equal the contract invoke/send rows', () => {
       openSession: async () => ({ ok: true }),
       dismiss() {},
     })],
+    ['../main/bg-desktop', (m) => m.registerBgDesktopPanelIpc({
+      ipcMain: {},
+      authorize: () => true,
+      getState: () => ({}),
+      command: async () => ({ ok: true }),
+      close() {},
+    })],
   ]);
 
   // Registration specs carry no inline contract fields — those are resolved
@@ -277,6 +284,7 @@ const PRELOAD_SURFACE = Object.freeze({
   'magpie-shell.js': IPC_SURFACES.MAGPIE_SHELL,
   'file-preview.js': IPC_SURFACES.FILE_PREVIEW,
   'approval-popup.js': IPC_SURFACES.APPROVAL_POPUP,
+  'bg-desktop-panel.js': IPC_SURFACES.BG_DESKTOP_PANEL,
 });
 
 /** Extract { channel -> Set('invoke'|'send'|'event') } from preload source. */

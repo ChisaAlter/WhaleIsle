@@ -43,3 +43,20 @@ test('tray menu omits the desktop pet item when pet actions are missing', () => 
   assert.deepEqual(labels(trayMenuTemplate({ ...base, onPetToggle: () => {} })), expected);
   assert.deepEqual(labels(trayMenuTemplate({ ...base, petEnabled: () => true })), expected);
 });
+
+test('tray menu inserts background desktop entry only when onBgDesktop is provided', () => {
+  const clicks = [];
+  const items = trayMenuTemplate({
+    onShow: () => {},
+    onOpenLauncher: () => {},
+    onSettings: () => {},
+    onMarketplace: () => {},
+    onRestart: () => {},
+    onQuit: () => {},
+    onBgDesktop: () => clicks.push('bg-desktop'),
+  });
+  const entry = items.find((item) => item.label === '后台桌面…');
+  assert.ok(entry);
+  entry.click();
+  assert.deepEqual(clicks, ['bg-desktop']);
+});

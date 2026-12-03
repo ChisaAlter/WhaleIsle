@@ -87,6 +87,7 @@ async function restartAfterProfileWrite(event, result, startHarness, downError, 
 function registerIpc({
   dsh, harness, startHarness, reloadPage, startDesktop, stopDesktopCleanup, remote, onOpenLauncher,
   getLive2dPet,
+  getBgDesktop = /** @type {(() => any) | any} */ (() => null),
   getStarPrompt = /** @type {(() => any) | any} */ (() => null),
   updateCenter = null, openUpdateCenter = () => {},
   onConfigChanged = /** @type {((next: Record<string, any>, patch?: Record<string, any>) => void) | undefined} */ (undefined),
@@ -598,6 +599,37 @@ function registerIpc({
       return remote.renameDevice(id, name);
     }
     return remote ? remote.snapshot() : null;
+  });
+
+  handle('shell:bg-desktop-status', () => {
+    const mgr = typeof getBgDesktop === 'function' ? getBgDesktop() : null;
+    return mgr ? mgr.snapshot() : {
+      platform: process.platform,
+      binaryAvailable: false,
+      enabled: false,
+      supported: false,
+      unsupportedReason: '后台桌面服务尚未初始化。',
+      phase: 'unsupported',
+      authMode: 'credui',
+      windowMode: 'pip',
+      childSessionId: null,
+      hostLocked: false,
+      lastError: '',
+      precheck: null,
+      events: [],
+    };
+  });
+
+  handle('shell:bg-desktop-open-panel', () => {
+    const mgr = typeof getBgDesktop === 'function' ? getBgDesktop() : null;
+    if (!mgr) throw new Error('Background desktop manager unavailable');
+    return mgr.openPanel();
+  });
+
+  handle('shell:bg-desktop-command', async (/** @type {any} */ _event, /** @type {unknown} */ payload) => {
+    const mgr = typeof getBgDesktop === 'function' ? getBgDesktop() : null;
+    if (!mgr) throw new Error('Background desktop manager unavailable');
+    return mgr.executeCommand(payload);
   });
 
   // Every launcher-renderer channel (status / config / import / releases /

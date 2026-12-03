@@ -826,3 +826,45 @@ test('window.shell.cloud exposes all frozen cloud API methods only on the harnes
     assert.equal(other.cloud, undefined);
   }
 });
+
+test('bgDesktop API is exposed only on the harness surface and routes to expected channels', async () => {
+  const invokes = [];
+  const subscriptions = [];
+  const snapshot = { supported: true, phase: 'idle' };
+  const renderer = {
+    invoke: async (channel, ...args) => {
+      invokes.push([channel, ...args]);
+      return snapshot;
+    },
+    send: () => {},
+    on: (channel, listener) => {
+      subscriptions.push([channel, listener]);
+    },
+    removeListener: () => {},
+  };
+
+  const harness = buildShellApi('harness', renderer);
+  assert.equal(typeof harness.bgDesktop?.status, 'function');
+  assert.equal(typeof harness.bgDesktop?.openPanel, 'function');
+  assert.equal(typeof harness.bgDesktop?.command, 'function');
+  assert.equal(typeof harness.bgDesktop?.onState, 'function');
+
+  assert.deepEqual(await harness.bgDesktop.status(), snapshot);
+  assert.deepEqual(await harness.bgDesktop.openPanel(), snapshot);
+  assert.deepEqual(await harness.bgDesktop.command({ action: 'precheck' }), snapshot);
+  assert.deepEqual(invokes, [
+    ['shell:bg-desktop-status'],
+    ['shell:bg-desktop-open-panel'],
+    ['shell:bg-desktop-command', { action: 'precheck' }],
+  ]);
+
+  const unsub = harness.bgDesktop.onState(() => {});
+  assert.equal(subscriptions.length, 1);
+  assert.equal(subscriptions[0][0], 'shell:bg-desktop-state');
+  unsub();
+
+  for (const role of ['boot', 'launcher', 'pet', 'pet-live2d']) {
+    const other = buildShellApi(role, renderer);
+    assert.equal(other.bgDesktop, undefined);
+  }
+});

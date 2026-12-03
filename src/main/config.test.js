@@ -530,6 +530,24 @@ test('external ACP agents toggle is disabled by default and persists to public c
   }
 });
 
+test('backgroundDesktopEnabled defaults off, persists, and is renderer-writable', () => {
+  const before = loadConfig();
+  try {
+    assert.equal(DEFAULTS.backgroundDesktopEnabled, false);
+    assert.equal(before.backgroundDesktopEnabled, false);
+    const saved = saveConfig({ backgroundDesktopEnabled: true });
+    assert.equal(saved.backgroundDesktopEnabled, true);
+    assert.equal(loadConfig().backgroundDesktopEnabled, true);
+    assert.equal(publicConfig(saved).backgroundDesktopEnabled, true);
+    assert.deepEqual(normalizeRendererConfigPatch({ backgroundDesktopEnabled: false }), {
+      backgroundDesktopEnabled: false,
+    });
+    assert.throws(() => normalizeRendererConfigPatch({ backgroundDesktopEnabled: 'yes' }), /boolean/);
+  } finally {
+    saveConfig({ backgroundDesktopEnabled: before.backgroundDesktopEnabled });
+  }
+});
+
 test('launcher config patch accepts shell booleans plus downloadRoute', () => {
   assert.deepEqual(normalizeLauncherConfigPatch({
     quitAfterStart: false,

@@ -252,6 +252,12 @@ function harnessApi(renderer, remoteFeature) {
       importSessionFromCloud: invoke(renderer, 'shell:cloud-session-import'),
       onStateChanged: subscribe(renderer, 'shell:cloud-state-changed'),
     },
+    bgDesktop: {
+      status: invoke(renderer, 'shell:bg-desktop-status'),
+      openPanel: invoke(renderer, 'shell:bg-desktop-open-panel'),
+      command: invoke(renderer, 'shell:bg-desktop-command'),
+      onState: subscribe(renderer, 'shell:bg-desktop-state'),
+    },
     ...(remoteFeature ? {
       getRemote: invoke(renderer, 'shell:get-remote'),
       saveRemote: invoke(renderer, 'shell:save-remote'),

@@ -171,6 +171,27 @@ function startDesktopCloudRuntime(state, dsh) {
 }
 
 /**
+ * @param {import('./app-shell-state').ShellState} state
+ * @param {import('./dsh').DshManager} dsh
+ * @param {any} taskProtection
+ */
+function installBackgroundDesktop(state, dsh, taskProtection) {
+  const { createBackgroundDesktopManager } = require('./bg-desktop');
+  const manager = createBackgroundDesktopManager({
+    loadConfig,
+    getUserDataDir: () => app.getPath('userData'),
+    getMainWindow,
+    getHarnessWebContents: () => getHarnessWebContents(getMainWindow()),
+    isPackaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+    log: (/** @type {string} */ line) => dsh.log(line, 'app'),
+  });
+  state.bgDesktop = manager;
+  taskProtection?.onCommitCleanup?.(() => manager.dispose());
+  return process.platform === 'win32' ? () => manager.openPanel() : undefined;
+}
+
+/**
  * The `app.whenReady()` body extracted from index.js (#439 P3-4): legacy
  * shortcut migration, GPU/DSHD_HOME setup, pet and profile configuration, the
  * desktop install control channel, task-control peer, update center, IPC +
@@ -387,6 +408,7 @@ async function runAppReady({
             onConfigChanged: (/** @type {Record<string, any>} */ updated) => {
               state.approvalMonitor?.syncConfig(updated);
               state.starPrompt?.syncConfig(updated);
+              state.bgDesktop?.syncConfig(updated);
             },
           }));
           return { ok: true, config: publicConfig(next) };
@@ -464,6 +486,7 @@ async function runAppReady({
     installDesktopCloudRuntime(state, dsh, { taskProtection, presentNativeMessageBox, deepLinks });
   }
   await yieldTurn();
+  const openBgDesktopPanel = installBackgroundDesktop(state, dsh, taskProtection);
   const { registerIpc } = require('./ipc');
   state.desktopResources = registerIpc(/** @type {any} */ ({
     updateCenter: state.updateCenter,
@@ -477,10 +500,12 @@ async function runAppReady({
     stopDesktopCleanup: cleanupDesktopResources,
     remote,
     getLive2dPet,
+    getBgDesktop: () => state.bgDesktop,
     getStarPrompt: () => state.starPrompt,
     onConfigChanged: (/** @type {Record<string, any>} */ updated) => {
       state.approvalMonitor?.syncConfig(updated);
       state.starPrompt?.syncConfig(updated);
+      state.bgDesktop?.syncConfig(updated);
     },
     onOpenLauncher: async (/** @type {Record<string, any>} */ options = {}) => {
       await openLauncher();
@@ -511,6 +536,7 @@ async function runAppReady({
     onOpenLauncher: () => ignoreFailure(openLauncher()),
     onRestart: () => ignoreFailure(restartWithCleanup()),
     onReload: () => ignoreFailure(reloadWithCleanup()),
+    onOpenBgDesktop: openBgDesktopPanel,
     shortcuts: getShortcutService(),
   });
   rebuildMenu();
@@ -519,6 +545,7 @@ async function runAppReady({
   createTray(/** @type {any} */ ({
     onShow: showForeground,
     onOpenLauncher: () => ignoreFailure(openLauncher()),
+    onBgDesktop: openBgDesktopPanel,
     ...(state.updateCenter ? {
       updateLabel: () => {
         const view = state.updateCenter.snapshot();

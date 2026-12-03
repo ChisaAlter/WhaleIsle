@@ -32,11 +32,7 @@ function applyTrayBadge(indicator) {
   tray.setToolTip(typeof indicator.tooltip === 'string' && indicator.tooltip ? indicator.tooltip : 'Wisle');
 }
 
-function createTray({ onShow, onOpenLauncher, onRestart, onQuit, onPetToggle, petEnabled, updateLabel, onUpdate }) {
-  if (tray) {
-    return tray;
-  }
-
+function loadBaseTrayImage() {
   let image = iconImage();
   if (!image || image.isEmpty()) {
     image = nativeImage.createFromPath(assetFile('icon.svg'));
@@ -52,6 +48,14 @@ function createTray({ onShow, onOpenLauncher, onRestart, onQuit, onPetToggle, pe
       baseTrayBitmap = { width: size.width, height: size.height, bgra };
     }
   }
+}
+
+function createTray({ onShow, onOpenLauncher, onRestart, onQuit, onPetToggle, petEnabled, onBgDesktop = /** @type {(() => void) | undefined} */ (undefined), updateLabel, onUpdate }) {
+  if (tray) {
+    return tray;
+  }
+
+  loadBaseTrayImage();
 
   trayActions = {
     show: onShow || (() => showMain()),
@@ -73,6 +77,7 @@ function createTray({ onShow, onOpenLauncher, onRestart, onQuit, onPetToggle, pe
     onQuit,
     onPetToggle: trayActions.petToggle,
     petEnabled,
+    onBgDesktop,
     updateLabel,
     onUpdate,
   };

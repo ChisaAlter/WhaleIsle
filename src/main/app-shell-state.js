@@ -24,6 +24,7 @@
  * @property {any} approvalMonitor — minimized approval popup & app badge coordinator
  * @property {any} starPrompt — idle GitHub star prompt coordinator
  * @property {any} cloudRuntime — Wisle Cloud runtime orchestrator (main package)
+ * @property {any} bgDesktop — Windows background desktop manager
  */
 
 /**
@@ -54,6 +55,7 @@ function createShellState() {
     approvalMonitor: null,
     starPrompt: null,
     cloudRuntime: null,
+    bgDesktop: null,
   };
 }
 

@@ -1812,6 +1812,8 @@ module.exports = async function afterPack(context) {
     assertOfficeRuntime(resources, harnessDest, target);
     const { buildWindowAcrylic, filename } = require('./build-window-acrylic.cjs');
     await buildWindowAcrylic(path.join(resources, filename));
+    const { buildBgDesktopHost, filename: bgDesktopHostFilename } = require('./build-bg-desktop-host.cjs');
+    await buildBgDesktopHost(path.join(resources, bgDesktopHostFilename));
   } else if (context.electronPlatformName === 'darwin') {
     assertLibreOfficeKitEngine(harnessDest, target, { forbidWasm: false });
   }

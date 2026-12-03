@@ -42,6 +42,7 @@ const SURFACES = Object.freeze({
   MAGPIE_SHELL: 'magpie-shell',
   PREVIEW_GUEST: 'preview-guest',
   APPROVAL_POPUP: 'approval-popup',
+  BG_DESKTOP_PANEL: 'bg-desktop-panel',
 });
 
 const BOOT_ONLY = [SURFACES.BOOT];
@@ -57,7 +58,7 @@ const CENTER_BROADCAST = CENTER_CALLERS;
 const THEME_SURFACES = [
   SURFACES.BOOT, SURFACES.HARNESS, SURFACES.LAUNCHER, SURFACES.PET,
   SURFACES.FILE_PREVIEW, SURFACES.UPDATE_DIALOG, SURFACES.UPDATE_CENTER,
-  SURFACES.APPROVAL_POPUP,
+  SURFACES.APPROVAL_POPUP, SURFACES.BG_DESKTOP_PANEL,
 ];
 
 /**
@@ -604,6 +605,20 @@ const IPC_CONTRACT = Object.freeze([
   { channel: 'shell:cloud-session-export', kind: 'invoke', roles: HARNESS_ONLY, validate: objectArg },
   { channel: 'shell:cloud-session-import', kind: 'invoke', roles: HARNESS_ONLY, validate: objectArg },
   { channel: 'shell:cloud-state-changed', kind: 'event', roles: HARNESS_ONLY },
+
+  // --- Background desktop (Windows RDP Child Session) ---------------------------------------
+  { channel: 'shell:bg-desktop-status', kind: 'invoke', roles: HARNESS_ONLY, validate: noArgs },
+  { channel: 'shell:bg-desktop-open-panel', kind: 'invoke', roles: HARNESS_ONLY, validate: noArgs },
+  { channel: 'shell:bg-desktop-command', kind: 'invoke', roles: HARNESS_ONLY,
+    validate: requiredObject },
+  { channel: 'shell:bg-desktop-state', kind: 'event', roles: HARNESS_ONLY },
+  { channel: 'shell:bg-desktop-panel-state', kind: 'invoke', roles: [SURFACES.BG_DESKTOP_PANEL],
+    authorize: OWNED, validate: noArgs },
+  { channel: 'shell:bg-desktop-panel-command', kind: 'invoke', roles: [SURFACES.BG_DESKTOP_PANEL],
+    authorize: OWNED, validate: requiredObject },
+  { channel: 'shell:bg-desktop-panel-close', kind: 'send', roles: [SURFACES.BG_DESKTOP_PANEL],
+    authorize: OWNED, validate: noArgs },
+  { channel: 'shell:bg-desktop-panel-changed', kind: 'event', roles: [SURFACES.BG_DESKTOP_PANEL] },
 ]);
 
 module.exports = {
