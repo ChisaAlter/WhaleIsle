@@ -173,9 +173,15 @@ test('windows-harness runs the four Harness suites in parallel while windows kee
   const whRuns = wh.steps.map(s => String(s.run || '').trim())
   const npmCiIdx = whRuns.indexOf('npm ci')
   const setupHarnessIdx = whRuns.indexOf('npm run setup:harness')
+  const prepareWhaleUiIdx = whRuns.indexOf('npm run prepare:whale-ui')
   assert.ok(npmCiIdx >= 0 && setupHarnessIdx > npmCiIdx, 'windows-harness must run npm ci before setup:harness')
+  assert.ok(prepareWhaleUiIdx > setupHarnessIdx, 'windows-harness must run prepare:whale-ui after setup:harness')
   for (const cmd of harnessCommands) {
-    assert.ok(whRuns.indexOf(cmd) > setupHarnessIdx, `windows-harness missing or misordered command: ${cmd}`)
+    const stepIdx = whRuns.indexOf(cmd)
+    assert.ok(stepIdx > prepareWhaleUiIdx, `windows-harness missing or misordered command: ${cmd}`)
+    const step = wh.steps[stepIdx]
+    assert.equal(step.if, undefined, `windows-harness step must not be disabled via step.if: ${cmd}`)
+    assert.ok(!step['continue-on-error'], `windows-harness step must stay blocking: ${cmd}`)
   }
   const hardeningStep = wh.steps.find(s => String(s.run || '').trim() === hardeningCmd)
   assert.equal(hardeningStep.env?.DSH_COVERAGE_TEST_TIMEOUT_MS, '15000')
@@ -204,10 +210,15 @@ test('CSS static gates run before heavy installs in windows and web jobs', () =>
   const cssInvalidationIdx = winSteps.findIndex(s => String(s.run || '').trim() === 'node --test src/shared/harness-css-invalidation.test.js')
   const winNpmCiIdx = winSteps.findIndex(s => String(s.run || '').trim() === 'npm ci')
   assert.ok(setupWhaleIdx >= 0 && cssInvalidationIdx > setupWhaleIdx && cssInvalidationIdx < winNpmCiIdx)
+  assert.equal(winSteps[cssInvalidationIdx].if, undefined)
+  assert.ok(!winSteps[cssInvalidationIdx]['continue-on-error'])
 
-  const webRuns = ci.jobs.web.steps.map(s => String(s.run || '').trim())
+  const webSteps = ci.jobs.web.steps
+  const webRuns = webSteps.map(s => String(s.run || '').trim())
   const webSetupHarnessIdx = webRuns.indexOf('npm run setup:harness')
   const cornerShapeIdx = webRuns.indexOf('node node_modules/pnpm/bin/pnpm.mjs --dir vendor/deepseek-harness exec vitest run packages/client/ui-theme/tests/corner-shape-styles.client.spec.ts')
   const firstPlaywrightIdx = webRuns.findIndex(r => r.includes('playwright install'))
   assert.ok(webSetupHarnessIdx >= 0 && cornerShapeIdx > webSetupHarnessIdx && cornerShapeIdx < firstPlaywrightIdx)
+  assert.equal(webSteps[cornerShapeIdx].if, undefined)
+  assert.ok(!webSteps[cornerShapeIdx]['continue-on-error'])
 })

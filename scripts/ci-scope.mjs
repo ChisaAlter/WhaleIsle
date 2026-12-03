@@ -4,11 +4,8 @@ import { appendFileSync, readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
 
-// Generated artifacts registered in scripts/generated-artifacts.json and their
-// declared inputs (rebuild.inputs/outputs, hashed.sources/artifacts,
-// artifacts.paths) gate the tools job that runs check:generated — e.g. mobile
-// web, src/renderer/welcome and icon sources do not otherwise reach it.
-const generatedWatch = (() => {
+/** @returns {string[]} */
+function collectGeneratedArtifactWatchPaths() {
   try {
     const registry = JSON.parse(readFileSync(new URL('./generated-artifacts.json', import.meta.url), 'utf8'))
     const paths = []
@@ -26,7 +23,9 @@ const generatedWatch = (() => {
   } catch {
     return []
   }
-})()
+}
+
+const generatedWatch = collectGeneratedArtifactWatchPaths()
 
 /** @typedef {{ product: boolean, harness: boolean, vendor_plugins: boolean, whale_web: boolean, tools: boolean, motion: boolean }} CiScope */
 /** @typedef {keyof CiScope} ScopeKey */
@@ -103,6 +102,11 @@ function isMotionPath(path) {
     isDeepseekHarnessPath(path)
 }
 
+/** @param {string} path */
+function isVendorProvenancePath(path) {
+  return path.startsWith('vendor/')
+}
+
 /** @type {readonly { scopes: readonly ScopeKey[], test: (path: string) => boolean }[]} */
 const SCOPE_RULES = [
   {
@@ -111,14 +115,12 @@ const SCOPE_RULES = [
       /^(pnpm(-lock\.yaml|-workspace\.yaml)|\.npmrc|electron-builder.*\.yml)$/.test(path),
   },
   {
-    // Vendor content changes can tamper with checked-in artifacts; the tools
-    // job runs check-vendor-provenance so those edits still gate.
     scopes: ['product', 'tools'],
     test: (path) => /^(eslint\.config\.mjs|eslint-suppressions\.json|\.nvmrc)$/.test(path) ||
       CI_INFRA_RE.test(path) ||
-      path.startsWith('scripts/') ||
-      path.startsWith('vendor/'),
+      path.startsWith('scripts/'),
   },
+  { scopes: ['product', 'tools'], test: isVendorProvenancePath },
   {
     scopes: ['product', 'tools', 'motion'],
     test: (path) => PACKAGE_MANIFEST_RE.test(path),
@@ -139,10 +141,6 @@ const SCOPE_RULES = [
  * @param {CiScope} scope
  */
 function classifyPath(path, scope) {
-  // #437/#438: checkJs covers all own JS — shared/preload/main directly;
-  // main-launcher/host/launcher/renderer, mobile/web, scripts and own vendor
-  // plugins via the tsconfig.check* programs (test files excluded). A
-  // source edit in any of them still has to run the tools job's typecheck.
   if (path.startsWith('scripts/') || isTypecheckSourcePath(path)) scope.tools = true
   if (isToolOnlyInfraPath(path)) { scope.tools = true; return }
   if (/\.test\.(js|mjs)$/.test(path)) { classifyTestPath(path, scope); return }
@@ -152,7 +150,6 @@ function classifyPath(path, scope) {
   }
 }
 
-// Fixed groups, not a dependency graph or a generated acceptance plan.
 /**
  * @param {string[]} paths
  * @param {{ manual?: boolean }} [options]
@@ -174,8 +171,6 @@ export function selectChecks(paths, { manual = false } = {}) {
   return scope
 }
 
-// The main push that changes package.json's version is the build Release
-// publishes, so it also builds the macOS installer.
 /**
  * @param {string} baseManifest
  * @param {string} headManifest

@@ -127,7 +127,6 @@ jobs:
     timeout-minutes: 120
     env:
       LEFTHOOK: '0'
-      # CI 先跑 setup:harness/打包准备，前提缺失必须失败而不是跳过
       WHALE_REQUIRE_TEST_PREREQS: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -218,6 +217,8 @@ jobs:
       - run: npm ci
       - name: Build the shipped Harness profile
         run: npm run setup:harness
+      - name: Build Whale UI host runtime
+        run: npm run prepare:whale-ui
       - name: GUI behavior tests
         run: node node_modules/pnpm/bin/pnpm.mjs --dir vendor/deepseek-harness run test:gui
       - name: Core behavior tests

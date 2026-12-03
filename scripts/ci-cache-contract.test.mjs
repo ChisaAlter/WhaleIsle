@@ -77,12 +77,12 @@ test('workflows wire setup-whale and mark macos release builds with is-release t
     const job = testWf.jobs[jobName];
     const setupStep = (job.steps || []).find((step) => step.uses === './.github/actions/setup-whale');
     assert.ok(setupStep, `test.yml job ${jobName} must use ./.github/actions/setup-whale`);
-    if (setupStep.with?.['cache-harness'] === 'true') {
+    if ((setupStep.with?.['cache-harness'] ?? 'true') !== 'false') {
       if (jobName === 'macos') {
-        assert.equal(setupStep.with['is-release'], 'true');
+        assert.equal(setupStep.with?.['is-release'], 'true');
       } else {
-        assert.equal(setupStep.with['is-release'], '${{ needs.scope.outputs.release }}', `${jobName} must wire scope release flag`);
-        assert.equal(setupStep.with['harness-changed'], '${{ needs.scope.outputs.harness }}', `${jobName} must wire scope harness flag`);
+        assert.equal(setupStep.with?.['is-release'], '${{ needs.scope.outputs.release }}', `${jobName} must wire scope release flag`);
+        assert.equal(setupStep.with?.['harness-changed'], '${{ needs.scope.outputs.harness }}', `${jobName} must wire scope harness flag`);
       }
     }
   }
