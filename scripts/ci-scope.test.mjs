@@ -25,13 +25,15 @@ test('desktop CI scheduling changes run Windows and tools without rebuilding the
     { product: true, harness: false, vendor_plugins: false, whale_web: false, tools: true, motion: false })
   assert.equal(selectChecks(['.github/workflows/test.yml', 'vendor/deepseek-harness/apps/web/src/index.ts']).harness, true)
 })
-test('setup-whale composite action edits run product, tools, harness, and whale_web while its README and tests follow their own rules', () => {
+test('setup-whale composite action edits run product, tools, harness, and whale_web while Markdown and *.test.(js|mjs) files keep their routing', () => {
   assert.deepEqual(selectChecks(['.github/actions/setup-whale/action.yml']),
     { product: true, harness: true, vendor_plugins: false, whale_web: true, tools: true, motion: false })
   assert.deepEqual(selectChecks(['.github/actions/setup-whale/README.md']),
     { product: false, harness: false, vendor_plugins: false, whale_web: false, tools: false, motion: false })
-  assert.deepEqual(selectChecks(['.github/actions/setup-whale/helper.test.js']),
-    { product: true, harness: false, vendor_plugins: false, whale_web: false, tools: false, motion: false })
+  for (const testFile of ['.github/actions/setup-whale/helper.test.js', '.github/actions/setup-whale/helper.test.mjs']) {
+    assert.deepEqual(selectChecks([testFile]),
+      { product: true, harness: false, vendor_plugins: false, whale_web: false, tools: false, motion: false })
+  }
   assert.deepEqual(selectChecks(['.nvmrc.bak', 'package.json.template', 'package-lock.json.backup']),
     { product: false, harness: false, vendor_plugins: false, whale_web: false, tools: false, motion: false })
 })
@@ -132,7 +134,11 @@ test('the main push that bumps the version also builds the macOS installer', () 
     if (jobName === 'result') continue
     assert.ok(ci.jobs.result.needs.includes(jobName), `result.needs missing ${jobName}`)
   }
-  const match = /node --input-type=module -e '([\s\S]+)'/.exec(ci.jobs.result.steps[0]?.run || '')
+  assert.equal(ci.jobs.result.steps.length, 1, 'result job must keep a single aggregation step')
+  const resultStep = ci.jobs.result.steps[0]
+  assertActiveStep(resultStep)
+  assert.equal(resultStep.env?.RESULTS, '${{ toJSON(needs) }}', 'result step must consume needs outcomes')
+  const match = /node --input-type=module -e '([\s\S]+)'/.exec(resultStep.run || '')
   assert.ok(match, 'result job must run inline status aggregation script')
   const runResultScript = (results) => spawnSync(process.execPath, ['--input-type=module', '-e', match[1]], {
     env: { ...process.env, RESULTS: JSON.stringify(results) },
@@ -209,9 +215,9 @@ test('windows-harness runs the four Harness suites in parallel while windows kee
   assert.equal(hardeningStep.env?.DSH_COVERAGE_TEST_TIMEOUT_MS, '15000')
 
   const winSteps = ci.jobs.windows.steps
-  const winRuns = winSteps.map(s => String(s.run || '').trim())
+  const winCommandLines = winSteps.flatMap(s => String(s.run || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean))
   for (const cmd of harnessCommands) {
-    assert.equal(winRuns.includes(cmd), false, `windows should no longer run moved Harness suite: ${cmd}`)
+    assert.equal(winCommandLines.some(line => line.includes(cmd)), false, `windows should no longer run moved Harness suite: ${cmd}`)
   }
   const retainedWinChecks = [
     ['npm test', undefined],

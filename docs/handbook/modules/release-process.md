@@ -4,7 +4,7 @@
 
 ## 开发检查
 
-[Development CI](../../../.github/workflows/test.yml) 在 PR 和 main 推送时运行。路径选择位于 `scripts/ci-scope.mjs`，按六个固定分组（`product`、`harness`、`vendor_plugins`、`whale_web`、`tools`、`motion`）与 `release` 输出控制各作业开关，不生成候选验收计划。非文档与非单测的 `.github/actions/`（含 [setup-whale](../../../.github/actions/setup-whale/action.yml)）改动会触发 `product`、`tools`、`harness` 与 `whale_web`。
+[Development CI](../../../.github/workflows/test.yml) 在 PR 和 main 推送时运行。路径选择位于 `scripts/ci-scope.mjs`，按六个固定分组（`product`、`harness`、`vendor_plugins`、`whale_web`、`tools`、`motion`）与 `release` 输出控制各作业开关，不生成候选验收计划。除 Markdown 文档与 `*.test.(js|mjs)` 之外的 `.github/actions/`（含 [setup-whale](../../../.github/actions/setup-whale/action.yml)）改动会触发 `product`、`tools`、`harness` 与 `whale_web`。
 
 - 纯文档与规则说明不启动产品构建。
 - `windows` 作业在 `product=true` 时运行。它在 `npm ci` 之前先运行 `node --test src/shared/harness-css-invalidation.test.js` 提前拦截选择器失效退化，随后构建官方 profile、执行 `npm test`、运行 `Maturity eval harness`、按影响执行 `check-skip-compose-contract.js`、`check-built-shell.mjs` 与 `run-window-motion-qa.mjs`，再生成 NSIS 安装包并执行 `smoke:packaged` 启动 unpacked 应用。后者证明分发树能启动，不冒充已经验证所有安装和升级场景。`npm test` 仍保留完整桌面行为覆盖。
