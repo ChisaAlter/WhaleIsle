@@ -267,6 +267,33 @@ function missingDshImRuntimeClosure(packageDir, target = {}) {
   return missing;
 }
 
+/**
+ * @param {{ status?: number | null, signal?: string | null, stderr?: string | Buffer | null, stdout?: string | Buffer | null, error?: Error | null }} result
+ * @param {string} nodeBinary
+ * @param {string} packageDir
+ * @param {string} [platform]
+ * @returns {string}
+ */
+function formatSharpProbeFailure(result, nodeBinary, packageDir, platform = process.platform) {
+  const status = typeof result.status === 'number' ? result.status : null;
+  const uint32 = status === null ? null : status >>> 0;
+  const hex = uint32 === null ? null : `0x${uint32.toString(16).toUpperCase().padStart(8, '0')}`;
+  const parts = [
+    `dsh-im sharp 运行时自检失败: binary=${nodeBinary} cwd=${packageDir}`,
+    status === null ? 'status=null' : `status=${status} (${hex})`,
+  ];
+  if (result.signal) parts.push(`signal=${result.signal}`);
+  if (result.error && result.error.message) parts.push(`error=${result.error.message}`);
+  if (platform === 'win32' && uint32 === 0xC0000142) {
+    parts.push('诊断: Windows STATUS_DLL_INIT_FAILED (0xC0000142), 输出目录可能继承了 Low Mandatory Level 或原生依赖初始化失败');
+  }
+  const stderr = result.stderr ? String(result.stderr).trim().slice(0, 2000) : '';
+  const stdout = result.stdout ? String(result.stdout).trim().slice(0, 2000) : '';
+  if (stderr) parts.push(`stderr:\n${stderr}`);
+  if (stdout) parts.push(`stdout:\n${stdout}`);
+  return parts.join('\n');
+}
+
 function assertDshImSharpRuntime(packageDir, nodeBinary = process.execPath, target = {}) {
   if ((target.platform && target.platform !== process.platform)
     || (target.arch && target.arch !== process.arch)) {
@@ -274,7 +301,7 @@ function assertDshImSharpRuntime(packageDir, nodeBinary = process.execPath, targ
   }
   // Run after pruning, in a fresh process: a prior require cache or undeclared
   // WASM fallback must not make the final staged native runtime appear usable.
-  execFileSync(nodeBinary, ['-e', `
+  const result = spawnSync(nodeBinary, ['-e', `
     const sharp = require('sharp');
     (async () => {
       const png = await sharp({ create: { width: 1, height: 1, channels: 4,
@@ -283,7 +310,10 @@ function assertDshImSharpRuntime(packageDir, nodeBinary = process.execPath, targ
       if (info.width !== 1 || info.height !== 1 || info.channels !== 4
         || !data.equals(Buffer.from([23, 45, 67, 255]))) throw new Error('sharp PNG round-trip failed');
     })().catch(error => { console.error(error); process.exitCode = 1; });
-  `], { cwd: packageDir, stdio: 'pipe', windowsHide: true, timeout: 30_000 });
+  `], { cwd: packageDir, encoding: 'utf8', stdio: 'pipe', windowsHide: true, timeout: 30_000 });
+  if (result.error || result.status !== 0) {
+    throw new Error(formatSharpProbeFailure(result, nodeBinary, packageDir));
+  }
 }
 
 async function assertDshdRemoteRuntime(resources, target = { platform: process.platform, arch: process.arch }) {
@@ -1881,6 +1911,7 @@ module.exports.installPluginRuntimeDeps = installPluginRuntimeDeps;
 module.exports.missingPluginRuntimeClosure = missingPluginRuntimeClosure;
 module.exports.missingDshImRuntimeClosure = missingDshImRuntimeClosure;
 module.exports.assertDshImSharpRuntime = assertDshImSharpRuntime;
+module.exports.formatSharpProbeFailure = formatSharpProbeFailure;
 module.exports.CLOSURE_INCOMPLETE_MARKER = CLOSURE_INCOMPLETE_MARKER;
 module.exports.nodePtyPrebuildRelative = nodePtyPrebuildRelative;
 module.exports.restoreVendoredPluginNodeModules = restoreVendoredPluginNodeModules;

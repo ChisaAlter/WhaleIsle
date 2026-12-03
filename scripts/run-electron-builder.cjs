@@ -1,3 +1,4 @@
+const path = require('path')
 const fsPromises = require('fs/promises')
 
 const originalWriteFile = fsPromises.writeFile
@@ -17,6 +18,9 @@ fsPromises.writeFile = async (...args) => {
 }
 
 async function run() {
+  require('./windows-pack-preflight.cjs').assertWindowsOutputIntegrity(process.argv.slice(2), {
+    projectDir: path.resolve(__dirname, '..'),
+  })
   await (await import('./prepare-whale-ui.mjs')).prepareWhaleUi()
   require('./prepare-preview-guest-preload.cjs').preparePreviewGuestPreload()
   if (process.platform === 'win32') {
@@ -27,4 +31,6 @@ async function run() {
   require('electron-builder/cli.js')
 }
 
-run().catch(error => { console.error(error); process.exitCode = 1 })
+if (require.main === module) {
+  run().catch(error => { console.error(error); process.exitCode = 1 })
+}

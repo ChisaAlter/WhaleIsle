@@ -67,9 +67,9 @@ test('detectLowIntegrityLine detects English, Chinese, and SID low/untrusted lab
   const mediumAcl = 'C:\\repo Mandatory Label\\Medium Mandatory Level:(OI)(CI)(NW)';
 
   assert.equal(detectLowIntegrityLine(inheritedLow, { inheritedOnly: true }), 'Mandatory Label\\Low Mandatory Level:(OI)(CI)(NW)');
-  assert.equal(detectLowIntegrityLine(inheritedUntrusted, { inheritedOnly: true }), 'Mandatory Label\\Untrusted Mandatory Level:(CI)(NW)');
-  assert.equal(detectLowIntegrityLine(inheritedZh, { inheritedOnly: true }), '强制标签\\低强制级别:(OI)(CI)(NW)');
-  assert.equal(detectLowIntegrityLine(inheritedSid, { inheritedOnly: true }), 'S-1-16-4096:(OI)(CI)(NW)');
+  assert.equal(detectLowIntegrityLine(inheritedUntrusted, { inheritedOnly: true }), 'C:\\repo Mandatory Label\\Untrusted Mandatory Level:(CI)(NW)');
+  assert.equal(detectLowIntegrityLine(inheritedZh, { inheritedOnly: true }), 'C:\\repo 强制标签\\低强制级别:(OI)(CI)(NW)');
+  assert.equal(detectLowIntegrityLine(inheritedSid, { inheritedOnly: true }), 'C:\\repo S-1-16-4096:(OI)(CI)(NW)');
   assert.equal(detectLowIntegrityLine(directLow, { inheritedOnly: true }), null);
   assert.equal(detectLowIntegrityLine(directLow, { inheritedOnly: false }), 'C:\\repo\\dist Mandatory Label\\Low Mandatory Level:(NW)');
   assert.equal(detectLowIntegrityLine(mediumAcl, { inheritedOnly: true }), null);
