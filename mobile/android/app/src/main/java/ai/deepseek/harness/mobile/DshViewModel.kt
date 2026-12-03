@@ -4,11 +4,19 @@ import ai.deepseek.harness.mobile.pair.*
 import ai.deepseek.harness.mobile.remote.*
 import ai.deepseek.harness.mobile.store.DeviceStore
 import ai.deepseek.harness.mobile.ui.*
+import android.content.ComponentCallbacks2
 import android.os.Build
 import androidx.compose.runtime.*
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.*
 import java.util.UUID
@@ -21,13 +29,22 @@ private fun parseExtraIceServers(store: DeviceStore): List<IceServerConfig> =
 
 class DshViewModel(
     private val store: DeviceStore,
+    private val savedStateHandle: SavedStateHandle? = null,
+    private val deferInitialStoreLoad: Boolean = false,
     private val createClient: (Offer, SavedComputer?, String, (SavedComputer) -> Unit, (JsonObject) -> Unit, (String) -> Unit) -> RelayClient =
         { offer, saved, device, persist, mux, name ->
             RelayClient(offer, saved, device, persist, mux, name, extraIceServers = parseExtraIceServers(store))
         },
 ) : ViewModel() {
-    constructor(deviceStore: DeviceStore, webRtcPeerFactory: WebRtcPeerFactory?) : this(
+    constructor(
+        deviceStore: DeviceStore,
+        webRtcPeerFactory: WebRtcPeerFactory?,
+        savedStateHandle: SavedStateHandle? = null,
+        deferInitialStoreLoad: Boolean = false,
+    ) : this(
         store = deviceStore,
+        savedStateHandle = savedStateHandle,
+        deferInitialStoreLoad = deferInitialStoreLoad,
         createClient = { offer, saved, device, persist, mux, name ->
             RelayClient(
                 offer = offer,
@@ -41,7 +58,13 @@ class DshViewModel(
             )
         },
     )
-    var route by mutableStateOf(Route.Connect)
+    private var routeState by mutableStateOf(Route.Connect)
+    var route: Route
+        get() = routeState
+        set(value) {
+            routeState = value
+            savedStateHandle?.set(KEY_ROUTE, value.name)
+        }
     var paste by mutableStateOf("")
     var error by mutableStateOf("")
     var connecting by mutableStateOf(false)
@@ -50,15 +73,22 @@ class DshViewModel(
         private set
     var transportMode by mutableStateOf<TransportMode?>(null)
         private set
-    var iceConfigJson by mutableStateOf(store.iceConfigJson)
+    var iceConfigJson by mutableStateOf(if (deferInitialStoreLoad) "" else store.iceConfigJson)
         private set
     val canRetryConnection get() = route == Route.Connect && !connecting && (lastConnectionOffer != null || lastCloudSpaceId.isNotBlank()) && !authenticationRejected
     val selectedComputerId get() = selectedServer
     fun isCurrentComputer(serverId: String) = activeTargetKind == ActiveTargetKind.COMPUTER && selectedServer == serverId
     var activeTargetKind by mutableStateOf(ActiveTargetKind.NONE)
         private set
-    val isCloudConnected get() = route == Route.Chat && activeTargetKind == ActiveTargetKind.CLOUD
-    var cloudSession by mutableStateOf(readCloudSession())
+    val isCloudConnected: Boolean
+        get() = cloudSession != null &&
+            activeTargetKind == ActiveTargetKind.CLOUD &&
+            route == Route.Chat &&
+            !chat.offline &&
+            client?.connected == true
+    private val storageJson = Json { ignoreUnknownKeys = true; coerceInputValues = true }
+    private val computerSerializer = ListSerializer(SavedComputer.serializer())
+    var cloudSession by mutableStateOf(if (deferInitialStoreLoad) null else readCloudSession())
         private set
     var cloudAuthBusy by mutableStateOf(false)
         private set
@@ -79,7 +109,11 @@ class DshViewModel(
         private set
     var cloudBillingError by mutableStateOf("")
         private set
-    internal var cloudApi: CloudGatewayApi = OkHttpCloudGatewayApi()
+    private val defaultCloudApi by lazy { OkHttpCloudGatewayApi() }
+    private var customCloudApi: CloudGatewayApi? = null
+    internal var cloudApi: CloudGatewayApi
+        get() = customCloudApi ?: defaultCloudApi
+        set(value) { customCloudApi = value }
     internal var createCloudClient: (CloudSessionRecord, (JsonObject) -> Unit, (CloudHelloAck) -> Unit) -> MobileSessionTransport = { session, mux, ack ->
         CloudGatewayClient(
             serverUrl = session.serverOrigin,
@@ -89,20 +123,39 @@ class DshViewModel(
             onSpaceAck = ack,
         )
     }
-    var pasteExpanded by mutableStateOf(false)
+    private var pasteExpandedState by mutableStateOf(savedStateHandle?.get<Boolean>(KEY_PASTE_EXPANDED) ?: false)
+    var pasteExpanded: Boolean
+        get() = pasteExpandedState
+        private set(value) {
+            pasteExpandedState = value
+            savedStateHandle?.set(KEY_PASTE_EXPANDED, value)
+        }
+    var pasteFocusRequestId by mutableLongStateOf(0L)
         private set
-    var pasteFocusRequestId by mutableStateOf(0L)
-        private set
-    var scheme by mutableStateOf(store.scheme)
+    var scheme by mutableStateOf(if (deferInitialStoreLoad) "" else store.scheme)
     internal var externalUrl by mutableStateOf("")
-    internal var chat by mutableStateOf(NativeChatState())
+    private var chatState by mutableStateOf(NativeChatState())
+    internal var chat: NativeChatState
+        get() = chatState
+        private set(value) {
+            chatState = value
+            savedStateHandle?.set(KEY_SESSION_ID, value.sessionId)
+        }
+    internal var uiOwnerEpoch by mutableStateOf("0:0")
         private set
-    internal var uiOwnerEpoch by mutableStateOf("0")
-        private set
+    private var spaceSwitchCounter = 0L
     internal var workspaces by mutableStateOf(emptyList<NativeWorkspace>())
         private set
     internal var allSessions by mutableStateOf(emptyList<NativeSession>())
         private set
+    internal var agentPresets by mutableStateOf(emptyList<NativeAgentPreset>())
+        private set
+    internal var subagentList by mutableStateOf(emptyList<NativeSession>())
+        private set
+    private val sessionGitCache = mutableMapOf<String, Pair<String, Int>>()
+    private var presetsLoadedServer = ""
+    internal var selectedAgentPresetId by mutableStateOf("")
+    internal var newDirectoryName by mutableStateOf("")
     private var sessionRevision = 0L
     private var panelRevision = 0L
     private var panelValue by mutableStateOf("")
@@ -111,7 +164,26 @@ class DshViewModel(
         set(value) {
             if (panelValue != value) { panelRevision++; panelError = "" }
             panelValue = value
+            savedStateHandle?.set(KEY_PANEL, value)
         }
+    private var settingsSectionState by mutableStateOf(savedStateHandle?.get<String>(KEY_SETTINGS_SECTION).orEmpty())
+    internal var settingsSection: String
+        get() = settingsSectionState
+        set(value) {
+            settingsSectionState = value
+            savedStateHandle?.set(KEY_SETTINGS_SECTION, value)
+        }
+    private var focusedInputKeyState by mutableStateOf(savedStateHandle?.get<String>(KEY_FOCUSED_INPUT).orEmpty())
+    internal var focusedInputKey: String
+        get() = focusedInputKeyState
+        set(value) {
+            focusedInputKeyState = value
+            savedStateHandle?.set(KEY_FOCUSED_INPUT, value)
+        }
+    private val _trimMemoryEvents = MutableSharedFlow<Int>(extraBufferCapacity = 8)
+    val trimMemoryEvents: SharedFlow<Int> = _trimMemoryEvents.asSharedFlow()
+    internal var memoryTrimTick by mutableIntStateOf(0)
+        private set
     internal var panelError by mutableStateOf("")
         private set
     internal var panelData by mutableStateOf(obj())
@@ -134,41 +206,62 @@ class DshViewModel(
     private var gitSession = ""
     private var gitRunEpoch = -1L
     private var gitRoot = ""
-    var computers by mutableStateOf(readComputers())
+    var computers by mutableStateOf(if (deferInitialStoreLoad) emptyList() else readComputers())
         private set
     val hasRememberedComputer get() = computers.isNotEmpty()
-    val needsLegacyMigration get() = !store.nativeMigrationDone && store.webAppUrl.isNotEmpty()
+    private var legacyMigrationRequired by mutableStateOf(
+        if (deferInitialStoreLoad) false else (!store.nativeMigrationDone && store.webAppUrl.isNotEmpty()),
+    )
+    val needsLegacyMigration get() = legacyMigrationRequired
+    private var storeReady by mutableStateOf(!deferInitialStoreLoad)
+    val storeInitialized: Boolean get() = storeReady
     private var client: MobileSessionTransport? = null
-    private var selectedServer = store.selectedComputer
+    private var _selectedServer by mutableStateOf(
+        if (deferInitialStoreLoad) savedStateHandle?.get<String>(KEY_SELECTED_SERVER).orEmpty() else store.selectedComputer,
+    )
+    val selectedServer: String get() = _selectedServer
+    private fun updateSelectedServer(value: String) {
+        _selectedServer = value
+        savedStateHandle?.set(KEY_SELECTED_SERVER, value)
+    }
     @Volatile private var generation = 0L
     private var connectionJob: Job? = null
     private var observerJob: Job? = null
     private var pollJob: Job? = null
+    private var networkProbeJob: Job? = null
+    private var probingClient: MobileSessionTransport? = null
+    private var lastProbeSuccessMs = 0L
     private var foreground = true
+    private val foregroundFlow = MutableStateFlow(true)
+    private val retryWakeup = Channel<Unit>(Channel.CONFLATED)
     private var reconnectEnabled = false
     private var startupHandled = false
     private var lastConnectionOffer: Offer? = null
     private var lastCloudSpaceId: String = ""
     private var authenticationRejected = false
     private var catalogReady = false
+    private var catalogDirty = false
     private var catalogSyncEpoch: Long? = null
     private var refreshingHistory = false
     private var historyDirty = false
     private var recentMuxActivity = false
+    private var pendingRestoredRoute = savedStateHandle?.get<String>(KEY_ROUTE).orEmpty()
+    private var pendingRestoredPanel = savedStateHandle?.get<String>(KEY_PANEL).orEmpty()
+    private var pendingRestoredSessionId = savedStateHandle?.get<String>(KEY_SESSION_ID).orEmpty()
+    private var pendingRestoredServer = savedStateHandle?.get<String>(KEY_SELECTED_SERVER).orEmpty()
     private var draftSaveJob: Job? = null
-    private val imageDrafts = mutableMapOf<String, List<NativeImage>>()
+    private val imageDrafts = LinkedHashMap<String, List<NativeImage>>(MAX_IMAGE_DRAFTS, 0.75f, true)
     private data class PendingPrompt(val requestId: String, val text: String, val images: List<NativeImage>, val mode: String)
-    private val unconfirmedPrompts = mutableMapOf<String, PendingPrompt>()
-    private val historyImages = mutableMapOf<String, NativeImage>()
+    private val unconfirmedPrompts = LinkedHashMap<String, PendingPrompt>(16, 0.75f, true)
+    private val historyImages = LinkedHashMap<String, NativeImage>(MAX_HISTORY_IMAGES, 0.75f, true)
     private val historyImageReads = mutableMapOf<String, Deferred<Result<JsonObject>>>()
     private var history: List<JsonObject> = emptyList()
     private var beforeSeq: Long? = null
     private val liveApprovals = linkedMapOf<Pair<String, String>, NativeApproval>()
     private val resolvedApprovals = mutableSetOf<Pair<String, String>>()
-    private var draftData = Json.parseToJsonElement(store.draftsJson).objectValue()
-    private val computerSerializer = ListSerializer(SavedComputer.serializer())
+    private var draftData = if (deferInitialStoreLoad) obj() else readDraftData()
     internal val desktop = NativeDesktopController(viewModelScope,
-        owner = { "$generation/$sessionRevision/${chat.sessionId}" }, sessionId = { chat.sessionId }, cwd = { currentSession()?.cwd.orEmpty() },
+        owner = { "$uiOwnerEpoch/$sessionRevision/${chat.sessionId}" }, sessionId = { chat.sessionId }, cwd = { currentSession()?.cwd.orEmpty() },
         host = { method, payload ->
             check(!chat.offline && !chat.loading && catalogReady) { "连接已断开或正在同步，请恢复后重试" }
             (client ?: error("请先连接电脑")).host(method, payload)
@@ -181,7 +274,7 @@ class DshViewModel(
             val invoke: suspend (String, JsonObject) -> JsonElement = { method, payload -> connection.host(method, payload) }
             invoke
         })
-    internal fun openDesktop(section: String) { panel = "desktop"; desktop.open(section) }
+    internal fun openDesktop(section: String, initialPath: String = "") { panel = "desktop"; desktop.open(section, initialPath) }
     internal fun openExternal(url: String) {
         try {
             externalUrl = CloudGatewayClient.validateSafeExternalHttpUrl(url)
@@ -190,31 +283,97 @@ class DshViewModel(
         }
     }
 
-    private val cloudCodec = Json { ignoreUnknownKeys = true }
     private fun readCloudSession(): CloudSessionRecord? =
-        store.cloudSessionJson.takeIf { it.isNotBlank() }?.let { raw ->
-            runCatching { cloudCodec.decodeFromString(CloudSessionRecord.serializer(), raw) }
-                .getOrNull()
-                ?.takeIf { it.serverOrigin.isNotBlank() && it.accessToken.isNotBlank() }
+        synchronized(store) {
+            store.cloudSessionJson.takeIf { it.isNotBlank() }?.let { raw ->
+                runCatching { storageJson.decodeFromString(CloudSessionRecord.serializer(), raw) }
+                    .getOrNull()
+                    ?.takeIf { it.serverOrigin.isNotBlank() && it.accessToken.isNotBlank() }
+            }
         }
     private fun persistCloudSession(record: CloudSessionRecord?) {
         cloudSession = record
-        store.cloudSessionJson = record?.let { cloudCodec.encodeToString(CloudSessionRecord.serializer(), it) }.orEmpty()
+        synchronized(store) {
+            store.cloudSessionJson = record?.let { storageJson.encodeToString(CloudSessionRecord.serializer(), it) }.orEmpty()
+        }
     }
     private fun cloudServerKey(session: CloudSessionRecord, spaceId: String): String =
         "cloud:${session.serverId.ifBlank { session.serverOrigin }}:${spaceId.ifBlank { "default" }}"
     private fun cloudSpaceTitle(session: CloudSessionRecord, spaceId: String): String =
         session.spaces.find { it.id == spaceId }?.name?.ifBlank { spaceId }
             ?: session.serverDisplayName.ifBlank { "Wisle 云端空间" }
-    private fun readComputers() = Json.decodeFromString(ListSerializer(SavedComputer.serializer()), store.computersJson)
-    init { store.clearLegacyHttpCredentials() }
+    private fun readDraftData(): JsonObject =
+        synchronized(store) {
+            runCatching { storageJson.parseToJsonElement(store.draftsJson.ifBlank { "{}" }).objectValue() }.getOrDefault(obj())
+        }
+    private fun readComputers(): List<SavedComputer> =
+        synchronized(store) {
+            runCatching { storageJson.decodeFromString(computerSerializer, store.computersJson.ifBlank { "[]" }) }.getOrDefault(emptyList())
+        }
+    private data class InitialStoreSnapshot(
+        val iceConfigJson: String,
+        val scheme: String,
+        val selectedComputer: String,
+        val computers: List<SavedComputer>,
+        val cloudSession: CloudSessionRecord?,
+        val drafts: JsonObject,
+        val needsLegacyMigration: Boolean,
+        val recoveryNotice: String,
+    )
+    suspend fun loadDeferredInit(ioDispatcher: CoroutineDispatcher = Dispatchers.IO) {
+        if (storeReady) return
+        val snapshot = withContext(ioDispatcher) {
+            store.warmUp()
+            store.clearLegacyHttpCredentials()
+            InitialStoreSnapshot(
+                iceConfigJson = store.iceConfigJson,
+                scheme = store.scheme,
+                selectedComputer = store.selectedComputer,
+                computers = readComputers(),
+                cloudSession = readCloudSession(),
+                drafts = readDraftData(),
+                needsLegacyMigration = !store.nativeMigrationDone && store.webAppUrl.isNotEmpty(),
+                recoveryNotice = store.recoveryNotice,
+            )
+        }
+        if (iceConfigJson.isEmpty()) iceConfigJson = snapshot.iceConfigJson
+        if (scheme.isEmpty()) scheme = snapshot.scheme
+        if (_selectedServer.isEmpty()) updateSelectedServer(snapshot.selectedComputer)
+        if (computers.isEmpty()) computers = snapshot.computers
+        if (cloudSession == null) cloudSession = snapshot.cloudSession
+        draftData = JsonObject(snapshot.drafts + draftData)
+        legacyMigrationRequired = snapshot.needsLegacyMigration
+        if (error.isEmpty() && snapshot.recoveryNotice.isNotBlank()) error = snapshot.recoveryNotice
+        storeReady = true
+    }
+    init {
+        if (!deferInitialStoreLoad) {
+            store.clearLegacyHttpCredentials()
+            store.recoveryNotice.takeIf { it.isNotBlank() }?.let { error = it }
+        }
+        if (pendingRestoredRoute == Route.Chat.name && pendingRestoredPanel.isNotBlank()) {
+            panelValue = pendingRestoredPanel
+        }
+    }
     fun start() {
         if (startupHandled) return
+        if (!storeReady) {
+            viewModelScope.launch {
+                loadDeferredInit()
+                start()
+            }
+            return
+        }
         startupHandled = true
         if (!needsLegacyMigration && client == null) {
             val latestComputer = computers.maxByOrNull { it.savedAt }
             val cloud = cloudSession
+            val preferRestoredCloud = pendingRestoredRoute == Route.Chat.name && pendingRestoredServer.startsWith("cloud:") && cloud != null
+            val preferRestoredComputer = pendingRestoredRoute == Route.Chat.name && pendingRestoredServer.isNotBlank() &&
+                computers.any { it.serverId == pendingRestoredServer }
             when {
+                preferRestoredCloud -> connectCloudSpace(cloud!!.activeSpaceId)
+                preferRestoredComputer -> reopenComputer(pendingRestoredServer)
                 cloud != null && (latestComputer == null || cloud.savedAt > latestComputer.savedAt) ->
                     connectCloudSpace(cloud.activeSpaceId)
                 hasRememberedComputer -> reopenComputer()
@@ -246,14 +405,14 @@ class DshViewModel(
     fun openPasteEntry() { updatePasteExpanded(true); route = Route.Connect }
     fun onScanned(raw: String) = pair(raw)
     fun pair(text: String) {
-        if (connecting) return
         val link = OfferCodec.parsePairingLink(text)
         if (link == null) {
+            if (connecting) return
             beginPairing()
-            error = "无效的配对链接（需要完整的 dshd offer URL）"
+            error = "无效的配对链接，请粘贴电脑端生成的完整链接"
             pasteExpanded = true; return
         }
-        connect(link.offer, computers.find { it.serverId == link.offer.serverId })
+        connect(link.offer, readComputers().find { it.serverId == link.offer.serverId })
     }
     fun openPairingLink(action: String?, dataString: String?) {
         if (PairingIntent.fromViewIntent(action, dataString) != null) pair(dataString.orEmpty())
@@ -264,34 +423,90 @@ class DshViewModel(
         val saved = computers.find { it.serverId == serverId } ?: computers.maxByOrNull { it.savedAt } ?: return
         connect(saved.offer(), saved, preserveTasks = route == Route.Chat && selectedServer == saved.serverId)
     }
-    private fun retireDesktopLogin() {
-        val attempt = desktop.pendingLoginAttempt().takeIf { it.isNotBlank() } ?: return
-        val connection = client ?: return
+    private fun retireDesktopLogin(): Boolean {
+        val attempt = desktop.pendingLoginAttempt().takeIf { it.isNotBlank() } ?: return false
+        val connection = client ?: return false
+        if (!connection.connected) return false
         viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            try { connection.host("account.cancelSignIn", obj("args" to obj("attemptId" to attempt))) }
-            catch (_: Exception) { /* A retired connection cannot cancel a server attempt; its original callback expires normally. */ }
+            try {
+                withTimeoutOrNull(200L) {
+                    connection.host("account.cancelSignIn", obj("args" to obj("attemptId" to attempt)))
+                }
+            } catch (_: Exception) {
+                /* A retired connection cannot cancel a server attempt; its original callback expires normally. */
+            } finally {
+                runCatching { connection.close() }
+            }
         }
+        return true
     }
     fun leaveComputer() {
+        val prevServer = selectedServer
         if (draftSaveJob?.isActive == true) flushDrafts()
-        retireDesktopLogin()
+        val closeDeferred = retireDesktopLogin()
         saveImageDraft()
         cancelGitReview()
-        generation++; uiOwnerEpoch = generation.toString(); reconnectEnabled = false; catalogReady = false
+        WhaleUiStateMemory.clearForServer(prevServer)
+        generation++
+        spaceSwitchCounter = 0L
+        uiOwnerEpoch = "$generation:$spaceSwitchCounter"
+        reconnectEnabled = false; catalogReady = false; catalogDirty = false
+        networkProbeJob?.cancel(); networkProbeJob = null; probingClient = null
         startupHandled = true; connecting = false; connectionStatus = ""; transportMode = null; lastConnectionOffer = null; lastCloudSpaceId = ""; activeTargetKind = ActiveTargetKind.NONE; catalogSyncEpoch = null
-        connectionJob?.cancel(); observerJob?.cancel(); pollJob?.cancel(); client?.close(); client = null
-        workspaces = emptyList(); allSessions = emptyList(); history = emptyList(); beforeSeq = null
+        connectionJob?.cancel(); observerJob?.cancel(); pollJob?.cancel()
+        if (!closeDeferred) client?.close()
+        client = null
+        workspaces = emptyList(); allSessions = emptyList(); agentPresets = emptyList(); subagentList = emptyList(); sessionGitCache.clear(); presetsLoadedServer = ""
+        selectedAgentPresetId = ""; newDirectoryName = ""
+        unconfirmedPrompts.clear()
+        history = emptyList(); beforeSeq = null
         liveApprovals.clear(); resolvedApprovals.clear(); historyImages.clear(); historyImageReads.values.forEach { it.cancel() }; historyImageReads.clear(); refreshingHistory = false; historyDirty = false; recentMuxActivity = false
+        pendingRestoredRoute = ""; pendingRestoredPanel = ""; pendingRestoredSessionId = ""; pendingRestoredServer = ""
+        settingsSection = ""; focusedInputKey = ""
         desktop.reset()
         chat = NativeChatState(); panel = ""; panelData = obj(); panelBusy = false; route = Route.Connect
     }
     fun forgetComputer(serverId: String) {
         if (activeTargetKind == ActiveTargetKind.COMPUTER && selectedServer == serverId) leaveComputer()
-        computers = computers.filterNot { it.serverId == serverId }
-        store.computersJson = Json.encodeToString(computerSerializer, computers)
+        WhaleUiStateMemory.clearForServer(serverId)
+        val prefix = "$serverId/"
+        synchronized(store) {
+            val remaining = readComputers().filterNot { it.serverId == serverId }
+            computers = remaining
+            store.computersJson = storageJson.encodeToString(computerSerializer, remaining)
+            val cleanedDrafts = JsonObject(draftData.filterKeys { !it.startsWith(prefix) })
+            if (cleanedDrafts.size != draftData.size) {
+                draftData = cleanedDrafts
+                store.draftsJson = draftData.toString()
+            }
+            imageDrafts.keys.removeAll { it.startsWith(prefix) }
+            unconfirmedPrompts.keys.removeAll { it.startsWith(prefix) }
+            val catalog = readCatalogCache()
+            if (serverId in catalog) {
+                store.catalogCacheJson = JsonObject(catalog - serverId).toString()
+            }
+        }
     }
     private fun persist(saved: SavedComputer) {
-        synchronized(store) { store.computersJson = Json.encodeToString(computerSerializer, readComputers().filterNot { it.serverId == saved.serverId } + saved) }
+        synchronized(store) {
+            val existingList = readComputers()
+            val previous = existingList.find { it.serverId == saved.serverId }
+            val merged = if (previous != null && previous.daemonPublicKeyB64 == saved.daemonPublicKeyB64) {
+                saved.copy(
+                    relayEndpoint = saved.relayEndpoint.ifBlank { previous.relayEndpoint },
+                    relayUseTls = if (saved.relayEndpoint.isNotBlank()) saved.relayUseTls else previous.relayUseTls,
+                    lanEndpoints = saved.lanEndpoints.ifEmpty { previous.lanEndpoints },
+                    lanUseTls = if (saved.lanEndpoints.isNotEmpty()) saved.lanUseTls else previous.lanUseTls,
+                    iceServers = saved.iceServers.ifEmpty { previous.iceServers },
+                )
+            } else {
+                saved
+            }
+            store.computersJson = storageJson.encodeToString(
+                computerSerializer,
+                existingList.filterNot { it.serverId == saved.serverId } + merged,
+            )
+        }
         viewModelScope.launch { computers = readComputers() }
     }
     fun refreshCloudAuthProviders(serverUrl: String) {
@@ -351,12 +566,20 @@ class DshViewModel(
                     accessToken = current.accessToken,
                     spaceId = targetSpace,
                 )
-                if (cloudSession?.serverOrigin == current.serverOrigin) {
-                    cloudBillingSummary = summary
+                val latest = cloudSession
+                if (latest?.serverOrigin == current.serverOrigin && latest.activeSpaceId == targetSpace) {
+                    if (summary.spaceId.isNotBlank() && summary.spaceId != targetSpace) {
+                        cloudBillingSummary = null
+                        cloudBillingError = "账单空间与当前空间不一致"
+                    } else {
+                        cloudBillingSummary = summary
+                    }
                 }
             } catch (failure: Throwable) {
                 if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
-                if (cloudSession?.serverOrigin == current.serverOrigin) {
+                val latest = cloudSession
+                if (latest?.serverOrigin == current.serverOrigin && latest.activeSpaceId == targetSpace) {
+                    cloudBillingSummary = null
                     cloudBillingError = failure.message ?: "无法获取云端余额与配额"
                 }
             } finally {
@@ -457,6 +680,7 @@ class DshViewModel(
         cloudPendingAuthUrl = ""
         cloudBillingSummary = null
         cloudBillingError = ""
+        unconfirmedPrompts.keys.removeAll { it.startsWith("cloud:") }
         if (activeTargetKind == ActiveTargetKind.CLOUD) leaveComputer()
     }
     fun switchCloudSpace(spaceId: String) {
@@ -465,27 +689,75 @@ class DshViewModel(
         if (target.isBlank()) return
         val updated = current.copy(activeSpaceId = target, savedAt = System.currentTimeMillis())
         persistCloudSession(updated)
+        cloudBillingSummary = null
+        cloudBillingError = ""
         refreshCloudBilling(target)
-        if (isCloudConnected) {
+        if (activeTargetKind == ActiveTargetKind.CLOUD && route == Route.Chat) {
             val active = client
             val epoch = generation
             val nextKey = cloudServerKey(updated, target)
             val nextName = cloudSpaceTitle(updated, target)
-            if (active is CloudGatewayClient && active.connected) {
+            if (isCloudConnected && active is CloudGatewayClient && active.connected) {
+                val prevKey = selectedServer
+                val switchEpoch = ++spaceSwitchCounter
                 viewModelScope.launch {
                     try {
                         active.selectSpace(target)
-                        if (epoch != generation) return@launch
-                        selectedServer = nextKey
+                        if (epoch != generation || spaceSwitchCounter != switchEpoch) return@launch
+                        uiOwnerEpoch = "$epoch:$switchEpoch"
+                        sessionRevision++
+                        panelRevision++
+                        cancelGitReview()
+                        retireDesktopLogin()
+                        historyImageReads.values.forEach { it.cancel() }
+                        historyImageReads.clear()
+                        historyImages.clear()
+                        sessionGitCache.clear()
+                        agentPresets = emptyList()
+                        presetsLoadedServer = ""
+                        selectedAgentPresetId = ""
+                        newDirectoryName = ""
+                        subagentList = emptyList()
+                        unconfirmedPrompts.clear()
+                        WhaleUiStateMemory.clearForServer(prevKey)
+                        desktop.reset()
+                        updateSelectedServer(nextKey)
                         lastCloudSpaceId = target
                         history = emptyList(); beforeSeq = null; liveApprovals.clear(); resolvedApprovals.clear()
-                        update { copy(sessionId = "", rows = emptyList(), hostName = nextName, draft = "", attachments = emptyList()) }
+                        refreshingHistory = false; historyDirty = false
+                        panel = ""; panelData = obj(); panelBusy = false
+                        update {
+                            copy(
+                                epoch = uiOwnerEpoch,
+                                sessionId = "",
+                                title = "",
+                                rows = emptyList(),
+                                queue = emptyList(),
+                                usage = null,
+                                approval = null,
+                                sessions = emptyList(),
+                                hostName = nextName,
+                                draft = "",
+                                attachments = emptyList(),
+                                model = "",
+                                modelOptions = emptyList(),
+                                slashCommands = emptyList(),
+                                modelCurrentId = "",
+                                modelCurrentProvider = "",
+                                modelCurrentEffort = "",
+                                gitBranchSummary = "",
+                                gitChangeCount = 0,
+                                banner = "",
+                                error = "",
+                            )
+                        }
                         refreshCatalog(active, epoch)
+                        if (epoch != generation || spaceSwitchCounter != switchEpoch) return@launch
                         val firstSession = chat.sessions.firstOrNull()?.id.orEmpty()
                         if (firstSession.isNotBlank()) openSession(firstSession)
                     } catch (failure: Throwable) {
                         if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
-                        if (epoch == generation) report(failure.message ?: "切换云端空间失败")
+                        if (epoch == generation && spaceSwitchCounter == switchEpoch) report(failure.message ?: "切换云端空间失败")
                     }
                 }
             } else {
@@ -538,8 +810,17 @@ class DshViewModel(
                 val current = readCloudSession() ?: return@startConnectionLoop false
                 if (current.refreshToken.isBlank()) return@startConnectionLoop false
                 runCatching {
-                    val (nextAccess, nextRefresh) = cloudApi.refreshTokens(current.serverOrigin, current.refreshToken)
-                    persistCloudSession(current.copy(accessToken = nextAccess, refreshToken = nextRefresh, savedAt = System.currentTimeMillis()))
+                    val refreshed = cloudApi.refreshTokensWithMetadata(current.serverOrigin, current.refreshToken)
+                    val now = System.currentTimeMillis()
+                    val nextExpiresAt = refreshed.expiresAtMs ?: current.expiresAtMs
+                    persistCloudSession(
+                        current.copy(
+                            accessToken = refreshed.accessToken,
+                            refreshToken = refreshed.refreshToken,
+                            expiresAtMs = nextExpiresAt,
+                            savedAt = now,
+                        ),
+                    )
                     true
                 }.getOrDefault(false)
             },
@@ -596,28 +877,44 @@ class DshViewModel(
         if (draftSaveJob?.isActive == true) flushDrafts()
         val sameTarget = activeTargetKind == targetKind && selectedServer == serverKey
         val keepTasks = preserveTasks && sameTarget
-        val restoredSession = chat.sessionId.takeIf { sameTarget }.orEmpty()
+        val restoredFromState = pendingRestoredSessionId.takeIf {
+            pendingRestoredRoute == Route.Chat.name && (pendingRestoredServer.isBlank() || pendingRestoredServer == serverKey)
+        }.orEmpty()
+        val restoredSession = chat.sessionId.takeIf { sameTarget }.orEmpty().ifBlank { restoredFromState }
         val existingModels = chat.modelOptions.takeIf { sameTarget }.orEmpty()
         val existingCommands = chat.slashCommands.takeIf { sameTarget }.orEmpty()
         startupHandled = true
         saveImageDraft()
         cancelGitReview()
-        if (!keepTasks) retireDesktopLogin()
+        val loginClosedByRetire = if (!keepTasks) retireDesktopLogin() else false
         generation++
-        if (!keepTasks) { uiOwnerEpoch = generation.toString(); desktop.reset() }
-        connectionJob?.cancel(); observerJob?.cancel(); pollJob?.cancel(); client?.close(); client = null
-        reconnectEnabled = false; authenticationRejected = false; catalogReady = false; catalogSyncEpoch = null
+        if (!keepTasks) {
+            spaceSwitchCounter = 0L
+            uiOwnerEpoch = "$generation:$spaceSwitchCounter"
+            desktop.reset()
+        }
+        networkProbeJob?.cancel(); networkProbeJob = null; probingClient = null
+        connectionJob?.cancel(); observerJob?.cancel(); pollJob?.cancel()
+        if (!loginClosedByRetire) client?.close()
+        client = null
+        reconnectEnabled = keepTasks; authenticationRejected = false; catalogReady = false; catalogDirty = false; catalogSyncEpoch = null
         activeTargetKind = targetKind
-        selectedServer = serverKey
+        updateSelectedServer(serverKey)
         if (persistSelectedComputer) store.selectedComputer = serverKey
-        if (!keepTasks) { workspaces = emptyList(); allSessions = emptyList() }
+        if (!keepTasks) {
+            workspaces = emptyList(); allSessions = emptyList(); agentPresets = emptyList(); subagentList = emptyList(); presetsLoadedServer = ""
+            selectedAgentPresetId = ""; newDirectoryName = ""; unconfirmedPrompts.clear()
+        }
+        if (sameTarget.not()) sessionGitCache.clear()
         history = emptyList(); beforeSeq = null
         liveApprovals.clear(); resolvedApprovals.clear(); historyImages.clear(); historyImageReads.values.forEach { it.cancel() }; historyImageReads.clear()
-        if (!keepTasks || panel !in RETAINED_TASK_PANELS) { panel = ""; panelData = obj() }
+        val shouldRetainRestoredPanel = pendingRestoredRoute == Route.Chat.name && pendingRestoredPanel.isNotBlank() &&
+            (pendingRestoredServer.isBlank() || pendingRestoredServer == serverKey)
+        if (!shouldRetainRestoredPanel && (!keepTasks || panel !in RETAINED_TASK_PANELS)) { panel = ""; panelData = obj() }
         panelBusy = false; refreshingHistory = false; historyDirty = false; recentMuxActivity = false
         val seededModels = existingModels.ifEmpty { cachedModels(serverKey) }
         val seededCommands = existingCommands.ifEmpty { cachedSlashCommands(serverKey) }
-        chat = NativeChatState(epoch = generation.toString(), route = "chat", offline = true, loading = true, connLabel = connectStatusText, hostName = initialHostName,
+        chat = NativeChatState(epoch = uiOwnerEpoch, route = "chat", offline = true, loading = true, connLabel = connectStatusText, hostName = initialHostName,
             sessionId = restoredSession, sessions = if (keepTasks) chat.sessions else emptyList(), draft = draftData.string(draftKey(restoredSession)), attachments = imageDrafts[draftKey(restoredSession)].orEmpty(),
             modelOptions = seededModels, slashCommands = seededCommands)
         error = ""; connecting = !keepTasks; connectionStatus = connectStatusText; transportMode = null
@@ -625,6 +922,7 @@ class DshViewModel(
         connectionJob = viewModelScope.launch {
             var retryDelay = 1_000L
             var restoringTasks = keepTasks
+            var authRefreshedThisRound = false
             while (isActive) {
                 val epoch = generation
                 val connection = try {
@@ -632,7 +930,7 @@ class DshViewModel(
                 } catch (failure: Exception) {
                     if (epoch == generation) {
                         val message = failure.message ?: "无效的连接配置"
-                        if (route == Route.Chat) update { copy(loading = true, offline = true, error = message, connLabel = message) }
+                        if (route == Route.Chat) update { copy(connected = false, loading = true, offline = true, error = message, connLabel = message) }
                         else { connecting = false; connectionStatus = "连接失败"; error = message; route = Route.Connect }
                     }
                     return@launch
@@ -660,6 +958,7 @@ class DshViewModel(
                 val failure = try {
                     connection.connect()
                     if (epoch != generation) return@launch
+                    authRefreshedThisRound = false
                     retryDelay = 1_000L
                     val currentMode = connection.transportMode.value ?: transportMode
                     transportMode = currentMode
@@ -673,9 +972,21 @@ class DshViewModel(
                         check(catalogReady && !chat.loading) { "会话尚未同步完成，请重试连接" }
                         val resolvedMode = connection.transportMode.value ?: transportMode
                         transportMode = resolvedMode
-                        panel = ""
+                        val restorePanel = pendingRestoredPanel.takeIf {
+                            pendingRestoredRoute == Route.Chat.name && it.isNotBlank() &&
+                                (pendingRestoredServer.isBlank() || pendingRestoredServer == serverKey)
+                        }.orEmpty()
+                        pendingRestoredPanel = ""
+                        pendingRestoredRoute = ""
+                        pendingRestoredServer = ""
+                        panel = if (restorePanel == "git") "" else restorePanel
                         update { copy(transportLabel = resolvedMode?.displayLabel.orEmpty()) }
                         route = Route.Chat; connecting = false; connectionStatus = "已连接"; error = ""
+                        if (restorePanel == "git" && currentSession()?.cwd?.isNotBlank() == true) {
+                            openGit()
+                        } else if (restorePanel == "desktop") {
+                            desktop.open(desktop.state.section.ifBlank { "account" }, desktop.state.path)
+                        }
                     }
                     reconnectEnabled = true
                     startPoll()
@@ -691,34 +1002,83 @@ class DshViewModel(
                 pollJob?.cancel()
                 transportMode = null
                 val message = failure.message ?: "连接失败"
+                val isForbiddenFailure = failure is CloudGatewayForbiddenException
                 val isAuthFailure = failure is RelayAuthenticationException || failure is CloudGatewayAuthException
+                if (isForbiddenFailure) {
+                    reconnectEnabled = false
+                    authenticationRejected = true
+                    if (activeTargetKind == ActiveTargetKind.CLOUD) cloudAuthError = message
+                    generation++
+                    spaceSwitchCounter = 0L
+                    uiOwnerEpoch = "$generation:$spaceSwitchCounter"
+                    catalogReady = false
+                    client = null
+                    connecting = false
+                    connectionStatus = "无权访问"
+                    val stayInChat = route == Route.Chat
+                    if (!stayInChat) {
+                        error = message
+                        route = Route.Connect
+                    }
+                    update { copy(connected = false, offline = true, loading = false, error = if (stayInChat) message else "", connLabel = message, transportLabel = "") }
+                    return@launch
+                }
                 if (isAuthFailure) {
-                    if (failure is CloudGatewayAuthException && onAuthFailureRefresh()) {
-                        // Retry seamlessly with rotated token
+                    if (failure is CloudGatewayAuthException && !authRefreshedThisRound && onAuthFailureRefresh()) {
+                        authRefreshedThisRound = true
+                        restoringTasks = restoringTasks || route == Route.Chat
+                        catalogReady = false
+                        generation++
+                        if (connecting) connectionStatus = "正在刷新凭证并重连…"
+                        if (route == Route.Chat) {
+                            update { copy(epoch = generation.toString(), connected = false, offline = true, loading = true, error = "", connLabel = "正在刷新凭证并重连…", transportLabel = "") }
+                        } else {
+                            spaceSwitchCounter = 0L
+                            uiOwnerEpoch = "$generation:$spaceSwitchCounter"
+                        }
+                        continue
                     } else {
                         reconnectEnabled = false
                         authenticationRejected = true
+                        if (activeTargetKind == ActiveTargetKind.CLOUD) cloudAuthError = message
+                        client = null
                     }
                 }
                 if (route != Route.Chat) {
-                    generation++; reconnectEnabled = false; catalogReady = false; client = null
+                    generation++
+                    spaceSwitchCounter = 0L
+                    uiOwnerEpoch = "$generation:$spaceSwitchCounter"
+                    reconnectEnabled = false; catalogReady = false; client = null
                     connecting = false; connectionStatus = "连接失败"; error = message; route = Route.Connect
                     update { copy(connected = false, offline = true, loading = false, error = "", connLabel = message, transportLabel = "") }
                     return@launch
                 }
-                update { copy(offline = true, connLabel = message, error = message, transportLabel = "") }
-                if (!reconnectEnabled || !canReconnect()) return@launch
+                update { copy(connected = if (isAuthFailure) false else chat.connected, offline = true, connLabel = message, error = message, transportLabel = "") }
+                if (!reconnectEnabled || !canReconnect()) {
+                    client = null
+                    update { copy(connected = false, offline = true, loading = false, connLabel = message, error = message, transportLabel = "") }
+                    return@launch
+                }
                 // Retire callbacks before waiting; every retry uses the persisted credential.
                 generation++
                 val recoveryEpoch = generation
-                liveApprovals.clear(); resolvedApprovals.clear(); history = emptyList(); beforeSeq = null; refreshingHistory = false; historyDirty = false
+                liveApprovals.clear(); resolvedApprovals.clear(); history = emptyList(); beforeSeq = null; refreshingHistory = false; historyDirty = false; catalogDirty = false
                 historyImageReads.values.forEach { it.cancel() }; historyImageReads.clear(); historyImages.clear()
                 if (panel !in RETAINED_TASK_PANELS) { panel = ""; panelData = obj() }
                 panelBusy = false; cancelGitReview(); restoringTasks = true; catalogReady = false
                 update { copy(epoch = recoveryEpoch.toString(), approval = null, busy = false, olderLoading = false, loading = true, connLabel = reconnectStatusText) }
-                delay(retryDelay)
-                retryDelay = (retryDelay * 2).coerceAtMost(15_000L)
+                if (!foregroundFlow.value) {
+                    update { copy(connLabel = "已暂停自动重连，回到前台后继续") }
+                    foregroundFlow.first { it }
+                    if (recoveryEpoch != generation) return@launch
+                }
+                withTimeoutOrNull(retryDelay) { retryWakeup.receive() }
+                if (!foregroundFlow.value) {
+                    update { copy(connLabel = "已暂停自动重连，回到前台后继续") }
+                    foregroundFlow.first { it }
+                }
                 if (recoveryEpoch != generation) return@launch
+                retryDelay = (retryDelay * 2).coerceAtMost(15_000L)
                 if (!onBeforeRetry()) return@launch
             }
         }
@@ -729,9 +1089,10 @@ class DshViewModel(
         catalogSyncEpoch = epoch
         update { copy(loading = true, error = "") }
         try {
-            refreshCatalog(connection, epoch)
+            refreshCatalog(connection, epoch, keepSessionId = restoredSession)
             if (epoch != generation) return
             catalogReady = true
+            pendingRestoredSessionId = ""
             if (chat.sessionId != restoredSession) return
             val session = restoredSession.takeIf { id -> chat.sessions.any { it.id == id } }
                 ?: chat.sessions.firstOrNull()?.id.orEmpty()
@@ -763,7 +1124,7 @@ class DshViewModel(
             }
         }
     }
-    private suspend fun refreshCatalog(connection: MobileSessionTransport, epoch: Long) {
+    private suspend fun refreshCatalog(connection: MobileSessionTransport, epoch: Long, keepSessionId: String = "") {
         val sessions = connection.host("session.list").objectValue().objects("items")
         val data = connection.host("workspace.list").objectValue()
         if (epoch != generation) return
@@ -773,16 +1134,42 @@ class DshViewModel(
         items.forEach { ws -> ws["sessionIds"].arrayValue().forEach { bySession[it.text()] = ws } }
         val archived = data["archivedSessionIds"].arrayValue().map { it.text() }.toSet()
         val order = items.flatMap { it["sessionIds"].arrayValue().map { id -> id.text() } }.withIndex().associate { it.value to it.index }
-        allSessions = sessions.filter { it.string("origin") != "dshbot" }.mapNotNull { row ->
-            val ws = bySession[row.string("sessionId")]
+        val preservedId = keepSessionId.ifBlank { chat.sessionId }
+        allSessions = sessions.mapNotNull { row ->
+            val origin = row.string("origin")
+            if (origin == "dshbot") return@mapNotNull null
+            val projectionValues = row["projections"].objectValue()["values"].objectValue()
+            val presentationOwner = projectionValues["presentation"].objectValue().string("owner")
+                .ifBlank { projectionValues["sessionListMetadata"].objectValue()["presentation"].objectValue().string("owner") }
+                .ifBlank { row["presentation"].objectValue().string("owner") }
+                .ifBlank { row.string("presentationOwner") }
+                .ifBlank { row.string("owner") }
+            val isManagedWhaleOrBots = presentationOwner in setOf("dsh-whale:assistant", "dsh-whale:todo") ||
+                presentationOwner.startsWith("dsh-bots:")
+            val sessionId = row.string("sessionId")
+            val ws = bySession[sessionId]
             val allowCloudUngrouped = activeTargetKind == ActiveTargetKind.CLOUD && (row.string("spaceId").isNotBlank() || (items.isEmpty() && data.string("scratchCwd").isBlank()))
-            if (!allowCloudUngrouped && ws == null && row.string("origin") != "subagent" && row.string("cwd") != data.string("scratchCwd") && row.string("sessionId") !in archived) return@mapNotNull null
-            val title = row["projections"].objectValue()["values"].objectValue().string("title")
-            if (row["blank"].flag() && title.isBlank() && row.string("sessionId") != chat.sessionId && row.string("sessionId") !in archived) return@mapNotNull null
-            NativeSession(row.string("sessionId"), title.ifBlank { "新会话" }, ws?.string("title").orEmpty(),
-                row["running"].flag(), row.string("origin") == "subagent" || row.string("sessionId") in archived,
-                row.string("cwd").ifBlank { ws?.string("path").orEmpty() }, ws?.string("workspaceId").orEmpty(), row.string("sessionId") in archived,
-                row.string("origin"), row.string("parentSessionId"))
+            if (sessionId != preservedId && !allowCloudUngrouped && !isManagedWhaleOrBots && ws == null && origin != "subagent" && row.string("cwd") != data.string("scratchCwd") && sessionId !in archived) return@mapNotNull null
+            val title = projectionValues.string("title")
+            if (row["blank"].flag() && title.isBlank() && sessionId != preservedId && sessionId !in archived) return@mapNotNull null
+            val managedLabel = when {
+                presentationOwner.startsWith("dsh-whale:") -> "大肥鱼"
+                presentationOwner.startsWith("dsh-bots:") -> "托管机器人"
+                else -> ""
+            }
+            NativeSession(
+                sessionId,
+                title.ifBlank { "新会话" },
+                ws?.string("title").orEmpty().ifBlank { managedLabel },
+                row["running"].flag(),
+                origin == "subagent" || sessionId in archived,
+                row.string("cwd").ifBlank { ws?.string("path").orEmpty() },
+                ws?.string("workspaceId").orEmpty(),
+                sessionId in archived,
+                origin,
+                row.string("parentSessionId"),
+                presentationOwner,
+            )
         }.sortedBy { order[it.id] ?: Int.MAX_VALUE } + archived.filter { id -> sessions.none { it.string("sessionId") == id } }
             .map { NativeSession(it, "缺失会话", "", false, true, archived = true) }
         val current = currentSession()
@@ -791,10 +1178,33 @@ class DshViewModel(
     }
     internal fun currentSession() = allSessions.find { it.id == chat.sessionId }
     private fun draftKey(sessionId: String) = "$selectedServer/$sessionId"
+    private fun <K, V> putBounded(map: LinkedHashMap<K, V>, key: K, value: V, maxSize: Int) {
+        map[key] = value
+        trimLinkedMap(map, maxSize)
+    }
+    private fun <K, V> trimLinkedMap(map: LinkedHashMap<K, V>, maxSize: Int) {
+        if (map.size <= maxSize) return
+        val iter = map.entries.iterator()
+        while (map.size > maxSize && iter.hasNext()) {
+            iter.next()
+            iter.remove()
+        }
+    }
     private fun flushDrafts() {
         draftSaveJob?.cancel()
         draftSaveJob = null
-        store.draftsJson = draftData.toString()
+        if (!storeReady) return
+        synchronized(store) {
+            store.draftsJson = draftData.toString()
+        }
+    }
+    fun flushDraftsSync() {
+        draftSaveJob?.cancel()
+        draftSaveJob = null
+        if (!storeReady) return
+        synchronized(store) {
+            store.flushDraftsSync(draftData.toString())
+        }
     }
     private fun saveDraft(sessionId: String, value: String, immediate: Boolean = false) {
         val key = draftKey(sessionId)
@@ -807,15 +1217,24 @@ class DshViewModel(
             draftSaveJob = viewModelScope.launch {
                 delay(300)
                 draftSaveJob = null
-                store.draftsJson = draftData.toString()
+                if (!storeReady) return@launch
+                synchronized(store) {
+                    store.draftsJson = draftData.toString()
+                }
             }
         }
     }
     private fun saveImageDraft() {
-        if (chat.sessionId.isNotBlank()) imageDrafts[draftKey(chat.sessionId)] = chat.attachments
+        if (chat.sessionId.isNotBlank()) {
+            val key = draftKey(chat.sessionId)
+            if (chat.attachments.isEmpty()) imageDrafts.remove(key)
+            else putBounded(imageDrafts, key, chat.attachments, MAX_IMAGE_DRAFTS)
+        }
     }
     private fun readCatalogCache(): JsonObject =
-        runCatching { Json.parseToJsonElement(store.catalogCacheJson.ifBlank { "{}" }).objectValue() }.getOrElse { obj() }
+        synchronized(store) {
+            runCatching { storageJson.parseToJsonElement(store.catalogCacheJson.ifBlank { "{}" }).objectValue() }.getOrElse { obj() }
+        }
     private fun cachedModels(serverId: String = selectedServer): List<NativeModelOption> {
         if (serverId.isBlank()) return emptyList()
         return readCatalogCache()[serverId].objectValue().objects("models").mapNotNull { item ->
@@ -836,6 +1255,8 @@ class DshViewModel(
                 description = item.string("description"),
                 contextWindow = item["contextWindow"].number(),
                 maxTokens = item["maxTokens"].number(),
+                configured = (item["configured"] as? JsonPrimitive)?.booleanOrNull ?: true,
+                defaultEffort = item.string("defaultEffort"),
             )
         }
     }
@@ -856,30 +1277,34 @@ class DshViewModel(
         commands: List<NativeSlashCommand>? = null,
     ) {
         if (serverId.isBlank()) return
-        val root = readCatalogCache()
-        val updated = root[serverId].objectValue().toMutableMap()
-        if (models != null) {
-            updated["models"] = JsonArray(models.map { model ->
-                val map = mutableMapOf<String, JsonElement>(
-                    "provider" to JsonPrimitive(model.provider),
-                    "id" to JsonPrimitive(model.id),
-                    "value" to JsonPrimitive(model.id),
-                    "label" to JsonPrimitive(model.label),
-                    "efforts" to JsonArray(model.efforts.map { obj("id" to it.id, "label" to it.label) }),
-                    "providerLabel" to JsonPrimitive(model.providerLabel),
-                    "description" to JsonPrimitive(model.description),
-                )
-                model.supportsImages?.let { map["supportsImages"] = JsonPrimitive(it) }
-                model.contextWindow?.let { map["contextWindow"] = JsonPrimitive(it) }
-                model.maxTokens?.let { map["maxTokens"] = JsonPrimitive(it) }
-                JsonObject(map)
-            })
+        synchronized(store) {
+            val root = readCatalogCache()
+            val updated = root[serverId].objectValue().toMutableMap()
+            if (models != null) {
+                updated["models"] = JsonArray(models.map { model ->
+                    val map = mutableMapOf<String, JsonElement>(
+                        "provider" to JsonPrimitive(model.provider),
+                        "id" to JsonPrimitive(model.id),
+                        "value" to JsonPrimitive(model.id),
+                        "label" to JsonPrimitive(model.label),
+                        "efforts" to JsonArray(model.efforts.map { obj("id" to it.id, "label" to it.label) }),
+                        "providerLabel" to JsonPrimitive(model.providerLabel),
+                        "description" to JsonPrimitive(model.description),
+                        "configured" to JsonPrimitive(model.configured),
+                        "defaultEffort" to JsonPrimitive(model.defaultEffort),
+                    )
+                    model.supportsImages?.let { map["supportsImages"] = JsonPrimitive(it) }
+                    model.contextWindow?.let { map["contextWindow"] = JsonPrimitive(it) }
+                    model.maxTokens?.let { map["maxTokens"] = JsonPrimitive(it) }
+                    JsonObject(map)
+                })
+            }
+            if (selected != null && selected.isNotEmpty()) updated["selected"] = selected
+            if (commands != null) {
+                updated["slashCommands"] = JsonArray(commands.map { obj("name" to it.name, "description" to it.description, "hint" to it.hint) })
+            }
+            store.catalogCacheJson = JsonObject(root + (serverId to JsonObject(updated))).toString()
         }
-        if (selected != null && selected.isNotEmpty()) updated["selected"] = selected
-        if (commands != null) {
-            updated["slashCommands"] = JsonArray(commands.map { obj("name" to it.name, "description" to it.description, "hint" to it.hint) })
-        }
-        store.catalogCacheJson = JsonObject(root + (serverId to JsonObject(updated))).toString()
     }
     internal fun openSession(id: String, preservePanel: Boolean = false) {
         if (connecting) return
@@ -903,15 +1328,18 @@ class DshViewModel(
         val revision = sessionRevision
         historyImageReads.values.forEach { it.cancel() }; historyImageReads.clear(); historyImages.clear()
         history = emptyList(); beforeSeq = null
-        val session = allSessions.find { it.id == id }
+        val session = (allSessions + subagentList).find { it.id == id }
         val isSubagent = session?.origin == "subagent"
         val seededModels = if (isSubagent) emptyList() else chat.modelOptions.ifEmpty { cachedModels() }
         val seededCommands = if (isSubagent) emptyList() else chat.slashCommands.ifEmpty { cachedSlashCommands() }
+        val cachedGit = sessionGitCache[id]
         update { copy(sessionId = id, title = session?.title ?: "新会话", rows = emptyList(), queue = emptyList(), usage = null, approval = pendingApproval(id),
             hasOlder = false, loading = true, readOnly = if (session?.readOnly == true) "只读会话" else "",
             running = session?.running == true, draft = draftData.string(draftKey(id)), attachments = imageDrafts[draftKey(id)].orEmpty(), error = "",
             model = "", modelOptions = seededModels, slashCommands = seededCommands, modelCurrentId = "", modelCurrentProvider = "", modelCurrentEffort = "",
-            permission = "", permissionCurrent = "", permissionOptions = emptyList(), planOn = false, banner = "") }
+            permission = "", permissionCurrent = "", permissionOptions = emptyList(), planOn = false, banner = "",
+            isSubagentView = isSubagent, parentSessionId = session?.parentSessionId.orEmpty(),
+            gitBranchSummary = cachedGit?.first.orEmpty(), gitChangeCount = cachedGit?.second ?: 0) }
         return session to revision
     }
     private suspend fun loadSession(connection: MobileSessionTransport, epoch: Long, id: String, session: NativeSession?, revision: Long) {
@@ -945,12 +1373,30 @@ class DshViewModel(
         modelsResult.onSuccess { catalog ->
             val routable = catalog["routableProviders"]?.arrayValue()?.map { it.text() }?.toSet()
             val models = catalog.objects("groups").flatMap { group ->
-                if (routable != null && group.string("id") !in routable) emptyList() else group.objects("models").map { model ->
-                    NativeModelOption(group.string("id"), model.string("id"), model.string("name").ifBlank { model.string("id") },
-                        model["reasoning"].objectValue().objects("efforts").map { NativeModelEffort(it.string("id"), it.string("name").ifBlank { it.string("id") }) },
-                        (model["inputModalities"] as? JsonArray)?.any { it.text() == "image" },
-                        providerLabel = group.string("name").ifBlank { group.string("id") }, description = model.string("description"),
-                        contextWindow = model["contextWindow"].number(), maxTokens = model["maxTokens"].number())
+                val groupId = group.string("id")
+                val isConfigured = routable == null || groupId in routable
+                group.objects("models").map { model ->
+                    val reasoningObj = model["reasoning"].objectValue()
+                    val efforts = reasoningObj.objects("efforts").map {
+                        NativeModelEffort(it.string("id"), it.string("name").ifBlank { it.string("id") })
+                    }
+                    val defaultEffort = reasoningObj.string("defaultEffort")
+                        .ifBlank { reasoningObj.string("default") }
+                        .ifBlank { model.string("defaultEffort") }
+                        .ifBlank { efforts.firstOrNull { it.id == "medium" }?.id ?: efforts.firstOrNull()?.id.orEmpty() }
+                    NativeModelOption(
+                        provider = groupId,
+                        id = model.string("id"),
+                        label = model.string("name").ifBlank { model.string("id") },
+                        efforts = efforts,
+                        supportsImages = (model["inputModalities"] as? JsonArray)?.any { it.text() == "image" },
+                        providerLabel = group.string("name").ifBlank { groupId },
+                        description = model.string("description"),
+                        contextWindow = model["contextWindow"].number(),
+                        maxTokens = model["maxTokens"].number(),
+                        configured = isConfigured,
+                        defaultEffort = defaultEffort,
+                    )
                 }
             }
             val selected = if (chat.modelCurrentId.isNotBlank()) obj("provider" to chat.modelCurrentProvider, "model" to chat.modelCurrentId,
@@ -977,16 +1423,27 @@ class DshViewModel(
     private suspend fun loadHistory(connection: MobileSessionTransport, epoch: Long, id: String, older: Boolean = false) {
         val revision = sessionRevision
         val payload = obj("sessionId" to id, "maxMessages" to 50).toMutableMap()
-        allSessions.find { it.id == id && it.origin == "subagent" }?.let { child ->
+        (allSessions + subagentList).find { it.id == id && it.origin == "subagent" }?.let { child ->
             require(child.parentSessionId.isNotBlank()) { "子智能体缺少父会话地址，请刷新会话列表" }
-            payload["address"] = obj("kind" to "subagent", "parentSessionId" to child.parentSessionId, "childSessionId" to id, "mode" to "unknown")
+            payload["address"] = obj(
+                "kind" to "subagent",
+                "parentSessionId" to child.parentSessionId,
+                "childSessionId" to id,
+                "mode" to child.subagentMode.ifBlank { "unknown" },
+            )
         }
         if (older) payload["beforeSeq"] = jsonValue(beforeSeq)
         val result = connection.host("session.history", JsonObject(payload)).objectValue()
         val projections = connection.host("session.projections", obj("sessionId" to id)).objectValue()
         if (epoch != generation || chat.sessionId != id || sessionRevision != revision) return
         val events = result.objects("events")
-        history = if (older) mergeHistory(events, history) else mergeHistory(history, events).sortedBy { historySeq(it) ?: Long.MAX_VALUE }
+        val committedHistory = history.filter { historySeq(it) != null }
+        val mergedHistory = if (older) mergeHistory(events, committedHistory) else mergeHistory(committedHistory, events).sortedBy { historySeq(it) ?: Long.MAX_VALUE }
+        history = when {
+            mergedHistory.size <= MAX_HISTORY_ENTRIES -> mergedHistory
+            older -> mergedHistory.take(MAX_HISTORY_ENTRIES)
+            else -> mergedHistory.takeLast(MAX_HISTORY_ENTRIES)
+        }
         history.forEach { entry ->
             val event = historyEvent(entry)
             if (event.string("type") == "approval/decided") {
@@ -994,7 +1451,7 @@ class DshViewModel(
                 liveApprovals.remove(key); resolvedApprovals.add(key)
             }
         }
-        val minSeq = events.mapNotNull(::historySeq).minOrNull()
+        val minSeq = history.mapNotNull(::historySeq).minOrNull() ?: events.mapNotNull(::historySeq).minOrNull()
         if (older || beforeSeq == null) beforeSeq = minSeq
         val values = projections["values"].objectValue()
         val selection = values["modelSelection"].objectValue()
@@ -1015,23 +1472,36 @@ class DshViewModel(
             model = currentModel.string("model").ifBlank { model }) }
         val sourceRows = chat.rows
         fun ownsImages() = epoch == generation && chat.sessionId == id && sessionRevision == revision
-        if (sourceRows.none { row -> row.images.any { it.attachmentId.isNotBlank() && it.data.isEmpty() && it.error.isEmpty() } }) return
+        if (sourceRows.none { row -> row.images.any { (it.attachmentId.isNotBlank() || it.attachmentJson.isNotBlank()) && it.data.isEmpty() && it.error.isEmpty() } }) return
         viewModelScope.launch {
-            resolveHistoryImages(sourceRows, onResolved = { image ->
+            resolveHistoryImagesWithRef(sourceRows, onResolved = { image ->
                 if (!ownsImages()) throw CancellationException("会话已切换")
-                historyImages[image.attachmentId] = image
+                val cacheKey = image.attachmentId.ifBlank { image.attachmentJson }
+                if (cacheKey.isNotBlank()) putBounded(historyImages, cacheKey, image, MAX_HISTORY_IMAGES)
                 update { copy(rows = nativeHistoryRows()) }
                 if (image.error.isNotEmpty()) report("历史图片读取失败：${image.error}")
-            }) { attachmentId ->
+            }) { image ->
                 if (!ownsImages()) throw CancellationException("会话已切换")
-                val cached = historyImages[attachmentId]
+                val cacheKey = image.attachmentId.ifBlank { image.attachmentJson }
+                val refObj = image.attachmentJson.takeIf { it.isNotBlank() }?.let { raw ->
+                    runCatching { storageJson.parseToJsonElement(raw).objectValue() }.getOrNull()
+                }?.takeIf { it.isNotEmpty() }
+                val cached = historyImages[cacheKey]
                 if (cached != null) {
                     if (cached.error.isNotEmpty()) throw IllegalStateException(cached.error)
-                    obj("attachment" to obj("attachmentId" to attachmentId, "mediaType" to cached.mediaType), "data" to cached.data)
+                    obj(
+                        "attachment" to (refObj ?: obj("attachmentId" to image.attachmentId, "mediaType" to cached.mediaType)),
+                        "data" to cached.data,
+                    )
                 } else {
-                    val reading = historyImageReads.getOrPut(attachmentId) { viewModelScope.async {
+                    val reading = historyImageReads.getOrPut(cacheKey) { viewModelScope.async {
                         try {
-                            Result.success(connection.host("session.attachment", obj("sessionId" to id, "attachmentId" to attachmentId)).objectValue())
+                            val rpcPayload = if (refObj != null) {
+                                obj("sessionId" to id, "attachment" to refObj)
+                            } else {
+                                obj("sessionId" to id, "attachmentId" to image.attachmentId)
+                            }
+                            Result.success(connection.host("session.attachment", rpcPayload).objectValue())
                         } catch (failure: Exception) {
                             currentCoroutineContext().ensureActive()
                             if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
@@ -1042,13 +1512,14 @@ class DshViewModel(
                         val value = reading.await().getOrThrow()
                         if (!ownsImages()) throw CancellationException("会话已切换")
                         value
-                    } finally { if (historyImageReads[attachmentId] === reading) historyImageReads.remove(attachmentId) }
+                    } finally { if (historyImageReads[cacheKey] === reading) historyImageReads.remove(cacheKey) }
                 }
             }
         }
     }
     private fun nativeHistoryRows() = foldNativeHistory(history).map { row -> row.copy(images = row.images.map { image ->
-        historyImages[image.attachmentId] ?: image
+        val cacheKey = image.attachmentId.ifBlank { image.attachmentJson }
+        historyImages[cacheKey] ?: image
     }) }
     private fun pendingApproval(id: String): NativeApproval? {
         val pending = historyApprovals(history).firstOrNull { (id to it.id) !in resolvedApprovals }?.let { liveApprovals[id to it.id] ?: it.copy(sessionId = id) }
@@ -1088,7 +1559,8 @@ class DshViewModel(
         if (type in setOf("host/session-added", "host/session-removed", "host/session-status", "host/workspace-changed",
                 "host/workspace-removed", "host/workspace-order-changed", "host/archived-sessions-changed") ||
             type == "session/projection" && event.string("key") in setOf("title", "sessionListMetadata")) {
-            action { connection, epoch -> refreshCatalog(connection, epoch) }
+            if (foreground) action { connection, epoch -> refreshCatalog(connection, epoch) }
+            else catalogDirty = true
         }
         val owner = event.string("sessionId")
         if (type == "approval/requested") {
@@ -1119,39 +1591,113 @@ class DshViewModel(
                 }
                 val eventType = rawMessage.string("type")
                 val message = normalizeStreamEvent(rawMessage)
+                val msgType = message.string("type")
                 val entry = obj("event" to message)
                 val seq = historySeq(entry)
                 if (seq == null || history.none { historySeq(it) == seq }) {
-                    history = history + entry
-                    update { copy(
-                        rows = nativeHistoryRows(),
-                        approval = pendingApproval(owner),
-                        running = when (eventType) {
-                            "turn/start", "turn/started" -> true
-                            "turn/end", "turn/completed", "turn/error", "turn/interrupt" -> false
-                            else -> running
-                        },
-                    ) }
+                    val nextHistory = history + entry
+                    history = if (nextHistory.size > MAX_HISTORY_ENTRIES) nextHistory.takeLast(MAX_HISTORY_ENTRIES) else nextHistory
+                    val nextRunning = when (eventType) {
+                        "turn/start", "turn/started" -> true
+                        "turn/end", "turn/completed", "turn/error", "turn/interrupt" -> false
+                        else -> chat.running
+                    }
+                    val incrementalRows = if (msgType == "assistant/chunk") {
+                        applyIncrementalStreamChunk(chat.rows, message["data"].objectValue(), seq)
+                    } else null
+                    update {
+                        copy(
+                            rows = incrementalRows ?: nativeHistoryRows(),
+                            approval = pendingApproval(owner),
+                            running = nextRunning,
+                        )
+                    }
                 }
                 if (eventType in TERMINAL_OR_INTERACTIVE_SESSION_EVENTS) refreshHistory()
             }
             else -> refreshHistory()
         }
     }
+
+    private fun applyIncrementalStreamChunk(
+        currentRows: List<NativeRow>,
+        data: JsonObject,
+        seq: Long?,
+    ): List<NativeRow>? {
+        val chunk = data["chunk"]
+        val delta = chunk.objectValue()
+        val deltaType = delta.string("type")
+        if (deltaType !in setOf("block-start", "", "text", "text-delta", "reasoning", "reasoning-delta")) {
+            return currentRows
+        }
+        val role = if (deltaType == "reasoning-delta" || deltaType == "reasoning" || delta.string("blockType") == "reasoning") {
+            "reasoning"
+        } else {
+            "assistant"
+        }
+        val index = delta["index"].number()?.toInt() ?: if (role == "reasoning") -1 else 0
+        val deltaText = if (deltaType == "block-start") "" else if (chunk is JsonPrimitive) chunk.text() else delta.string("text").ifBlank { data.string("text") }
+
+        // Find contiguous stream-* tail rows matching this turn's unfinalized blocks.
+        var tailStart = currentRows.size
+        while (tailStart > 0 && currentRows[tailStart - 1].id.startsWith("stream-")) {
+            tailStart--
+        }
+        val tail = currentRows.subList(tailStart, currentRows.size)
+        val existingOffset = tail.indexOfFirst { it.role == role && streamRowIndex(it.id) == index }
+        if (existingOffset >= 0) {
+            if (deltaText.isEmpty()) return currentRows
+            val targetIdx = tailStart + existingOffset
+            val updated = currentRows.toMutableList()
+            val prev = updated[targetIdx]
+            updated[targetIdx] = prev.copy(
+                text = prev.text + deltaText,
+                running = targetIdx == updated.lastIndex,
+            )
+            return updated
+        }
+        // Only append O(1) when arriving in ascending index order; out-of-order block fallback folds safely.
+        val lastTailIndex = tail.lastOrNull()?.id?.let(::streamRowIndex)
+        if (lastTailIndex != null && index < lastTailIndex) return null
+        if (deltaText.isEmpty()) return currentRows
+        val updated = currentRows.toMutableList()
+        if (updated.isNotEmpty() && updated.last().running && updated.last().role in setOf("assistant", "reasoning")) {
+            updated[updated.lastIndex] = updated.last().copy(running = false)
+        }
+        updated += NativeRow(
+            id = "stream-${seq ?: currentRows.size}-$index",
+            role = role,
+            text = deltaText,
+            running = true,
+        )
+        return updated
+    }
+
+    private fun streamRowIndex(id: String): Int? {
+        val tail = id.removePrefix("stream-")
+        val firstDash = tail.indexOf('-')
+        if (firstDash < 0 || firstDash >= tail.lastIndex) return null
+        return tail.substring(firstDash + 1).toIntOrNull()
+    }
     private fun refreshHistory() {
         if (chat.sessionId.isBlank() || client == null) return
+        if (!foreground) { historyDirty = true; return }
         if (refreshingHistory) { historyDirty = true; return }
         refreshingHistory = true
         val id = chat.sessionId
         action { connection, epoch -> try { loadHistory(connection, epoch, id) } finally {
-            if (epoch == generation) { refreshingHistory = false; if (historyDirty) { historyDirty = false; refreshHistory() } }
+            if (epoch == generation) {
+                refreshingHistory = false
+                if (historyDirty && foreground) { historyDirty = false; refreshHistory() }
+            }
         } }
     }
     private fun startPoll() {
         pollJob?.cancel(); if (!foreground) return
         pollJob = viewModelScope.launch {
-            while (isActive) {
+            while (isActive && foreground) {
                 delay(4_000)
+                if (!foreground) break
                 if (recentMuxActivity) {
                     recentMuxActivity = false
                     continue
@@ -1161,29 +1707,122 @@ class DshViewModel(
         }
     }
     fun onForeground() {
+        val wasBackground = !foreground
         foreground = true
+        foregroundFlow.value = true
+        retryWakeup.trySend(Unit)
         if (route != Route.Chat) return
         if (client?.connected != true) {
             if (authenticationRejected || connectionJob?.isActive == true) return
             when {
-                activeTargetKind == ActiveTargetKind.CLOUD && cloudSession != null -> connectCloudSpace(lastCloudSpaceId)
+                activeTargetKind == ActiveTargetKind.CLOUD && cloudSession != null -> connectCloudSpace(lastCloudSpaceId, preserveTasks = true)
                 computers.any { it.serverId == selectedServer } -> reopenComputer(selectedServer)
                 else -> { error = "配对尚未完成，请在电脑端刷新二维码后重新扫描"; route = Route.Connect }
             }
             return
         }
         action { connection, epoch ->
-            if (!catalogReady) syncCatalog(connection, epoch, preserveTasks = true)
-            else {
-                refreshCatalog(connection, epoch)
-                if (epoch != generation) return@action
-                refreshHistory()
+            try {
+                if (!catalogReady) {
+                    if (wasBackground) withTimeout(NETWORK_PROBE_TIMEOUT_MS) { syncCatalog(connection, epoch, preserveTasks = true) }
+                    else syncCatalog(connection, epoch, preserveTasks = true)
+                } else {
+                    if (wasBackground) withTimeout(NETWORK_PROBE_TIMEOUT_MS) { refreshCatalog(connection, epoch) }
+                    else refreshCatalog(connection, epoch)
+                    catalogDirty = false
+                    if (epoch != generation) return@action
+                    historyDirty = false
+                    refreshHistory()
+                }
+                if (epoch == generation) startPoll()
+            } catch (failure: TimeoutCancellationException) {
+                if (epoch == generation && client === connection) {
+                    connection.abortOnNetworkDrop("唤醒连接超时，正在重连")
+                }
             }
-            if (epoch == generation) startPoll()
         }
     }
-    fun onBackground() { if (draftSaveJob?.isActive == true) flushDrafts(); foreground = false; pollJob?.cancel() }
-    fun onNetworkAvailable() { if (foreground && reconnectEnabled && route == Route.Chat && connectionJob?.isActive != true && client?.connected != true) onForeground() }
+    fun onBackground() {
+        if (draftSaveJob?.isActive == true) flushDrafts()
+        foreground = false
+        foregroundFlow.value = false
+        pollJob?.cancel()
+        networkProbeJob?.cancel(); networkProbeJob = null; probingClient = null
+    }
+    fun onNetworkAvailable() {
+        if (foreground && reconnectEnabled && route == Route.Chat) {
+            retryWakeup.trySend(Unit)
+            if (connectionJob?.isActive != true && client?.connected != true) onForeground()
+        }
+    }
+    fun onNetworkLost() {
+        if (route != Route.Chat || !reconnectEnabled) return
+        val active = client ?: return
+        if (!active.connected) return
+        if (!foreground) {
+            active.abortOnNetworkDrop("后台期间网络断开")
+            return
+        }
+        probeActiveTransport(active, allowDebounce = false)
+    }
+    fun onNetworkChanged() {
+        if (route != Route.Chat || !reconnectEnabled) return
+        val active = client
+        if (active != null && active.connected) {
+            if (!foreground) return
+            probeActiveTransport(active, allowDebounce = true)
+        } else {
+            onNetworkAvailable()
+        }
+    }
+    private fun probeActiveTransport(active: MobileSessionTransport, allowDebounce: Boolean) {
+        if (networkProbeJob?.isActive == true && probingClient === active) return
+        if (allowDebounce && probingClient === active && System.currentTimeMillis() - lastProbeSuccessMs < 500L) return
+        networkProbeJob?.cancel()
+        probingClient = active
+        val epoch = generation
+        networkProbeJob = viewModelScope.launch {
+            try {
+                active.probeConnection(NETWORK_PROBE_TIMEOUT_MS)
+                if (epoch == generation && client === active) {
+                    lastProbeSuccessMs = System.currentTimeMillis()
+                }
+            } catch (failure: Throwable) {
+                if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
+                if (epoch == generation && client === active) {
+                    active.abortOnNetworkDrop("网络连接变化或已断开，正在重连…")
+                }
+            } finally {
+                if (probingClient === active) probingClient = null
+            }
+        }
+    }
+    @Suppress("DEPRECATION")
+    fun onTrimMemory(level: Int) {
+        WhaleUiStateMemory.trimMemory(level)
+        NativeImageCache.trimMemory(level)
+        when {
+            level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE || level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> {
+                historyImages.clear()
+                val activeDraftKey = draftKey(chat.sessionId)
+                imageDrafts.keys.removeAll { it != activeDraftKey }
+                if (history.size > TRIMMED_HISTORY_ENTRIES) {
+                    history = history.takeLast(TRIMMED_HISTORY_ENTRIES)
+                    beforeSeq = history.mapNotNull(::historySeq).minOrNull()
+                    update { copy(rows = nativeHistoryRows()) }
+                }
+            }
+            level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN || level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> {
+                trimLinkedMap(historyImages, 8)
+                trimLinkedMap(imageDrafts, 8)
+            }
+            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE -> {
+                trimLinkedMap(historyImages, 16)
+            }
+        }
+        _trimMemoryEvents.tryEmit(level)
+        memoryTrimTick++
+    }
     internal fun onChatAction(request: NativeChatAction) {
         if (request.type == "draft") { if (request.sessionId == chat.sessionId && chat.readOnly.isBlank()) saveDraft(request.sessionId, request.text); return }
         if (request.type == "refresh") { onForeground(); return }
@@ -1206,12 +1845,15 @@ class DshViewModel(
                             "当前模型不支持图片，请切换模型或移除图片后发送"
                         }
                         require(request.mode in setOf("queue", "steer")) { "未知发送方式" }
-                        if (submitted.trim().startsWith('/')) command(connection, id, submitted.trim(), attachments)
+                        val isSlash = submitted.trim().startsWith('/')
+                        if (isSlash) command(connection, id, submitted.trim(), attachments)
                         else {
                             val owner = draftKey(id)
                             val mode = if (chat.running) request.mode else "queue"
                             val pending = unconfirmedPrompts[owner]?.takeIf { it.text == submitted && it.images == attachments && it.mode == mode }
-                                ?: PendingPrompt(UUID.randomUUID().toString(), submitted, attachments.toList(), mode).also { unconfirmedPrompts[owner] = it }
+                                ?: PendingPrompt(UUID.randomUUID().toString(), submitted, attachments.toList(), mode).also {
+                                    putBounded(unconfirmedPrompts, owner, it, MAX_UNCONFIRMED_PROMPTS)
+                                }
                             val receipt = connection.host("session.prompt", obj("sessionId" to id, "requestId" to pending.requestId, "mode" to pending.mode, "content" to
                                 listOfNotNull(submitted.takeIf { it.isNotBlank() }?.let { obj("type" to "text", "text" to it) }) +
                                 attachments.map { obj("type" to "image", "mediaType" to it.mediaType, "data" to it.data) })).objectValue()
@@ -1221,7 +1863,9 @@ class DshViewModel(
                         }
                         if (epoch == generation && chat.sessionId == id) {
                             if (chat.draft == submitted) saveDraft(id, "", immediate = true)
-                            imageDrafts.remove(draftKey(id)); update { copy(attachments = emptyList(), running = true) }; loadHistory(connection, epoch, id)
+                            imageDrafts.remove(draftKey(id))
+                            update { copy(attachments = emptyList(), running = if (isSlash) running else true) }
+                            loadHistory(connection, epoch, id)
                         }
                     }
                     "queue" -> {
@@ -1241,7 +1885,8 @@ class DshViewModel(
                     }
                     "cancel" -> connection.host("session.cancel", obj("sessionId" to id))
                     "model" -> {
-                        require(chat.modelOptions.any { it.provider == request.provider && it.id == request.model })
+                        val chosen = chat.modelOptions.find { it.provider == request.provider && it.id == request.model }
+                        require(chosen != null && chosen.configured) { "该模型尚未在电脑端配置" }
                         val value = obj("sessionId" to id, "provider" to request.provider, "model" to request.model, "saveAsDefault" to false).toMutableMap()
                         if (request.reasoningEffort.isNotEmpty()) value["reasoningEffort"] = JsonPrimitive(request.reasoningEffort)
                         connection.host("session.selectModel", JsonObject(value))
@@ -1249,6 +1894,7 @@ class DshViewModel(
                             modelCurrentId = request.model, modelCurrentEffort = request.reasoningEffort) }
                     }
                     "permission" -> { require(PERMISSIONS.any { it.id == request.id }); command(connection, id, "/permission ${request.id}") }
+                    "plan" -> command(connection, id, "/plan")
                     "planOff" -> command(connection, id, "/plan off")
                     "slash" -> command(connection, id, request.line)
                     "approve" -> {
@@ -1278,11 +1924,77 @@ class DshViewModel(
     }
     internal fun attachmentOwner() = selectedServer to chat.sessionId
     internal fun removeImage(index: Int) { update { copy(attachments = attachments.filterIndexed { i, _ -> i != index }) } }
-    internal fun createSession(workspaceId: String? = null) = panelAction { connection, epoch ->
-        val result = connection.host("session.create", if (workspaceId == null) obj() else obj("workspaceId" to workspaceId)).objectValue()
+    internal fun ensureAgentPresetsLoaded() {
+        val targetServer = selectedServer
+        val connection = client ?: return
+        if (!foreground || targetServer.isBlank() || presetsLoadedServer == targetServer || chat.offline || !catalogReady) return
+        val epoch = generation
+        viewModelScope.launch {
+            val listed = runCatching {
+                connection.host("agentPreset.list", obj()).objectValue()
+            }.onFailure { failure ->
+                if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
+            }.getOrNull() ?: return@launch
+            if (epoch != generation || selectedServer != targetServer) return@launch
+            val parsed = listed.objects("presets").mapNotNull { item ->
+                if (item["broken"].flag()) return@mapNotNull null
+                val id = item.string("id").ifBlank { item.string("agentPreset") }
+                if (id.isBlank()) return@mapNotNull null
+                val name = item.string("name").ifBlank { item.string("title") }.ifBlank { id }
+                NativeAgentPreset(id = id, name = name, description = item.string("description"))
+            }
+            agentPresets = parsed
+            presetsLoadedServer = targetServer
+        }
+    }
+    internal fun openNewSessionPanel() {
+        panel = "new"
+        ensureAgentPresetsLoaded()
+    }
+    internal fun createSession(workspaceId: String? = null, agentPreset: String = selectedAgentPresetId) = panelAction { connection, epoch ->
+        val payload = mutableMapOf<String, JsonElement>()
+        if (workspaceId != null) payload["workspaceId"] = JsonPrimitive(workspaceId)
+        if (agentPreset.isNotBlank()) payload["agentPreset"] = JsonPrimitive(agentPreset)
+        val result = connection.host("session.create", JsonObject(payload)).objectValue()
         if (epoch != generation) return@panelAction
         val id = result.string("sessionId"); require(id.isNotBlank()) { "新会话未返回 id" }
-        panel = ""; openSession(id); refreshCatalog(connection, epoch)
+        refreshCatalog(connection, epoch, keepSessionId = id)
+        if (epoch != generation) return@panelAction
+        panel = ""; openSession(id)
+    }
+    internal fun openSubagentsPanel(parentId: String = chat.sessionId) {
+        val resolvedParent = parentId.ifBlank { chat.sessionId }
+        if (resolvedParent.isBlank()) return
+        panel = "subagents"
+        subagentList = allSessions.filter { it.origin == "subagent" && it.parentSessionId == resolvedParent }
+        if (chat.offline || !catalogReady) return
+        val connection = client ?: return
+        val epoch = generation
+        val revision = panelRevision
+        viewModelScope.launch {
+            runCatching {
+                refreshCatalog(connection, epoch)
+            }.onFailure { failure ->
+                if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
+            }
+            if (epoch != generation || panel != "subagents" || panelRevision != revision) return@launch
+            subagentList = allSessions.filter { it.origin == "subagent" && it.parentSessionId == resolvedParent }
+        }
+    }
+    internal fun returnToParentSession() {
+        val parentId = chat.parentSessionId.ifBlank { currentSession()?.parentSessionId.orEmpty() }
+        if (parentId.isNotBlank()) openSession(parentId)
+    }
+    internal fun insertTextIntoDraft(snippet: String) {
+        val clean = snippet.trim()
+        if (clean.isBlank() || chat.sessionId.isBlank() || chat.readOnly.isNotBlank()) return
+        val current = chat.draft
+        val next = when {
+            current.isBlank() -> clean
+            current.endsWith(" ") || current.endsWith("\n") -> "$current$clean"
+            else -> "$current $clean"
+        }
+        saveDraft(chat.sessionId, next, immediate = true)
     }
     internal fun browse(path: String = "") = panelAction { connection, epoch ->
         val revision = panelRevision
@@ -1295,16 +2007,27 @@ class DshViewModel(
         val path = panelData.string("path")
         connection.host("host.createDirectory", obj("path" to path, "name" to name))
         val data = connection.host("host.listDirectory", obj("path" to path)).objectValue()
-        if (epoch == generation) panelData = data
+        if (epoch == generation) {
+            panelData = data
+            newDirectoryName = ""
+        }
     }
-    internal fun registerDirectory() = panelAction { connection, epoch ->
+    internal fun registerDirectory(agentPreset: String = selectedAgentPresetId) = panelAction { connection, epoch ->
         val existing = workspaces.find { it.path == panelData.string("path") }
         val created = if (existing == null) connection.host("workspace.create", obj("path" to panelData.string("path"))).objectValue() else obj()
         val id = existing?.id ?: created["workspace"].objectValue().string("workspaceId")
         require(id.isNotBlank()) { "工作区创建失败" }
-        val session = connection.host("session.create", obj("workspaceId" to id)).objectValue().string("sessionId")
+        val createPayload = mutableMapOf<String, JsonElement>("workspaceId" to JsonPrimitive(id))
+        if (agentPreset.isNotBlank()) createPayload["agentPreset"] = JsonPrimitive(agentPreset)
+        val session = connection.host("session.create", JsonObject(createPayload)).objectValue().string("sessionId")
         require(session.isNotBlank()) { "新会话未返回 id" }
-        if (epoch == generation) { panel = ""; openSession(session); refreshCatalog(connection, epoch) }
+        if (epoch != generation) return@panelAction
+        refreshCatalog(connection, epoch, keepSessionId = session)
+        if (epoch == generation) {
+            newDirectoryName = ""
+            panel = ""
+            openSession(session)
+        }
     }
     internal fun sessionAction(method: String, row: NativeSession, title: String = "") = panelAction { connection, epoch ->
         val payload = obj("sessionId" to row.id).toMutableMap()
@@ -1338,19 +2061,54 @@ class DshViewModel(
         val data = connection.host("session.search", obj("query" to query)).objectValue()
         if (epoch == generation && chat.sessionId == owner && sessionRevision == opened && panelRevision == revision) panelData = data
     }
+    private suspend fun fetchAndPublishGitPanel(
+        connection: MobileSessionTransport,
+        epoch: Long,
+        owner: String,
+        cwd: String,
+        openedSessionRev: Long,
+        expectedPanelRev: Long?,
+    ): Boolean {
+        fun ownsRequest() =
+            epoch == generation &&
+                chat.sessionId == owner &&
+                sessionRevision == openedSessionRev &&
+                currentSession()?.cwd == cwd &&
+                (expectedPanelRev == null || panelRevision == expectedPanelRev)
+        val status = connection.git("git-status", cwd).objectValue()
+        if (!ownsRequest()) return false
+        require(status["isRepo"]?.let { it is JsonPrimitive && it.booleanOrNull != null } == true) { "Git 状态不可用，请确认电脑端的工作区权限" }
+        val branches = if (status["isRepo"].flag()) connection.git("git-branch-list", cwd) else obj()
+        if (!ownsRequest()) return false
+        val entries = if (status["isRepo"].flag()) connection.git("git-status-entries", cwd) else obj()
+        if (!ownsRequest()) return false
+        val branch = status.string("refName").ifBlank { status.string("branch") }
+        val wtFilesCount = status["workingTree"].objectValue().objects("files").size
+        val entryCount = (entries as? JsonArray)?.size ?: entries.objectValue().let { entryObj ->
+            entryObj.objects("items").size.takeIf { it > 0 } ?: entryObj.objects("entries").size
+        }
+        val legacyStatusCount = (status["stagedCount"].number()?.toInt() ?: 0) +
+            (status["unstagedCount"].number()?.toInt() ?: 0) +
+            (status["untrackedCount"].number()?.toInt() ?: 0)
+        val changeCount = when {
+            entryCount > 0 -> entryCount
+            wtFilesCount > 0 -> wtFilesCount
+            else -> legacyStatusCount
+        }
+        sessionGitCache[owner] = branch to changeCount
+        update { copy(gitBranchSummary = branch, gitChangeCount = changeCount) }
+        panelData = obj("status" to status, "branches" to branches, "entries" to entries)
+        return true
+    }
     internal fun openGit() = panelAction { connection, epoch ->
         val owner = chat.sessionId
         val revision = panelRevision
         val opened = sessionRevision
         val cwd = currentSession()?.cwd?.takeIf { it.isNotBlank() } ?: error("当前会话没有工作目录")
-        fun ownsRequest() = epoch == generation && chat.sessionId == owner && sessionRevision == opened && currentSession()?.cwd == cwd && panelRevision == revision
-        val status = connection.git("git-status", cwd).objectValue()
-        if (!ownsRequest()) return@panelAction
-        require(status["isRepo"]?.let { it is JsonPrimitive && it.booleanOrNull != null } == true) { "Git 状态不可用，请确认电脑端的工作区权限" }
-        val branches = if (status["isRepo"].flag()) connection.git("git-branch-list", cwd) else obj()
-        if (!ownsRequest()) return@panelAction
-        val entries = if (status["isRepo"].flag()) connection.git("git-status-entries", cwd) else obj()
-        if (ownsRequest()) { cancelGitReview(); gitRemaining = emptyList(); gitCompleted = emptyList(); panelData = obj("status" to status, "branches" to branches, "entries" to entries); panel = "git" }
+        if (fetchAndPublishGitPanel(connection, epoch, owner, cwd, opened, revision)) {
+            cancelGitReview(); gitRemaining = emptyList(); gitCompleted = emptyList()
+            panel = "git"
+        }
     }
     internal fun viewPullRequest() = panelAction { connection, epoch ->
         val owner = chat.sessionId
@@ -1366,6 +2124,7 @@ class DshViewModel(
         requireNativeGitSelection(steps, payload)
         val cwd = currentSession()?.cwd ?: error("当前会话没有工作目录")
         val owner = chat.sessionId
+        val opened = sessionRevision
         if (gitSession != owner || gitReviewEpoch != epoch || gitRoot != cwd) { gitDraftTitle = ""; gitDraftBody = "" }
         gitPayload = payload; gitSession = owner; gitRunEpoch = epoch; gitRoot = cwd; gitRemaining = steps; gitCompleted = completed
         for (step in steps) {
@@ -1384,7 +2143,19 @@ class DshViewModel(
             gitCompleted = gitCompleted + step
             gitRemaining = gitRemaining.drop(1)
         }
-        if (epoch == generation && chat.sessionId == owner && currentSession()?.cwd == cwd) { panel = ""; report("Git 操作完成") }
+        if (epoch == generation && chat.sessionId == owner && currentSession()?.cwd == cwd) {
+            sessionGitCache.remove(owner)
+            panel = "git"
+            val refreshed = runCatching {
+                fetchAndPublishGitPanel(connection, epoch, owner, cwd, opened, null)
+            }.onFailure { failure ->
+                if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
+            }.getOrDefault(false)
+            if (!refreshed && epoch == generation && chat.sessionId == owner && currentSession()?.cwd == cwd) {
+                update { copy(gitBranchSummary = "", gitChangeCount = 0) }
+            }
+            report("Git 操作完成")
+        }
     }
     internal fun cancelGitReview() {
         gitReview = false
@@ -1396,8 +2167,26 @@ class DshViewModel(
         require(ownsGitReview()) { "电脑或会话已切换，请重新打开 Git" }
         val revision = gitReviewRevision
         val cwd = currentSession()?.cwd ?: error("当前会话没有工作目录")
-        val result = connection.git("git-create-change-request", cwd, obj("input" to obj("generateOnly" to true))).objectValue()
-        if (epoch == generation && ownsGitReview() && revision == gitReviewRevision) gitDraftCandidate = result
+        try {
+            val result = connection.git("git-generate-change-request-draft", cwd, obj()).objectValue()
+            if (epoch == generation && ownsGitReview() && revision == gitReviewRevision) gitDraftCandidate = result
+        } catch (failure: Throwable) {
+            if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
+            val raw = failure.message.orEmpty()
+            val unsupported = raw.contains("Unsupported", ignoreCase = true) ||
+                raw.contains("unknown", ignoreCase = true) ||
+                raw.contains("not allowed", ignoreCase = true) ||
+                raw.contains("git-generate-change-request-draft", ignoreCase = true)
+            val msg = if (unsupported) {
+                "当前电脑端版本不支持仅生成 PR 草稿（请升级电脑端），已取消以免误建真实 PR"
+            } else {
+                raw.ifBlank { "生成 PR 草稿失败" }
+            }
+            if (epoch == generation && ownsGitReview() && revision == gitReviewRevision) {
+                panelError = msg
+                report(msg)
+            }
+        }
     }
     internal fun applyGitDraft() {
         if (!ownsGitReview() || panelBusy) return
@@ -1454,32 +2243,74 @@ class DshViewModel(
         }
     }
     internal fun importLegacy(raw: String) {
-        val data = Json.parseToJsonElement(raw).objectValue()
-        val legacy = Json.parseToJsonElement(data.string("computers").ifBlank { "{}" }).objectValue()
-        val imported = legacy.map { (id, entry) ->
-            val record = entry.objectValue()
-            SavedComputer(id, record.string("deviceId"), record.string("deviceSecret"), record.string("daemonPublicKeyB64"),
-                record.string("relayEndpoint"), record["useTls"].flag(), record.string("computerName").ifBlank { "我的电脑" }, record["savedAt"].number() ?: 0)
+        val data = runCatching { storageJson.parseToJsonElement(raw).objectValue() }.getOrElse { obj() }
+        val legacy = runCatching { storageJson.parseToJsonElement(data.string("computers").ifBlank { "{}" }).objectValue() }.getOrElse { obj() }
+        val imported = legacy.mapNotNull { (id, entry) ->
+            runCatching {
+                val record = entry.objectValue()
+                SavedComputer(
+                    id,
+                    record.string("deviceId"),
+                    record.string("deviceSecret"),
+                    record.string("daemonPublicKeyB64"),
+                    record.string("relayEndpoint"),
+                    record["useTls"].flag(),
+                    record.string("computerName").ifBlank { "我的电脑" },
+                    record["savedAt"].number() ?: 0,
+                )
+            }.getOrNull()
         }.filter { it.deviceId.isNotBlank() && it.deviceSecret.isNotBlank() && it.relayEndpoint.isNotBlank() && it.daemonPublicKeyB64.isNotBlank() }
-        for (record in imported) if (readComputers().none { it.serverId == record.serverId }) persist(record)
+        for (record in imported) {
+            if (readComputers().none { it.serverId == record.serverId }) persist(record)
+        }
         val migrated = mutableMapOf<String, JsonElement>()
         for ((server, value) in data["drafts"].objectValue()) {
-            val drafts = Json.parseToJsonElement(value.text()).objectValue()
-            for ((session, text) in drafts) migrated["$server/$session"] = text
+            runCatching {
+                val drafts = storageJson.parseToJsonElement(value.text()).objectValue()
+                for ((session, text) in drafts) migrated["$server/$session"] = text
+            }
         }
-        draftData = JsonObject(migrated + draftData); store.draftsJson = draftData.toString(); store.nativeMigrationDone = true
+        synchronized(store) {
+            draftData = JsonObject(migrated + draftData)
+            store.draftsJson = draftData.toString()
+            store.nativeMigrationDone = true
+        }
+        legacyMigrationRequired = false
         computers = readComputers()
         if (route == Route.Connect && computers.isNotEmpty()) reopenComputer()
     }
-    override fun onCleared() { if (draftSaveJob?.isActive == true) flushDrafts(); retireDesktopLogin(); desktop.reset(); client?.close(); super.onCleared() }
+    override fun onCleared() {
+        if (draftSaveJob?.isActive == true) flushDrafts()
+        networkProbeJob?.cancel()
+        retireDesktopLogin()
+        desktop.reset()
+        client?.close()
+        super.onCleared()
+    }
     companion object {
+        private const val KEY_ROUTE = "dsh_route"
+        private const val KEY_PANEL = "dsh_panel"
+        private const val KEY_SETTINGS_SECTION = "dsh_settings_section"
+        private const val KEY_SESSION_ID = "dsh_session_id"
+        private const val KEY_FOCUSED_INPUT = "dsh_focused_input"
+        private const val KEY_SELECTED_SERVER = "dsh_selected_server"
+        private const val KEY_PASTE_EXPANDED = "dsh_paste_expanded"
+        private const val MAX_HISTORY_ENTRIES = 600
+        private const val TRIMMED_HISTORY_ENTRIES = 150
+        private const val MAX_HISTORY_IMAGES = 32
+        private const val MAX_IMAGE_DRAFTS = 16
+        private const val MAX_UNCONFIRMED_PROMPTS = 16
+        private const val NETWORK_PROBE_TIMEOUT_MS = 2_500L
         private val RETAINED_TASK_PANELS = setOf("work", "new", "settings", "sessions", "browse", "desktop")
         private val TERMINAL_OR_INTERACTIVE_SESSION_EVENTS = setOf(
             "turn/end", "turn/completed", "turn/error", "turn/interrupt",
             "approval/asked", "approval/decided", "approval/requested", "approval/resolved",
             "question/asked", "question/decided", "question/requested", "question/resolved",
         )
-        internal val PERMISSIONS = listOf(NativePermissionOption("read-only", "仅可查看"),
-            NativePermissionOption("workspace-write", "可写入工作区"), NativePermissionOption("danger-full-access", "完全权限"))
+        internal val PERMISSIONS = listOf(
+            NativePermissionOption("read-only", "仅可查看", "仅读取文件与信息，不修改工作区或执行写入命令"),
+            NativePermissionOption("workspace-write", "可写入工作区", "允许在当前工作区读写文件，系统外操作需审批"),
+            NativePermissionOption("danger-full-access", "完全权限", "跳过审批直接执行文件修改与命令，请谨慎使用"),
+        )
     }
 }

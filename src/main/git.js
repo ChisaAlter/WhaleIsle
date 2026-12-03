@@ -906,7 +906,26 @@ async function readRangeContext(cwd) {
   return { ...(await collectRangeContext(cwd, 'HEAD')), baseRef: 'HEAD' };
 }
 
+async function gitGenerateChangeRequestDraft(cwd) {
+  const root = asCwd(cwd);
+  if (!root) return fail('Git status is unavailable.');
+  const status = await gitStatus(cwd);
+  if (!status?.isRepo) return fail('Not inside a Git repository.');
+  const range = await readRangeContext(root);
+  const generated = await generatePrContent({
+    ...range,
+    fallbackTitle: status.refName || 'Change',
+    changeRequestTemplate: await readPrTemplate(root, range.baseRef || 'HEAD'),
+  });
+  if (generated.error) return fail(generated.error);
+  return ok({
+    title: generated.title,
+    body: generated.body,
+  });
+}
+
 async function gitCreateChangeRequest(cwd, input, onProgress) {
+  if (input?.generateOnly) return gitGenerateChangeRequestDraft(cwd);
   const emit = typeof onProgress === 'function' ? onProgress : () => {};
   const root = asCwd(cwd);
   if (!root) return fail('Git status is unavailable.');
@@ -1395,7 +1414,7 @@ async function gitCheckLargeFiles(cwd) {
 
 module.exports = {
   gitStatus, gitFetchForStatus, gitReadPullRequest, gitInit, gitDiff, gitCommit,
-  gitPush, gitPull, gitCreateChangeRequest, gitPublishRepository, openWorkspacePath,
+  gitPush, gitPull, gitGenerateChangeRequestDraft, gitCreateChangeRequest, gitPublishRepository, openWorkspacePath,
   gitStage, gitStagePatch, gitUnstage, gitUnstagePatch, gitDiscard,
   gitStatusEntries, gitBranchList, gitSwitchBranch, gitCreateBranch, gitCheckLargeFiles,
   summarizeCommitMessage, sanitizeFeatureBranchName, uniqueFeatureBranchName,

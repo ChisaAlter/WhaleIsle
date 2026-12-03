@@ -45,8 +45,12 @@ function ensureDependencies() {
       catch (error) { if (error.code === 'ENOENT') return undefined; throw error; }
     },
     install() {
-      const harness = path.join(root, 'vendor/deepseek-harness/node_modules/pnpm/bin/pnpm.mjs');
-      if (!fs.existsSync(harness)) throw new Error('Whale UI dependencies are missing or stale. Install the Harness dependencies first.');
+      const candidates = [
+        path.join(root, 'node_modules/pnpm/bin/pnpm.mjs'),
+        path.join(root, 'vendor/deepseek-harness/node_modules/pnpm/bin/pnpm.mjs'),
+      ];
+      const harness = candidates.find(candidate => fs.existsSync(candidate));
+      if (!harness) throw new Error('Whale UI dependencies are missing or stale. Install root pnpm or the Harness dependencies first.');
       const result = spawnSync(process.execPath, [harness, 'install', '--dir', source, '--ignore-workspace', '--frozen-lockfile', '--ignore-scripts'], {
         cwd: root, stdio: 'inherit', env: whaleUiInstallEnvironment(process.env, process.stdin.isTTY === true),
       });

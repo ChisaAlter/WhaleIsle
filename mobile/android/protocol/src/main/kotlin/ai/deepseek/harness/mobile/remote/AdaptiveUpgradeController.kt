@@ -2,10 +2,12 @@ package ai.deepseek.harness.mobile.remote
 
 import ai.deepseek.harness.mobile.pair.DEFAULT_PUBLIC_STUN_SERVERS
 import ai.deepseek.harness.mobile.pair.IceServerConfig
+import ai.deepseek.harness.mobile.pair.IceServerConfigCodec
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -21,10 +23,38 @@ const val RTC_NEGOTIATE_TIMEOUT_MS: Long = 8_000L
 const val RTC_NEGOTIATE_HOST_ONLY_TIMEOUT_MS: Long = 4_000L
 const val RTC_ACTIVATE_TIMEOUT_MS: Long = 6_000L
 const val RTC_ATTEMPT_TTL_MS: Long = 20_000L
-const val RTC_DRAIN_TIMEOUT_MS: Long = 3_000L
+const val RTC_DRAIN_TIMEOUT_MS: Long = 5_500L
+const val RTC_KEEPALIVE_INTERVAL_MS: Long = 20_000L
+const val RTC_KEEPALIVE_TIMEOUT_MS: Long = 5_000L
+const val RTC_DISCONNECTED_GRACE_MS: Long = 5_000L
 const val RTC_MAX_SDP_BYTES: Int = 128 * 1024
 const val RTC_SERIAL_SEND_MAX_BYTES: Int = 8 * 1024 * 1024
 const val RTC_SERIAL_SEND_MAX_FRAMES: Int = 256
+const val RTC_MAX_APP_FRAME_BYTES: Int = RTC_CHUNK_MAX_MESSAGE_BYTES - 128
+const val RTC_DC_BUFFERED_HIGH_WATER_BYTES: Long = 1_048_576L
+const val RTC_DC_BACKPRESSURE_SLEEP_MS: Long = 15L
+const val RTC_DC_BACKPRESSURE_MAX_WAIT_MS: Long = 15_000L
+
+internal fun iceUrlPriority(url: String): Int {
+    val lower = url.trim().lowercase()
+    return when {
+        lower.startsWith("stun:") || lower.startsWith("stuns:") -> 0
+        lower.startsWith("turn:") && lower.contains("transport=tcp") -> 10
+        lower.startsWith("turns:") && lower.contains("transport=tcp") -> 20
+        lower.startsWith("turn:") && lower.contains("transport=udp") -> 30
+        lower.startsWith("turns:") -> 40
+        lower.startsWith("turn:") -> 50
+        else -> 60
+    }
+}
+
+fun orderIceServers(servers: List<IceServerConfig>): List<IceServerConfig> =
+    servers
+        .mapNotNull { server ->
+            val sortedUrls = server.urls.filter { it.isNotBlank() }.sortedBy(::iceUrlPriority)
+            if (sortedUrls.isEmpty()) null else server.copy(urls = sortedUrls)
+        }
+        .sortedBy { server -> server.urls.minOfOrNull(::iceUrlPriority) ?: Int.MAX_VALUE }
 
 /**
  * In-band WebRTC upgrade state machine adhering to the unified WhaleIsle P2P contract:
@@ -51,6 +81,9 @@ class AdaptiveUpgradeController(
     private val attemptTtlMs: Long = RTC_ATTEMPT_TTL_MS,
     private val drainTimeoutMs: Long = RTC_DRAIN_TIMEOUT_MS,
     private val gapTimeoutMs: Long = REORDER_GAP_TIMEOUT_MS,
+    private val keepaliveIntervalMs: Long = RTC_KEEPALIVE_INTERVAL_MS,
+    private val keepaliveTimeoutMs: Long = RTC_KEEPALIVE_TIMEOUT_MS,
+    private val disconnectedGraceMs: Long = RTC_DISCONNECTED_GRACE_MS,
 ) {
     enum class State {
         IDLE,
@@ -61,11 +94,13 @@ class AdaptiveUpgradeController(
         CLOSED,
     }
 
-    private val effectiveIceServers: List<IceServerConfig> = when {
-        iceServers.isNotEmpty() -> iceServers
-        fallbackToDefaultStun -> DEFAULT_PUBLIC_STUN_SERVERS
-        else -> emptyList()
-    }
+    private val effectiveIceServers: List<IceServerConfig> = orderIceServers(
+        when {
+            iceServers.isNotEmpty() -> iceServers
+            fallbackToDefaultStun -> DEFAULT_PUBLIC_STUN_SERVERS
+            else -> emptyList()
+        },
+    )
 
     private val effectiveNegotiateTimeoutMs: Long = negotiateTimeoutMs
         ?: if (effectiveIceServers.isNotEmpty()) RTC_NEGOTIATE_TIMEOUT_MS else RTC_NEGOTIATE_HOST_ONLY_TIMEOUT_MS
@@ -73,9 +108,14 @@ class AdaptiveUpgradeController(
     private val stateLock = Any()
     private val outboundLock = Any()
     private val inboundLock = Any()
+    private val timerLock = Any()
 
     @Volatile
     var state: State = State.IDLE
+        private set
+
+    @Volatile
+    var answerIceServers: List<IceServerConfig> = emptyList()
         private set
 
     private var attemptId: String? = null
@@ -94,6 +134,14 @@ class AdaptiveUpgradeController(
     private var attemptTtlJob: Job? = null
     private var drainTimeoutJob: Job? = null
     private var gapTimeoutJob: Job? = null
+    private var keepaliveJob: Job? = null
+    private var disconnectedJob: Job? = null
+
+    @Volatile
+    private var lastInboundActivityMs: Long = clock()
+
+    @Volatile
+    private var inboundActivitySeq: Long = 0L
 
     private val chunkDecoder = RtcChunkDecoder(clock = clock)
     private val messageIdGen = RtcMessageIdGenerator()
@@ -124,6 +172,18 @@ class AdaptiveUpgradeController(
             remoteDescriptionSet = false
             pendingLocalIce.clear()
             pendingRemoteIce.clear()
+            setTimerLocked(TimerKind.NEGOTIATE) {
+                scope.launch {
+                    delay(effectiveNegotiateTimeoutMs)
+                    abortUpgrade(currentAttemptId, reason = "negotiate_timeout", notifyHost = true)
+                }
+            }
+            setTimerLocked(TimerKind.ATTEMPT_TTL) {
+                scope.launch {
+                    delay(attemptTtlMs)
+                    abortUpgrade(currentAttemptId, reason = "attempt_ttl_expired", notifyHost = true)
+                }
+            }
         }
 
         synchronized(inboundLock) {
@@ -134,15 +194,6 @@ class AdaptiveUpgradeController(
                     gapTimeoutMs = gapTimeoutMs,
                 )
             }
-        }
-
-        negotiateTimeoutJob = scope.launch {
-            delay(effectiveNegotiateTimeoutMs)
-            abortUpgrade(currentAttemptId, reason = "negotiate_timeout", notifyHost = true)
-        }
-        attemptTtlJob = scope.launch {
-            delay(attemptTtlMs)
-            abortUpgrade(currentAttemptId, reason = "attempt_ttl_expired", notifyHost = true)
         }
 
         scope.launch {
@@ -243,6 +294,9 @@ class AdaptiveUpgradeController(
     fun sendAppFrame(frame: JsonObject) {
         val text = frame.toString()
         val approxBytes = text.toByteArray(Charsets.UTF_8).size
+        require(approxBytes <= RTC_MAX_APP_FRAME_BYTES) {
+            "消息内容超过单帧大小上限 ($approxBytes > $RTC_MAX_APP_FRAME_BYTES)"
+        }
         synchronized(outboundLock) {
             when (state) {
                 State.IDLE, State.NEGOTIATING, State.FALLBACK -> {
@@ -259,6 +313,15 @@ class AdaptiveUpgradeController(
                 State.CLOSED -> throw IllegalStateException("连接已断开")
             }
         }
+    }
+
+    /**
+     * Notes inbound peer activity so ACTIVE keepalive and DISCONNECTED grace timers reset.
+     */
+    fun onInboundActivity() {
+        lastInboundActivityMs = clock()
+        inboundActivitySeq += 1L
+        cancelTimer(TimerKind.DISCONNECTED)
     }
 
     /**
@@ -296,8 +359,8 @@ class AdaptiveUpgradeController(
             dataChannel = null
             pendingLocalIce.clear()
             pendingRemoteIce.clear()
+            cancelTimersLocked()
         }
-        cancelTimers()
         synchronized(outboundLock) {
             sendQueue.clear()
             sendQueueBytes = 0
@@ -318,6 +381,9 @@ class AdaptiveUpgradeController(
         if (sdp.isBlank() || sdp.toByteArray(Charsets.UTF_8).size > RTC_MAX_SDP_BYTES) {
             abortUpgrade(frameAttemptId, reason = "invalid_answer_sdp", notifyHost = true)
             return
+        }
+        IceServerConfigCodec.parseJsonArray(frame["iceServers"])?.let { parsedIce ->
+            answerIceServers = orderIceServers(parsedIce)
         }
         val pc = synchronized(stateLock) {
             if (state != State.NEGOTIATING || attemptId != frameAttemptId) return
@@ -443,11 +509,16 @@ class AdaptiveUpgradeController(
         }
         if (!shouldActivate) return
 
-        negotiateTimeoutJob?.cancel()
-        negotiateTimeoutJob = null
-        activateTimeoutJob = scope.launch {
-            delay(activateTimeoutMs)
-            abortUpgrade(currentAttemptId, reason = "activate_timeout", notifyHost = true)
+        synchronized(stateLock) {
+            cancelTimerLocked(TimerKind.NEGOTIATE)
+            if (state == State.ACTIVATING && attemptId == currentAttemptId) {
+                setTimerLocked(TimerKind.ACTIVATE) {
+                    scope.launch {
+                        delay(activateTimeoutMs)
+                        abortUpgrade(currentAttemptId, reason = "activate_timeout", notifyHost = true)
+                    }
+                }
+            }
         }
     }
 
@@ -463,16 +534,38 @@ class AdaptiveUpgradeController(
             return
         }
 
+        var notifyAlreadyFellBack = false
         val enteredActive = synchronized(outboundLock) {
             synchronized(stateLock) {
-                if (state != State.ACTIVATING || attemptId != frameAttemptId) {
-                    false
-                } else {
-                    state = State.ACTIVE
-                    hostPreviousLegEndSeq = endSeq
-                    true
+                when {
+                    state == State.FALLBACK && attemptId == frameAttemptId && !relayClosed -> {
+                        notifyAlreadyFellBack = true
+                        false
+                    }
+                    state != State.ACTIVATING || attemptId != frameAttemptId -> false
+                    else -> {
+                        state = State.ACTIVE
+                        hostPreviousLegEndSeq = endSeq
+                        cancelTimerLocked(TimerKind.NEGOTIATE)
+                        cancelTimerLocked(TimerKind.ACTIVATE)
+                        cancelTimerLocked(TimerKind.ATTEMPT_TTL)
+                        startKeepaliveLocked(frameAttemptId)
+                        true
+                    }
                 }
             }.also { ok ->
+                if (notifyAlreadyFellBack) {
+                    runCatching {
+                        val abortEncrypted = crypto.encrypt(
+                            obj(
+                                "type" to "rtc_upgrade_abort",
+                                "attemptId" to frameAttemptId,
+                                "reason" to "already_fell_back",
+                            ).toString(),
+                        )
+                        sendRelayEncrypted(abortEncrypted)
+                    }
+                }
                 if (ok && sendQueue.isNotEmpty()) {
                     scheduleDataChannelDrainLocked()
                 }
@@ -480,22 +573,21 @@ class AdaptiveUpgradeController(
         }
         if (!enteredActive) return
 
-        negotiateTimeoutJob?.cancel()
-        activateTimeoutJob?.cancel()
-        attemptTtlJob?.cancel()
-        negotiateTimeoutJob = null
-        activateTimeoutJob = null
-        attemptTtlJob = null
-
         onModeChanged(mode)
 
         val lastSeq = crypto.lastReceivedSeq()
         if (lastSeq != null && java.lang.Long.compareUnsigned(lastSeq, endSeq) >= 0) {
             completeRelayDrain()
         } else {
-            drainTimeoutJob = scope.launch {
-                delay(drainTimeoutMs)
-                completeRelayDrain()
+            synchronized(stateLock) {
+                if (state == State.ACTIVE && !relayClosed) {
+                    setTimerLocked(TimerKind.DRAIN) {
+                        scope.launch {
+                            delay(drainTimeoutMs)
+                            completeRelayDrain()
+                        }
+                    }
+                }
             }
         }
     }
@@ -531,31 +623,60 @@ class AdaptiveUpgradeController(
     }
 
     private fun handleDataChannelClose(currentAttemptId: String) {
-        val wasActive = synchronized(stateLock) {
+        val currentState = synchronized(stateLock) {
             if (attemptId != currentAttemptId) return
-            state == State.ACTIVE
+            state
         }
-        if (wasActive) {
-            onFatalError(IllegalStateException("WebRTC 连接已断开，草稿已保留"))
-        } else {
-            abortUpgrade(currentAttemptId, reason = "dc_closed_before_active", notifyHost = false)
+        when (currentState) {
+            State.ACTIVE -> onFatalError(IllegalStateException("WebRTC 连接已断开，草稿已保留"))
+            State.ACTIVATING -> abortUpgrade(currentAttemptId, reason = "dc_closed_before_active", notifyHost = true)
+            State.NEGOTIATING -> abortUpgrade(currentAttemptId, reason = "dc_closed_before_active", notifyHost = false)
+            else -> Unit
         }
     }
 
     private fun handlePeerConnectionStateChange(currentAttemptId: String, pcState: WebRtcConnectionState) {
-        if (pcState != WebRtcConnectionState.FAILED && pcState != WebRtcConnectionState.CLOSED) return
-        val wasActive = synchronized(stateLock) {
-            if (attemptId != currentAttemptId) return
-            state == State.ACTIVE
-        }
-        if (wasActive) {
-            onFatalError(IllegalStateException("WebRTC 连接已断开，草稿已保留"))
-        } else {
-            abortUpgrade(currentAttemptId, reason = "pc_${pcState.name.lowercase()}", notifyHost = true)
+        when (pcState) {
+            WebRtcConnectionState.CONNECTED -> {
+                synchronized(stateLock) {
+                    if (attemptId == currentAttemptId) cancelTimerLocked(TimerKind.DISCONNECTED)
+                }
+            }
+            WebRtcConnectionState.DISCONNECTED -> {
+                if (disconnectedGraceMs <= 0L) return
+                synchronized(stateLock) {
+                    if (attemptId == currentAttemptId && state == State.ACTIVE) {
+                        setTimerLocked(TimerKind.DISCONNECTED) {
+                            scope.launch {
+                                delay(disconnectedGraceMs)
+                                val stillActive = synchronized(stateLock) {
+                                    state == State.ACTIVE && attemptId == currentAttemptId
+                                }
+                                if (stillActive) {
+                                    onFatalError(IllegalStateException("WebRTC 连接已断开，草稿已保留"))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            WebRtcConnectionState.FAILED, WebRtcConnectionState.CLOSED -> {
+                val currentState = synchronized(stateLock) {
+                    if (attemptId != currentAttemptId) return
+                    state
+                }
+                if (currentState == State.ACTIVE) {
+                    onFatalError(IllegalStateException("WebRTC 连接已断开，草稿已保留"))
+                } else {
+                    abortUpgrade(currentAttemptId, reason = "pc_${pcState.name.lowercase()}", notifyHost = true)
+                }
+            }
+            else -> Unit
         }
     }
 
     private fun deliverEncryptedBundle(seq: Long, bundle: ByteArray, fromDataChannel: Boolean) {
+        onInboundActivity()
         val shouldStartGapTimer: Boolean
         val shouldCancelGapTimer: Boolean
         var isDispatchOwner = false
@@ -590,16 +711,21 @@ class AdaptiveUpgradeController(
         }
 
         if (shouldCancelGapTimer) {
-            gapTimeoutJob?.cancel()
-            gapTimeoutJob = null
-        } else if (shouldStartGapTimer && gapTimeoutJob?.isActive != true) {
-            gapTimeoutJob = scope.launch {
-                delay(gapTimeoutMs)
-                val gapError = synchronized(inboundLock) {
-                    runCatching { reorderBuffer?.checkGapTimeout() }.exceptionOrNull()
-                }
-                if (gapError != null) {
-                    onFatalError(gapError)
+            cancelTimer(TimerKind.GAP)
+        } else if (shouldStartGapTimer) {
+            synchronized(stateLock) {
+                if (state != State.CLOSED && !isTimerActiveLocked(TimerKind.GAP)) {
+                    setTimerLocked(TimerKind.GAP) {
+                        scope.launch {
+                            delay(gapTimeoutMs)
+                            val gapError = synchronized(inboundLock) {
+                                runCatching { reorderBuffer?.checkGapTimeout() }.exceptionOrNull()
+                            }
+                            if (gapError != null) {
+                                onFatalError(gapError)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -622,8 +748,7 @@ class AdaptiveUpgradeController(
 
                 onDecryptedPlaintext(next.plaintext)
                 if (next.shouldCloseRelay) {
-                    drainTimeoutJob?.cancel()
-                    drainTimeoutJob = null
+                    cancelTimer(TimerKind.DRAIN)
                     closeDrainedRelay(1000, "upgraded_to_webrtc")
                 }
             }
@@ -658,12 +783,11 @@ class AdaptiveUpgradeController(
                 false
             } else {
                 relayClosed = true
+                cancelTimerLocked(TimerKind.DRAIN)
                 true
             }
         }
         if (!doClose) return
-        drainTimeoutJob?.cancel()
-        drainTimeoutJob = null
         closeDrainedRelay(1000, "upgraded_to_webrtc")
     }
 
@@ -687,6 +811,9 @@ class AdaptiveUpgradeController(
                     queuedToFlush = ArrayList(sendQueue)
                     sendQueue.clear()
                     sendQueueBytes = 0
+                    cancelTimerLocked(TimerKind.NEGOTIATE)
+                    cancelTimerLocked(TimerKind.ACTIVATE)
+                    cancelTimerLocked(TimerKind.ATTEMPT_TTL)
                     true
                 }
             }
@@ -712,13 +839,6 @@ class AdaptiveUpgradeController(
             transitioned
         }
         if (!didAbort) return
-
-        negotiateTimeoutJob?.cancel()
-        activateTimeoutJob?.cancel()
-        attemptTtlJob?.cancel()
-        negotiateTimeoutJob = null
-        activateTimeoutJob = null
-        attemptTtlJob = null
 
         runCatching { dc?.setObserver(null) }
         runCatching { dc?.close() }
@@ -777,6 +897,11 @@ class AdaptiveUpgradeController(
                 val dshu = DshuFrameCodec.encode(seq, bundle)
                 val chunks = RtcChunkCodec.encode(dshu, messageIdGen::next)
                 for (chunk in chunks) {
+                    awaitBackpressure(dc)
+                    if (state != State.ACTIVE) {
+                        synchronized(outboundLock) { sendDrainScheduled = false }
+                        return
+                    }
                     if (!dc.send(chunk)) {
                         throw IllegalStateException("WebRTC DataChannel 发送失败")
                     }
@@ -791,16 +916,138 @@ class AdaptiveUpgradeController(
         }
     }
 
-    private fun cancelTimers() {
-        negotiateTimeoutJob?.cancel()
-        activateTimeoutJob?.cancel()
-        attemptTtlJob?.cancel()
-        drainTimeoutJob?.cancel()
-        gapTimeoutJob?.cancel()
-        negotiateTimeoutJob = null
-        activateTimeoutJob = null
-        attemptTtlJob = null
-        drainTimeoutJob = null
-        gapTimeoutJob = null
+    private fun awaitBackpressure(dc: WebRtcDataChannel) {
+        if (dc.bufferedAmount() < RTC_DC_BUFFERED_HIGH_WATER_BYTES) return
+        var waitedMs = 0L
+        while (state == State.ACTIVE && dc.bufferedAmount() >= RTC_DC_BUFFERED_HIGH_WATER_BYTES) {
+            if (waitedMs >= RTC_DC_BACKPRESSURE_MAX_WAIT_MS) {
+                throw IllegalStateException("WebRTC 发送通道背压超时")
+            }
+            Thread.sleep(RTC_DC_BACKPRESSURE_SLEEP_MS)
+            waitedMs += RTC_DC_BACKPRESSURE_SLEEP_MS
+        }
+    }
+
+    private fun startKeepaliveLocked(currentAttemptId: String) {
+        if (keepaliveIntervalMs <= 0L) return
+        setTimerLocked(TimerKind.KEEPALIVE) {
+            scope.launch {
+                while (isActive) {
+                    val elapsed = clock() - lastInboundActivityMs
+                    val waitMs = if (elapsed >= keepaliveIntervalMs) {
+                        keepaliveIntervalMs
+                    } else {
+                        (keepaliveIntervalMs - elapsed).coerceAtLeast(10L)
+                    }
+                    delay(waitMs)
+                    val stillActive = synchronized(stateLock) {
+                        state == State.ACTIVE && attemptId == currentAttemptId
+                    }
+                    if (!stillActive) return@launch
+                    if (clock() - lastInboundActivityMs >= keepaliveIntervalMs) {
+                        val seqBefore = inboundActivitySeq
+                        val sent = runCatching {
+                            sendAppFrame(
+                                obj(
+                                    "type" to "session",
+                                    "message" to obj(
+                                        "type" to "ping",
+                                        "requestId" to "rtc_ping_${UUID.randomUUID()}",
+                                        "clientSentAt" to clock(),
+                                    ),
+                                ),
+                            )
+                        }.isSuccess
+                        if (!sent) return@launch
+                        if (keepaliveTimeoutMs > 0L) {
+                            delay(keepaliveTimeoutMs)
+                            val stillActiveAfterWait = synchronized(stateLock) {
+                                state == State.ACTIVE && attemptId == currentAttemptId
+                            }
+                            if (!stillActiveAfterWait) return@launch
+                            if (inboundActivitySeq == seqBefore) {
+                                onFatalError(IllegalStateException("WebRTC 连接已超时断开，草稿已保留"))
+                                return@launch
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private enum class TimerKind {
+        NEGOTIATE,
+        ACTIVATE,
+        ATTEMPT_TTL,
+        DRAIN,
+        GAP,
+        KEEPALIVE,
+        DISCONNECTED,
+    }
+
+    private fun setTimerLocked(kind: TimerKind, create: () -> Job) {
+        if (state == State.CLOSED) return
+        synchronized(timerLock) {
+            getTimerLocked(kind)?.cancel()
+            setTimerRefLocked(kind, create())
+        }
+    }
+
+    private fun isTimerActiveLocked(kind: TimerKind): Boolean =
+        synchronized(timerLock) { getTimerLocked(kind)?.isActive == true }
+
+    private fun cancelTimer(kind: TimerKind) {
+        synchronized(timerLock) {
+            cancelTimerLocked(kind)
+        }
+    }
+
+    private fun cancelTimerLocked(kind: TimerKind) {
+        synchronized(timerLock) {
+            getTimerLocked(kind)?.cancel()
+            setTimerRefLocked(kind, null)
+        }
+    }
+
+    private fun cancelTimersLocked() {
+        synchronized(timerLock) {
+            negotiateTimeoutJob?.cancel()
+            activateTimeoutJob?.cancel()
+            attemptTtlJob?.cancel()
+            drainTimeoutJob?.cancel()
+            gapTimeoutJob?.cancel()
+            keepaliveJob?.cancel()
+            disconnectedJob?.cancel()
+            negotiateTimeoutJob = null
+            activateTimeoutJob = null
+            attemptTtlJob = null
+            drainTimeoutJob = null
+            gapTimeoutJob = null
+            keepaliveJob = null
+            disconnectedJob = null
+        }
+    }
+
+    private fun getTimerLocked(kind: TimerKind): Job? = when (kind) {
+        TimerKind.NEGOTIATE -> negotiateTimeoutJob
+        TimerKind.ACTIVATE -> activateTimeoutJob
+        TimerKind.ATTEMPT_TTL -> attemptTtlJob
+        TimerKind.DRAIN -> drainTimeoutJob
+        TimerKind.GAP -> gapTimeoutJob
+        TimerKind.KEEPALIVE -> keepaliveJob
+        TimerKind.DISCONNECTED -> disconnectedJob
+    }
+
+    private fun setTimerRefLocked(kind: TimerKind, job: Job?) {
+        when (kind) {
+            TimerKind.NEGOTIATE -> negotiateTimeoutJob = job
+            TimerKind.ACTIVATE -> activateTimeoutJob = job
+            TimerKind.ATTEMPT_TTL -> attemptTtlJob = job
+            TimerKind.DRAIN -> drainTimeoutJob = job
+            TimerKind.GAP -> gapTimeoutJob = job
+            TimerKind.KEEPALIVE -> keepaliveJob = job
+            TimerKind.DISCONNECTED -> disconnectedJob = job
+        }
     }
 }

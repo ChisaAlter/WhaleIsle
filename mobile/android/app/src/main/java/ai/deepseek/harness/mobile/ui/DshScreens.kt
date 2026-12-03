@@ -1,8 +1,10 @@
 package ai.deepseek.harness.mobile.ui
 
+import ai.deepseek.harness.mobile.ActiveTargetKind
 import ai.deepseek.harness.mobile.DshViewModel
 import ai.deepseek.harness.mobile.Route
 import ai.deepseek.harness.mobile.ui.theme.dsh
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -11,7 +13,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,35 +22,43 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.activity.compose.BackHandler
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -75,15 +84,19 @@ private val ConnectionParticles = listOf(
 @Composable
 internal fun ConnectionScene(modifier: Modifier = Modifier) {
     val connection = dsh().connection
+    val stops = remember(connection) { connection.sceneStops.toTypedArray() }
+    val hazePrimaryColors = remember(connection) { listOf(connection.hazePrimary, Color.Transparent) }
+    val hazeSecondaryColors = remember(connection) { listOf(connection.hazeSecondary, Color.Transparent) }
+    val seaLightColors = remember(connection) { listOf(connection.seaLight, Color.Transparent) }
     Canvas(modifier) {
         val horizon = size.height * 0.62f
         drawRect(
-            brush = Brush.verticalGradient(colorStops = connection.sceneStops.toTypedArray()),
+            brush = Brush.verticalGradient(colorStops = stops),
         )
         val firstHazeCenter = Offset(size.width * 0.16f, size.height * 0.18f)
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(connection.hazePrimary, Color.Transparent),
+                colors = hazePrimaryColors,
                 center = firstHazeCenter,
                 radius = size.width * 0.58f,
             ),
@@ -93,7 +106,7 @@ internal fun ConnectionScene(modifier: Modifier = Modifier) {
         val secondHazeCenter = Offset(size.width * 0.86f, size.height * 0.20f)
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(connection.hazeSecondary, Color.Transparent),
+                colors = hazeSecondaryColors,
                 center = secondHazeCenter,
                 radius = size.width * 0.52f,
             ),
@@ -111,7 +124,7 @@ internal fun ConnectionScene(modifier: Modifier = Modifier) {
         }
         drawRect(
             brush = Brush.radialGradient(
-                colors = listOf(connection.seaLight, Color.Transparent),
+                colors = seaLightColors,
                 center = Offset(size.width * 0.5f, horizon),
                 radius = size.width.coerceAtLeast(size.height * 0.46f),
             ),
@@ -134,123 +147,84 @@ internal fun ConnectionScene(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ConnectionBrand(compact: Boolean, supportingText: String?) {
-    val connection = dsh().connection
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        WhaleWordmark()
-        Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(28.dp).height(1.dp).background(connection.hairline))
-            Text(
-                "Wisle · MOBILE",
-                color = connection.muted,
-                fontSize = 11.sp,
-                lineHeight = 18.sp,
-                letterSpacing = 1.6.sp,
-                modifier = Modifier.padding(horizontal = 10.dp),
-            )
-            Box(Modifier.width(28.dp).height(1.dp).background(connection.hairline))
-        }
-        if (!supportingText.isNullOrEmpty() && !compact) {
-            Spacer(Modifier.height(10.dp))
-            Text(
-                supportingText,
-                color = connection.muted,
-                fontSize = 13.sp,
-                lineHeight = 20.sp,
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
+private fun ConnectionBrand() {
+    WhaleWordmark()
 }
 
 @Composable
 private fun ConnectionLayout(
-    supportingText: String?,
+    topEndAction: (@Composable () -> Unit)? = null,
     dockActions: (@Composable () -> Unit)? = null,
     dockContent: @Composable () -> Unit,
 ) {
     val connection = dsh().connection
-    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val density = LocalDensity.current
+    val imeInsets = WindowInsets.ime
+    val imeVisible by remember(imeInsets, density) { derivedStateOf { imeInsets.getBottom(density) > 0 } }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val compact = maxHeight < 540.dp
-        val maxDockHeight = maxHeight * if (compact) 0.58f else 0.46f
+        val maxDockHeight = maxHeight * if (compact) 0.62f else 0.58f
         ConnectionScene(Modifier.fillMaxSize())
-        Column(
+        Box(
             Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Bottom,
+                .windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.ime)),
         ) {
-            if (!imeVisible) {
+            if (topEndAction != null && !imeVisible) {
                 Box(
-                    Modifier.weight(1f).fillMaxWidth(),
-                    contentAlignment = Alignment.Center,
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 4.dp, end = 8.dp),
                 ) {
-                    ConnectionBrand(compact = compact, supportingText = supportingText)
+                    topEndAction()
                 }
             }
             Column(
                 Modifier
-                    .widthIn(max = 440.dp)
-                    .fillMaxWidth()
-                    // MainActivity already consumes IME/safeDrawing; use its remaining height.
-                    .then(if (imeVisible) Modifier else Modifier.heightIn(max = maxDockHeight))
-                    .shadow(
-                        elevation = 16.dp,
-                        shape = ConnectionDockShape,
-                        clip = false,
-                        ambientColor = connection.panelShadow,
-                        spotColor = connection.panelShadow,
-                    )
-                    .clip(ConnectionDockShape)
-                    .background(connection.panel)
-                    .border(1.dp, connection.panelBorder, ConnectionDockShape),
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Bottom,
             ) {
-                Column(
-                    Modifier
-                        .weight(1f, fill = false)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    content = { dockContent() },
-                )
-                if (dockActions != null) {
-                    Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) {
-                        dockActions()
+                if (!imeVisible) {
+                    Box(
+                        Modifier.weight(1f).fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ConnectionBrand()
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun NavigationRecoveryBanner(
-    waiting: Boolean,
-    onRetry: () -> Unit,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val palette = dsh()
-    Column(
-        modifier.fillMaxWidth().background(palette.bgLayer1)
-            .verticalScroll(rememberScrollState()).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(
-            if (waiting) "正在重试返回" else "暂时无法返回，当前页面已保留",
-            color = palette.labelPrimary, fontSize = 14.sp, lineHeight = 22.sp,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.weight(1f)) {
-                DshButton("重试返回", primary = true, enabled = !waiting, onClick = onRetry)
-            }
-            Box(Modifier.weight(1f)) {
-                DshButton("继续使用", onClick = onDismiss)
+                Column(
+                    Modifier
+                        .widthIn(max = 440.dp)
+                        .fillMaxWidth()
+                        .then(if (imeVisible) Modifier else Modifier.heightIn(max = maxDockHeight))
+                        .shadow(
+                            elevation = 16.dp,
+                            shape = ConnectionDockShape,
+                            clip = false,
+                            ambientColor = connection.panelShadow,
+                            spotColor = connection.panelShadow,
+                        )
+                        .clip(ConnectionDockShape)
+                        .background(connection.panel)
+                        .border(1.dp, connection.panelBorder, ConnectionDockShape),
+                ) {
+                    Column(
+                        Modifier
+                            .weight(1f, fill = false)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        content = { dockContent() },
+                    )
+                    if (dockActions != null) {
+                        Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+                            dockActions()
+                        }
+                    }
+                }
             }
         }
     }
@@ -276,6 +250,7 @@ fun DshRoot(
             Route.Permission -> PermissionScreen(
                 onUsePaste = vm::openPasteEntry,
                 onOpenAppSettings = onOpenAppSettings,
+                onBack = { vm.route = Route.Connect },
             )
             Route.Scan, Route.Chat -> Unit
         }
@@ -291,46 +266,259 @@ private fun ConnectScreen(
     onPasteExpandedChange: (Boolean) -> Unit,
 ) {
     val palette = dsh()
+    val connection = palette.connection
     val pasteFocusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-    BackHandler(enabled = vm.connecting) { vm.cancelConnecting() }
-    @Composable fun attemptControls() {
+    var showCloudLogin by rememberSaveable { mutableStateOf(false) }
+    var showCloudManage by rememberSaveable { mutableStateOf(false) }
+    val dividerColor = connection.hairline.copy(alpha = 0.35f)
+    BackHandler(enabled = vm.connecting || pasteExpanded) {
         if (vm.connecting) {
-            val fallbackLabel = if (vm.activeTargetKind == ai.deepseek.harness.mobile.ActiveTargetKind.CLOUD) "正在连接云端空间…" else "正在连接电脑…"
-            ConnectionButton(vm.connectionStatus.ifBlank { fallbackLabel }, enabled = false, busy = true) {}
-            ConnectionButton("取消连接", onClick = vm::cancelConnecting)
+            vm.cancelConnecting()
         } else {
-            ConnectionButton("连接", enabled = vm.paste.isNotBlank(), onClick = { keyboard?.hide(); vm.connectFromPaste() })
+            keyboard?.hide()
+            onPasteExpandedChange(false)
         }
     }
-    val pinnedConnect: (@Composable () -> Unit)? = if (imeVisible && (pasteExpanded || vm.connecting)) ({ attemptControls() }) else null
+    val pinnedConnect: (@Composable () -> Unit)? = if (pasteExpanded && !vm.connecting) {
+        {
+            ConnectionButton(
+                "连接",
+                primary = true,
+                enabled = vm.paste.isNotBlank(),
+                onClick = { keyboard?.hide(); vm.connectFromPaste() },
+            )
+        }
+    } else null
     LaunchedEffect(pasteFocusRequestId, pasteExpanded) {
         if (pasteExpanded && pasteFocusRequestId > 0L && !vm.connecting) pasteFocusRequester.requestFocus()
     }
     LaunchedEffect(vm.connecting) { if (vm.connecting) keyboard?.hide() }
-    ConnectionLayout(supportingText = "扫一下，接着电脑上的工作；也可直连 Wisle 云端空间。", dockActions = pinnedConnect) {
-        if (vm.error.isNotEmpty()) Text(vm.error, color = palette.error, fontSize = 12.sp, lineHeight = 18.sp,
-            fontWeight = FontWeight.Medium, modifier = Modifier.fillMaxWidth().clip(FieldShape)
-                .background(palette.error.copy(alpha = 0.08f)).padding(horizontal = 12.dp, vertical = 8.dp))
-        if (vm.connecting) {
-            if (!imeVisible) attemptControls()
-        } else {
-            if (vm.canRetryConnection) ConnectionButton("重试连接", onClick = vm::retryConnection)
-            WisleCloudConnectCard(vm)
-            for (computer in vm.computers.sortedByDescending { it.savedAt }) {
-                SavedComputerRow(computer.computerName, onClick = { vm.reopenComputer(computer.serverId) })
+    ConnectionLayout(
+        topEndAction = {
+            Box(
+                Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .semantics { contentDescription = "设置" }
+                    .dshClickable(enabled = !vm.connecting, onClick = vm::openSettings),
+                contentAlignment = Alignment.Center,
+            ) {
+                NativeIcon(
+                    NativeGlyph.Settings,
+                    tint = connection.ink.copy(alpha = if (vm.connecting) 0.35f else 0.78f),
+                )
             }
-            ConnectionButton("扫描二维码", primary = true, onClick = onRequestScan)
-            ConnectionButton(if (pasteExpanded) "收起粘贴输入" else "粘贴配对链接", onClick = { onPasteExpandedChange(!pasteExpanded) })
-            if (pasteExpanded) {
+        },
+        dockActions = pinnedConnect,
+    ) {
+        when {
+            vm.connecting -> {
+                val fallbackLabel = if (vm.activeTargetKind == ActiveTargetKind.CLOUD) "正在连接云端…" else "正在连接电脑…"
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CircularProgressIndicator(Modifier.size(16.dp), color = connection.ink, strokeWidth = 1.75.dp)
+                    Box(Modifier.widthIn(min = 10.dp))
+                    Text(
+                        vm.connectionStatus.ifBlank { fallbackLabel },
+                        color = connection.ink,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                ConnectionButton("取消连接", primary = false, onClick = vm::cancelConnecting)
+            }
+            pasteExpanded -> {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        "配对链接",
+                        color = connection.ink,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Box(
+                        Modifier
+                            .widthIn(min = 48.dp)
+                            .heightIn(min = 48.dp)
+                            .clip(FieldShape)
+                            .dshClickable { onPasteExpandedChange(false) }
+                            .padding(horizontal = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "收起粘贴输入",
+                            color = connection.muted,
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                        )
+                    }
+                }
+                if (vm.error.isNotEmpty()) {
+                    Text(
+                        vm.error,
+                        color = palette.error,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(FieldShape)
+                            .background(palette.error.copy(alpha = 0.08f))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
                 ConnectionField(vm.paste, { vm.paste = it }, "粘贴含 #offer= 的完整链接", Modifier.focusRequester(pasteFocusRequester))
-                if (!imeVisible) attemptControls()
+            }
+            else -> {
+                if (vm.error.isNotEmpty()) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(FieldShape)
+                            .background(palette.error.copy(alpha = 0.08f))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            vm.error,
+                            color = palette.error,
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (vm.canRetryConnection) {
+                            Box(
+                                Modifier
+                                    .widthIn(min = 48.dp)
+                                    .heightIn(min = 48.dp)
+                                    .clip(FieldShape)
+                                    .dshClickable(onClick = vm::retryConnection)
+                                    .padding(horizontal = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    "重试",
+                                    color = palette.error,
+                                    fontSize = 12.sp,
+                                    lineHeight = 18.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                    }
+                } else if (vm.canRetryConnection && vm.connectionStatus.isNotBlank()) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(FieldShape)
+                            .background(connection.hairline.copy(alpha = 0.14f))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            vm.connectionStatus,
+                            color = connection.muted,
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Box(
+                            Modifier
+                                .widthIn(min = 48.dp)
+                                .heightIn(min = 48.dp)
+                                .clip(FieldShape)
+                                .dshClickable(onClick = vm::retryConnection)
+                                .padding(horizontal = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                "重试",
+                                color = connection.ink,
+                                fontSize = 12.sp,
+                                lineHeight = 18.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
+                }
+
+                val cloudSession = vm.cloudSession
+                val computers = vm.computers.sortedByDescending { it.savedAt }
+                if (cloudSession != null || computers.isNotEmpty()) {
+                    Column(Modifier.fillMaxWidth()) {
+                        var hasPreviousRow = false
+                        if (cloudSession != null) {
+                            WisleCloudSpaceRow(vm, cloudSession, onManage = { showCloudManage = true })
+                            hasPreviousRow = true
+                        }
+                        for (computer in computers) {
+                            if (hasPreviousRow) {
+                                Box(Modifier.fillMaxWidth().height(1.dp).background(dividerColor))
+                            }
+                            SavedComputerRow(
+                                name = computer.computerName,
+                                endpoint = computer.relayEndpoint,
+                                onClick = { vm.reopenComputer(computer.serverId) },
+                                onForget = { vm.forgetComputer(computer.serverId) },
+                            )
+                            hasPreviousRow = true
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(dividerColor))
+                }
+
+                ConnectionButton("扫描二维码", primary = true, onClick = onRequestScan)
+                if (cloudSession == null) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.weight(1f)) {
+                            ConnectionButton("粘贴配对链接", primary = false, onClick = { onPasteExpandedChange(true) })
+                        }
+                        Box(Modifier.weight(1f)) {
+                            ConnectionButton("登录云端", primary = false, onClick = {
+                                vm.cloudAuthError = ""
+                                showCloudLogin = true
+                            })
+                        }
+                    }
+                } else {
+                    ConnectionButton("粘贴配对链接", primary = false, onClick = { onPasteExpandedChange(true) })
+                }
             }
         }
-        ConnectionButton("设置", enabled = !vm.connecting, onClick = vm::openSettings)
-        Text("电脑端到端加密 · 云端空间 TLS 直连", color = palette.connection.muted, fontSize = 12.sp, lineHeight = 18.sp,
-            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+    }
+
+    if (showCloudLogin) {
+        WisleCloudLoginDialog(
+            vm = vm,
+            autoConnectOnSuccess = true,
+            onDismiss = { showCloudLogin = false },
+        )
+    }
+    if (showCloudManage && vm.cloudSession != null) {
+        WisleCloudManageDialog(
+            vm = vm,
+            session = vm.cloudSession!!,
+            onOpenLogin = {
+                showCloudManage = false
+                vm.cloudAuthError = ""
+                showCloudLogin = true
+            },
+            onDismiss = { showCloudManage = false },
+        )
     }
 }
 
@@ -338,65 +526,146 @@ private fun ConnectScreen(
 private fun PermissionScreen(
     onUsePaste: () -> Unit,
     onOpenAppSettings: () -> Unit,
+    onBack: () -> Unit,
 ) {
     val palette = dsh()
-    ConnectionLayout(supportingText = null) {
+    val connection = palette.connection
+    BackHandler(onBack = onBack)
+    ConnectionLayout {
         Text(
-            "相机权限",
-            color = palette.connection.muted,
-            fontSize = 12.sp,
-            lineHeight = 18.sp,
-            fontWeight = FontWeight.Medium,
-            letterSpacing = 1.2.sp,
-        )
-        Text(
-            "让 Wisle 看见二维码",
-            color = palette.connection.ink,
-            fontSize = 17.sp,
+            "需要相机权限",
+            color = connection.ink,
+            fontSize = 16.sp,
             lineHeight = 24.sp,
-            fontWeight = FontWeight.Medium,
+            fontWeight = FontWeight.SemiBold,
         )
         Text(
-            "在系统设置里允许相机，或改用桌面复制的完整配对链接。",
-            color = palette.connection.muted,
+            "请在系统设置中允许相机权限，以扫描配对二维码。",
+            color = connection.muted,
             fontSize = 13.sp,
             lineHeight = 20.sp,
         )
-        ConnectionButton("去系统设置", primary = true, onClick = onOpenAppSettings)
-        ConnectionButton("改用粘贴链接", onClick = onUsePaste)
+        ConnectionButton("前往系统设置", primary = true, onClick = onOpenAppSettings)
+        ConnectionButton("粘贴配对链接", onClick = onUsePaste)
     }
 }
 
 @Composable
-private fun SavedComputerRow(name: String, onClick: () -> Unit) {
-    val connection = dsh().connection
+private fun SavedComputerRow(
+    name: String,
+    endpoint: String,
+    onClick: () -> Unit,
+    onForget: () -> Unit,
+) {
+    val palette = dsh()
+    val connection = palette.connection
+    var confirmForget by remember(name, endpoint) { mutableStateOf(false) }
+    val cleanHost = remember(endpoint) {
+        endpoint.trim()
+            .removePrefix("https://")
+            .removePrefix("http://")
+            .removePrefix("wss://")
+            .removePrefix("ws://")
+            .substringBefore('/')
+    }
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clip(FieldShape)
-            .border(1.dp, connection.panelBorder, FieldShape)
-            .then(dshClickable(onClick = onClick))
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .heightIn(min = 52.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(7.dp).clip(Capsule).background(connection.mark))
-        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-            Text(
-                name,
-                color = connection.ink,
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
-                fontWeight = FontWeight.Medium,
-            )
-            Text(
-                "继续连接并管理电脑",
-                color = connection.muted,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-            )
+        Row(
+            Modifier
+                .weight(1f)
+                .heightIn(min = 52.dp)
+                .clip(FieldShape)
+                .dshClickable(onClick = { confirmForget = false; onClick() })
+                .padding(horizontal = 4.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(7.dp).clip(Capsule).background(connection.mark))
+            Column(
+                Modifier.weight(1f).padding(horizontal = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    name,
+                    color = connection.ink,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (cleanHost.isNotBlank()) {
+                    Text(
+                        cleanHost,
+                        color = connection.muted,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
-        Text("继续", color = connection.ink, fontSize = 12.sp, lineHeight = 18.sp)
+        if (confirmForget) {
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .widthIn(min = 48.dp)
+                        .heightIn(min = 48.dp)
+                        .clip(FieldShape)
+                        .dshClickable {
+                            confirmForget = false
+                            onForget()
+                        }
+                        .padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "确认移除",
+                        color = palette.error,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+                Box(
+                    Modifier
+                        .widthIn(min = 48.dp)
+                        .heightIn(min = 48.dp)
+                        .clip(FieldShape)
+                        .dshClickable { confirmForget = false }
+                        .padding(horizontal = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "取消",
+                        color = connection.muted,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                    )
+                }
+            }
+        } else {
+            Box(
+                Modifier
+                    .widthIn(min = 48.dp)
+                    .heightIn(min = 48.dp)
+                    .clip(FieldShape)
+                    .dshClickable { confirmForget = true }
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "移除",
+                    color = connection.muted,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                )
+            }
+        }
     }
 }
 
@@ -405,7 +674,6 @@ private fun ConnectionButton(
     label: String,
     primary: Boolean = false,
     enabled: Boolean = true,
-    busy: Boolean = false,
     onClick: () -> Unit,
 ) {
     val connection = dsh().connection
@@ -413,14 +681,14 @@ private fun ConnectionButton(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .then(dshClickable(enabled = enabled, onClick = onClick)),
+            .dshClickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 40.dp)
-                .alpha(if (enabled || busy) 1f else 0.45f)
+                .heightIn(min = 44.dp)
+                .alpha(if (enabled) 1f else 0.45f)
                 .clip(Capsule)
                 .background(if (primary) connection.primary else Color.Transparent)
                 .border(
@@ -428,14 +696,18 @@ private fun ConnectionButton(
                     color = if (primary) connection.primary else connection.panelBorder,
                     shape = Capsule,
                 )
-                .padding(horizontal = 18.dp, vertical = 8.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (busy) CircularProgressIndicator(Modifier.size(16.dp), color = connection.ink, strokeWidth = 1.5.dp)
-                Text(label, color = if (primary) connection.primaryInk else connection.ink,
-                    fontSize = 14.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium)
-            }
+            Text(
+                label,
+                color = if (primary) connection.primaryInk else connection.ink,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -455,6 +727,10 @@ private fun ConnectionField(
             value = value,
             onValueChange = onValueChange,
             singleLine = true,
+            keyboardOptions = KeyboardOptions.Default.copy(
+                keyboardType = KeyboardType.Uri,
+                imeAction = ImeAction.Done,
+            ),
             textStyle = TextStyle(
                 color = connection.ink,
                 fontSize = 16.sp,
@@ -463,12 +739,12 @@ private fun ConnectionField(
             cursorBrush = SolidColor(connection.ink),
             modifier = modifier
                 .fillMaxWidth()
-                .heightIn(min = 40.dp)
+                .heightIn(min = 48.dp)
                 .clip(FieldShape)
                 .border(1.dp, connection.panelBorder, FieldShape),
             decorationBox = { field ->
                 Box(
-                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 10.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     if (value.isEmpty()) {
@@ -485,43 +761,5 @@ private fun ConnectionField(
                 }
             },
         )
-    }
-}
-
-@Composable
-private fun DshButton(
-    label: String,
-    primary: Boolean = false,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    val palette = dsh()
-    // 40dp visual pill inside a ≥48dp touch target (mobile remote contract).
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .then(dshClickable(enabled = enabled, onClick = onClick)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 40.dp)
-                .alpha(if (enabled) 1f else 0.45f)
-                .clip(Capsule)
-                .background(if (primary) palette.buttonPrimaryFill else palette.bgLayer1)
-                .border(1.dp, if (primary) palette.buttonPrimaryFill else palette.borderL2, Capsule)
-                .padding(horizontal = 18.dp, vertical = 8.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                label,
-                color = if (primary) palette.labelPrimaryForeground else palette.labelPrimary,
-                fontSize = 14.sp,
-                lineHeight = 22.sp,
-                fontWeight = FontWeight.Medium,
-            )
-        }
     }
 }

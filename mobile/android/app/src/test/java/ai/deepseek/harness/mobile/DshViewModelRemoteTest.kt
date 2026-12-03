@@ -431,7 +431,7 @@ class DshViewModelRemoteTest {
             assertEquals(listOf("git-create-change-request"), vm.gitRemaining)
         }
         assertEquals(1, clients.single().hostCalls.count { it.first == "session.models" })
-        assertEquals(listOf("git-create-change-request"), clients.single().gitCalls)
+        assertEquals(listOf("git-generate-change-request-draft"), clients.single().gitCalls)
     }
 
     @Test fun automaticRecoveryRetriesSavedSecretAndRestoresTheOpenedSessionAndDraft() = remoteTest {
@@ -895,7 +895,12 @@ class DshViewModelRemoteTest {
         assertEquals("good-image-data", vm.chat.rows.single().images[1].data)
         val relay = clients.single()
         repeat(3) { relay.emitProjection("s1"); runCurrent() }
-        assertEquals(listOf("bad", "good"), relay.hostCalls.filter { it.first == "session.attachment" }.map { it.second.string("attachmentId") })
+        assertEquals(
+            listOf("bad", "good"),
+            relay.hostCalls.filter { it.first == "session.attachment" }.map {
+                it.second["attachment"].objectValue().string("attachmentId").ifBlank { it.second.string("attachmentId") }
+            },
+        )
         assertTrue(vm.chat.rows.single().images[0].error.contains("not referenced"))
         assertEquals("good-image-data", vm.chat.rows.single().images[1].data)
     }
@@ -923,14 +928,20 @@ class DshViewModelRemoteTest {
         assertTrue(vm.chat.rows.isEmpty())
         vm.openSession("s1"); runCurrent()
         assertEquals(listOf("immediate-image", "late-image"), vm.chat.rows.single().images.map { it.data })
-        assertEquals(2, clients.single().hostCalls.count { it.first == "session.attachment" && it.second.string("attachmentId") == "good" })
+        assertEquals(
+            2,
+            clients.single().hostCalls.count {
+                it.first == "session.attachment" &&
+                    it.second["attachment"].objectValue().string("attachmentId").ifBlank { it.second.string("attachmentId") } == "good"
+            },
+        )
     }
 
     @Test fun durableHistoryImagesAreLoadedByAttachmentAndLateImagesCannotReachAnotherSession() = remoteTest {
         val imageValue = CompletableDeferred<JsonObject>()
         val (vm, clients) = model { _, relay ->
             relay.histories["s1"] = listOf(obj("event" to obj("seq" to 1, "type" to "user/message", "data" to obj("id" to "image-message", "source" to obj("kind" to "user"),
-                "content" to listOf(obj("type" to "image", "attachment" to obj("attachmentId" to "image-id", "mediaType" to "image/png")))))))
+                "content" to listOf(obj("type" to "image", "attachment" to obj("attachmentId" to "image-id", "mediaType" to "image/png", "storageKey" to "img-key-1")))))))
             relay.attachmentReply = { imageValue.await() }
         }
         vm.reopenComputer(); runCurrent()
@@ -942,7 +953,11 @@ class DshViewModelRemoteTest {
         vm.openSession("s1"); runCurrent()
         assertEquals("restored-bytes", vm.chat.rows.single().images.single().data)
         val request = clients.single().hostCalls.last { it.first == "session.attachment" }.second
-        assertEquals("s1", request.string("sessionId")); assertEquals("image-id", request.string("attachmentId"))
+        assertEquals("s1", request.string("sessionId"))
+        val attachment = request["attachment"].objectValue()
+        assertEquals("image-id", attachment.string("attachmentId"))
+        assertEquals("image/png", attachment.string("mediaType"))
+        assertEquals("img-key-1", attachment.string("storageKey"))
     }
 
     @Test fun queueUsesCurrentProjectionAndBlocksBlankAttachmentAndUnavailableSteeringMutations() = remoteTest {
@@ -1303,8 +1318,11 @@ class DshViewModelRemoteTest {
                 "session.models" -> { modelGate?.await(); modelCatalog }
                 "commands/list" -> { commandsGate?.await(); JsonArray(commandsCatalog) }
                 "host.listDirectory" -> obj("path" to "C:/new", "entries" to emptyList<JsonObject>())
+                "host.describe" -> obj("version" to "0.4.0")
                 "workspace.create" -> obj("workspace" to obj("workspaceId" to "new-workspace"))
-                "session.attachment" -> attachmentReply(payload.string("attachmentId"))
+                "session.attachment" -> attachmentReply(
+                    payload["attachment"].objectValue().string("attachmentId").ifBlank { payload.string("attachmentId") },
+                )
                 "session.prompt" -> promptReply(payload)
                 "respond", "session.selectModel" -> obj()
                 else -> error("unexpected host method $method")

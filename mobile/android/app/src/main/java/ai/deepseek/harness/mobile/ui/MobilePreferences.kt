@@ -6,7 +6,7 @@ import androidx.compose.runtime.*
 /** Device-local presentation settings; never writes the paired computer's configuration. */
 internal class MobilePreferences(context: Context) {
     private val prefs = context.getSharedPreferences("native_interface", Context.MODE_PRIVATE)
-    var messageScale by mutableStateOf(prefs.getFloat("messageScale", 1f).coerceIn(0.85f, 1.3f))
+    var messageScale by mutableFloatStateOf(prefs.getFloat("messageScale", 1f).coerceIn(0.85f, 1.3f))
         private set
     var showReasoning by mutableStateOf(prefs.getBoolean("showReasoning", true))
         private set

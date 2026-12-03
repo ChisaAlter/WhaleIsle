@@ -148,12 +148,24 @@ data class CloudBillingSummary(
     val total: Int = 0,
     val limit: Int = 10,
     val offset: Int = 0,
+    val spaceId: String = "",
 )
 
 class CloudGatewayAuthException(
     message: String,
     val code: String = "UNAUTHORIZED",
 ) : IllegalArgumentException(message)
+
+class CloudGatewayForbiddenException(
+    message: String,
+    val code: String = "RBAC_SPACE_ACCESS_DENIED",
+) : IllegalArgumentException(message)
+
+data class CloudRefreshedTokens(
+    val accessToken: String,
+    val refreshToken: String,
+    val expiresAtMs: Long? = null,
+)
 
 class CloudApiException(
     message: String,
@@ -200,6 +212,10 @@ interface CloudGatewayApi {
     ): CloudSessionRecord
 
     suspend fun refreshTokens(serverUrl: String, refreshToken: String): Pair<String, String>
+    suspend fun refreshTokensWithMetadata(serverUrl: String, refreshToken: String): CloudRefreshedTokens {
+        val (access, nextRefresh) = refreshTokens(serverUrl, refreshToken)
+        return CloudRefreshedTokens(accessToken = access, refreshToken = nextRefresh, expiresAtMs = null)
+    }
     suspend fun logout(serverUrl: String, accessToken: String, refreshToken: String = "")
 }
 
@@ -386,7 +402,9 @@ class OkHttpCloudGatewayApi(
         return coroutineScope {
             val accountJob = async {
                 val raw = executeJson(serverUrl, accountPath, accessToken = token, spaceId = cleanSpace)
-                jsonCodec.decodeFromJsonElement(CloudBillingAccount.serializer(), raw)
+                val acct = jsonCodec.decodeFromJsonElement(CloudBillingAccount.serializer(), raw)
+                val rawSpaceId = raw.string("spaceId")
+                acct to rawSpaceId
             }
             val ledgerJob = async {
                 if (!includeLedger) return@async null
@@ -396,7 +414,7 @@ class OkHttpCloudGatewayApi(
                     if (err.status == 404) null else throw err
                 }
             }
-            val account = accountJob.await()
+            val (account, accountSpaceId) = accountJob.await()
             val rawLedger = ledgerJob.await()
             val items = rawLedger?.objects("items").orEmpty().map { item ->
                 jsonCodec.decodeFromJsonElement(CloudBillingLedgerItem.serializer(), item)
@@ -404,12 +422,17 @@ class OkHttpCloudGatewayApi(
             val total = rawLedger?.get("total")?.number()?.toInt() ?: items.size
             val respLimit = rawLedger?.get("limit")?.number()?.toInt() ?: safeLimit
             val respOffset = rawLedger?.get("offset")?.number()?.toInt() ?: safeOffset
+            val resolvedSpaceId = accountSpaceId
+                .ifBlank { rawLedger?.string("spaceId").orEmpty() }
+                .ifBlank { items.firstOrNull()?.spaceId.orEmpty() }
+                .ifBlank { cleanSpace }
             CloudBillingSummary(
                 account = account,
                 items = items,
                 total = total,
                 limit = respLimit,
                 offset = respOffset,
+                spaceId = resolvedSpaceId,
             )
         }
     }
@@ -488,7 +511,10 @@ class OkHttpCloudGatewayApi(
         )
     }
 
-    override suspend fun refreshTokens(serverUrl: String, refreshToken: String): Pair<String, String> {
+    override suspend fun refreshTokens(serverUrl: String, refreshToken: String): Pair<String, String> =
+        refreshTokensWithMetadata(serverUrl, refreshToken).let { it.accessToken to it.refreshToken }
+
+    override suspend fun refreshTokensWithMetadata(serverUrl: String, refreshToken: String): CloudRefreshedTokens {
         val data = executeJson(
             serverUrl,
             "/api/v1/auth/oauth/token",
@@ -497,7 +523,10 @@ class OkHttpCloudGatewayApi(
         )
         val nextAccess = data.string("accessToken")
         require(nextAccess.isNotBlank()) { "刷新令牌未返回 accessToken" }
-        return nextAccess to data.string("refreshToken").ifBlank { refreshToken }
+        val nextRefresh = data.string("refreshToken").ifBlank { refreshToken }
+        val expiresAtMs = data["expiresAtMs"].number()
+            ?: data["expiresInSec"].number()?.let { System.currentTimeMillis() + it * 1000L }
+        return CloudRefreshedTokens(accessToken = nextAccess, refreshToken = nextRefresh, expiresAtMs = expiresAtMs)
     }
 
     override suspend fun logout(serverUrl: String, accessToken: String, refreshToken: String) {
@@ -733,12 +762,16 @@ open class CloudGatewayClient(
         }
     }
 
+    override suspend fun probeConnection(timeoutMs: Long) {
+        ping(timeoutMs)
+    }
+
     override suspend fun awaitDisconnect(): Throwable = ended.await()
 
     override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
         val code = response?.code
         val error = when (code) {
-            403 -> CloudGatewayAuthException("没有访问该云端空间的权限（403）", "RBAC_SPACE_ACCESS_DENIED")
+            403 -> CloudGatewayForbiddenException("没有访问该云端空间的权限（403）", "RBAC_SPACE_ACCESS_DENIED")
             401 -> CloudGatewayAuthException("云端登录凭据无效或已过期，请重新登录", "UNAUTHORIZED")
             else -> t
         }
@@ -758,7 +791,7 @@ open class CloudGatewayClient(
         val clean = reason.trim()
         return when {
             code == 4003 || clean == "RBAC_SPACE_ACCESS_DENIED" ->
-                CloudGatewayAuthException("没有访问该云端空间的权限", "RBAC_SPACE_ACCESS_DENIED")
+                CloudGatewayForbiddenException("没有访问该云端空间的权限", "RBAC_SPACE_ACCESS_DENIED")
             code == 4001 || code == 4401 || clean in setOf("UNAUTHORIZED", "AUTH_TIMEOUT", "JWT_IN_QUERY_FORBIDDEN") ->
                 CloudGatewayAuthException("云端登录凭据无效或已过期，请重新登录", clean.ifBlank { "UNAUTHORIZED" })
             else -> IllegalStateException(clean.ifBlank { "云端连接已断开，草稿已保留" })
@@ -780,6 +813,17 @@ open class CloudGatewayClient(
         ended.complete(error)
     }
 
+    override fun abortOnNetworkDrop(reason: String) {
+        disposed = true
+        fail(IllegalStateException(reason))
+        socket?.cancel()
+        socket = null
+        if (ownsHttpClient) {
+            http.dispatcher.executorService.shutdown()
+            http.connectionPool.evictAll()
+        }
+    }
+
     override fun close() {
         disposed = true
         fail(CancellationException("连接已关闭"))
@@ -795,6 +839,27 @@ open class CloudGatewayClient(
         fun defaultHttpClient(): OkHttpClient =
             OkHttpClient.Builder().pingInterval(25, TimeUnit.SECONDS).build()
 
+        private fun isLocalOrPrivateHost(host: String): Boolean {
+            val clean = host.trim().lowercase().removePrefix("[").removeSuffix("]")
+            if (clean == "localhost" || clean == "127.0.0.1" || clean == "::1") return true
+            val octets = clean.split('.')
+            if (octets.size == 4) {
+                val a = octets[0].toIntOrNull()
+                val b = octets[1].toIntOrNull()
+                val c = octets[2].toIntOrNull()
+                val d = octets[3].toIntOrNull()
+                if (a != null && b != null && c != null && d != null &&
+                    a in 0..255 && b in 0..255 && c in 0..255 && d in 0..255
+                ) {
+                    if (a == 10 || a == 127) return true
+                    if (a == 192 && b == 168) return true
+                    if (a == 172 && b in 16..31) return true
+                    if (a == 169 && b == 254) return true
+                }
+            }
+            return false
+        }
+
         fun normalizeServerUrl(rawUrl: String): String {
             val trimmed = rawUrl.trim()
             require(trimmed.isNotEmpty()) { "请输入 Wisle 服务器地址" }
@@ -803,13 +868,16 @@ open class CloudGatewayClient(
                 trimmed.startsWith("ws://", ignoreCase = true) -> "http://${trimmed.substring(5)}"
                 Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:").containsMatchIn(trimmed) -> trimmed
                 else -> {
-                    val isLocal = Regex("^(?:localhost|127\\.0\\.0\\.1|\\[::1]|10\\.|192\\.168\\.|172\\.(?:1[6-9]|2\\d|3[01])\\.)").containsMatchIn(trimmed)
-                    "${if (isLocal) "http" else "https"}://$trimmed"
+                    val hostPart = trimmed.substringBefore('/').substringBefore(':')
+                    "${if (isLocalOrPrivateHost(hostPart)) "http" else "https"}://$trimmed"
                 }
             }
             val parsed = candidate.toHttpUrlOrNull()
                 ?: throw IllegalArgumentException("Wisle 服务器地址格式无效或协议不支持")
             require(parsed.username.isEmpty() && parsed.password.isEmpty()) { "服务器地址不可包含内嵌账号密码" }
+            if (parsed.scheme == "http") {
+                require(isLocalOrPrivateHost(parsed.host)) { "公网 Wisle 服务器必须使用 HTTPS/WSS 加密连接" }
+            }
             val path = parsed.encodedPath.trimEnd('/')
             val portSuffix = if ((parsed.scheme == "http" && parsed.port == 80) || (parsed.scheme == "https" && parsed.port == 443)) {
                 ""

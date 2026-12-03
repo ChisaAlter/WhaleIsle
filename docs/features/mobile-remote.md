@@ -101,6 +101,8 @@
 
 「请在电脑端操作」**只允许**出现在本段或 NEVER。
 
+- Android（`0.3.17` / `versionCode 6` 候选）支持直连 Wisle 云端空间 Gateway（TLS/WSS + Space 切换与账单配额摘要）、桌面 WebRTC P2P / LAN / Relay 自适应升级、按需 `agentPreset.list` 新建预设与 `subagent.list` 完整子智能体列表、Scheme 03 分组模型及内联思考档位选择、虚拟化 Git 与一键跳转 Diff、Files 面包屑/行号/复制/插入路径到聊天，以及自适应图标与全屏 Edge-to-Edge。
+- 原生 Android 采用共享视图池渲染 Whale UI（打包期由 `:app:verifyWhaleUiAssets` 与 `:app:syncWhaleUiAssets` 强校验 `viewer.html` 与 `echarts-core.js` 已进入 APK），支持流式过程中思考/工具过程卡片自动折叠、Agent 间消息（`agent-message`）归属徽章、统一顶部毛玻璃 `NativeToast` 与共享图片 LruCache。
 - 浏览器 SPA 与原生 Android 的文件、更改、MCP、技能与插件页面均接正式服务；禁止把请求失败画成没有文件/没有服务器。
 - 只读 Files/Diff 的旧契约（不写盘、不做完整文件 Stage / Unstage / Discard）下一轮仍有效；Git 隧道仅额外放行 hunk 级 `git-stage-patch` / `git-unstage-patch`（Wave 4），仍禁止转发完整 `git-stage` / `git-unstage` / `git-discard`。
 - 2026-10-27 原生 Android 补全轮已接入 MCP/技能正式管理服务；写入与只读 composition 的判断由 Host 服务决定。浏览器 SPA（2026-10-28）提供其中的启停、测试、删除与调用开关，不提供 MCP/技能新增编辑、插件安装、电脑设置与账户页，也不声称这些已对齐。

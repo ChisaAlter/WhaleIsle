@@ -5,9 +5,9 @@ import ai.deepseek.harness.mobile.Route
 import ai.deepseek.harness.mobile.ui.theme.dsh
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -19,9 +19,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.abs
 
 internal data class SettingsSection(val id: String, val title: String, val detail: String)
 internal val settingsSections = listOf(
@@ -47,7 +50,7 @@ internal fun NativeSettingsScreen(vm: DshViewModel, onClose: () -> Unit) {
     val preferences = LocalMobilePreferences.current
     val keyboard = LocalSoftwareKeyboardController.current
     val ime = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
-    var section by rememberSaveable { mutableStateOf("") }
+    val section = vm.settingsSection
     var query by rememberSaveable { mutableStateOf("") }
     var modelQuery by rememberSaveable { mutableStateOf("") }
     var chosenModel by remember { mutableStateOf<NativeModelOption?>(null) }
@@ -60,15 +63,16 @@ internal fun NativeSettingsScreen(vm: DshViewModel, onClose: () -> Unit) {
     val currentEditable = available && vm.chat.readOnly.isBlank() && vm.chat.sessionId.isNotBlank()
     val scroll = rememberScrollState()
     LaunchedEffect(section, chosenModel?.id) { scroll.scrollTo(0) }
-    fun back() { if (ime) keyboard?.hide() else if (chosenModel != null) chosenModel = null else if (section.isNotBlank()) section = "" else onClose() }
+    fun closeSettings() { vm.settingsSection = ""; onClose() }
+    fun back() { if (ime) keyboard?.hide() else if (chosenModel != null) chosenModel = null else if (section.isNotBlank()) vm.settingsSection = "" else closeSettings() }
     BackHandler(onBack = ::back)
     Surface(Modifier.fillMaxSize(), color = colors.bgBase) {
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.ime))) {
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 NativeIconButton(NativeGlyph.Back, if (section.isBlank()) "返回" else "返回设置", ::back)
                 Text(if (chosenModel != null) "思考强度" else settingsSections.find { it.id == section }?.title ?: "设置",
                     Modifier.weight(1f), color = colors.labelPrimary, fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
-                NativeIconButton(NativeGlyph.Close, "关闭设置", onClose)
+                NativeIconButton(NativeGlyph.Close, "关闭设置", ::closeSettings)
             }
             HorizontalDivider(color = colors.borderHair)
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(horizontal = 12.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -78,7 +82,7 @@ internal fun NativeSettingsScreen(vm: DshViewModel, onClose: () -> Unit) {
                     if (matches.isEmpty()) SettingsNote("没有匹配的设置")
                     matches.forEach { item -> NativeChoiceRow(item.title, detail = item.detail,
                         enabled = item.id !in setOf("account", "settings", "mcp", "skills", "plugins") || available,
-                        onClick = { keyboard?.hide(); if (item.id in setOf("account", "settings", "mcp", "skills", "plugins")) vm.openDesktop(item.id) else section = item.id }) }
+                        onClick = { keyboard?.hide(); if (item.id in setOf("account", "settings", "mcp", "skills", "plugins")) vm.openDesktop(item.id) else vm.settingsSection = item.id }) }
                 }
                 when (section) {
                     "wisle-account" -> WisleAccountSettingsSection(vm)
@@ -107,8 +111,8 @@ internal fun NativeSettingsScreen(vm: DshViewModel, onClose: () -> Unit) {
                                     detail = modeSuffix + endpointLabel,
                                     onClick = { vm.reopenComputer(computer.serverId) })
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                    TextButton(onClick = { vm.reopenComputer(computer.serverId) }) { Text(if (current) "重新连接" else "连接") }
-                                    TextButton(onClick = { removing = computer.serverId }) { Text("移除", color = colors.error) }
+                                    TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = { vm.reopenComputer(computer.serverId) }) { Text(if (current) "重新连接" else "连接") }
+                                    TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = { removing = computer.serverId }) { Text("移除", color = colors.error) }
                                 }
                             }
                         }
@@ -126,14 +130,14 @@ internal fun NativeSettingsScreen(vm: DshViewModel, onClose: () -> Unit) {
                         )
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                             if (vm.iceConfigJson.isNotBlank() || iceDraft.isNotBlank()) {
-                                TextButton(onClick = {
+                                TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = {
                                     iceDraft = ""
                                     vm.saveIceConfig("")
                                     iceFeedback = "已恢复默认公共 STUN 配置"
                                     iceFeedbackError = false
                                 }) { Text("恢复默认") }
                             }
-                            TextButton(onClick = {
+                            TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = {
                                 val err = vm.saveIceConfig(iceDraft)
                                 if (err == null) {
                                     iceDraft = vm.iceConfigJson
@@ -162,8 +166,8 @@ internal fun NativeSettingsScreen(vm: DshViewModel, onClose: () -> Unit) {
                         }
                         if (preferences != null) {
                             SettingsLabel("消息字号")
-                            listOf(0.9f to "较小", 1f to "标准", 1.15f to "较大", 1.3f to "特大").forEach { (scale, label) ->
-                                NativeChoiceRow(label, selected = preferences.messageScale == scale, onClick = { preferences.updateMessageScale(scale) })
+                            listOf(0.85f to "极小", 0.9f to "较小", 1f to "标准", 1.15f to "较大", 1.3f to "特大").forEach { (scale, label) ->
+                                NativeChoiceRow(label, selected = abs(preferences.messageScale - scale) < 0.001f, onClick = { preferences.updateMessageScale(scale) })
                             }
                             Text("阅读预览：接着电脑上的工作。", Modifier.padding(12.dp), color = colors.labelPrimary,
                                 fontSize = (14 * preferences.messageScale).sp, lineHeight = (22 * preferences.messageScale).sp)
@@ -212,14 +216,47 @@ internal fun NativeSettingsScreen(vm: DshViewModel, onClose: () -> Unit) {
                         if (vm.route != Route.Chat) SettingsNote("连接电脑后查看归档会话。")
                         else if (rows.isEmpty()) SettingsNote(if (vm.chat.offline) "连接已断开，恢复后可同步归档。" else "没有归档会话。")
                         rows.forEach { row ->
-                            Column(Modifier.fillMaxWidth()) {
-                                NativeChoiceRow(row.title, detail = row.workspace.ifBlank { row.cwd }, enabled = available, onClick = { vm.panel = ""; vm.openSession(row.id) })
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                    TextButton(enabled = available, onClick = { vm.sessionAction("workspace.unarchiveSession", row) }) { Text("恢复") }
-                                    TextButton(enabled = available, onClick = { deleting = row }) { Text("永久删除", color = colors.error) }
+                            val summary = listOf(row.workspace, row.cwd).filter { it.isNotBlank() }.distinct().joinToString(" · ")
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(colors.bgModule)
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    row.title.ifBlank { "未命名会话" },
+                                    color = colors.labelPrimary,
+                                    fontSize = 14.sp,
+                                    lineHeight = 22.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (summary.isNotBlank()) {
+                                    Text(
+                                        summary,
+                                        color = colors.labelTertiary,
+                                        fontSize = 12.sp,
+                                        lineHeight = 18.sp,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
-                                HorizontalDivider(color = colors.borderHair)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    TextButton(
+                                        enabled = available,
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                        onClick = { vm.sessionAction("workspace.unarchiveSession", row) },
+                                    ) { Text("恢复") }
+                                    TextButton(
+                                        enabled = available,
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                        onClick = { deleting = row },
+                                    ) { Text("永久删除", color = colors.error) }
+                                }
                             }
+                            HorizontalDivider(color = colors.borderHair)
                         }
                     }
                     "usage" -> {
@@ -250,16 +287,45 @@ internal fun NativeSettingsScreen(vm: DshViewModel, onClose: () -> Unit) {
     }
     if (removing.isNotBlank()) NativeDialog("移除配对电脑？", onDismiss = { removing = "" }, actions = {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = { removing = "" }) { Text("取消") }
-            TextButton(onClick = { val id = removing; removing = ""; vm.forgetComputer(id) }) { Text("移除", color = colors.error) }
+            TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = { removing = "" }) { Text("取消") }
+            TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = { val id = removing; removing = ""; vm.forgetComputer(id) }) { Text("移除", color = colors.error) }
         }
     }) { SettingsNote("只移除这台手机保存的配对凭据，草稿和电脑上的会话会保留。重新连接需要扫码。") }
-    deleting?.let { row -> NativeDialog("永久删除会话？", onDismiss = { deleting = null }, actions = {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = { deleting = null }) { Text("取消") }
-            TextButton(enabled = available, onClick = { vm.sessionAction("session.delete", row); deleting = null }) { Text("确认删除", color = colors.error) }
+    deleting?.let { row ->
+        var deleteSubmitted by remember(row.id) { mutableStateOf(false) }
+        var baselineBanner by remember(row.id) { mutableStateOf(vm.chat.banner) }
+        LaunchedEffect(deleteSubmitted, vm.panelBusy, vm.allSessions) {
+            if (deleteSubmitted && !vm.panelBusy && vm.allSessions.none { it.id == row.id }) {
+                deleting = null
+            }
         }
-    }) { SettingsNote("删除归档会话“${row.title}”，此操作不可恢复。") } }
+        val deleteError = when {
+            vm.chat.offline -> vm.chat.error.ifBlank { vm.chat.connLabel }.ifBlank { "连接已断开，请恢复后操作" }
+            vm.panelError.isNotBlank() -> vm.panelError
+            deleteSubmitted && !vm.panelBusy && vm.chat.banner != baselineBanner -> vm.chat.banner
+            else -> ""
+        }
+        NativeDialog(
+            "永久删除会话？",
+            onDismiss = { deleting = null },
+            feedback = deleteError,
+            feedbackHint = "删除后不可恢复。",
+            actions = {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = { deleting = null }) { Text("取消") }
+                    TextButton(
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        enabled = available,
+                        onClick = {
+                            baselineBanner = vm.chat.banner
+                            deleteSubmitted = true
+                            vm.sessionAction("session.delete", row)
+                        },
+                    ) { Text(if (deleteSubmitted && vm.panelBusy) "正在删除…" else "确认删除", color = colors.error) }
+                }
+            },
+        ) { SettingsNote("删除归档会话“${row.title}”，此操作不可恢复。") }
+    }
 }
 
 @Composable
@@ -271,12 +337,21 @@ private fun SettingsNote(text: String) { Text(text, Modifier.fillMaxWidth().padd
 @Composable
 private fun SettingsToggle(label: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true) {
     val colors = dsh()
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(8.dp)).clickable(enabled = enabled, role = Role.Switch) { onChange(!checked) }.padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+            .semantics(mergeDescendants = true) {}
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         Column(Modifier.weight(1f)) {
             Text(label, color = if (enabled) colors.labelPrimary else colors.labelCaption, fontSize = 14.sp, lineHeight = 22.sp)
             Text(detail, color = colors.labelTertiary, fontSize = 12.sp, lineHeight = 18.sp)
         }
-        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }

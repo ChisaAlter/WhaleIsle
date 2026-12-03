@@ -56,7 +56,10 @@ class DshViewModelCloudTest {
         var tokenLogins = 0
         var logoutCalls = 0
         var billingCalls = 0
+        var refreshCalls = 0
+        var nextRefreshFailure: Throwable? = null
         var nextBillingFailure: Throwable? = null
+        var billingSpaceOverride: String? = null
 
         override suspend fun fetchServerInfo(serverUrl: String): CloudServerInfo = info
 
@@ -111,6 +114,7 @@ class DshViewModelCloudTest {
                     ),
                 ),
                 total = 1,
+                spaceId = billingSpaceOverride ?: spaceId,
             )
         }
 
@@ -158,8 +162,16 @@ class DshViewModelCloudTest {
             )
         }
 
-        override suspend fun refreshTokens(serverUrl: String, refreshToken: String): Pair<String, String> =
-            "jwt-refreshed" to "refresh-rotated"
+        override suspend fun refreshTokens(serverUrl: String, refreshToken: String): Pair<String, String> {
+            refreshCalls++
+            nextRefreshFailure?.let { throw it }
+            return "jwt-refreshed" to "refresh-rotated"
+        }
+
+        override suspend fun refreshTokensWithMetadata(serverUrl: String, refreshToken: String): CloudRefreshedTokens {
+            val (access, nextRefresh) = refreshTokens(serverUrl, refreshToken)
+            return CloudRefreshedTokens(access, nextRefresh, expiresAtMs = 9_999_999_000_000L)
+        }
 
         override suspend fun logout(serverUrl: String, accessToken: String, refreshToken: String) {
             logoutCalls++
@@ -172,6 +184,7 @@ class DshViewModelCloudTest {
         private val ackCallback: (CloudHelloAck) -> Unit,
         private val onHost: (String, JsonObject, String) -> JsonElement,
         private val onSelectSpaceCallback: (String) -> Unit = {},
+        private val onConnectAttempt: (suspend (FakeCloudTransport, Int) -> Unit)? = null,
     ) : CloudGatewayClient(
         serverUrl = session.serverOrigin,
         accessToken = session.accessToken,
@@ -182,17 +195,23 @@ class DshViewModelCloudTest {
         ownsHttpClient = false,
     ) {
         private var spaceId = session.activeSpaceId
+        private var connectCount = 0
         private val _fakeStatus = MutableStateFlow("未连接")
         private val _fakeMode = MutableStateFlow<TransportMode?>(null)
         private val closedSignal = CompletableDeferred<Throwable>()
         var promptPayloads = mutableListOf<JsonObject>()
         var selectedSpaces = mutableListOf<String>()
+        val seenAccessTokens = mutableListOf<String>()
+        private val initialAccessToken = session.accessToken
 
         override val status: StateFlow<String> get() = _fakeStatus.asStateFlow()
         override val transportMode: StateFlow<TransportMode?> get() = _fakeMode.asStateFlow()
         override var connected: Boolean = false
 
         override suspend fun connect() {
+            connectCount++
+            seenAccessTokens.add(initialAccessToken)
+            onConnectAttempt?.invoke(this, connectCount)
             connected = true
             _fakeMode.value = TransportMode.CLOUD
             _fakeStatus.value = "已连接"
@@ -449,7 +468,138 @@ class DshViewModelCloudTest {
             api.nextBillingFailure = CloudApiException("配额已超出", "QUOTA_EXCEEDED", 402, false)
             withContext(dispatcher) { vm.refreshCloudBilling("space-1") }
             await(5_000L) { !vm.cloudBillingBusy && vm.cloudBillingError.isNotBlank() }
+            assertNull(vm.cloudBillingSummary)
             assertTrue(vm.cloudBillingError.contains("配额"))
+
+            // Mismatched spaceId clears billing summary instead of displaying another space's quota
+            api.nextBillingFailure = null
+            api.billingSpaceOverride = "space-other"
+            withContext(dispatcher) { vm.refreshCloudBilling("space-1") }
+            await(5_000L) { !vm.cloudBillingBusy && vm.cloudBillingError.isNotBlank() }
+            assertNull(vm.cloudBillingSummary)
+            assertTrue(vm.cloudBillingError.contains("不一致"))
+        } finally {
+            withContext(dispatcher) { vm.leaveComputer() }
+        }
+    }
+
+    @Test
+    fun coldStart401RefreshesTokenOnceUpdatesExpiresAtAndRetriesWithoutLeavingConnectAttempt() = runVmTest { dispatcher, await ->
+        val expiredSession = CloudSessionRecord(
+            serverOrigin = OFFICIAL_WISLE_CLOUD_URL,
+            accessToken = "jwt-expired",
+            refreshToken = "refresh-1",
+            activeSpaceId = "space-1",
+            spaces = listOf(CloudSpaceSummary(id = "space-1", name = "Personal Space")),
+            savedAt = System.currentTimeMillis(),
+        )
+        val store = TestCloudStore(initialCloudJson = Json.encodeToString(CloudSessionRecord.serializer(), expiredSession))
+        val api = FakeCloudGatewayApi()
+        val transports = mutableListOf<FakeCloudTransport>()
+        var attempts = 0
+        val vm = withContext(dispatcher) {
+            DshViewModel(store).apply {
+                cloudApi = api
+                createCloudClient = { session, mux, ack ->
+                    val attemptNo = ++attempts
+                    FakeCloudTransport(
+                        session,
+                        mux,
+                        ack,
+                        hostResponder(),
+                        onConnectAttempt = { _, _ ->
+                            if (attemptNo == 1) throw CloudGatewayAuthException("token expired", "UNAUTHORIZED")
+                        },
+                    ).also { transports += it }
+                }
+            }
+        }
+        try {
+            withContext(dispatcher) { vm.start() }
+            await(5_000L) { vm.isCloudConnected && !vm.chat.loading }
+
+            assertEquals(1, api.refreshCalls)
+            assertEquals(2, transports.size)
+            assertEquals(listOf("jwt-expired"), transports[0].seenAccessTokens)
+            assertEquals(listOf("jwt-refreshed"), transports[1].seenAccessTokens)
+            assertEquals(9_999_999_000_000L, vm.cloudSession?.expiresAtMs)
+            assertEquals(Route.Chat, vm.route)
+            assertTrue(vm.isCloudConnected)
+        } finally {
+            withContext(dispatcher) { vm.leaveComputer() }
+        }
+    }
+
+    @Test
+    fun forbidden403And4003NeverRefreshTokenAndClearIsCloudConnected() = runVmTest { dispatcher, await ->
+        val session = CloudSessionRecord(
+            serverOrigin = OFFICIAL_WISLE_CLOUD_URL,
+            accessToken = "jwt-valid",
+            refreshToken = "refresh-1",
+            activeSpaceId = "space-forbidden",
+            spaces = listOf(CloudSpaceSummary(id = "space-forbidden", name = "Forbidden Space")),
+            savedAt = System.currentTimeMillis(),
+        )
+        val store = TestCloudStore(initialCloudJson = Json.encodeToString(CloudSessionRecord.serializer(), session))
+        val api = FakeCloudGatewayApi()
+        val vm = withContext(dispatcher) {
+            DshViewModel(store).apply {
+                cloudApi = api
+                createCloudClient = { rec, mux, ack ->
+                    FakeCloudTransport(
+                        rec,
+                        mux,
+                        ack,
+                        hostResponder(),
+                        onConnectAttempt = { _, _ ->
+                            throw CloudGatewayForbiddenException("无权访问该云端空间", "RBAC_SPACE_ACCESS_DENIED")
+                        },
+                    )
+                }
+            }
+        }
+        try {
+            withContext(dispatcher) { vm.connectCloudSpace("space-forbidden") }
+            await(5_000L) { !vm.connecting && vm.cloudAuthError.isNotBlank() }
+
+            assertEquals(0, api.refreshCalls)
+            assertFalse(vm.isCloudConnected)
+            assertEquals(Route.Connect, vm.route)
+            assertTrue(vm.cloudAuthError.contains("无权"))
+        } finally {
+            withContext(dispatcher) { vm.leaveComputer() }
+        }
+    }
+
+    @Test
+    fun switchCloudSpaceHotReusesWsIncrementsUiOwnerEpochAndIsolatesCaches() = runVmTest { dispatcher, await ->
+        val store = TestCloudStore()
+        val api = FakeCloudGatewayApi()
+        val transports = mutableListOf<FakeCloudTransport>()
+        val vm = withContext(dispatcher) {
+            DshViewModel(store).apply {
+                cloudApi = api
+                createCloudClient = { session, mux, ack ->
+                    FakeCloudTransport(session, mux, ack, hostResponder()).also { transports += it }
+                }
+            }
+        }
+        try {
+            withContext(dispatcher) {
+                vm.signInCloudToken("self.wisle.example", "jwt-token-1", spaceId = "space-1", autoConnect = true)
+            }
+            await(5_000L) { vm.isCloudConnected && vm.chat.sessionId == "cloud-s1" && !vm.chat.loading }
+            val epochBefore = vm.uiOwnerEpoch
+            val serverBefore = vm.selectedServer
+            ai.deepseek.harness.mobile.ui.WhaleUiStateMemory.putFormState("$serverBefore/inst", "k", obj("x" to 1))
+
+            withContext(dispatcher) { vm.switchCloudSpace("space-2") }
+            await(5_000L) { vm.chat.sessionId == "cloud-s2" && !vm.chat.loading }
+
+            assertEquals(1, transports.size)
+            assertNotEquals(epochBefore, vm.uiOwnerEpoch)
+            assertNotEquals(serverBefore, vm.selectedServer)
+            assertNull(ai.deepseek.harness.mobile.ui.WhaleUiStateMemory.getFormState("$serverBefore/inst", "k"))
         } finally {
             withContext(dispatcher) { vm.leaveComputer() }
         }

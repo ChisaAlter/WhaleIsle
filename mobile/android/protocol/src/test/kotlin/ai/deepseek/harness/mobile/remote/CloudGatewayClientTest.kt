@@ -28,9 +28,19 @@ import kotlin.concurrent.thread
 
 class CloudGatewayClientTest {
     @Test
-    fun normalizeAndBuildWsUrlNeverPlaceTokensInQueryString() {
+    fun normalizeAndBuildWsUrlNeverPlaceTokensInQueryStringAndRequireTlsForPublicHosts() {
         assertEquals("https://cloud.wisle.ai", CloudGatewayClient.normalizeServerUrl("https://cloud.wisle.ai/"))
+        assertEquals("https://cloud.wisle.ai", CloudGatewayClient.normalizeServerUrl("wss://cloud.wisle.ai/"))
         assertEquals("http://127.0.0.1:8787", CloudGatewayClient.normalizeServerUrl("ws://127.0.0.1:8787/"))
+        assertEquals("http://192.168.1.20:8787", CloudGatewayClient.normalizeServerUrl("http://192.168.1.20:8787"))
+        listOf("http://cloud.wisle.ai", "ws://example.com:8787", "http://125.124.85.212:8080").forEach { insecurePublic ->
+            try {
+                CloudGatewayClient.normalizeServerUrl(insecurePublic)
+                fail("Expected insecure public URL $insecurePublic to be rejected")
+            } catch (expected: IllegalArgumentException) {
+                assertTrue(expected.message.orEmpty().contains("HTTPS/WSS"))
+            }
+        }
         val wsUrl = CloudGatewayClient.buildWsUrl("https://cloud.wisle.ai", "spc_1").toString()
         assertEquals("https://cloud.wisle.ai/mobile/v2/ws?spaceId=spc_1", wsUrl)
         assertFalse(wsUrl.contains("token"))
@@ -150,7 +160,7 @@ class CloudGatewayClientTest {
             try {
                 deniedClient.connect()
                 fail("Expected 4003 RBAC failure")
-            } catch (e: CloudGatewayAuthException) {
+            } catch (e: CloudGatewayForbiddenException) {
                 assertEquals("RBAC_SPACE_ACCESS_DENIED", e.code)
                 assertFalse(deniedClient.connected)
             } finally {
@@ -223,6 +233,61 @@ class CloudGatewayClientTest {
         } finally {
             client.close()
             server.close()
+            http.dispatcher.executorService.shutdown()
+            http.connectionPool.evictAll()
+        }
+    }
+
+    @Test
+    fun http403OnApiAndWebSocketHandshakeThrowCloudGatewayForbiddenException() = runBlocking {
+        val forbiddenSocket = ServerSocket(0, 4, InetAddress.getByName("127.0.0.1"))
+        val keepRunning = java.util.concurrent.atomic.AtomicBoolean(true)
+        thread(isDaemon = true, name = "mock-403-ws") {
+            while (keepRunning.get()) {
+                val sock = runCatching { forbiddenSocket.accept() }.getOrNull() ?: break
+                sock.use {
+                    val body = """{"ok":false,"error":{"code":"RBAC_SPACE_ACCESS_DENIED","message":"没有访问该云端空间的权限"}}"""
+                    val payload = body.toByteArray(StandardCharsets.UTF_8)
+                    val resp = (
+                        "HTTP/1.1 403 Forbidden\r\n" +
+                            "Content-Type: application/json\r\n" +
+                            "Content-Length: ${payload.size}\r\n" +
+                            "Connection: close\r\n\r\n"
+                        ).toByteArray(StandardCharsets.US_ASCII) + payload
+                    it.getOutputStream().write(resp)
+                    it.getOutputStream().flush()
+                }
+            }
+        }
+        val http = OkHttpClient.Builder().readTimeout(5, TimeUnit.SECONDS).build()
+        val client = CloudGatewayClient(
+            serverUrl = "http://127.0.0.1:${forbiddenSocket.localPort}",
+            accessToken = "jwt_valid_123",
+            spaceId = "spc_forbidden",
+            onMux = {},
+            http = http,
+            ownsHttpClient = false,
+        )
+        try {
+            try {
+                client.connect()
+                fail("Expected HTTP 403 handshake failure")
+            } catch (e: CloudGatewayForbiddenException) {
+                assertEquals("RBAC_SPACE_ACCESS_DENIED", e.code)
+                assertFalse(client.connected)
+            }
+
+            val api = OkHttpCloudGatewayApi(http)
+            try {
+                api.fetchBillingSummary("http://127.0.0.1:${forbiddenSocket.localPort}", "jwt_valid_123", "spc_forbidden")
+                fail("Expected CloudApiException 403")
+            } catch (e: CloudApiException) {
+                assertEquals(403, e.status)
+            }
+        } finally {
+            keepRunning.set(false)
+            client.close()
+            runCatching { forbiddenSocket.close() }
             http.dispatcher.executorService.shutdown()
             http.connectionPool.evictAll()
         }

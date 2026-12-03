@@ -61,6 +61,10 @@ jobs:
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
           chmod 600 "$ANDROID_KEYSTORE_PATH"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Prepare Whale UI assets
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run prepare:whale-ui
       - name: Build independent desktop protocol observer
         working-directory: mobile/android/protocol/test-support
         run: |

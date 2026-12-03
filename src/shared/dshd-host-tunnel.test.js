@@ -549,3 +549,38 @@ test('forwardHostRpc slims session.history before returning to the phone', async
   assert.equal(result.ok, true);
   assert.deepEqual(result.value.events.map((entry) => entry.event.type), ['assistant/message']);
 });
+
+test('account notifications methods are allowlisted and forward args payload unchanged', async () => {
+  for (const method of [
+    'account.getNotifications',
+    'account.getNotificationContent',
+    'account.reportNotificationEvent',
+  ]) {
+    assert.equal(isAllowedHostMethod(method), true);
+  }
+  const seen = [];
+  const res = await forwardHostRpc({
+    origin: 'http://127.0.0.1:3080',
+    method: 'account.getNotifications',
+    payload: { args: { client: { version: '0.3.17', locale: 'zh' } } },
+    fetchImpl: async (url, init) => {
+      const body = JSON.parse(init.body);
+      seen.push({ url, body });
+      return new Response(JSON.stringify({
+        type: 'server-response',
+        rpcId: body.rpcId,
+        result: {
+          ok: true,
+          value: {
+            nextPollAfterSeconds: 300,
+            notifications: [{ id: 'notif-1', title: 'Welcome' }],
+          },
+        },
+      }));
+    },
+  });
+  assert.equal(res.ok, true);
+  assert.equal(new URL(seen[0].url).pathname, '/api/account/getNotifications');
+  assert.deepEqual(seen[0].body.payload, { args: { client: { version: '0.3.17', locale: 'zh' } } });
+  assert.equal(res.value.notifications[0].id, 'notif-1');
+});

@@ -7,6 +7,8 @@ interface DeviceStore {
     var draftsJson: String
     var selectedComputer: String
     var nativeMigrationDone: Boolean
+    val recoveryNotice: String
+        get() = ""
     var catalogCacheJson: String
         get() = ""
         set(_) {}
@@ -16,5 +18,9 @@ interface DeviceStore {
     var cloudSessionJson: String
         get() = ""
         set(_) {}
+    fun warmUp() {}
+    fun flushDraftsSync(json: String) {
+        draftsJson = json
+    }
     fun clearLegacyHttpCredentials()
 }
