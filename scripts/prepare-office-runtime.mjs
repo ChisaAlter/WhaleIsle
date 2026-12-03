@@ -18,11 +18,18 @@
  */
 
 import { createHash } from 'node:crypto';
-import { spawnSync, execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { OFFICE_SKILL_FOLDERS } from '../src/main/office-runtime.js';
+
+const require = createRequire(import.meta.url);
+const {
+  ensureMediumIntegrityDir,
+  formatWindowsProcessFailure,
+} = require('./lib/windows-integrity.cjs');
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const vendorRoot = join(root, 'vendor', 'deepseek-harness');
@@ -45,6 +52,19 @@ export function stageOfficeSkills(destinationRoot, source = join(vendorRoot, 'pa
   return destination;
 }
 
+/**
+ * @param {string} command
+ * @param {string[]} args
+ * @param {import('node:child_process').SpawnSyncOptions} spawnOptions
+ * @param {string} label
+ */
+function runChecked(command, args, spawnOptions, label) {
+  const result = spawnSync(command, args, spawnOptions);
+  if (result.error || result.status !== 0) {
+    throw new Error(formatWindowsProcessFailure(result, { label, binary: command }));
+  }
+}
+
 function main() {
   if (!existsSync(join(vendorRoot, 'node_modules'))) {
     console.error('vendor/deepseek-harness 依赖未安装，请先运行 npm run setup:harness');
@@ -56,18 +76,17 @@ function main() {
   }
   mkdirSync(output, { recursive: true });
   mkdirSync(cache, { recursive: true });
+  ensureMediumIntegrityDir(output, { boundaryRoot: root });
 
-  const prepare = spawnSync(tsx, [
+  runChecked(tsx, [
     join(vendorRoot, 'scripts', 'primary-runtime', 'prepare.ts'),
     '--target', 'win-x64',
     '--output', output,
     '--cache', cache,
-  ], { cwd: vendorRoot, stdio: 'inherit', shell: process.platform === 'win32' });
-  if (prepare.status !== 0) {
-    process.exit(prepare.status ?? 1);
-  }
+  ], { cwd: vendorRoot, stdio: 'inherit', shell: process.platform === 'win32' }, 'Office 运行时准备失败');
 
   stageOfficeSkills(output);
+  ensureMediumIntegrityDir(output, { boundaryRoot: root });
   const payload = join(output, 'primary-runtime');
   const manifest = JSON.parse(readFileSync(join(payload, 'runtime.json'), 'utf8'));
   for (const required of [
@@ -95,12 +114,13 @@ function main() {
     );
     const python = join(payload, 'dependencies', 'python', 'python.exe');
     const node = join(payload, 'dependencies', 'node', 'bin', 'node.exe');
+    /** @type {import('node:child_process').SpawnSyncOptions} */
     const options = { stdio: 'inherit', timeout: 120_000, env };
-    execFileSync(python, ['-I', '-B', '-c',
+    runChecked(python, ['-I', '-B', '-c',
       'import decimal, xml.parsers.expat, lzma, uuid, numpy, pandas;'
-      + ' assert numpy.arange(4).sum() == 6; assert pandas.DataFrame({"n": [1, 2]}).n.sum() == 3'], options);
-    execFileSync(python, ['-I', '-B', '-m', 'pip', 'check'], options);
-    execFileSync(node, ['-e', `if (process.versions.node !== ${JSON.stringify(manifest.node)}) process.exit(1)`], options);
+      + ' assert numpy.arange(4).sum() == 6; assert pandas.DataFrame({"n": [1, 2]}).n.sum() == 3'], options, 'Office Python smoke 失败');
+    runChecked(python, ['-I', '-B', '-m', 'pip', 'check'], options, 'Office pip check smoke 失败');
+    runChecked(node, ['-e', `if (process.versions.node !== ${JSON.stringify(manifest.node)}) process.exit(1)`], options, 'Office Node 版本 smoke 失败');
     // Evidence for the adoption ledger: sha256 of the payload manifest.
     const digest = createHash('sha256').update(readFileSync(join(payload, 'runtime.json'))).digest('hex');
     const evidence = {

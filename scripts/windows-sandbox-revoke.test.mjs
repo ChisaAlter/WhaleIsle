@@ -170,6 +170,26 @@ test('revokeWindowsWorkspaceSandbox handles status, renamed SID warning, explici
     },
   );
   assert.deepEqual(calls, [{ dir: path.resolve('C:\\ws'), sid: 'S-1-4-555-666' }]);
+
+  // Clean workspace with no grants and no Low label performs zero ACL writes and reports changed=false
+  calls.length = 0;
+  const cleanResult = await revokeWindowsWorkspaceSandbox(
+    { workspaceDir: 'C:\\clean-ws' },
+    {
+      platform: 'win32',
+      port: fakePort([]),
+      aclApi: {
+        workspaceWriteSid: () => 'S-1-4-111-222',
+        revokeWorkspaceGrant: (dir, sid) => {
+          calls.push({ dir, sid });
+          return true;
+        },
+      },
+    },
+  );
+  assert.equal(calls.length, 0);
+  assert.equal(cleanResult.changed, false);
+  assert.deepEqual(cleanResult.revokedSids, []);
 });
 
 test('real Windows AclSandbox grant + revoke (--status, default, renamed --all) restores Medium IL cleanly', {
@@ -190,7 +210,7 @@ test('real Windows AclSandbox grant + revoke (--status, default, renamed --all) 
     tempDir: null,
     mode: 'workspace-write',
   });
-  sandbox.init();
+  await sandbox.init();
   sandbox.dispose();
 
   assert.equal(inspectIntegrity(wsDir).rid, 0x1000);
@@ -212,6 +232,11 @@ test('real Windows AclSandbox grant + revoke (--status, default, renamed --all) 
   assert.deepEqual(revokedAll.revokedSids, grantsBefore);
   assert.deepEqual(listCapabilityGrantSids(renamedWs), []);
   assert.equal(inspectIntegrity(renamedWs).effectiveRid, 0x2000);
+
+  // Second revoke on clean directory is a clean no-op
+  const repeatRevoke = await revokeWindowsWorkspaceSandbox({ workspaceDir: renamedWs });
+  assert.equal(repeatRevoke.changed, false);
+  assert.deepEqual(repeatRevoke.revokedSids, []);
 
   // CLI --help prints usage without failing
   const helpOut = execFileSync(process.execPath, [path.join(rootDir, 'scripts', 'windows-sandbox-revoke.mjs'), '--help'], {

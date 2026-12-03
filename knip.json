@@ -98,6 +98,7 @@
   "ignoreBinaries": [
     // Windows / Linux 系统命令与 Android SDK 工具，非 npm 二进制
     "tasklist",
+    "icacls",
     "adb"
   ],
   "ignoreIssues": {

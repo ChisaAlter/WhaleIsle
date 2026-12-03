@@ -1,6 +1,11 @@
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
+const {
+  ensureSourceRuntimeIntegrity,
+  ensureExecutableIntegrity,
+  formatWindowsProcessFailure,
+} = require('./lib/windows-integrity.cjs');
 
 const repoRoot = path.join(__dirname, '..');
 const ENGINE_BOOLEAN_SWITCH_RE = /^--(disable-gpu|enable-logging|headless)$/;
@@ -70,6 +75,12 @@ function main() {
     process.exit(1);
   }
 
+  ensureSourceRuntimeIntegrity(repoRoot);
+  ensureExecutableIntegrity(electronBin, {
+    scope: 'file',
+    forbiddenRoots: [repoRoot, path.join(repoRoot, 'build')],
+  });
+
   const args = buildElectronArgs(process.argv.slice(2));
   const child = spawn(electronBin, args, {
     cwd: repoRoot,
@@ -78,6 +89,16 @@ function main() {
     windowsHide: false,
   });
   child.on('exit', (code, signal) => {
+    if (process.platform === 'win32' && typeof code === 'number') {
+      const uint32 = code >>> 0;
+      if (uint32 === 0xC0000142 || uint32 === 0x80000003) {
+        console.error(formatWindowsProcessFailure({ status: code, signal }, {
+          label: 'Electron 进程异常退出',
+          binary: electronBin,
+          cwd: repoRoot,
+        }));
+      }
+    }
     if (signal) {
       process.kill(process.pid, signal);
       return;

@@ -2776,9 +2776,6 @@
       }
     },
     "scripts/prepare-office-runtime.mjs": {
-      "TS2769": {
-        "No overload matches this call.": 3
-      },
       "TS7006": {
         "Parameter 'destinationRoot' implicitly has an 'any' type.": 1
       }

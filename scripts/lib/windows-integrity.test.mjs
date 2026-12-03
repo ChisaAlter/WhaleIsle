@@ -13,6 +13,7 @@ const {
   resolveBuilderOutputDir,
   inspectIntegrity,
   ensureMediumIntegrityDir,
+  ensureSourceRuntimeIntegrity,
   ensureExecutableIntegrity,
   assertExecutableIntegrity,
   formatWindowsProcessFailure,
@@ -205,6 +206,15 @@ test('ensureMediumIntegrityDir creates dir, promotes Low roots/moved descendants
   const createdInfo = ensureMediumIntegrityDir(createdSub, { platform: 'win32', boundaryRoot: tempRoot, port });
   assert.equal(fs.existsSync(createdSub), true);
   assert.equal(createdInfo.rid, 0x2000);
+
+  // Never downgrades High (0x3000) directory or child to Medium
+  const highDir = path.join(tempRoot, 'high-dir');
+  fs.mkdirSync(highDir);
+  port.setMandatoryLabel(highDir, 0x3000, { inherit: true });
+  port.writes.length = 0;
+  const keptHigh = ensureMediumIntegrityDir(highDir, { platform: 'win32', boundaryRoot: tempRoot, port });
+  assert.equal(keptHigh.rid, 0x3000);
+  assert.equal(port.writes.length, 0);
 });
 
 test('ensureExecutableIntegrity scope=file promotes only target file without mutating parent dir', async (t) => {
@@ -386,4 +396,72 @@ test('real Windows NTFS integrity fence repairs Low-IL tree, skips junctions, ha
   const promotedLong = ensureMediumIntegrityDir(longDir, { boundaryRoot: lowParent });
   assert.equal(promotedLong.rid, 0x2000);
   assert.equal(inspectIntegrity(longDir).effectiveRid, 0x2000);
+});
+
+test('real Windows Modify-only DACL (no explicit WRITE_OWNER) succeeds via owner WRITE_OWNER self-grant', { skip: process.platform !== 'win32' }, (t) => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'wisle-modify-wo-'));
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
+
+  const outDir = path.join(tempRoot, 'dist');
+  fs.mkdirSync(outDir);
+  execFileSync('icacls', [outDir, '/inheritance:r', '/grant', '*S-1-5-11:(OI)(CI)(M)', '/setintegritylevel', '(OI)(CI)L'], {
+    windowsHide: true,
+    stdio: 'pipe',
+  });
+  const nestedDir = path.join(outDir, 'win-unpacked');
+  fs.mkdirSync(nestedDir, { recursive: true });
+  const nodeCopy = path.join(nestedDir, 'node.exe');
+  fs.copyFileSync(process.execPath, nodeCopy);
+  assert.equal(inspectIntegrity(outDir).effectiveRid, 0x1000);
+
+  const promoted = ensureMediumIntegrityDir(outDir, { boundaryRoot: tempRoot });
+  assert.equal(promoted.rid, 0x2000);
+  assert.equal(inspectIntegrity(nodeCopy).effectiveRid, 0x2000);
+  assertExecutableIntegrity(nodeCopy);
+
+  const version = execFileSync(nodeCopy, ['-v'], { cwd: nestedDir, encoding: 'utf8', windowsHide: true }).trim();
+  assert.match(version, /^v\d+\./);
+});
+
+test('real Windows integrity fence blocks ancestor junctions/dangling symlinks and skips external worktree node_modules junctions', {
+  skip: process.platform !== 'win32',
+}, (t) => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'wisle-junction-guard-'));
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
+
+  const repoSim = path.join(tempRoot, 'repo');
+  const outsideDir = path.join(tempRoot, 'outside-target');
+  fs.mkdirSync(repoSim, { recursive: true });
+  fs.mkdirSync(outsideDir, { recursive: true });
+
+  // Junction in ancestor path before target subdir exists: mkdirSync must never traverse out of boundary
+  const linkedParent = path.join(repoSim, 'linked-parent');
+  fs.symlinkSync(outsideDir, linkedParent, 'junction');
+  assert.throws(
+    () => ensureMediumIntegrityDir(path.join(linkedParent, 'missing-child'), { boundaryRoot: repoSim }),
+    /symlink|junction/i,
+  );
+  assert.equal(fs.existsSync(path.join(outsideDir, 'missing-child')), false);
+
+  // Dangling symlink at exact target rejected explicitly
+  const missingTarget = path.join(tempRoot, 'does-not-exist');
+  const danglingLink = path.join(repoSim, 'dangling-link');
+  fs.symlinkSync(missingTarget, danglingLink, 'junction');
+  assert.throws(
+    () => ensureMediumIntegrityDir(danglingLink, { boundaryRoot: repoSim }),
+    /symlink|junction/i,
+  );
+
+  // Worktree with node_modules junction skips external shared cache instead of throwing or mutating outside
+  const worktreeRepo = path.join(tempRoot, 'worktree-repo');
+  const sharedNodeModules = path.join(tempRoot, 'shared-node-modules');
+  const sharedElectronDist = path.join(sharedNodeModules, 'electron', 'dist');
+  fs.mkdirSync(worktreeRepo, { recursive: true });
+  fs.mkdirSync(sharedElectronDist, { recursive: true });
+  execFileSync('icacls', [sharedNodeModules, '/setintegritylevel', '(OI)(CI)L'], { windowsHide: true, stdio: 'pipe' });
+  fs.symlinkSync(sharedNodeModules, path.join(worktreeRepo, 'node_modules'), 'junction');
+
+  const promotedWorktree = ensureSourceRuntimeIntegrity(worktreeRepo);
+  assert.deepEqual(promotedWorktree, []);
+  assert.equal(inspectIntegrity(sharedElectronDist).effectiveRid, 0x1000, 'external shared node_modules must stay untouched');
 });

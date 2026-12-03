@@ -4,6 +4,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { atomicWriteFileSync, withOwnedTempDir } = require('../src/shared/fs-safe');
+const { ensureExecutableIntegrity } = require('./lib/windows-integrity.cjs');
+
+const repoRoot = path.resolve(__dirname, '..');
 
 const filename = 'whale-bg-desktop-host.exe';
 const source = path.join(__dirname, '..', 'src', 'native', 'bg-desktop-host', 'bg-desktop-host.cpp');
@@ -71,6 +74,10 @@ async function buildBgDesktopHost(destination) {
       });
       fs.mkdirSync(path.dirname(destination), { recursive: true });
       atomicWriteFileSync(destination, fs.readFileSync(path.join(root, filename)));
+      ensureExecutableIntegrity(destination, {
+        scope: 'file',
+        forbiddenRoots: [repoRoot, path.join(repoRoot, 'build')],
+      });
     },
     { rmOptions: { maxRetries: 5, retryDelay: 100 } },
   );

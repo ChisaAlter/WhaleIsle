@@ -18,8 +18,14 @@ fsPromises.writeFile = async (...args) => {
 }
 
 async function run() {
-  require('./windows-pack-preflight.cjs').assertWindowsOutputIntegrity(process.argv.slice(2), {
-    projectDir: path.resolve(__dirname, '..'),
+  const projectDir = path.resolve(__dirname, '..')
+  const {
+    resolveBuilderOutputDir,
+    ensureMediumIntegrityDir,
+  } = require('./lib/windows-integrity.cjs')
+  const outputDir = resolveBuilderOutputDir(process.argv.slice(2), projectDir)
+  ensureMediumIntegrityDir(outputDir, {
+    forbiddenRoots: [projectDir, path.join(projectDir, 'build')],
   })
   await (await import('./prepare-whale-ui.mjs')).prepareWhaleUi()
   require('./prepare-preview-guest-preload.cjs').preparePreviewGuestPreload()

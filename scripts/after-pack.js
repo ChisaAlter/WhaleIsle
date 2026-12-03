@@ -19,6 +19,7 @@ const { selectHarnessRuntimeSources, prunePluginDevDependencies, runtimeFileExcl
 const { RUNTIME_LINKS, removeRuntimeLinks } = require('../src/shared/runtime-links');
 const { writeRuntimeArchiveIdentity } = require('../src/shared/harness-runtime-identity');
 const { writeRuntimeArchive } = require('./runtime-archive');
+const { assertExecutableIntegrity, formatWindowsProcessFailure } = require('./lib/windows-integrity.cjs');
 const {
   ensureGhosttyAssetsInHarness,
   harnessHasGhosttyAssets,
@@ -267,38 +268,12 @@ function missingDshImRuntimeClosure(packageDir, target = {}) {
   return missing;
 }
 
-/**
- * @param {{ status?: number | null, signal?: string | null, stderr?: string | Buffer | null, stdout?: string | Buffer | null, error?: Error | null }} result
- * @param {string} nodeBinary
- * @param {string} packageDir
- * @param {string} [platform]
- * @returns {string}
- */
-function formatSharpProbeFailure(result, nodeBinary, packageDir, platform = process.platform) {
-  const status = typeof result.status === 'number' ? result.status : null;
-  const uint32 = status === null ? null : status >>> 0;
-  const hex = uint32 === null ? null : `0x${uint32.toString(16).toUpperCase().padStart(8, '0')}`;
-  const parts = [
-    `dsh-im sharp 运行时自检失败: binary=${nodeBinary} cwd=${packageDir}`,
-    status === null ? 'status=null' : `status=${status} (${hex})`,
-  ];
-  if (result.signal) parts.push(`signal=${result.signal}`);
-  if (result.error && result.error.message) parts.push(`error=${result.error.message}`);
-  if (platform === 'win32' && uint32 === 0xC0000142) {
-    parts.push('诊断: Windows STATUS_DLL_INIT_FAILED (0xC0000142), 输出目录可能继承了 Low Mandatory Level 或原生依赖初始化失败');
-  }
-  const stderr = result.stderr ? String(result.stderr).trim().slice(0, 2000) : '';
-  const stdout = result.stdout ? String(result.stdout).trim().slice(0, 2000) : '';
-  if (stderr) parts.push(`stderr:\n${stderr}`);
-  if (stdout) parts.push(`stdout:\n${stdout}`);
-  return parts.join('\n');
-}
-
 function assertDshImSharpRuntime(packageDir, nodeBinary = process.execPath, target = {}) {
   if ((target.platform && target.platform !== process.platform)
     || (target.arch && target.arch !== process.arch)) {
     throw new Error('sharp runtime verification requires a native runner matching the desktop target');
   }
+  assertExecutableIntegrity(nodeBinary);
   // Run after pruning, in a fresh process: a prior require cache or undeclared
   // WASM fallback must not make the final staged native runtime appear usable.
   const result = spawnSync(nodeBinary, ['-e', `
@@ -312,8 +287,30 @@ function assertDshImSharpRuntime(packageDir, nodeBinary = process.execPath, targ
     })().catch(error => { console.error(error); process.exitCode = 1; });
   `], { cwd: packageDir, encoding: 'utf8', stdio: 'pipe', windowsHide: true, timeout: 30_000 });
   if (result.error || result.status !== 0) {
-    throw new Error(formatSharpProbeFailure(result, nodeBinary, packageDir));
+    throw new Error(formatWindowsProcessFailure(result, {
+      label: 'dsh-im sharp 运行时自检失败',
+      binary: nodeBinary,
+      cwd: packageDir,
+    }));
   }
+}
+
+/** @param {{ context: any, resources: string, nodeDest: string, pnpmDest: string, target: { arch?: string } }} params */
+function assertPackagedWindowsBinaries({ context, resources, nodeDest, pnpmDest, target }) {
+  const productExe = path.join(context.appOutDir, `${context.packager?.appInfo?.productFilename || 'Wisle'}.exe`);
+  const required = [
+    productExe,
+    nodeDest,
+    path.join(pnpmDest, 'pnpm-native.exe'),
+    path.join(resources, require('./build-bg-desktop-host.cjs').filename),
+    path.join(resources, require('./build-window-acrylic.cjs').filename),
+  ];
+  for (const binary of required) assertExecutableIntegrity(binary);
+  const arch = target?.arch || process.arch;
+  for (const binary of [
+    path.join(resources, 'runtime', 'primary-runtime', 'dependencies', 'python', 'python.exe'),
+    path.join(resources, 'app.asar.unpacked', 'node_modules', 'node-pty', 'prebuilds', `win32-${arch}`, 'conpty', 'OpenConsole.exe'),
+  ]) if (fs.existsSync(binary)) assertExecutableIntegrity(binary);
 }
 
 async function assertDshdRemoteRuntime(resources, target = { platform: process.platform, arch: process.arch }) {
@@ -1873,6 +1870,7 @@ module.exports = async function afterPack(context) {
       ['src/shared/runtime-links.js', 'runtime-links.js'],
       ['src/shared/harness-runtime-identity.js', 'harness-runtime-identity.js'],
     ]) fs.copyFileSync(path.join(projectDir, source), path.join(installerRuntime, name));
+    assertPackagedWindowsBinaries({ context, resources, nodeDest, pnpmDest, target });
   }
 
   console.log(`已复制 ${copied} 个文件，写入 ${nodeDest} 与 ${pnpmDest}`);
@@ -1911,7 +1909,6 @@ module.exports.installPluginRuntimeDeps = installPluginRuntimeDeps;
 module.exports.missingPluginRuntimeClosure = missingPluginRuntimeClosure;
 module.exports.missingDshImRuntimeClosure = missingDshImRuntimeClosure;
 module.exports.assertDshImSharpRuntime = assertDshImSharpRuntime;
-module.exports.formatSharpProbeFailure = formatSharpProbeFailure;
 module.exports.CLOSURE_INCOMPLETE_MARKER = CLOSURE_INCOMPLETE_MARKER;
 module.exports.nodePtyPrebuildRelative = nodePtyPrebuildRelative;
 module.exports.restoreVendoredPluginNodeModules = restoreVendoredPluginNodeModules;

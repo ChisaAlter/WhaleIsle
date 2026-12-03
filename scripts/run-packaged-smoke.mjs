@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -9,6 +10,9 @@ import {
   prepareSmokeWorkspace, reservePort, writeSmokeConfig,
 } from './smoke-workspace.mjs'
 import { killProcessTree, spawnTreeOptions } from '../src/shared/process-tree.js'
+
+const require = createRequire(import.meta.url)
+const { assertExecutableIntegrity, formatWindowsProcessFailure } = require('./lib/windows-integrity.cjs')
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const packageJson = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
@@ -88,6 +92,7 @@ try {
   if (!existsSync(executable)) {
     throw new Error(`Packaged executable not found: ${executable}`)
   }
+  assertExecutableIntegrity(executable)
 
   const workspacePrep = prepareSmokeWorkspace(dirs)
   const port = await reservePort()
@@ -110,7 +115,10 @@ try {
   }))
 
   if (!existsSync(dirs.resultPath)) {
-    throw new Error(`Smoke result was not written (exit=${outcome.code}, signal=${outcome.signal || 'none'}).`)
+    throw new Error(formatWindowsProcessFailure(
+      { status: outcome.code, signal: outcome.signal },
+      { label: 'Smoke result was not written', binary: executable, cwd: root },
+    ))
   }
   const result = JSON.parse(readFileSync(dirs.resultPath, 'utf8'))
   assertSmokeResult(outcome, result)

@@ -1,9 +1,10 @@
 'use strict';
 
-const { copyFile, mkdir, readFile, rm, writeFile } = require('node:fs/promises');
+const { copyFile, mkdir, readdir, readFile, rm, writeFile } = require('node:fs/promises');
 const { basename, dirname, join } = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { LEGACY_PRODUCT_NAMES, LEGACY_LAUNCHER_NAMES } = require('../src/shared/product-identity');
+const { assertExecutableIntegrity } = require('./lib/windows-integrity.cjs');
 
 /** Keep NSIS from traversing dependency junctions while retiring/rolling back a tree. */
 function directoryRemovalScript(source, prefix = '') {
@@ -265,6 +266,20 @@ async function cleanupDirectoryInstaller(outDir) {
   await rm(directory, { recursive: true, force: true });
 }
 
+/**
+ * Read-only integrity verification on generated NSIS installers before cleanup returns.
+ * @param {string | undefined} outDir
+ */
+async function assertGeneratedSetupIntegrity(outDir) {
+  if (process.platform !== 'win32' || !outDir) return;
+  const entries = await readdir(outDir);
+  for (const name of entries) {
+    if (/.*-Setup-.*\.exe$/i.test(name) && !name.startsWith('.') && !name.endsWith('.__uninstaller.exe')) {
+      assertExecutableIntegrity(join(outDir, name));
+    }
+  }
+}
+
 /** Reuse the pinned official adapter with this shell's electron-builder and branded UI. */
 async function installWindowsDirectoryInstaller() {
   const official = await import(pathToFileURL(join(__dirname,
@@ -329,11 +344,14 @@ async function installWindowsDirectoryInstaller() {
   const nsisProto = /** @type {any} */ (NsisTarget.prototype);
   const originalExecuteMakensis = nsisProto.executeMakensis;
   nsisProto.executeMakensis = /** @param {...any} args */ async function (...args) {
+    let result;
     try {
-      return await originalExecuteMakensis.apply(this, args);
+      result = await originalExecuteMakensis.apply(this, args);
     } finally {
       await cleanupDirectoryInstaller(this.outDir);
     }
+    await assertGeneratedSetupIntegrity(this.outDir);
+    return result;
   };
 }
 
