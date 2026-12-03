@@ -187,6 +187,14 @@ function assertActiveStep(step, expectedIf = undefined) {
   assert.ok(!step['continue-on-error'], `step must stay blocking: ${step.run || step.uses}`)
 }
 
+function splitLogicalShellCommands(run) {
+  return String(run || '')
+    .replace(/[`\\]\r?\n\s*/g, ' ')
+    .split(/\r?\n/)
+    .map(line => line.replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+}
+
 test('windows-harness runs the four Harness suites in parallel while windows keeps desktop checks', () => {
   const ci = load(readFileSync(new URL('../.github/workflows/test.yml', import.meta.url), 'utf8'))
   const guiCmd = 'node node_modules/pnpm/bin/pnpm.mjs --dir vendor/deepseek-harness run test:gui'
@@ -214,8 +222,12 @@ test('windows-harness runs the four Harness suites in parallel while windows kee
   const hardeningStep = wh.steps.find(s => String(s.run || '').trim() === hardeningCmd)
   assert.equal(hardeningStep.env?.DSH_COVERAGE_TEST_TIMEOUT_MS, '15000')
 
+  assert.ok(
+    splitLogicalShellCommands('echo pre\nnode node_modules/pnpm/bin/pnpm.mjs `\r\n  --dir vendor/deepseek-harness run test:gui').some(line => line.includes(guiCmd)),
+    'multiline backtick continuation must still detect duplicate moved suite'
+  )
   const winSteps = ci.jobs.windows.steps
-  const winCommandLines = winSteps.flatMap(s => String(s.run || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean))
+  const winCommandLines = winSteps.flatMap(s => splitLogicalShellCommands(s.run))
   for (const cmd of harnessCommands) {
     assert.equal(winCommandLines.some(line => line.includes(cmd)), false, `windows should no longer run moved Harness suite: ${cmd}`)
   }
@@ -229,7 +241,7 @@ test('windows-harness runs the four Harness suites in parallel while windows kee
     ['npm run smoke:packaged', undefined],
   ]
   for (const [expected, expectedIf] of retainedWinChecks) {
-    const step = winSteps.find(s => String(s.run || '').split(/\r?\n/).map(l => l.trim()).includes(expected))
+    const step = winSteps.find(s => splitLogicalShellCommands(s.run).includes(expected))
     assert.ok(step, `windows missing ${expected}`)
     assertActiveStep(step, expectedIf)
   }
