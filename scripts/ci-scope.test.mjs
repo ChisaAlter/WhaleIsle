@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { parse as load } from 'yaml'
 import { applyReleaseScope, selectChecks, versionChanged } from './ci-scope.mjs'
@@ -24,10 +25,14 @@ test('desktop CI scheduling changes run Windows and tools without rebuilding the
     { product: true, harness: false, vendor_plugins: false, whale_web: false, tools: true, motion: false })
   assert.equal(selectChecks(['.github/workflows/test.yml', 'vendor/deepseek-harness/apps/web/src/index.ts']).harness, true)
 })
-test('setup-whale composite action edits run product, tools, harness, and whale_web while its README stays ignored', () => {
+test('setup-whale composite action edits run product, tools, harness, and whale_web while its README and tests follow their own rules', () => {
   assert.deepEqual(selectChecks(['.github/actions/setup-whale/action.yml']),
     { product: true, harness: true, vendor_plugins: false, whale_web: true, tools: true, motion: false })
   assert.deepEqual(selectChecks(['.github/actions/setup-whale/README.md']),
+    { product: false, harness: false, vendor_plugins: false, whale_web: false, tools: false, motion: false })
+  assert.deepEqual(selectChecks(['.github/actions/setup-whale/helper.test.js']),
+    { product: true, harness: false, vendor_plugins: false, whale_web: false, tools: false, motion: false })
+  assert.deepEqual(selectChecks(['.nvmrc.bak', 'package.json.template', 'package-lock.json.backup']),
     { product: false, harness: false, vendor_plugins: false, whale_web: false, tools: false, motion: false })
 })
 test('relocated ACP source and tests retain plugin checks while its docs stay lightweight', () => {
@@ -121,10 +126,22 @@ test('the main push that bumps the version also builds the macOS installer', () 
   assert.match(ci.jobs.macos.if, /needs\.scope\.outputs\.release == 'true'/)
   assert.match(ci.jobs.macos.if, /github\.event_name == 'workflow_dispatch' && inputs\.include_macos/)
   assert.equal(ci.jobs.result.name, 'CI')
-  for (const jobName of Object.keys(ci.jobs)) {
+  assert.equal(ci.jobs.result.if, 'always()')
+  for (const [jobName, job] of Object.entries(ci.jobs)) {
+    assert.ok(!job['continue-on-error'], `${jobName} must not swallow failures with continue-on-error`)
     if (jobName === 'result') continue
     assert.ok(ci.jobs.result.needs.includes(jobName), `result.needs missing ${jobName}`)
   }
+  const match = /node --input-type=module -e '([\s\S]+)'/.exec(ci.jobs.result.steps[0]?.run || '')
+  assert.ok(match, 'result job must run inline status aggregation script')
+  const runResultScript = (results) => spawnSync(process.execPath, ['--input-type=module', '-e', match[1]], {
+    env: { ...process.env, RESULTS: JSON.stringify(results) },
+    encoding: 'utf8',
+  })
+  const baseResults = Object.fromEntries(ci.jobs.result.needs.map(name => [name, { result: 'success' }]))
+  assert.equal(runResultScript({ ...baseResults, 'windows-harness': { result: 'skipped' } }).status, 0)
+  assert.equal(runResultScript({ ...baseResults, 'windows-harness': { result: 'failure' } }).status, 1)
+  assert.equal(runResultScript({ ...baseResults, 'windows-harness': { result: 'cancelled' } }).status, 1)
 })
 test('only Windows desktop checks run automatically on development changes', () => {
   const ci = load(readFileSync(new URL('../.github/workflows/test.yml', import.meta.url), 'utf8'))
@@ -158,6 +175,12 @@ test('development CI produces assets; release has no rebuild and no PR trigger',
   assert.ok(release.jobs.publish.steps.some(s => s.run === 'node scripts/publish-release.mjs'))
   assert.ok(!release.jobs.publish.steps.some(s => /npm (test|run (dist|setup:harness))/.test(s.run || '')))
 })
+function assertActiveStep(step, expectedIf = undefined) {
+  assert.ok(step, 'expected workflow step to exist')
+  assert.equal(step.if, expectedIf, `unexpected step.if on: ${step.run || step.uses}`)
+  assert.ok(!step['continue-on-error'], `step must stay blocking: ${step.run || step.uses}`)
+}
+
 test('windows-harness runs the four Harness suites in parallel while windows keeps desktop checks', () => {
   const ci = load(readFileSync(new URL('../.github/workflows/test.yml', import.meta.url), 'utf8'))
   const guiCmd = 'node node_modules/pnpm/bin/pnpm.mjs --dir vendor/deepseek-harness run test:gui'
@@ -176,30 +199,33 @@ test('windows-harness runs the four Harness suites in parallel while windows kee
   const prepareWhaleUiIdx = whRuns.indexOf('npm run prepare:whale-ui')
   assert.ok(npmCiIdx >= 0 && setupHarnessIdx > npmCiIdx, 'windows-harness must run npm ci before setup:harness')
   assert.ok(prepareWhaleUiIdx > setupHarnessIdx, 'windows-harness must run prepare:whale-ui after setup:harness')
+  for (const idx of [npmCiIdx, setupHarnessIdx, prepareWhaleUiIdx]) assertActiveStep(wh.steps[idx])
   for (const cmd of harnessCommands) {
     const stepIdx = whRuns.indexOf(cmd)
     assert.ok(stepIdx > prepareWhaleUiIdx, `windows-harness missing or misordered command: ${cmd}`)
-    const step = wh.steps[stepIdx]
-    assert.equal(step.if, undefined, `windows-harness step must not be disabled via step.if: ${cmd}`)
-    assert.ok(!step['continue-on-error'], `windows-harness step must stay blocking: ${cmd}`)
+    assertActiveStep(wh.steps[stepIdx])
   }
   const hardeningStep = wh.steps.find(s => String(s.run || '').trim() === hardeningCmd)
   assert.equal(hardeningStep.env?.DSH_COVERAGE_TEST_TIMEOUT_MS, '15000')
 
-  const winRuns = ci.jobs.windows.steps.map(s => String(s.run || '').trim())
+  const winSteps = ci.jobs.windows.steps
+  const winRuns = winSteps.map(s => String(s.run || '').trim())
   for (const cmd of harnessCommands) {
     assert.equal(winRuns.includes(cmd), false, `windows should no longer run moved Harness suite: ${cmd}`)
   }
-  for (const expected of [
-    'npm test',
-    'node scripts/eval-harness.mjs --mode offline',
-    'node scripts/check-skip-compose-contract.js vendor/deepseek-harness',
-    'node scripts/check-built-shell.mjs',
-    'node scripts/run-window-motion-qa.mjs',
-    'npm run dist',
-    'npm run smoke:packaged',
-  ]) {
-    assert.ok(winRuns.some(r => r.split(/\r?\n/).map(l => l.trim()).includes(expected)), `windows missing ${expected}`)
+  const retainedWinChecks = [
+    ['npm test', undefined],
+    ['node scripts/eval-harness.mjs --mode offline', undefined],
+    ['node scripts/check-skip-compose-contract.js vendor/deepseek-harness', "needs.scope.outputs.harness == 'true' || needs.scope.outputs.vendor_plugins == 'true'"],
+    ['node scripts/check-built-shell.mjs', "needs.scope.outputs.harness == 'true' || needs.scope.outputs.vendor_plugins == 'true'"],
+    ['node scripts/run-window-motion-qa.mjs', "needs.scope.outputs.motion == 'true'"],
+    ['npm run dist', undefined],
+    ['npm run smoke:packaged', undefined],
+  ]
+  for (const [expected, expectedIf] of retainedWinChecks) {
+    const step = winSteps.find(s => String(s.run || '').split(/\r?\n/).map(l => l.trim()).includes(expected))
+    assert.ok(step, `windows missing ${expected}`)
+    assertActiveStep(step, expectedIf)
   }
 })
 test('CSS static gates run before heavy installs in windows and web jobs', () => {

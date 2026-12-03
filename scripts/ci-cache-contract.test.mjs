@@ -88,6 +88,9 @@ test('workflows wire setup-whale and mark macos release builds with is-release t
   }
 
   const whSetup = testWf.jobs['windows-harness'].steps.find((step) => step.uses === './.github/actions/setup-whale');
+  assert.equal(whSetup.with['cache-harness'], 'true');
+  assert.equal(whSetup.with['is-release'], '${{ needs.scope.outputs.release }}');
+  assert.equal(whSetup.with['harness-changed'], '${{ needs.scope.outputs.harness }}');
   assert.equal(whSetup.with['cache-electron'], 'false');
   assert.equal(whSetup.with['cache-office'], 'false');
 
