@@ -16,6 +16,8 @@ const WAVE3_FORK_FILE_MARKERS = [
   { file: 'packages/sandbox/sandbox-windows-acl/src/grant.ts', includes: ['revokeWrite(this.api, path, this.sidPtr, this.worldSidPtr)'] },
   { file: 'packages/sandbox/sandbox-windows-acl/src/index.ts', includes: ['extraDirs?: readonly string[]', 'extraWriteSids?: readonly string[]', 'revokeWorkspaceAclOnDispose?: boolean', 'export function revokeWorkspaceGrant'] },
   { file: 'packages/sandbox/sandbox-windows-acl/src/runner.ts', includes: ["'--extra-dir'", "'--extra-sid'", 'requireExtraDirectory'] },
+  { file: 'packages/sandbox/sandbox-windows-acl/README.md', includes: ['Desktop build/runtime outputs fence Medium integrity', 'npm run sandbox:revoke'] },
+  { file: 'packages/sandbox/sandbox-windows-acl/README.zh.md', includes: ['桌面构建/运行产物通过 Medium 完整性围栏隔离', 'npm run sandbox:revoke'] },
   { file: 'packages/subprocess/subprocess-local/src/spawn-runner.ts', includes: ['POLL_BACKOFF_MS = [2, 5, 10, 25, 50]', 'schedulePoll', 'clearPollTimer'] },
   // Persistent LSP publishDiagnostics cache, LRU document lifecycle, idle timeout, post-edit diagnostics, and bare catch-all glob fix.
   { file: 'packages/fs/tool-fs-search/src/glob.ts', includes: ['omitCatchAllGlob', "input.noIgnore !== true && (input.pattern === '**/*' || input.pattern === '**')"] },

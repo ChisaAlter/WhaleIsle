@@ -18,6 +18,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const { harnessHasGhosttyAssets } = require('../src/shared/ghostty-assets.js');
 const { missingPluginRuntimeClosure } = require('./after-pack.js');
+const { ensureSourceRuntimeIntegrity } = require('./lib/windows-integrity.cjs');
 
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const harness = path.join(root, 'vendor', 'deepseek-harness');
@@ -87,6 +88,7 @@ if (rootDepsCurrent()) {
 if (!fs.existsSync(electronDistBinary())) {
   run(process.execPath, [path.join('node_modules', 'electron', 'install.js')]);
 }
+ensureSourceRuntimeIntegrity(root);
 
 if (await harnessReady()) {
   console.log('[setup] Harness 依赖与官方客户端构建已就绪，跳过 setup:harness');

@@ -1,10 +1,18 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import semver from 'semver';
 import { withOwnedTempDir } from '../src/shared/fs-safe.js';
+
+const require = createRequire(import.meta.url);
+const {
+  ensureMediumIntegrityDir,
+  ensureExecutableIntegrity,
+  formatWindowsProcessFailure,
+} = require('./lib/windows-integrity.cjs');
 import {
   materializeRuntimeCopies,
   planRuntimeClosure,
@@ -67,6 +75,10 @@ function probeElectronSqliteRuntime(sqlitePackage) {
   if (!fs.existsSync(executable)) {
     throw new Error(`[dshd-remote] Electron binary is missing at ${executable}`);
   }
+  ensureExecutableIntegrity(executable, {
+    scope: 'file',
+    forbiddenRoots: [root, path.join(root, 'build')],
+  });
   const probe = [
     'const Database = require(process.argv[1]);',
     "const db = new Database(':memory:');",
@@ -82,9 +94,12 @@ function probeElectronSqliteRuntime(sqlitePackage) {
     shell: false,
     windowsHide: true,
   });
-  if (result.status !== 0 || result.stdout.trim() !== '29') {
-    const detail = (result.stderr || result.stdout || result.error?.message || 'unknown error').trim();
-    throw new Error(`[dshd-remote] Electron better-sqlite3 ABI probe failed: ${detail}`);
+  if (result.error || result.status !== 0 || result.stdout.trim() !== '29') {
+    throw new Error(formatWindowsProcessFailure(result, {
+      label: '[dshd-remote] Electron better-sqlite3 ABI probe failed',
+      binary: executable,
+      cwd: root,
+    }));
   }
 }
 
@@ -286,6 +301,10 @@ async function probeDshdDaemonRuntime(targetRoot = runtimeRoot) {
   const targetServerExport = path.join(targetServerRoot, 'dist', 'server', 'server', 'exports.js');
   const targetStaticDir = path.join(targetServerRoot, 'dist', 'server');
   const executable = electronExecutable();
+  ensureExecutableIntegrity(executable, {
+    scope: 'file',
+    forbiddenRoots: [root, path.join(root, 'build')],
+  });
   await withOwnedTempDir('dshd-remote-probe-', async (home) => {
   const launchFile = path.join(home, 'daemon-launch.json');
   fs.mkdirSync(path.join(home, 'agents'), { recursive: true });
@@ -359,9 +378,10 @@ async function probeDshdDaemonRuntime(targetRoot = runtimeRoot) {
           finish();
           return;
         }
-        finish(new Error(
-          `[dshd-remote] daemon probe failed (${signal || `code ${code}`})\n${daemonError || stderr || stdout}`,
-        ));
+        finish(new Error(formatWindowsProcessFailure(
+          { status: code, signal, stderr: daemonError || stderr, stdout },
+          { label: '[dshd-remote] daemon probe failed', binary: executable, cwd: root },
+        )));
       });
     });
   });
@@ -468,6 +488,7 @@ async function buildProductionRuntime() {
     throw new Error(`[dshd-remote] installed better-sqlite3@${sqliteInstalled || 'missing'} does not satisfy ${sqliteVersion}`);
   }
 
+  ensureMediumIntegrityDir(path.dirname(runtimeRoot), { boundaryRoot: root });
   await stageAndPromoteRuntime(runtimeRoot, async (stagingRoot) => {
     const runtimeNodeModules = path.join(stagingRoot, 'node_modules');
     fs.mkdirSync(runtimeNodeModules, { recursive: true });
@@ -488,6 +509,7 @@ async function buildProductionRuntime() {
       path.join(stagingRoot, 'package.json'),
       `${JSON.stringify({ name: 'whale-isle-dshd-desktop-runtime', private: true, dependencies }, null, 2)}\n`,
     );
+    ensureMediumIntegrityDir(stagingRoot, { boundaryRoot: root });
     pruneNodePtyRuntime(runtimeNodeModules);
     pruneWeriftRuntime(runtimeNodeModules);
     prepareElectronSqliteRuntime(stagingRoot);

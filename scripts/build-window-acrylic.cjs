@@ -4,7 +4,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { withOwnedTempDir } = require('../src/shared/fs-safe');
+const { ensureExecutableIntegrity } = require('./lib/windows-integrity.cjs');
 
+const repoRoot = path.resolve(__dirname, '..');
 const filename = 'whale-window-acrylic.dll';
 const source = path.join(__dirname, '..', 'src', 'native', 'window-acrylic.cpp');
 
@@ -27,6 +29,10 @@ async function buildWindowAcrylic(destination) {
     });
     fs.mkdirSync(path.dirname(destination), { recursive: true });
     fs.copyFileSync(path.join(root, filename), destination);
+    ensureExecutableIntegrity(destination, {
+      scope: 'file',
+      forbiddenRoots: [repoRoot, path.join(repoRoot, 'build')],
+    });
   });
 }
 

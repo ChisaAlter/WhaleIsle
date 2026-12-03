@@ -6,12 +6,17 @@
 // 时报告该路径并让运行失败，不再改权限、不再强删。
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import process from 'node:process';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import fsSafe from '../src/shared/fs-safe.js';
 
 const { withOwnedTempDir } = fsSafe;
+const require = createRequire(import.meta.url);
+const { inspectIntegrity, ensureSourceRuntimeIntegrity } = require('./lib/windows-integrity.cjs');
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 // 子进程环境里要覆盖的 tmp 变量；Windows 上大小写变体（Tmp/temp）并存，
 // 按大写名先全部剔除再写规范的三个键。
@@ -142,6 +147,9 @@ async function runSuite(globs) {
   /** @type {{ code: number | null, signal: NodeJS.Signals | null, residue: string[] } | null} */
   let suiteResult = null;
   try {
+    if (process.platform === 'win32' && (inspectIntegrity(repoRoot)?.processRid ?? 0) >= 0x2000) {
+      ensureSourceRuntimeIntegrity(repoRoot);
+    }
     suiteResult = await withOwnedTempDir('wt-', async (dir) => {
       ownedPath = dir;
       // mkdtemp 已落在 os.tmpdir() 下；规范化为真实路径（macOS /var → /private/var），

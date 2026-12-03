@@ -711,6 +711,20 @@ test('sharp runtime verification rejects a different host before executing a tar
   }), /native runner matching/);
 });
 
+test('assertDshImSharpRuntime surfaces child status hex, node binary path, and stderr on failure', (t) => {
+  const missingSharpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'after-pack-sharp-fail-'));
+  t.after(() => fs.rmSync(missingSharpDir, { recursive: true, force: true }));
+  assert.throws(
+    () => assertDshImSharpRuntime(missingSharpDir, process.execPath),
+    (error) => {
+      assert.match(error.message, /status=1 \(0x00000001\)/);
+      assert.ok(error.message.includes(process.execPath));
+      assert.match(error.message, /Cannot find module 'sharp'/);
+      return true;
+    },
+  );
+});
+
 test('installPluginRuntimeDeps fails closed when the install does not repair the tree', (t) => {
   const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'after-pack-plugin-nofix-'));
   t.after(() => fs.rmSync(workspace, { recursive: true, force: true }));

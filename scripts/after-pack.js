@@ -19,6 +19,7 @@ const { selectHarnessRuntimeSources, prunePluginDevDependencies, runtimeFileExcl
 const { RUNTIME_LINKS, removeRuntimeLinks } = require('../src/shared/runtime-links');
 const { writeRuntimeArchiveIdentity } = require('../src/shared/harness-runtime-identity');
 const { writeRuntimeArchive } = require('./runtime-archive');
+const { assertExecutableIntegrity, formatWindowsProcessFailure } = require('./lib/windows-integrity.cjs');
 const {
   ensureGhosttyAssetsInHarness,
   harnessHasGhosttyAssets,
@@ -272,9 +273,10 @@ function assertDshImSharpRuntime(packageDir, nodeBinary = process.execPath, targ
     || (target.arch && target.arch !== process.arch)) {
     throw new Error('sharp runtime verification requires a native runner matching the desktop target');
   }
+  assertExecutableIntegrity(nodeBinary);
   // Run after pruning, in a fresh process: a prior require cache or undeclared
   // WASM fallback must not make the final staged native runtime appear usable.
-  execFileSync(nodeBinary, ['-e', `
+  const result = spawnSync(nodeBinary, ['-e', `
     const sharp = require('sharp');
     (async () => {
       const png = await sharp({ create: { width: 1, height: 1, channels: 4,
@@ -283,7 +285,32 @@ function assertDshImSharpRuntime(packageDir, nodeBinary = process.execPath, targ
       if (info.width !== 1 || info.height !== 1 || info.channels !== 4
         || !data.equals(Buffer.from([23, 45, 67, 255]))) throw new Error('sharp PNG round-trip failed');
     })().catch(error => { console.error(error); process.exitCode = 1; });
-  `], { cwd: packageDir, stdio: 'pipe', windowsHide: true, timeout: 30_000 });
+  `], { cwd: packageDir, encoding: 'utf8', stdio: 'pipe', windowsHide: true, timeout: 30_000 });
+  if (result.error || result.status !== 0) {
+    throw new Error(formatWindowsProcessFailure(result, {
+      label: 'dsh-im sharp 运行时自检失败',
+      binary: nodeBinary,
+      cwd: packageDir,
+    }));
+  }
+}
+
+/** @param {{ context: any, resources: string, nodeDest: string, pnpmDest: string, target: { arch?: string } }} params */
+function assertPackagedWindowsBinaries({ context, resources, nodeDest, pnpmDest, target }) {
+  const productExe = path.join(context.appOutDir, `${context.packager?.appInfo?.productFilename || 'Wisle'}.exe`);
+  const required = [
+    productExe,
+    nodeDest,
+    path.join(pnpmDest, 'pnpm-native.exe'),
+    path.join(resources, require('./build-bg-desktop-host.cjs').filename),
+    path.join(resources, require('./build-window-acrylic.cjs').filename),
+  ];
+  for (const binary of required) assertExecutableIntegrity(binary);
+  const arch = target?.arch || process.arch;
+  for (const binary of [
+    path.join(resources, 'runtime', 'primary-runtime', 'dependencies', 'python', 'python.exe'),
+    path.join(resources, 'app.asar.unpacked', 'node_modules', 'node-pty', 'prebuilds', `win32-${arch}`, 'conpty', 'OpenConsole.exe'),
+  ]) if (fs.existsSync(binary)) assertExecutableIntegrity(binary);
 }
 
 async function assertDshdRemoteRuntime(resources, target = { platform: process.platform, arch: process.arch }) {
@@ -1843,6 +1870,7 @@ module.exports = async function afterPack(context) {
       ['src/shared/runtime-links.js', 'runtime-links.js'],
       ['src/shared/harness-runtime-identity.js', 'harness-runtime-identity.js'],
     ]) fs.copyFileSync(path.join(projectDir, source), path.join(installerRuntime, name));
+    assertPackagedWindowsBinaries({ context, resources, nodeDest, pnpmDest, target });
   }
 
   console.log(`已复制 ${copied} 个文件，写入 ${nodeDest} 与 ${pnpmDest}`);

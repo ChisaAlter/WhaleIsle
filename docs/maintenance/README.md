@@ -35,6 +35,8 @@
 
 vendor web 构建对 `apps/web` 之外的包报 TS6059/TS6307 时，先在 vendor 目录执行 `node node_modules/typescript/bin/tsc -b apps/web --clean` 清除过期增量状态再重建；不要改 web 项目的文件列表掩盖错误。
 
+Windows 工作区若曾由桌面端 ACL 沙箱写入常驻 `Low Mandatory Level` 与 `S-1-4-*` capability SID，可执行 `npm run sandbox:revoke -- --status` 只读查看状态与残留 SID；需撤销当前工作区或曾改名目录遗留的全部授权时，使用 `npm run sandbox:revoke`（可加 `--all`、`--write-sid <sid>`、`--dir <path>`、`--json`）。
+
 ## 定期全面审查
 
 每个大版本或每季度安排一次全面审查：按安全、生命周期、模块边界、构建发布与用户路径分路检查，先用 `npm run health` 保存可比较的指标（含 ESLint 豁免、`structure-baseline.json` 生产复杂度预算、超长文件与 `typecheck-baseline.json` 分级诊断数），再由未参与实现的审查者独立复核。发现的问题进入 GitHub Issues，写明用户影响、复现方法和实际验证；先约定本轮收尾范围，新的低优先级问题留待后续，不因审查持续扩张任务。指标变化用于定位问题，不替代真实应用走查，也不宣称达到指标就没有缺陷。

@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto'
 import { spawn, spawnSync } from 'node:child_process'
 import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import packagedP0Checks from '../src/main/packaged-p0.js'
@@ -11,6 +12,9 @@ import {
   initGitWorkspace, reservePort, writeSmokeConfig,
 } from './smoke-workspace.mjs'
 import { killProcessTree, spawnTreeOptions } from '../src/shared/process-tree.js'
+
+const require = createRequire(import.meta.url)
+const { assertExecutableIntegrity, formatWindowsProcessFailure } = require('./lib/windows-integrity.cjs')
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const packageJson = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
@@ -233,6 +237,7 @@ try {
       `Packaged executable not found: ${executable}. For the default dist/win-unpacked path, run npm run dist with the Node version in root .nvmrc before qa:packaged.`,
     )
   }
+  assertExecutableIntegrity(executable)
 
   initGitWorkspace(dirs.workspace, { branch: 'master' })
   const sibling = path.join(dirs.smokeRoot, 'sibling')
@@ -258,7 +263,10 @@ try {
   }))
 
   if (!existsSync(dirs.resultPath)) {
-    throw new Error(`Smoke result was not written (exit=${outcome.code}, signal=${outcome.signal || 'none'}).`)
+    throw new Error(formatWindowsProcessFailure(
+      { status: outcome.code, signal: outcome.signal },
+      { label: 'Smoke result was not written', binary: executable, cwd: root },
+    ))
   }
   const result = JSON.parse(readFileSync(dirs.resultPath, 'utf8'))
   assertSmokeResult(outcome, result)
