@@ -5,6 +5,7 @@ import {
   connectionTestTargetUnavailable,
 } from '../shared/connection-test.mjs';
 import { getActiveBotOutboundBridge } from '../shared/bot-outbound-bridge.mjs';
+import { guardRuntimeStart } from '../shared/channel-ownership.mjs';
 import { t } from '../shared/i18n.mjs';
 
 const DEFAULT_START_RETRY_DELAYS_MS = Object.freeze([250, 1_000, 3_000]);
@@ -114,6 +115,10 @@ export class WeixinRuntime {
   #maxMessageChars;
   #startRetryDelaysMs;
   #outboundBridge;
+  #ownership;
+  #ownershipStore;
+  #runtimeMode;
+  #instanceId;
   #unregisterOutboundSender = null;
   #status = createWeixinRuntimeStatus();
   #bridge = null;
@@ -128,6 +133,10 @@ export class WeixinRuntime {
     harness,
     state,
     outboundBridge,
+    ownership,
+    ownershipStore,
+    runtimeMode = 'local',
+    instanceId = null,
     logger = console,
     replyTimeoutMs = 600_000,
     maxMessageChars = DEFAULT_WEIXIN_MAX_MESSAGE_CHARS,
@@ -142,6 +151,10 @@ export class WeixinRuntime {
     this.#harness = harness;
     this.#state = state;
     this.#outboundBridge = outboundBridge === undefined ? getActiveBotOutboundBridge() : outboundBridge;
+    this.#ownership = ownership;
+    this.#ownershipStore = ownershipStore ?? null;
+    this.#runtimeMode = runtimeMode;
+    this.#instanceId = instanceId;
     this.#logger = logger;
     this.#replyTimeoutMs = replyTimeoutMs;
     this.#maxMessageChars = maxMessageChars;
@@ -167,6 +180,17 @@ export class WeixinRuntime {
     this.#status.weixinConnectionState = 'connecting';
     this.#status.lastError = null;
     try {
+      await guardRuntimeStart({
+        channel: 'weixin',
+        botId: this.#config.botId,
+        config: this.#config,
+        ownership: this.#ownership,
+        ownershipStore: this.#ownershipStore,
+        runtimeMode: this.#runtimeMode,
+        instanceId: this.#instanceId,
+        status: this.#status,
+        connectionStateKey: 'weixinConnectionState',
+      });
       try {
         await this.#harness.ensureRunning();
       } catch (error) {

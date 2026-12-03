@@ -26,8 +26,8 @@ import type { ReactNode } from 'react'
 import { Button, IconPlusOutlineRegular, IconRefreshOutline16, Modal, SegmentedControl, SettingsSelect, Toast, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
 import type { LlmNativeAuth, SettingsNamespaceView } from '@deepseek-ai/dsh-api-remotes/client'
-// Type-only: pulls this package's SlotMap merge (the two Models child slots).
-import type {} from './slot-contract.ts'
+// Type-only: pulls this package's SlotMap merge (Models child slots) and shared owner contract.
+import type { ProviderCardExtrasOwnerProps } from './slot-contract.ts'
 import { CustomProviderCard } from './CustomProviderCard.tsx'
 import { deriveKeyRef, protocolChoices, providerUsable, reasoningLevelChoices } from './store.ts'
 import type { ModelsSettingsStore, ProviderRow } from './store.ts'
@@ -77,7 +77,11 @@ function editorOAuthProps(row: ProviderRow | undefined): Pick<ProviderEditorProp
 }
 
 /** The child slots this section declares and dispatches (see ./slot-contract.ts). */
-type ModelsChildSlots = 'settings.models.provider-card' | 'settings.models.footer'
+type ModelsChildSlots =
+  | 'settings.models.header'
+  | 'settings.models.provider-card'
+  | 'settings.models.provider-card.extras'
+  | 'settings.models.footer'
 
 /** The child-slot dispatch function the renderer binds for the section. */
 type ModelsRenderSlot = PropsRenderSlots<ModelsChildSlots>['renderSlot']
@@ -277,6 +281,25 @@ function keyConfiguredOf(row: ProviderRow): boolean {
   return row.apiKeyEnv !== undefined
     ? row.credential?.configured === true
     : row.derivedCredential?.configured === true
+}
+
+function providerCardOwnerProps(row: ProviderRow): ProviderCardExtrasOwnerProps {
+  return {
+    provider: row.entry,
+    configured: row.configured,
+    keyConfigured: keyConfiguredOf(row),
+    ...row.oauthCredential === undefined ? {} : { oauthConfigured: row.oauthCredential.configured },
+  }
+}
+
+function renderProviderCardSeats(row: ProviderRow, renderSlot: ModelsRenderSlot): ReactNode {
+  const owner = providerCardOwnerProps(row)
+  return (
+    <>
+      {renderSlot('settings.models.provider-card', owner, { entryKey: row.entry.settingsNs })}
+      {renderSlot('settings.models.provider-card.extras', owner)}
+    </>
+  )
 }
 
 function targetOf(row: ProviderRow): EditorTarget {
@@ -601,6 +624,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
           : null}
       </div>
       {!state.writable && state.status === 'ready' ? <p className={styles['notice']}>{t('readOnly')}</p> : null}
+      {renderSlot('settings.models.header', {})}
       {chatGpt?.oauthKey !== undefined && chatGpt.oauthFlow !== undefined
         ? (
           <ProviderOAuthControl
@@ -611,6 +635,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
             {...chatGpt.oauthCredential === undefined ? {} : { oauthCredential: chatGpt.oauthCredential }}
             hasApiKeyConflict={chatGpt.credential?.configured === true}
             disabled={!state.writable}
+            extras={renderSlot('settings.models.provider-card.extras', providerCardOwnerProps(chatGpt))}
             operations={operations}
             t={t}
             onAuthorized={completeChatGptSignIn}
@@ -716,11 +741,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                     />
                     {addRow === undefined
                       ? null
-                      : renderSlot(
-                        'settings.models.provider-card',
-                        { provider: addRow.entry, configured: addRow.configured, keyConfigured: keyConfiguredOf(addRow) },
-                        { entryKey: addRow.entry.settingsNs },
-                      )}
+                      : renderProviderCardSeats(addRow, renderSlot)}
                   </div>
                 )
                 : null}
@@ -783,11 +804,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                   onAuthorizationChange: () => controller.load(),
                   onClose: (changed) => { closeSetup(changed, target) },
                 })}
-                {renderSlot(
-                  'settings.models.provider-card',
-                  { provider: row.entry, configured: row.configured, keyConfigured: keyConfiguredOf(row) },
-                  { entryKey: row.entry.settingsNs },
-                )}
+                {renderProviderCardSeats(row, renderSlot)}
               </li>
             )
           }
@@ -883,11 +900,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                 </span>
               </div>
               {error}
-              {renderSlot(
-                'settings.models.provider-card',
-                { provider: row.entry, configured: row.configured, keyConfigured: keyConfiguredOf(row) },
-                { entryKey: row.entry.settingsNs },
-              )}
+              {renderProviderCardSeats(row, renderSlot)}
               {open
                 ? renderProviderEditor({
                   target,

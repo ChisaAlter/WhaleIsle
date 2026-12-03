@@ -1,6 +1,6 @@
 # Decision: WhaleIsle 端云架构路线 B、双账号解耦与本机信任模型
 
-Status: proposed
+Status: superseded by [2026-12-01-wisle-cloud-architecture.md](2026-12-01-wisle-cloud-architecture.md)
 Date: 2026-11-29
 
 ## Problem

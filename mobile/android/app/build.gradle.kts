@@ -11,8 +11,8 @@ android {
         applicationId = "ai.deepseek.harness.mobile"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.3.11"
+        versionCode = 6
+        versionName = "0.3.17"
         providers.gradleProperty("dshTestApplicationId").orNull?.takeIf { it.isNotBlank() }?.let {
             testApplicationId = it
         }
@@ -55,12 +55,27 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += "DebugProbesKt.bin"
+        }
+    }
+}
+
+val whaleUiSourceDir = rootProject.file("../../src/renderer/whale-ui")
+val verifyWhaleUiAssets by tasks.registering {
+    doLast {
+        val viewer = file("$whaleUiSourceDir/viewer.html")
+        val echarts = file("$whaleUiSourceDir/assets/echarts-core.js")
+        if (!viewer.isFile || !echarts.isFile) {
+            throw GradleException(
+                "Missing Whale UI assets at $whaleUiSourceDir. Run 'npm run prepare:whale-ui' from the repo root first."
+            )
         }
     }
 }
 
 val syncWhaleUiAssets by tasks.registering(Sync::class) {
-    from(rootProject.file("../../src/renderer/whale-ui")) {
+    dependsOn(verifyWhaleUiAssets)
+    from(whaleUiSourceDir) {
         include("viewer.html", "build.json", "THIRD_PARTY_NOTICES.txt", "assets/**")
     }
     into(layout.buildDirectory.dir("generated/whaleUiAssets/whale-ui"))
@@ -72,6 +87,7 @@ tasks.named("preBuild") {
 
 dependencies {
     implementation(project(":protocol"))
+    implementation("androidx.exifinterface:exifinterface:1.3.7")
     implementation("io.getstream:stream-webrtc-android:1.3.10")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
@@ -79,6 +95,8 @@ dependencies {
     implementation("io.noties.markwon:linkify:4.6.2")
     implementation("io.noties.markwon:ext-tables:4.6.2")
     implementation("io.noties.markwon:ext-latex:4.6.2")
+    implementation("io.noties.markwon:ext-strikethrough:4.6.2")
+    implementation("io.noties.markwon:ext-tasklist:4.6.2")
     implementation("io.noties.markwon:inline-parser:4.6.2")
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)

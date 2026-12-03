@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'"
+    />
+    <title>后台桌面控制台 - Wisle</title>
+    <link rel="stylesheet" href="../shared/dsh-webui-tokens.css" />
+    <link rel="stylesheet" href="bg-desktop-panel.css" />
+    <script src="bg-desktop-panel.js" defer></script>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="header">
+        <div>
+          <h1 class="title">Windows 后台桌面</h1>
+          <p class="subtitle">基于原生 RDP 子会话（Child Session），不抢占主桌面鼠标与前台焦点</p>
+        </div>
+        <span class="phase-badge" id="phase-badge">未就绪</span>
+      </header>
+
+      <section class="banner warn" id="security-banner">
+        <strong>安全边界说明：</strong>后台桌面仅提供界面与焦点隔离，并与主桌面共用当前 Windows 账户文件、登录态与权限（非安全沙箱）。宿主锁屏时将暂停敏感操作；密码仅由系统凭据窗（CredUI）在本地内存传入。
+      </section>
+
+      <section class="banner error" id="error-banner" hidden></section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>系统环境预检</h2>
+          <button class="btn ghost" id="btn-precheck" type="button">重新检测</button>
+        </div>
+        <dl class="facts" id="precheck-facts"></dl>
+        <ul class="reasons" id="reason-list" hidden></ul>
+        <div class="env-options">
+          <label class="checkbox-row">
+            <input type="checkbox" id="chk-suppress-min" checked />
+            <span>启用最小化保活（写入 HKCU RemoteDesktop_SuppressWhenMinimized = 2）</span>
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="chk-allow-ts" />
+            <span>同时允许常规远程桌面开关（仅当本地回环被禁用时勾选）</span>
+          </label>
+        </div>
+        <div class="actions">
+          <button class="btn primary" id="btn-enable" type="button">启用后台桌面环境（需 UAC）</button>
+          <button class="btn danger" id="btn-restore" type="button">还原系统配置（需 UAC）</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>子会话运行控制</h2>
+          <span class="meta" id="session-meta">未连接</span>
+        </div>
+        <div class="field-row">
+          <label for="auth-select">认证方式</label>
+          <select id="auth-select">
+            <option value="credui">系统凭据框（CredUI，推荐）</option>
+            <option value="sso">尝试免密 SSO</option>
+            <option value="rdp-ui">交给 RDP 自行弹窗</option>
+          </select>
+        </div>
+        <div class="actions">
+          <button class="btn primary" id="btn-start" type="button">启动后台桌面</button>
+          <button class="btn danger" id="btn-stop" type="button">停止并注销</button>
+        </div>
+        <div class="actions">
+          <button class="btn" id="btn-vis-pip" type="button">画中画小窗</button>
+          <button class="btn" id="btn-vis-normal" type="button">标准窗口</button>
+          <button class="btn" id="btn-vis-hidden" type="button">后台隐藏运行</button>
+          <button class="btn" id="btn-focus" type="button">人工接管置顶</button>
+        </div>
+      </section>
+
+      <section class="card log-card">
+        <div class="card-head">
+          <h2>运行日志</h2>
+        </div>
+        <ul class="event-list" id="event-list"></ul>
+      </section>
+    </main>
+  </body>
+</html>

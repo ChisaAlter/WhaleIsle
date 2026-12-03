@@ -31,7 +31,7 @@
     // renderer：<script src>（boot/launcher/magpie-shell/pet/file-preview/update-dialog/
     // update-center/welcome/pet-live2d HTML）、vm 测试夹具（*.child.cjs）、
     // readFileSync 注入与 wasm 载荷——knip 不解析 HTML
-    "src/renderer/{approval-popup,boot,feedback,file-preview,launcher-components,magpie-shell,pet,pet-physics,pet-live2d,theme,update-dialog,update-center,window-controls,pet-dialogue,pet-wander,boot-recovery,launcher,launcher-core,launcher-versions,launcher-plugins,launcher-routes,launcher-home,launcher-import}.js",
+    "src/renderer/{approval-popup,bg-desktop-panel,boot,feedback,file-preview,launcher-components,magpie-shell,pet,pet-physics,pet-live2d,theme,update-dialog,update-center,window-controls,pet-dialogue,pet-wander,boot-recovery,launcher,launcher-core,launcher-versions,launcher-plugins,launcher-routes,launcher-home,launcher-import}.js",
     "src/renderer/pet-live2d-*.js",
     "src/renderer/**/*.child.cjs",
     // 测试按路径打包/装载的渲染夹具
@@ -54,8 +54,10 @@
     "src/whale-ui/tests/*.mjs",
     // 自有 vendor 插件：package.json main/exports 即宿主加载入口；
     // client/client.js 是 ModuleLoader 客户端工厂，按 exports["./client"] 加载
-    "vendor/{dsh-deepseek-tools,dsh-platform-session,dsh-project,dsh-task-control,dsh-whale}/lib/**",
-    "vendor/{dsh-deepseek-tools,dsh-project,dsh-whale}/client/client.js",
+    "vendor/{dsh-cloud,dsh-deepseek-tools,dsh-platform-session,dsh-project,dsh-task-control,dsh-whale}/lib/**",
+    "vendor/{dsh-cloud,dsh-deepseek-tools,dsh-project,dsh-whale}/client/client.js",
+    "vendor/dsh-cloud/client-src/index.js",
+    "vendor/dsh-cloud/scripts/**",
     "vendor/dsh-whale/src/client/index.tsx",
     "vendor/dsh-whale/{presets,stickers}/**",
     "vendor/dsh-shared/lib/**",
@@ -75,7 +77,7 @@
     "scripts/**/*.{js,cjs,mjs}",
     "mobile/web/**/*.{js,cjs,mjs}",
     "tools/**/*.{js,cjs,mjs}",
-    "vendor/{dsh-deepseek-tools,dsh-platform-session,dsh-project,dsh-shared,dsh-task-control,dsh-whale}/**/*.{js,cjs,mjs,ts,tsx}"
+    "vendor/{dsh-cloud,dsh-deepseek-tools,dsh-platform-session,dsh-project,dsh-shared,dsh-task-control,dsh-whale}/**/*.{js,cjs,mjs,ts,tsx}"
   ],
   "ignore": [
     // knip 会把嵌套 package.json 自动检测成 workspace；这些树在任务范围外，
@@ -106,6 +108,7 @@
     "src/launcher/{components/{lifecycle,registry,store},delta/{manifest,zip},forensics-log,install-detect,release-source,runtime-install,task-control-client}.js": ["exports"],
     "src/main/{dsh-im-desktop,dsh-whale-desktop,editors,git-exec,html-preview,import-guard,ipc-components,ipc-delta,marketplace-updates,pet-settings,pet-stats,marketplace-install,platform-session-overlay,plugins,release-ui-window-controls,update-dialog,whale-ui-host}.js": ["exports"],
     "src/main/approval-monitor/index.js": ["exports"],
+    "src/main/bg-desktop/index.js": ["exports"],
     // module.exports 本体在 knip 中记为 default 导出，CJS 单导出模块属误报
     "src/{main/{browser-guests,preview-session,updates-state},shared/{ipc-contract,launcher-recovery}}.js": ["exports"],
     // 测试夹具：全部经 kit.loadLauncherPage 这类命名空间成员访问消费
@@ -129,8 +132,8 @@
     "src/whale-ui/runtime/host.ts": ["unresolved"],
     "vendor/dsh-whale/src/**": ["exports", "types", "duplicates"],
     "dsh-acp/tools/runtime-build/**": ["unlisted"],
-    "{dsh-acp/client,dsh-acp/client-src,vendor/dsh-deepseek-tools/client,vendor/dsh-project/client,vendor/dsh-whale/client}/**": ["unlisted"],
-    "vendor/{dsh-deepseek-tools,dsh-platform-session,dsh-project,dsh-task-control,dsh-whale}/**": ["unlisted"],
+    "{dsh-acp/client,dsh-acp/client-src,vendor/dsh-cloud/client,vendor/dsh-cloud/client-src,vendor/dsh-deepseek-tools/client,vendor/dsh-project/client,vendor/dsh-whale/client}/**": ["unlisted"],
+    "vendor/{dsh-cloud,dsh-deepseek-tools,dsh-platform-session,dsh-project,dsh-task-control,dsh-whale}/**": ["unlisted"],
     // 测试渲染夹具的 react 由 whale-ui/宿主运行时解析
     "src/renderer/**/*.fixture.*": ["unlisted"],
     // 本地 CDP 调试脚本，import 指向开发机绝对路径的 playwright

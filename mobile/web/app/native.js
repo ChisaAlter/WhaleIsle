@@ -4,10 +4,11 @@ import { projectNativeSnapshot, nativeSessionTitle, isNativeBootstrapEpoch, vali
 import { isReadOnlyRow } from '../chisacode/directory.js?v=20261115-subagents';
 import { DEFAULT_PRESETS } from '../host/permission.js';
 import { listStickyServerIds, getMostRecentStickyServerId } from '../chisacode/session.js';
+import { loadCloudSession } from '../cloud/cloud-store.js';
 import { responseForAction, genericResponse } from '../chisacode/approvals.js';
 import { composerOffline, showBanner } from './chrome.js?v=20261117-app-split';
 import { renderComposer } from './composer.js?v=20261117-app-split';
-import { connectSaved, draftStore, openSession, resumeRemoteConnection, runReconnectResync } from './connect.js?v=20261117-app-split';
+import { connectCloud, connectSaved, draftStore, openSession, resumeRemoteConnection, runReconnectResync } from './connect.js?v=20261117-app-split';
 import { draft, nativeAndroidApp, state } from './context.js?v=20261117-app-split';
 import { currentModeState, currentModelState, currentReadOnlyReason, currentRow } from './header.js?v=20261117-app-split';
 import { loadOlderMessages } from './log.js?v=20261117-app-split';
@@ -39,6 +40,26 @@ export function scheduleNativeSnapshot() {
       })));
     } catch { /* A missing native receiver must never break the E2EE client. */ }
   });
+}
+
+async function runNativeRefresh() {
+  if (state.connected && composerOffline()) await resumeRemoteConnection();
+  else if (state.connected) await runReconnectResync();
+  else if (listStickyServerIds().length) await connectSaved(getMostRecentStickyServerId());
+  else if (loadCloudSession(localStorage)) await connectCloud();
+}
+
+/**
+ * @param {any} pending
+ * @param {string} actionId
+ */
+function runNativeApproval(pending, actionId) {
+  const selected = pending.actions?.find((item) => item.id === actionId);
+  if (pending.legacy) return answerLegacyApproval(actionId);
+  const reply = selected
+    ? (selected.behavior ? responseForAction(selected) : { selectedActionId: selected.id })
+    : genericResponse(actionId);
+  return respondToPendingApproval(pending, reply);
 }
 
 if (nativeAndroidApp) {
@@ -93,21 +114,10 @@ if (nativeAndroidApp) {
         case 'permission': await changeAgentMode(action.id); break;
         case 'planOff': await runHostCommand('/plan off'); break;
         case 'slash': await runHostCommand(action.line.trim()); break;
-        case 'approve': {
-          const selected = pending.actions?.find((item) => item.id === action.actionId);
-          if (pending.legacy) await answerLegacyApproval(action.actionId);
-          else await respondToPendingApproval(pending, selected
-            ? (selected.behavior ? responseForAction(selected) : { selectedActionId: selected.id })
-            : genericResponse(action.actionId));
-          break;
-        }
+        case 'approve': await runNativeApproval(pending, action.actionId); break;
         case 'older': await loadOlderMessages(); break;
         case 'retry': await openSession(action.sessionId); break;
-        case 'refresh':
-          if (state.connected && composerOffline()) await resumeRemoteConnection();
-          else if (state.connected) await runReconnectResync();
-          else if (listStickyServerIds().length) await connectSaved(getMostRecentStickyServerId());
-          break;
+        case 'refresh': await runNativeRefresh(); break;
       }
     };
     void execute().catch((error) => showBanner(error?.message || '电脑没有响应'));

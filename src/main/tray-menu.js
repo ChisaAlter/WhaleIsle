@@ -12,16 +12,21 @@ const SEPARATOR = { type: 'separator' };
  *   onMarketplace: () => void,
  *   onRestart: () => void,
  *   onQuit: () => void,
- *   onPetToggle: (enabled: boolean) => void,
- *   petEnabled: () => boolean,
+ *   onPetToggle?: (enabled: boolean) => void,
+ *   petEnabled?: () => boolean,
+ *   onBgDesktop?: () => void,
  *   updateLabel?: () => string,
  *   onUpdate?: () => void,
  * }} actions
  * @returns {Electron.MenuItemConstructorOptions[]}
  */
 function trayMenuTemplate({
-  onShow, onOpenLauncher, onSettings, onMarketplace, onRestart, onQuit, onPetToggle, petEnabled, updateLabel, onUpdate,
+  onShow, onOpenLauncher, onSettings, onMarketplace, onRestart, onQuit, onPetToggle, petEnabled, onBgDesktop, updateLabel, onUpdate,
 }) {
+  /** @type {Electron.MenuItemConstructorOptions[]} */
+  const bgDesktopItem = typeof onBgDesktop === 'function'
+    ? [{ label: '后台桌面…', click: () => onBgDesktop() }]
+    : [];
   /** @type {Electron.MenuItemConstructorOptions[]} */
   const petItem = typeof onPetToggle === 'function' && typeof petEnabled === 'function'
     ? [{
@@ -37,6 +42,7 @@ function trayMenuTemplate({
     { label: '设置…', click: () => onSettings() },
     { label: '插件市场', click: () => onMarketplace() },
     { label: '重启 Harness', click: () => onRestart() },
+    ...bgDesktopItem,
     ...petItem,
     ...(typeof updateLabel === 'function' && typeof onUpdate === 'function'
       ? [SEPARATOR, { label: updateLabel(), click: () => onUpdate() }]

@@ -75,9 +75,9 @@ main 的开发 CI 成功后，`release.yml` 使用该次构建的原始资产。
 
 ### 双仓协同与文档防膨胀边界
 
-Wisle 桌面端（本仓库）与独立轻量云端（`WhaleIsle-Cloud`）采用双仓分治，共同遵守三条文档治理红线：
+Wisle 桌面端（本仓库）与独立轻量云端（`Wisle-Cloud`）采用双仓分治（架构决策见 [Wisle 云端架构决策](../decisions/proposed/2026-12-01-wisle-cloud-architecture.md)），共同遵守三条文档治理红线：
 
-1. **协议单一真相源**。端云共用的 `/api/v1/*` REST 契约、WSS 设备隧道消息与错误码在 `WhaleIsle-Cloud/docs/protocol/` 维护唯一定义；桌面端只在 [产品手册](../handbook/README.md) 与对应功能卡记录本机状态机、DPAPI 凭据隔离（`cloud-session.json` / `cloud-devices.json`）及 `.seal` 信任边界，不跨仓复制整份接口表。
+1. **协议单一真相源**。端云共用的 `/api/v1/*` REST 契约、WSS 设备隧道消息、Portable Session Bundle、Cloud Mobile Gateway v2、Cloud Confirmation 与错误码在 `Wisle-Cloud/docs/protocol/` 维护唯一定义；桌面端只在 [产品手册](../handbook/README.md) 与对应功能卡记录本机状态机、OS 密钥库凭据隔离（`cloud-session.json` / `cloud-devices.json`）及 Fail-closed `.seal` 信任边界，不跨仓复制整份接口表。
 2. **当前态与过程记录隔离**。仓库只长期保留当前态契约（`GLOSSARY.md`、`docs/handbook/`、`docs/features/`）和高信噪比 ADR（`docs/decisions/`）。阶段性施工计划、单次 QA 跑批输出与截图贴在对应 Issue 或 PR 中，不再向仓库堆积碎片化过程文件。
 3. **跨仓变更联动检查**。涉及端云鉴权、凭据云同步或隧道权限分级的修改，需在各自仓库补齐协议边界单测并在 Issue 中互链追踪（遵循 [议题追踪规范](../agents/issue-tracker.md)）。
 

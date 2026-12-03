@@ -11,7 +11,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-api-remote-access/client'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type { AccountUpdate, AccountDetails } from '@deepseek-ai/dsh-deepseek-account/types'
-import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
 import type { OnboardingChange } from './onboarding-contract.ts'
 import type { PlatformBridge } from './PlatformOverlay.tsx'
 import { ContactConfig, CONTACT_CONFIG_GLOBAL } from '../contact-config.ts'
@@ -20,10 +20,17 @@ import { authorizeUrlWithTheme } from './authorize-url.ts'
 import { BrowserLogin } from './browser-login.ts'
 import { AccountOnboarding } from './AccountOnboarding.tsx'
 import { AccountPlatformHost, type AccountPlatformHostInjected } from './AccountPlatformHost.tsx'
-import { AccountMenu } from './AccountMenu.tsx'
-import { AccountNotices } from './AccountNotices.tsx'
+import {
+  DeepSeekAccountGlobalOverlay,
+  type DeepSeekAccountGlobalOverlayInjected,
+  type SettingsNavigationState,
+} from './DeepSeekAccountGlobalOverlay.tsx'
+import {
+  DeepSeekAccountModelsHeader,
+  type DeepSeekAccountModelsHeaderInjected,
+} from './DeepSeekAccountModelsHeader.tsx'
 import { createPlatformPages, type PlatformPages } from './platform-pages.ts'
-import { AccountSection, type AccountSnapshot, type AccountSectionInjected, type AccountLauncherActionRow } from './AccountSection.tsx'
+import type { AccountSnapshot, AccountSectionInjected, AccountLauncherActionRow } from './AccountSection.tsx'
 import { accountClientMetadata } from './client-metadata.ts'
 import { en, ja, es, fr, de, ru, pt, zh, type AccountKey } from './locales.ts'
 import { AccountQuotaNotice, type AccountQuotaNoticeInjected } from './AccountQuotaNotice.tsx'
@@ -36,6 +43,15 @@ import { AccountAvatarLoader } from './account-avatar.ts'
 export type { AccountSectionInjected, AccountSectionProps } from './AccountSection.tsx'
 export type { AccountMenuProps } from './AccountMenu.tsx'
 export type { AccountSnapshot } from './AccountSection.tsx'
+export type {
+  DeepSeekAccountGlobalOverlayInjected,
+  DeepSeekAccountGlobalOverlayProps,
+  SettingsNavigationState,
+} from './DeepSeekAccountGlobalOverlay.tsx'
+export type {
+  DeepSeekAccountModelsHeaderInjected,
+  DeepSeekAccountModelsHeaderProps,
+} from './DeepSeekAccountModelsHeader.tsx'
 export type { AccountKey } from './locales.ts'
 export type { AccountUi, AccountUiState, AccountNotificationsOwnerProps } from './account-ui.ts'
 
@@ -43,20 +59,35 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap { 'settings.account': AccountKey }
 }
 
+type MaybeContextServices = Partial<Pick<Context, 'inject'>> & {
+  get?: (name: 'settingsNavigation') => SettingsNavigationServiceLike | undefined
+}
+
+interface SettingsNavigationServiceLike extends HostObservable<SettingsNavigationState> {
+  open(sectionId?: string): void
+}
+
+const CLOSED_SETTINGS_NAVIGATION: SettingsNavigationState = { open: false, sectionId: undefined }
+const EMPTY_LAUNCHER_ACTIONS: readonly AccountLauncherActionRow[] = []
+
 /** Services required by account settings. */
 export const inject = ['slots', 'locale', 'remote', 'remote.account', 'remote.session', 'theme', 'configForms', 'remoteAccess']
 /** Register account UI in Desktop and plain Web clients. @param ctx - client plugin context. */
 export function apply(ctx: Context): void {
-  const shell = (globalThis as typeof globalThis & { shell?: { openExternal?: (url: string) => Promise<unknown>; getConfig?: unknown; saveConfig?: unknown } }).shell
+  const shell = (globalThis as typeof globalThis & { shell?: { getConfig?: unknown; saveConfig?: unknown } }).shell
   const desktop = 'dshDesktop' in globalThis || (typeof shell?.getConfig === 'function' && typeof shell.saveConfig === 'function')
   const desktopBridge = (globalThis as typeof globalThis & { dshDesktop?: { onboarding?: boolean } }).dshDesktop
   const automaticOnboarding = desktopBridge !== undefined && desktopBridge.onboarding !== false
   ctx.effect(() => ctx.locale.register('settings.account', { en, zh, ja, es, fr, de, ru, pt }), 'account: dictionaries')
-  const t = ctx.locale.bind('settings.account')
   const page = globalThis as Partial<Record<typeof CONTACT_CONFIG_GLOBAL, unknown>>
   const config = ContactConfig(page[CONTACT_CONFIG_GLOBAL] ?? {})
   let snapshot: AccountSnapshot = {
-    view: undefined, details: undefined, avatar: undefined, failed: false, loginVisible: false, desktopOnboardingVisible: automaticOnboarding,
+    view: undefined,
+    details: undefined,
+    avatar: undefined,
+    failed: false,
+    loginVisible: false,
+    desktopOnboardingVisible: automaticOnboarding,
   }
   // Desktop main opens the authorization page natively; a plain browser opens it in a tab it owns.
   const browser = new BrowserLogin(url => authorizeUrlWithTheme(url, ctx.theme.getTheme().active.colorScheme))
@@ -70,9 +101,6 @@ export function apply(ctx: Context): void {
   ctx.provide('accountUi', { getSnapshot: () => snapshot, clientMetadata: client })
   let revision = 0
   let refreshing: Promise<void> | undefined
-  let actionsVersion = -1
-  let actionsRevision = -1
-  let launcherActions: readonly AccountLauncherActionRow[] = []
   const refresh = (): Promise<void> => {
     if (snapshot.view?.status !== 'credential-stored') return Promise.resolve()
     if (refreshing !== undefined) return refreshing
@@ -115,7 +143,6 @@ export function apply(ctx: Context): void {
     let accountGeneration = 0
     // Read across closures: the disposer ends this grant while the frame loop awaits.
     const grant = { ended: false }
-    let openedAttempt: string | undefined
     // Withdrawing access invalidates the reads this grant started, closes the
     // pending authorization tab, and clears the account view and the sign-in
     // dialog state, synchronously, so the next grant starts from no account
@@ -160,16 +187,6 @@ export function apply(ctx: Context): void {
           }
         })()
         void refresh()
-        const attempt = view.attempt
-        const openExternal = shell?.openExternal
-        const authorizeUrl = attempt?.authorizeUrl
-        if (openExternal !== undefined && attempt?.phase === 'waiting-browser'
-          && authorizeUrl !== undefined && openedAttempt !== attempt.id) {
-          openedAttempt = attempt.id
-          void Promise.resolve().then(() => openExternal(authorizeUrlWithTheme(
-            authorizeUrl, ctx.theme.getTheme().active.colorScheme,
-          ))).catch(() => undefined)
-        }
       }
     })().catch(() => {
       if (!grant.ended) {
@@ -201,11 +218,60 @@ export function apply(ctx: Context): void {
       onClose(reason)
       if (reason === 'returned' && page === 'top-up') void refreshAfterReturn(refreshing, reRead)
     })
+  const readSettingsNavigation = (host: MaybeContextServices): SettingsNavigationServiceLike | undefined => {
+    if (typeof host.get !== 'function') return undefined
+    return host.get('settingsNavigation')
+  }
+  let settingsNavSnapshot: SettingsNavigationState = CLOSED_SETTINGS_NAVIGATION
+  const settingsNavListeners = new Set<() => void>()
+  let detachSettingsNav: (() => void) | undefined
+  const syncSettingsNavigation = (service?: SettingsNavigationServiceLike): void => {
+    const next = service?.getSnapshot() ?? CLOSED_SETTINGS_NAVIGATION
+    if (next.open === settingsNavSnapshot.open && next.sectionId === settingsNavSnapshot.sectionId) return
+    settingsNavSnapshot = next
+    for (const listener of settingsNavListeners) listener()
+  }
+  const bindSettingsNavigation = (service: SettingsNavigationServiceLike | undefined): (() => void) => {
+    detachSettingsNav?.()
+    detachSettingsNav = service?.subscribe(() => { syncSettingsNavigation(service) })
+    syncSettingsNavigation(service)
+    return () => {
+      detachSettingsNav?.()
+      detachSettingsNav = undefined
+      syncSettingsNavigation()
+    }
+  }
+  const maybeCtx: MaybeContextServices = ctx
+  if (typeof maybeCtx.inject === 'function') {
+    maybeCtx.inject(['settingsNavigation'], (scope) => {
+      scope.effect(
+        () => bindSettingsNavigation(readSettingsNavigation(scope)),
+        'account: settings navigation bridge',
+      )
+    })
+  } else {
+    ctx.effect(() => bindSettingsNavigation(readSettingsNavigation(ctx)), 'account: settings navigation bridge')
+  }
+  const settingsNavigationObservable: HostObservable<SettingsNavigationState> = {
+    getSnapshot: () => settingsNavSnapshot,
+    subscribe: (listener) => {
+      settingsNavListeners.add(listener)
+      return () => { settingsNavListeners.delete(listener) }
+    },
+  }
+  const subscribeSessionExpired = (listener: () => void): (() => void) =>
+    ctx.remote.$on('deepseek-account/session-expired', listener)
+  const subscribeModelSignInRequired = (listener: () => void): (() => void) =>
+    ctx.remote.$on('deepseek-account/model-sign-in-required', listener)
+  const openPlatformPage = nativePlatform === undefined ? undefined : platformPageOpener(refreshAccount)
+  const openApiKeySettings = (): void => {
+    readSettingsNavigation(ctx)?.open('models')
+  }
   const operations: AccountSectionInjected = {
     avatarFailed: (value) => { avatar.failed(value) },
-    subscribeSessionExpired: listener => ctx.remote.$on('deepseek-account/session-expired', listener),
-    subscribeModelSignInRequired: listener => ctx.remote.$on('deepseek-account/model-sign-in-required', listener),
-    ...nativePlatform === undefined ? {} : { openPlatformPage: platformPageOpener(refreshAccount) },
+    subscribeSessionExpired,
+    subscribeModelSignInRequired,
+    ...openPlatformPage === undefined ? {} : { openPlatformPage },
     refreshAccount,
     contactUs() {
       // Sample the account, build and environment before awaiting native information, so
@@ -248,28 +314,8 @@ export function apply(ctx: Context): void {
         subscribe: listener => ctx.on('theme/change', listener),
       },
       launcherActions: {
-        getSnapshot: () => {
-          const version = ctx.slots.getVersion('settings.launcher.action')
-          const localeRevision = ctx.locale.getSnapshot().revision
-          if (version !== actionsVersion || localeRevision !== actionsRevision) {
-            actionsVersion = version
-            actionsRevision = localeRevision
-            launcherActions = ctx.slots.entries('settings.launcher.action')
-              .map(entry => ({
-                /* v8 ignore next -- list-slot registration requires id */
-                id: entry.options.id ?? '',
-                order: entry.options.order ?? 0,
-                label: resolveSlotLabel(entry.options.label) ?? '',
-              }))
-              .sort((a, b) => a.order - b.order)
-          }
-          return launcherActions
-        },
-        subscribe: listener => {
-          const offLedger = ctx.slots.subscribe('settings.launcher.action', listener)
-          const offLocale = ctx.locale.subscribe(listener)
-          return () => { offLedger(); offLocale() }
-        },
+        getSnapshot: () => EMPTY_LAUNCHER_ACTIONS,
+        subscribe: () => () => {},
       },
     },
     async start() {
@@ -359,29 +405,45 @@ export function apply(ctx: Context): void {
       }),
     }, AccountPlatformHost))
   }
-  ctx.remoteAccess.whenAccess('account/watch', () => ctx.slots.inject('settings.launcher', () => ctx.slots.register({
-    name: 'settings.launcher', locale: 'settings.account', inject: () => operations,
-    children: { 'settings.launcher.action': { kind: 'list', scope: 'root' } },
-  }, AccountMenu)))
-  ctx.remoteAccess.whenAccess('account/watch', () => ctx.slots.inject('settings.notice', () => ctx.slots.register({
-    name: 'settings.notice', inject: () => operations,
-    children: { 'settings.launcher.notifications': { kind: 'single', scope: 'root' } },
-  }, AccountNotices)))
-  ctx.remoteAccess.whenAccess('account/watch', () => ctx.slots.inject('settings.section', () => {
-    let unregister: (() => void) | undefined
-    const update = () => {
-      if (snapshot.view?.status === 'credential-stored') {
-        unregister ??= ctx.slots.register({
-          name: 'settings.section', id: 'account', order: -10, label: () => t('nav'),
-          locale: 'settings.account', inject: () => operations,
-        }, AccountSection)
-      } else {
-        unregister?.()
-        unregister = undefined
-      }
-    }
-    listeners.add(update)
-    update()
-    return () => { listeners.delete(update); unregister?.() }
-  }))
+  ctx.remoteAccess.whenAccess('account/watch', () => ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+    name: 'shell.overlay',
+    id: 'deepseek-account.runtime',
+    locale: 'settings.account',
+    inject: (): DeepSeekAccountGlobalOverlayInjected => ({
+      subscribeSessionExpired,
+      subscribeModelSignInRequired,
+      hooks: {
+        account: operations.hooks.account,
+        theme: operations.hooks.theme,
+        settingsNavigation: settingsNavigationObservable,
+      },
+      refreshAccount: operations.refreshAccount,
+      contactUs: operations.contactUs,
+      showLogin: operations.showLogin,
+      openApiKeySettings,
+      start: operations.start,
+      cancel: operations.cancel,
+    }),
+  }, DeepSeekAccountGlobalOverlay)))
+  ctx.remoteAccess.whenAccess('account/watch', () => ctx.slots.inject('settings.models.header', () => ctx.slots.register({
+    name: 'settings.models.header',
+    id: 'deepseek-account',
+    order: 0,
+    locale: 'settings.account',
+    inject: (): DeepSeekAccountModelsHeaderInjected => ({
+      avatarFailed: operations.avatarFailed,
+      ...openPlatformPage === undefined ? {} : { openPlatformPage },
+      hooks: {
+        account: operations.hooks.account,
+        theme: operations.hooks.theme,
+        settingsNavigation: settingsNavigationObservable,
+      },
+      refreshAccount: operations.refreshAccount,
+      contactUs: operations.contactUs,
+      start: operations.start,
+      cancel: operations.cancel,
+      hasRunningAccountTasks: operations.hasRunningAccountTasks,
+      signOut: operations.signOut,
+    }),
+  }, DeepSeekAccountModelsHeader)))
 }

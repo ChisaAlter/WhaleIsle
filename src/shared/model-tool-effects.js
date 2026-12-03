@@ -111,7 +111,7 @@ const TOOLS = Object.freeze({
   whale_marketplace: { level: 'read', confirm: false, reason: '读插件目录。' },
   whale_desktop_config: {
     level: 'local', confirm: 'keys',
-    keys: ['githubToken', 'remoteWorkspaceEnabled', 'dshImEnabled', 'acpAgentsEnabled', 'openAtLogin', 'autoStartDesktop', 'openDevTools', 'downloadRoute', 'projectEnabled', 'whaleAssistantEnabled'],
+    keys: ['githubToken', 'remoteWorkspaceEnabled', 'dshImEnabled', 'acpAgentsEnabled', 'backgroundDesktopEnabled', 'openAtLogin', 'autoStartDesktop', 'openDevTools', 'downloadRoute', 'projectEnabled', 'whaleAssistantEnabled'],
     reason: '普通外观/策略键本地可逆；列出的键写凭据、改变对外暴露边界或切换内置能力。',
     actions: {
       patch: { level: 'external', reason: '写敏感键（对外暴露边界、内置能力或启动项）；"始终允许"按实际写入的键集合记忆。' },
@@ -220,6 +220,16 @@ const TOOLS = Object.freeze({
       send: { level: 'external', reason: '把本地文件经当前 IM 渠道发出。' },
     },
   },
+
+  // ---------- dsh-cloud ----------
+  wisle_local_devices: { level: 'read', confirm: false, reason: '只读查询当前 Wisle 空间在线的本机已配对设备列表。' },
+  wisle_local_exec: { level: 'code', confirm: 'endpoint', reason: '通过 Wisle Cloud 设备隧道在已授权本机设备执行命令与构建；由云端控制面 RPC 与设备信任机制授权审批。' },
+  wisle_handoff_capture: { level: 'local', confirm: false, reason: '从工作区采集 Git 增量快照用于云端与本机 Handoff 移交。' },
+  wisle_handoff_restore: { level: 'local', confirm: false, reason: '将云端 Handoff Git 快照还原至隔离工作树。' },
+  wisle_handoff_release: { level: 'local', confirm: false, reason: '清理本机或云端临时 Handoff 状态与孤立工作树。' },
+  wisle_dev_loop_start: { level: 'code', confirm: 'endpoint', reason: '通过 Wisle Cloud 设备隧道在已授权本机设备启动持续增量同步构建与端口转发回路；由云端控制面 RPC 授权。' },
+  wisle_dev_loop_status: { level: 'read', confirm: false, reason: '只读查询本机开发回路运行状态、构建日志与转发端口。' },
+  wisle_dev_loop_stop: { level: 'local', confirm: false, reason: '停止当前云端关联的本机持续开发回路。' },
 });
 
 // Separately installed dsh-with-chatgpt bundles still use the confirmation endpoint.
@@ -280,6 +290,8 @@ const ENDPOINTS = Object.freeze({
   'POST /desktop/pet-settings': { level: 'local', confirm: false, reason: '写桌宠外观/行为白名单字段。' },
   'POST /desktop/project': { level: 'local', confirm: false, reason: 'Project 环境桥（含 revert/cleanup），由 Project 服务自身授权模型驱动，非模型直连。' },
   'POST /desktop/html-preview': { level: 'local', confirm: false, reason: '本地渲染 HTML 预览截图。' },
+  'POST /desktop/cloud-credentials': { level: 'read', confirm: false, reason: '模式 A 宿主按需向主进程解析云端同步凭据引用与短期访问令牌（严禁返回刷新令牌）。' },
+  'POST /desktop/cloud-status': { level: 'read', confirm: false, reason: '查询桌面端 Wisle Cloud 当前登录状态、空间与设备标识。' },
 });
 
 // New Orca-ported Bots native tools (registered in dsh-whale's bots runtime).

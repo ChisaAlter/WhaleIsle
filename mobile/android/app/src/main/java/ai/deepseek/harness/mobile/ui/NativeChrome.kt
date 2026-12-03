@@ -2,7 +2,6 @@ package ai.deepseek.harness.mobile.ui
 
 import ai.deepseek.harness.mobile.R
 import ai.deepseek.harness.mobile.ui.theme.dsh
-import android.os.Build
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -15,20 +14,22 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Matrix
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -41,6 +42,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -95,11 +97,22 @@ internal enum class NativeGlyph(val paths: List<String>, val filled: Boolean = f
 @Composable
 internal fun NativeIcon(glyph: NativeGlyph, modifier: Modifier = Modifier, tint: Color = dsh().labelPrimary) {
     val paths = remember(glyph) { glyph.paths.map { PathParser().parsePathString(it).toPath() } }
+    val mirror = LocalLayoutDirection.current == LayoutDirection.Rtl &&
+        (glyph == NativeGlyph.Back || glyph == NativeGlyph.Panel)
     Canvas(modifier.size(16.dp)) {
-        val scale = size.width / 16f
-        paths.forEach { original ->
-            val path = Path().apply { addPath(original); transform(Matrix().apply { scale(scale, scale) }) }
-            if (glyph.filled) drawPath(path, tint) else drawPath(path, tint, style = Stroke(scale * 1.2f))
+        val factor = size.width / 16f
+        withTransform({
+            if (mirror) {
+                translate(left = size.width, top = 0f)
+                scale(scaleX = -factor, scaleY = factor, pivot = Offset.Zero)
+            } else {
+                scale(factor, factor, Offset.Zero)
+            }
+        }) {
+            val strokeStyle = Stroke(1.2f)
+            paths.forEach { original ->
+                if (glyph.filled) drawPath(original, tint) else drawPath(original, tint, style = strokeStyle)
+            }
         }
     }
 }
@@ -151,7 +164,7 @@ internal fun NativeField(value: String, onValueChange: (String) -> Unit, label: 
         BasicTextField(value, onValueChange, enabled = enabled, singleLine = minLines == 1, minLines = minLines,
             maxLines = if (minLines == 1) 1 else 12, textStyle = TextStyle(color = colors.labelPrimary, fontSize = 16.sp, lineHeight = 24.sp),
             cursorBrush = SolidColor(colors.buttonInfoFill),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(8.dp))
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp))
                 .background(colors.bgBase).border(1.dp, colors.borderL2, RoundedCornerShape(8.dp)).padding(12.dp)
                 .semantics { contentDescription = label })
     }
@@ -162,12 +175,17 @@ internal fun NativeField(value: String, onValueChange: (String) -> Unit, label: 
 internal fun NativeDialog(title: String, onDismiss: () -> Unit, onBack: (() -> Unit)? = null, actions: (@Composable () -> Unit)? = null, feedback: String = "", feedbackHint: String = "", content: @Composable ColumnScope.() -> Unit) {
     val colors = dsh()
     val keyboard = LocalSoftwareKeyboardController.current
-    val ime = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val density = LocalDensity.current
+    val imeInsets = WindowInsets.ime
+    val ime by remember(imeInsets, density) { derivedStateOf { imeInsets.getBottom(density) > 0 } }
     val dismissLayer: () -> Unit = { if (ime) keyboard?.hide() else if (onBack != null) onBack() else onDismiss(); Unit }
-    Dialog(onDismissRequest = dismissLayer, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    Dialog(onDismissRequest = dismissLayer, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true)) {
         val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
         SideEffect {
             dialogWindow?.let { window ->
+                WindowCompat.setDecorFitsSystemWindows(window, true)
+                @Suppress("DEPRECATION")
+                window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
                 WindowCompat.getInsetsController(window, window.decorView).apply {
                     val light = colors.bgBase.luminance() > 0.5f
                     isAppearanceLightStatusBars = light
@@ -177,31 +195,66 @@ internal fun NativeDialog(title: String, onDismiss: () -> Unit, onBack: (() -> U
                 window.statusBarColor = android.graphics.Color.TRANSPARENT
                 @Suppress("DEPRECATION")
                 window.navigationBarColor = android.graphics.Color.TRANSPARENT
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    window.isStatusBarContrastEnforced = false
-                    window.isNavigationBarContrastEnforced = false
-                }
             }
         }
-        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.ime)).padding(16.dp), contentAlignment = Alignment.Center) {
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .systemBarsPadding()
+                .displayCutoutPadding()
+                .imePadding()
+                .padding(16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            val dialogMaxHeight = maxHeight
+            val feedbackMaxHeight = (dialogMaxHeight * 0.35f).coerceAtLeast(48.dp)
             Box(Modifier.matchParentSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss))
-            Surface(Modifier.widthIn(max = 440.dp).fillMaxWidth().heightIn(max = maxHeight), shape = RoundedCornerShape(24.dp),
+            Surface(Modifier.widthIn(max = 440.dp).fillMaxWidth().heightIn(max = dialogMaxHeight), shape = RoundedCornerShape(24.dp),
                 color = colors.bgLayer2, border = androidx.compose.foundation.BorderStroke(1.dp, colors.borderL2), shadowElevation = 8.dp) {
-                Column {
-                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = if (onBack == null) 20.dp else 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (onBack != null) NativeIconButton(NativeGlyph.Back, "返回", onBack)
-                        Text(title, Modifier.weight(1f).padding(vertical = 4.dp), color = colors.labelPrimary, fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        NativeIconButton(NativeGlyph.Close, "关闭$title", onDismiss)
-                    }
-                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (feedbackHint.isNotBlank()) Box(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp, vertical = 8.dp)) {
-                            Text(feedback.ifBlank { feedbackHint }, Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-                                color = if (feedback.isBlank()) colors.labelTertiary else colors.error, fontSize = 12.sp, lineHeight = 18.sp)
+                CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 48.dp) {
+                    Column {
+                        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = if (onBack == null) 20.dp else 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (onBack != null) NativeIconButton(NativeGlyph.Back, "返回", onBack)
+                            Text(title, Modifier.weight(1f).padding(vertical = 4.dp), color = colors.labelPrimary, fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            NativeIconButton(NativeGlyph.Close, "关闭$title", onDismiss)
                         }
-                        content()
+                        if (feedback.isNotBlank()) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                                    .heightIn(min = 24.dp, max = feedbackMaxHeight)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(colors.error.copy(alpha = 0.08f))
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                            ) {
+                                Text(
+                                    text = feedback,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = colors.error,
+                                    fontSize = 12.sp,
+                                    lineHeight = 18.sp,
+                                )
+                            }
+                        }
+                        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (feedback.isBlank() && feedbackHint.isNotBlank()) {
+                                Box(Modifier.fillMaxWidth().heightIn(min = 24.dp).padding(horizontal = 8.dp, vertical = 6.dp)) {
+                                    Text(
+                                        text = feedbackHint,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        color = colors.labelTertiary,
+                                        fontSize = 12.sp,
+                                        lineHeight = 18.sp,
+                                    )
+                                }
+                            }
+                            content()
+                        }
+                        if (actions != null) Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp)) { actions() }
                     }
-                    if (actions != null) Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) { actions() }
                 }
             }
         }

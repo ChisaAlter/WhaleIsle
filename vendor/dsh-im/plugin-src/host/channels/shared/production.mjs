@@ -17,6 +17,7 @@ import {
   isSingleOwnerChannel,
   sharedSingleOwnerGate,
 } from '../../../../src/channels/shared/single-owner-gate.mjs';
+import { resolveSharedOwnershipStore } from '../../../../src/channels/shared/channel-ownership.mjs';
 import { getActiveBotOutboundBridge } from '../../../../src/channels/shared/bot-outbound-bridge.mjs';
 
 export function harnessOrigin(webServer, configured) {
@@ -63,6 +64,7 @@ export async function createTokenProductionController(ctx, config, internals, de
   const singleOwnerGate = isSingleOwnerChannel(channel)
     ? (internals.singleOwnerGate ?? config.singleOwnerGate ?? await sharedSingleOwnerGate(config.dshHome))
     : null;
+  const ownershipStore = await resolveSharedOwnershipStore(internals, config);
   const configStore = await new ResolvedConfigStore(paths.config).load();
   const defaultWorkspace = resolve(config.workspace ?? process.cwd());
   const WorkspaceStore = internals.WorkspaceStore ?? BotWorkspaceStore;
@@ -131,6 +133,9 @@ export async function createTokenProductionController(ctx, config, internals, de
         harness: workspaceScope.harness,
         state: workspaceScope.state,
         outboundBridge: internals.outboundBridge ?? getActiveBotOutboundBridge(ctx),
+        ownershipStore,
+        runtimeMode: config.runtimeMode,
+        instanceId: config.instanceId,
         replyTimeoutMs: config.replyTimeoutMs ?? 600_000,
         connectTimeoutMs: config.connectTimeoutMs ?? 20_000,
         logger: {

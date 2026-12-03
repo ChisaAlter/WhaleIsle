@@ -370,6 +370,18 @@ test('remote gate clicks the account menu and requires its actual pairing dialog
   assert.equal((await probeRemoteEntry(world.wc, 20)).ok, true, 'account-absent sidebar fallback still opens the pairing popup');
   queries['[data-dsh-remote-trigger], [data-sidebar-action="remote"]'] = [];
   assert.equal((await probeRemoteEntry(world.wc, 20)).ok, false, 'missing every launcher must fail');
+  const cloudAccount = pageNode({ 'aria-label': '账号与设置菜单' });
+  let cloudClicks = 0;
+  cloudAccount.click = () => {
+    cloudClicks += 1;
+    queries['[role="menu"]'] = [pageNode({}, '', { controls: [remote] })];
+  };
+  remote.click = () => { queries['[data-dsh-remote-panel]'] = [panel]; };
+  queries.controls = [cloudAccount];
+  queries['[role="menu"]'] = [];
+  queries['[data-dsh-remote-panel]'] = [];
+  assert.equal((await probeRemoteEntry(world.wc, 20)).ok, true);
+  assert.equal(cloudClicks, 1);
 });
 
 test('assertReleaseQaResult passes when every required step is present and ok', () => {

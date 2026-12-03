@@ -43,6 +43,13 @@ const {
   DSH_REMOTE_BEGIN,
   DSH_REMOTE_END,
 } = require('../src/main/dsh-remote-desktop');
+const {
+  ensureDesktopDshCloud,
+  DSH_CLOUD_PACKAGE,
+  DSH_CLOUD_INSERT_ID,
+  DSH_CLOUD_BEGIN,
+  DSH_CLOUD_END,
+} = require('../src/main/dsh-cloud-desktop');
 const { ensureDesktopDshPad } = require('../src/main/dsh-pad-desktop');
 const {
   ensureSessionSearchOverlay,
@@ -85,6 +92,7 @@ const USAGE_ID = 'usage-stats';
 const MARKET_ID = DSH_MARKET_INSERT_ID;
 const WHALE_ID = DSH_WHALE_INSERT_ID;
 const REMOTE_ID = DSH_REMOTE_INSERT_ID;
+const CLOUD_ID = DSH_CLOUD_INSERT_ID;
 const PAD_ID = 'dsh-pad';
 const WORKSPACE_DEPS_ID = 'workspace-dependencies';
 const SKILL_OFFICE_ID = 'skill-office';
@@ -147,6 +155,15 @@ const LEGACY_DSH_REMOTE_BLOCK = [
   `    - id: ${REMOTE_ID}`,
   `      name: ${JSON.stringify(DSH_REMOTE_PACKAGE)}`,
   DSH_REMOTE_END,
+  '',
+].join('\n');
+
+const LEGACY_DSH_CLOUD_BLOCK = [
+  DSH_CLOUD_BEGIN,
+  '- insert:',
+  `    - id: ${CLOUD_ID}`,
+  `      name: ${JSON.stringify(DSH_CLOUD_PACKAGE)}`,
+  DSH_CLOUD_END,
   '',
 ].join('\n');
 
@@ -242,6 +259,59 @@ function writeDshRemoteFixture(home) {
 }
 
 /**
+ * Minimal first-party dsh-cloud fixture staged via real ensureDesktopDshCloud.
+ * @param {string} home
+ * @returns {string}
+ */
+function writeDshCloudFixture(home) {
+  const dir = path.join(home, 'fixtures', 'dsh-cloud');
+  fs.mkdirSync(path.join(dir, 'lib'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'client'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({
+    name: DSH_CLOUD_PACKAGE,
+    version: '0.1.0',
+    type: 'module',
+    main: 'lib/index.js',
+    exports: { '.': './lib/index.js', './client': './client/client.js' },
+  }, null, 2), 'utf8');
+  fs.writeFileSync(path.join(dir, 'lib', 'index.js'), 'export const name = "dsh-cloud"; export function apply() {}\n', 'utf8');
+  fs.writeFileSync(path.join(dir, 'client', 'client.js'), 'window.__ModuleLoader__.load({ id: "dsh-cloud", factory: () => ({}) });\n', 'utf8');
+  fs.writeFileSync(path.join(dir, 'cordis.patch.yml'), `- insert:\n    - id: ${CLOUD_ID}\n      name: ${JSON.stringify(DSH_CLOUD_PACKAGE)}\n`, 'utf8');
+  return dir;
+}
+
+/**
+ * Stage dsh-cloud fixture and fail closed if overlay creation fails.
+ * @param {string} home
+ * @param {string} profileDir
+ */
+function ensureCloudForContract(home, profileDir) {
+  const cloudEnsure = ensureDesktopDshCloud({ sourceDir: writeDshCloudFixture(home), profileDir, enabled: true });
+  if (!cloudEnsure || cloudEnsure.ok !== true) {
+    throw new Error(`skip compose 契约门禁：ensureDesktopDshCloud 失败（${(cloudEnsure && cloudEnsure.error) || 'unknown'}）`);
+  }
+  return cloudEnsure;
+}
+
+/**
+ * Verify all desktop legacy managed blocks were migrated out of user cordis.patch.yml.
+ * @param {string} migrated
+ */
+function assertNoLegacyManagedBlocks(migrated) {
+  const legacyMarkers = [
+    DESKTOP_INSTALL_BEGIN,
+    DSH_IM_BEGIN,
+    DSHBOT_BEGIN,
+    DSH_WHALE_BEGIN,
+    DSH_REMOTE_BEGIN,
+    DSH_CLOUD_BEGIN,
+  ];
+  if (legacyMarkers.some((marker) => migrated.includes(marker))) {
+    throw new Error('skip compose 契约门禁：受管块迁移失败——cordis.patch.yml 仍含桌面受管块');
+  }
+}
+
+/**
  * Minimal first-party dsh-task-control fixture: the real
  * ensureDesktopTaskControl junctions it into the throwaway profile and emits
  * its overlay. Task control rides EVERY start (skip included) — the contract
@@ -320,6 +390,7 @@ function composeContractProblems(round, stdout) {
     [MARKET_ID, '桌面内置市场'],
     [WHALE_ID, '桌面内置 dsh-whale'],
     [REMOTE_ID, '桌面内置 dsh-remote'],
+    [CLOUD_ID, '桌面内置 dsh-cloud'],
     [WORKSPACE_DEPS_ID, '桌面内置 Office 工作区依赖'],
     [SKILL_OFFICE_ID, '桌面内置 Office 技能'],
     [PAD_ID, '桌面内置 dsh-pad'],
@@ -392,6 +463,157 @@ function composeContractRounds(binJs, overlayFiles, fullOverlayFiles = overlayFi
 }
 
 /**
+ * @param {string} label
+ * @param {{ ok?: boolean, error?: string, reason?: string } | null | undefined} res
+ */
+function assertEnsureOk(label, res) {
+  if (!res || res.ok !== true) {
+    throw new Error(`skip compose 契约门禁：${label} 失败（${(res && (res.error || res.reason)) || 'unknown'}）`);
+  }
+}
+
+/**
+ * Create minimal usage-panel fixture directory for compose-contract checks.
+ * @param {string} home
+ * @returns {string}
+ */
+function writeUsagePanelFixture(home) {
+  const usageSource = path.join(home, 'fixtures', 'usage-panel');
+  fs.mkdirSync(usageSource, { recursive: true });
+  fs.writeFileSync(path.join(usageSource, 'package.json'), JSON.stringify({
+    name: USAGE_PANEL_PACKAGE,
+    version: '0.0.0-contract',
+    main: './index.js',
+    dependencies: {},
+  }, null, 2), 'utf8');
+  fs.writeFileSync(path.join(usageSource, 'index.js'), 'export function apply() {}\n', 'utf8');
+  return usageSource;
+}
+
+/**
+ * Create minimal dsh-pad fixture directory for compose-contract checks.
+ * @param {string} home
+ * @returns {string}
+ */
+function writePadFixture(home) {
+  const padSource = path.join(home, 'fixtures', 'dsh-pad');
+  fs.mkdirSync(path.join(padSource, 'lib'), { recursive: true });
+  fs.writeFileSync(path.join(padSource, 'package.json'), JSON.stringify({
+    name: PAD_ID,
+    version: '0.0.0-contract',
+    type: 'module',
+    exports: { '.': './lib/index.js', './client': './lib/client.js' },
+  }));
+  fs.writeFileSync(path.join(padSource, 'lib', 'index.js'), 'export function apply() {}\n');
+  fs.writeFileSync(path.join(padSource, 'lib', 'client.js'), 'export function apply() {}\n');
+  fs.writeFileSync(path.join(padSource, 'cordis.patch.yml'), '- insert:\n    - id: dsh-pad\n      name: dsh-pad\n');
+  return padSource;
+}
+
+/**
+ * Seed profile migration blocks, stage all desktop built-in overlays, and return round patch lists.
+ * @param {string} home
+ * @param {string} harnessRoot
+ */
+async function stageContractProfile(home, harnessRoot) {
+  const profileDir = path.join(home, 'profiles', 'web');
+  fs.mkdirSync(profileDir, { recursive: true });
+  const stalePlaceholderHref = 'file:///stale/desktop-plugins/install-dsh-plugin/install-dsh-plugin.mjs';
+  fs.writeFileSync(
+    path.join(profileDir, 'cordis.patch.yml'),
+    `${CANARY_PATCH}\n${LEGACY_MANAGED_BLOCK(stalePlaceholderHref)}\n${LEGACY_DSH_IM_BLOCK}\n${LEGACY_DSHBOT_BLOCK}\n${LEGACY_DSH_WHALE_BLOCK}\n${LEGACY_DSH_REMOTE_BLOCK}\n${LEGACY_DSH_CLOUD_BLOCK}`,
+    'utf8',
+  );
+  const taskControlEnsure = ensureDesktopTaskControl({ sourceDir: writeTaskControlFixture(home), profileDir });
+  assertEnsureOk('ensureDesktopTaskControl', taskControlEnsure);
+  const ensure = ensureDesktopInstallPlugin({ profileDir });
+  assertEnsureOk('ensureDesktopInstallPlugin', ensure);
+  const officeEnsure = ensureDesktopOfficeRuntime({
+    profileDir,
+    bundledRuntimeDir: writeOfficeRuntimeFixture(home),
+    harnessRoot,
+    dshHome: home,
+    isPackaged: false,
+  });
+  assertEnsureOk('ensureDesktopOfficeRuntime', officeEnsure);
+  const imEnsure = ensureDesktopDshIm({ sourceDir: writeDshImFixture(home), profileDir });
+  assertEnsureOk('ensureDesktopDshIm', imEnsure);
+  const usageEnsure = await ensureDesktopUsagePanel({ sourceDir: writeUsagePanelFixture(home), profileDir });
+  assertEnsureOk('ensureDesktopUsagePanel', usageEnsure);
+  const marketEnsure = ensureDesktopMarket({ sourceDir: null, profileDir });
+  assertEnsureOk('ensureDesktopMarket', marketEnsure);
+  assertEnsureOk('清理旧 bots 受管块', removeLegacyDshbotPreset({ profileDir }));
+  const whaleEnsure = ensureDesktopDshWhale({ sourceDir: writeDshWhaleFixture(home), profileDir, enabled: true });
+  assertEnsureOk('ensureDesktopDshWhale', whaleEnsure);
+  const remoteEnsure = ensureDesktopDshRemote({ sourceDir: writeDshRemoteFixture(home), profileDir, enabled: true });
+  assertEnsureOk('ensureDesktopDshRemote', remoteEnsure);
+  const cloudEnsure = ensureCloudForContract(home, profileDir);
+  const padEnsure = ensureDesktopDshPad({ sourceDir: writePadFixture(home), profileDir });
+  assertEnsureOk('dsh-pad', padEnsure);
+  fs.appendFileSync(path.join(profileDir, 'cordis.patch.yml'), '\n- id: dsh-pad\n  disabled: true\n  config:\n    dataFile: profile-panels.json\n    agentRefresh: false\n    updateCheck: false\n');
+  fs.writeFileSync(path.join(home, 'cordis.patch.yml'), '- id: dsh-pad\n  config:\n    dataFile: home-panels.json\n    agentRefresh: false\n    updateCheck: false\n');
+  const searchEnsure = ensureSessionSearchOverlay({ profileDir, dshHome: home });
+  assertEnsureOk('ensureSessionSearchOverlay', searchEnsure);
+  const migrated = fs.readFileSync(path.join(profileDir, 'cordis.patch.yml'), 'utf8');
+  assertNoLegacyManagedBlocks(migrated);
+  if (!migrated.includes(CANARY_ID)) {
+    throw new Error('skip compose 契约门禁：受管块迁移弄丢了用户行——canary 从 cordis.patch.yml 消失');
+  }
+  const baseOverlays = [
+    taskControlEnsure.overlayFile,
+    ensure.overlayFile,
+    officeEnsure.overlayFile,
+    usageEnsure.overlayFile,
+  ];
+  const tailOverlays = [
+    imEnsure.overlayFile,
+    cloudEnsure.overlayFile,
+    marketEnsure.overlayFile,
+    whaleEnsure.overlayFile,
+    remoteEnsure.overlayFile,
+  ];
+  return {
+    padOverlayFile: padEnsure.overlayFile,
+    overlayFiles: [...baseOverlays, ...tailOverlays],
+    fullOverlayFiles: [...baseOverlays, searchEnsure.overlayFile, ...tailOverlays],
+  };
+}
+
+/**
+ * Execute skip & full `dump-config` verification rounds and return diagnostic problems.
+ * @param {string} binJs
+ * @param {string[]} overlayFiles
+ * @param {string[]} fullOverlayFiles
+ * @param {typeof spawnSync} spawn
+ * @param {string} nodeBin
+ * @param {Record<string, string | undefined>} env
+ * @param {(line: string) => void} log
+ * @returns {string[]}
+ */
+function evaluateComposeRounds(binJs, overlayFiles, fullOverlayFiles, spawn, nodeBin, env, log) {
+  /** @type {string[]} */
+  const problems = [];
+  for (const { round, args } of composeContractRounds(binJs, overlayFiles, fullOverlayFiles)) {
+    log(`dump-config ${round} 轮…`);
+    const result = spawn(nodeBin, args, {
+      encoding: 'utf8',
+      env,
+      timeout: DUMP_TIMEOUT_MS,
+      windowsHide: true,
+    });
+    if (result.error) {
+      problems.push(`${round}: 无法运行 dump-config：${result.error.message}`);
+    } else if (result.status !== 0) {
+      const stderr = String(result.stderr || '').trim().slice(0, 400);
+      problems.push(`${round}: dump-config 退出码 ${result.status}${stderr ? `：${stderr}` : ''}`);
+    } else {
+      problems.push(...composeContractProblems(round, result.stdout));
+    }
+  }
+  return problems;
+}
+
+/**
  * Run the contract against one harness root (source tree with built lib, or
  * the assembled packaged runtime). Throws with every collected problem on
  * violation; a missing built CLI is a hard error too — callers must gate on
@@ -409,155 +631,19 @@ async function runSkipComposeContract(harnessRoot, options = {}) {
     throw new Error(`skip compose 契约门禁：缺少已构建的 CLI ${binJs}`);
   }
   return withOwnedTempDir('dshd-compose-contract-', async (home) => {
-    const profileDir = path.join(home, 'profiles', 'web');
-    fs.mkdirSync(profileDir, { recursive: true });
-    // Migration replay: the profile starts as an upgraded install would —
-    // a canary user row plus the managed blocks an earlier desktop version
-    // upserted (install + dsh-im + the retired bots row). Cleanup and ensures
-    // must strip the blocks (keeping the canary); active plugins also write
-    // their overlays so the full round proves exactly-once composition.
-    const stalePlaceholderHref = 'file:///stale/desktop-plugins/install-dsh-plugin/install-dsh-plugin.mjs';
-    fs.writeFileSync(
-      path.join(profileDir, 'cordis.patch.yml'),
-      `${CANARY_PATCH}\n${LEGACY_MANAGED_BLOCK(stalePlaceholderHref)}\n${LEGACY_DSH_IM_BLOCK}\n${LEGACY_DSHBOT_BLOCK}\n${LEGACY_DSH_WHALE_BLOCK}\n${LEGACY_DSH_REMOTE_BLOCK}`,
-      'utf8',
-    );
-    const taskControlEnsure = ensureDesktopTaskControl({
-      sourceDir: writeTaskControlFixture(home),
-      profileDir,
-    });
-    if (!taskControlEnsure || taskControlEnsure.ok !== true) {
-      throw new Error(`skip compose 契约门禁：ensureDesktopTaskControl 失败（${(taskControlEnsure && taskControlEnsure.error) || 'unknown'}）`);
-    }
-    const ensure = ensureDesktopInstallPlugin({ profileDir });
-    if (!ensure || ensure.ok !== true) {
-      throw new Error(`skip compose 契约门禁：ensureDesktopInstallPlugin 失败（${(ensure && ensure.reason) || 'unknown'}）`);
-    }
-    // Office is built-in on every start: the fixture payload stands in for
-    // the packaged resources/runtime payload; kit resolution runs against
-    // the real harnessRoot under test.
-    const officeEnsure = ensureDesktopOfficeRuntime({
-      profileDir,
-      bundledRuntimeDir: writeOfficeRuntimeFixture(home),
-      harnessRoot,
-      dshHome: home,
-      isPackaged: false,
-    });
-    if (!officeEnsure || officeEnsure.ok !== true) {
-      throw new Error(`skip compose 契约门禁：ensureDesktopOfficeRuntime 失败（${(officeEnsure && officeEnsure.error) || 'unknown'}）`);
-    }
-    const imEnsure = ensureDesktopDshIm({ sourceDir: writeDshImFixture(home), profileDir });
-    if (!imEnsure || imEnsure.ok !== true) {
-      throw new Error(`skip compose 契约门禁：ensureDesktopDshIm 失败（${(imEnsure && imEnsure.error) || 'unknown'}）`);
-    }
-    const usageSource = path.join(home, 'fixtures', 'usage-panel');
-    fs.mkdirSync(usageSource, { recursive: true });
-    fs.writeFileSync(path.join(usageSource, 'package.json'), JSON.stringify({
-      name: USAGE_PANEL_PACKAGE,
-      version: '0.0.0-contract',
-      main: './index.js',
-      dependencies: {},
-    }, null, 2), 'utf8');
-    fs.writeFileSync(path.join(usageSource, 'index.js'), 'export function apply() {}\n', 'utf8');
-    const usageEnsure = await ensureDesktopUsagePanel({ sourceDir: usageSource, profileDir });
-    if (!usageEnsure || usageEnsure.ok !== true) {
-      throw new Error(`skip compose 契约门禁：ensureDesktopUsagePanel 失败（${(usageEnsure && usageEnsure.error) || 'unknown'}）`);
-    }
-    const marketEnsure = ensureDesktopMarket({ sourceDir: null, profileDir });
-    if (!marketEnsure || marketEnsure.ok !== true) {
-      throw new Error(`skip compose 契约门禁：ensureDesktopMarket 失败（${(marketEnsure && marketEnsure.error) || 'unknown'}）`);
-    }
-    const botCleanup = removeLegacyDshbotPreset({ profileDir });
-    if (!botCleanup || botCleanup.ok !== true) {
-      throw new Error('skip compose 契约门禁：清理旧 bots 受管块失败');
-    }
-    // The whale overlay composes only when the built-in assistant is
-    // enabled — the contract proves the enabled path mounts exactly once.
-    const whaleEnsure = ensureDesktopDshWhale({ sourceDir: writeDshWhaleFixture(home), profileDir, enabled: true });
-    if (!whaleEnsure || whaleEnsure.ok !== true) {
-      throw new Error(`skip compose 契约门禁：ensureDesktopDshWhale 失败（${(whaleEnsure && whaleEnsure.error) || 'unknown'}）`);
-    }
-    // The remote overlay composes on every start while remoteWorkspaceEnabled is on
-    // (default ON) — the contract proves the enabled path mounts exactly once.
-    const remoteEnsure = ensureDesktopDshRemote({ sourceDir: writeDshRemoteFixture(home), profileDir, enabled: true });
-    if (!remoteEnsure || remoteEnsure.ok !== true) {
-      throw new Error(`skip compose 契约门禁：ensureDesktopDshRemote 失败（${(remoteEnsure && remoteEnsure.error) || 'unknown'}）`);
-    }
-    const padSource = path.join(home, 'fixtures', 'dsh-pad');
-    fs.mkdirSync(path.join(padSource, 'lib'), { recursive: true });
-    fs.writeFileSync(path.join(padSource, 'package.json'), JSON.stringify({
-      name: PAD_ID, version: '0.0.0-contract', type: 'module',
-      exports: { '.': './lib/index.js', './client': './lib/client.js' },
-    }));
-    fs.writeFileSync(path.join(padSource, 'lib', 'index.js'), 'export function apply() {}\n');
-    fs.writeFileSync(path.join(padSource, 'lib', 'client.js'), 'export function apply() {}\n');
-    fs.writeFileSync(path.join(padSource, 'cordis.patch.yml'), '- insert:\n    - id: dsh-pad\n      name: dsh-pad\n');
-    const padEnsure = ensureDesktopDshPad({ sourceDir: padSource, profileDir });
-    if (padEnsure.ok !== true) throw new Error(`skip compose 契约：dsh-pad 失败（${padEnsure.error}）`);
-    fs.appendFileSync(path.join(profileDir, 'cordis.patch.yml'), '\n- id: dsh-pad\n  disabled: true\n  config:\n    dataFile: profile-panels.json\n    agentRefresh: false\n    updateCheck: false\n');
-    fs.writeFileSync(path.join(home, 'cordis.patch.yml'), '- id: dsh-pad\n  config:\n    dataFile: home-panels.json\n    agentRefresh: false\n    updateCheck: false\n');
-    const searchEnsure = ensureSessionSearchOverlay({ profileDir, dshHome: home });
-    if (!searchEnsure || searchEnsure.ok !== true) {
-      throw new Error(`skip compose 契约门禁：ensureSessionSearchOverlay 失败（${(searchEnsure && searchEnsure.error) || 'unknown'}）`);
-    }
-    const migrated = fs.readFileSync(path.join(profileDir, 'cordis.patch.yml'), 'utf8');
-    if (migrated.includes(DESKTOP_INSTALL_BEGIN) || migrated.includes(DSH_IM_BEGIN)
-      || migrated.includes(DSHBOT_BEGIN) || migrated.includes(DSH_WHALE_BEGIN)
-      || migrated.includes(DSH_REMOTE_BEGIN)) {
-      throw new Error('skip compose 契约门禁：受管块迁移失败——cordis.patch.yml 仍含桌面受管块');
-    }
-    if (!migrated.includes(CANARY_ID)) {
-      throw new Error('skip compose 契约门禁：受管块迁移弄丢了用户行——canary 从 cordis.patch.yml 消失');
-    }
-    // The child must compose against the throwaway home only — never an
-    // inherited desktop/official home (dsh-home rule).
-    const env = { ...process.env, DSH_HOME: home, DSHD_PROFILE_DEFAULT_PATCH: padEnsure.overlayFile };
+    const staged = await stageContractProfile(home, harnessRoot);
+    const env = { ...process.env, DSH_HOME: home, DSHD_PROFILE_DEFAULT_PATCH: staged.padOverlayFile };
     delete env.DSHD_HOME;
     delete env.DSH_HARNESS_ROOT;
-    const problems = [];
-    // Keep this order identical to HarnessController: session-search is
-    // inserted before dsh-im on full starts; the other desktop overlays
-    // remain present on skip starts too.
-    const overlayFiles = [
-      taskControlEnsure.overlayFile,
-      ensure.overlayFile,
-      officeEnsure.overlayFile,
-      usageEnsure.overlayFile,
-      imEnsure.overlayFile,
-      marketEnsure.overlayFile,
-      whaleEnsure.overlayFile,
-      remoteEnsure.overlayFile,
-    ];
-    const fullOverlayFiles = [
-      taskControlEnsure.overlayFile,
-      ensure.overlayFile,
-      officeEnsure.overlayFile,
-      usageEnsure.overlayFile,
-      searchEnsure.overlayFile,
-      imEnsure.overlayFile,
-      marketEnsure.overlayFile,
-      whaleEnsure.overlayFile,
-      remoteEnsure.overlayFile,
-    ];
-    for (const { round, args } of composeContractRounds(binJs, overlayFiles, fullOverlayFiles)) {
-      log(`dump-config ${round} 轮…`);
-      const result = spawn(nodeBin, args, {
-        encoding: 'utf8',
-        env,
-        timeout: DUMP_TIMEOUT_MS,
-        windowsHide: true,
-      });
-      if (result.error) {
-        problems.push(`${round}: 无法运行 dump-config：${result.error.message}`);
-        continue;
-      }
-      if (result.status !== 0) {
-        const stderr = String(result.stderr || '').trim().slice(0, 400);
-        problems.push(`${round}: dump-config 退出码 ${result.status}${stderr ? `：${stderr}` : ''}`);
-        continue;
-      }
-      problems.push(...composeContractProblems(round, result.stdout));
-    }
+    const problems = evaluateComposeRounds(
+      binJs,
+      staged.overlayFiles,
+      staged.fullOverlayFiles,
+      spawn,
+      nodeBin,
+      env,
+      log,
+    );
     if (problems.length > 0) {
       throw new Error(`skip compose 契约失败：${problems.join('；')}`);
     }
@@ -574,6 +660,7 @@ module.exports = {
   MARKET_ID,
   WHALE_ID,
   REMOTE_ID,
+  CLOUD_ID,
   PAD_ID,
   WORKSPACE_DEPS_ID,
   SKILL_OFFICE_ID,

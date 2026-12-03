@@ -1,3 +1,4 @@
+import { ownershipSafeError } from './channel-ownership.mjs';
 import { connectionTestMessage } from './connection-test.mjs';
 import { t } from './i18n.mjs';
 import { publicMessageFailure } from './message-failure.mjs';
@@ -82,7 +83,8 @@ export class TokenBotController {
           await this.#startRuntime(config, token);
           this.#errors.delete(config.botId);
         } catch (error) {
-          this.#errors.set(config.botId, safeError(
+          this.#errors.set(config.botId, ownershipSafeError(
+            error,
             'connection-failed',
             t('{label}连接未就绪，插件会自动重试。', {
               label: this.#descriptor.label,
@@ -159,7 +161,8 @@ export class TokenBotController {
         await this.#startRuntime(config, token);
         this.#errors.delete(botId);
       } catch (error) {
-        this.#errors.set(botId, safeError(
+        this.#errors.set(botId, ownershipSafeError(
+          error,
           'connection-failed',
           t('{label}连接仍未就绪，请稍后重试。', {
             label: this.#descriptor.label,
@@ -189,7 +192,8 @@ export class TokenBotController {
         await this.#startRuntime(savedConfig, token);
         this.#errors.delete(botId);
       } catch (error) {
-        this.#errors.set(botId, safeError(
+        this.#errors.set(botId, ownershipSafeError(
+          error,
           'connection-failed',
           t('{label}连接仍未就绪，请稍后重试。', {
             label: this.#descriptor.label,

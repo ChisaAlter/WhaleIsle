@@ -1,6 +1,7 @@
 /** Workspace-specific adapter for the Gateway-owned snapshot stream lifecycle. */
 
 import type { Context } from '@deepseek-ai/cordis'
+import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client'
 import {
   RemoteSnapshotStream,
   RemoteStreamCarrierError,
@@ -54,6 +55,23 @@ export function apply(ctx: Context): void {
     failed: (error) => { model.handleStreamFailure(error) },
   })
   control.start()
+  const connection = ctx.get('connection') as Partial<Pick<ConnectionHandle, 'generation'>> | undefined
+  const generation = connection?.generation
+  if (generation !== undefined) {
+    let lastGeneration = generation.getSnapshot()
+    ctx.effect(
+      () => generation.subscribe(() => {
+        const next = generation.getSnapshot()
+        if (next === undefined || next === lastGeneration) return
+        const prev = lastGeneration
+        lastGeneration = next
+        if (prev === undefined) return
+        control.restart()
+        control.start()
+      }),
+      'workspace-controller.client.generation',
+    )
+  }
   ctx.effect(
     () => async () => { await control.dispose() },
     'workspace-controller.client.control',

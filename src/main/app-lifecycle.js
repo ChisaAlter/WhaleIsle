@@ -58,9 +58,17 @@ function createAppLifecycle({ state, dsh, harness, quitApp, openLauncher, confir
     hostRunning: () => isDesktopKernelRunning() && dsh.webReady === true && Boolean(dsh.baseUrl),
     confirm: confirmTaskStop,
     shellWork: () => {
+      const work = [];
       const count = Number(state.desktopResources && state.desktopResources.pty && typeof state.desktopResources.pty.count === 'function'
         ? state.desktopResources.pty.count() : 0);
-      return count > 0 ? [{ kind: 'pty', id: 'desktop-pty', count }] : [];
+      if (count > 0) work.push({ kind: 'pty', id: 'desktop-pty', count });
+      if (state.bgDesktop && typeof state.bgDesktop.hasActiveSession === 'function' && state.bgDesktop.hasActiveSession()) {
+        work.push({ kind: 'bg-desktop', id: 'windows-child-session', count: 1 });
+      }
+      const cloudTasks = state.cloudRuntime && typeof state.cloudRuntime.activeShellWork === 'function'
+        ? state.cloudRuntime.activeShellWork()
+        : [];
+      return [...work, ...cloudTasks];
     },
     log: (message) => dsh.log(message, 'app'),
   });
@@ -354,6 +362,7 @@ function createAppLifecycle({ state, dsh, harness, quitApp, openLauncher, confir
             Promise.resolve().then(() => getLive2dPet()?.dispose()),
             Promise.resolve().then(() => state.approvalMonitor?.dispose()),
             Promise.resolve().then(() => state.starPrompt?.dispose()),
+            Promise.resolve().then(() => state.bgDesktop?.dispose?.()),
             Promise.resolve().then(() => stopDesktopInstallControl()),
             Promise.resolve().then(() => taskControlPeer.stop()),
             Promise.resolve().then(() => taskProtection.cleanupAfterQuit()),

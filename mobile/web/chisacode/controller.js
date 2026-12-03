@@ -15,6 +15,8 @@ const DRAFT_KEY_PREFIX = 'dsh-chisacode-drafts:';
  */
 function transportModeLabel(mode) {
   switch (mode) {
+    case 'cloud':
+      return 'Wisle 云端直连 · TLS';
     case 'lan':
       return '局域网直连 · 端到端加密';
     case 'p2p':

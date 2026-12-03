@@ -17,23 +17,38 @@ private fun blocksText(blocks: List<JsonObject>): String = blocks.joinToString("
 private fun images(blocks: List<JsonObject>): List<NativeImage> = blocks.filter { it.string("type") == "image" }
     .map { block ->
         val attachment = block["attachment"].objectValue()
-        NativeImage(attachment.string("mediaType").ifBlank { block.string("mediaType") }, block.string("data"), attachment.string("attachmentId"))
+        NativeImage(
+            mediaType = attachment.string("mediaType").ifBlank { block.string("mediaType") },
+            data = block.string("data"),
+            attachmentId = attachment.string("attachmentId"),
+            attachmentJson = if (attachment.isNotEmpty()) attachment.toString() else "",
+        )
     }
 
 internal suspend fun resolveHistoryImages(
     rows: List<NativeRow>,
     onResolved: (NativeImage) -> Unit = {},
     read: suspend (String) -> JsonObject,
+): List<NativeRow> = resolveHistoryImagesWithRef(rows, onResolved) { image -> read(image.attachmentId) }
+
+internal suspend fun resolveHistoryImagesWithRef(
+    rows: List<NativeRow>,
+    onResolved: (NativeImage) -> Unit = {},
+    read: suspend (NativeImage) -> JsonObject,
 ): List<NativeRow> {
     val resolved = mutableMapOf<String, NativeImage>()
     return rows.map { row -> row.copy(images = row.images.map { image ->
         currentCoroutineContext().ensureActive()
         if (image.data.isNotEmpty() || image.error.isNotEmpty() || image.attachmentId.isBlank()) image else resolved.getOrPut(image.attachmentId) {
             val result = try {
-                val value = read(image.attachmentId)
+                val value = read(image)
                 val attachment = value["attachment"].objectValue()
                 require(attachment.string("attachmentId") == image.attachmentId && value.string("data").isNotBlank()) { "图片附件响应无效" }
-                image.copy(mediaType = attachment.string("mediaType").ifBlank { image.mediaType }, data = value.string("data"))
+                image.copy(
+                    mediaType = attachment.string("mediaType").ifBlank { image.mediaType },
+                    data = value.string("data"),
+                    attachmentJson = if (attachment.isNotEmpty()) attachment.toString() else image.attachmentJson,
+                )
             } catch (failure: Exception) {
                 currentCoroutineContext().ensureActive()
                 if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
@@ -159,7 +174,12 @@ internal fun foldNativeHistory(entries: List<JsonObject>): List<NativeRow> {
                             streaming = item.string("status") == "running",
                         )
                     } else extractWhaleUiFromMeta(itemId, item)
-                    rows += NativeRow(itemId, "meta", "交互组件「${item.string("title")}」需要在电脑端查看", false, whaleUi = whaleUi)
+                    val rowText = if (whaleUi != null) {
+                        whaleUi.title.ifBlank { item.string("title").ifBlank { "交互组件" } }
+                    } else {
+                        "交互组件「${item.string("title")}」需要在电脑端查看"
+                    }
+                    rows += NativeRow(itemId, "meta", rowText, false, whaleUi = whaleUi)
                 }
                 else -> rows += NativeRow(itemId, "meta", "暂不支持的消息类型：$type", false)
             }
@@ -168,10 +188,25 @@ internal fun foldNativeHistory(entries: List<JsonObject>): List<NativeRow> {
         when (event.string("type")) {
             "turn/start", "turn/started" -> { flush(); running = true }
             "step/start", "step/end" -> flush()
-            "user/message" -> if (data["source"].objectValue().string("kind") == "user") {
-                flush()
-                val content = data.objects("content")
-                rows += NativeRow(id, "user", blocksText(content), false, images(content))
+            "user/message" -> {
+                val source = data["source"].objectValue()
+                val sourceKind = source.string("kind")
+                if (sourceKind in setOf("", "user", "agent-message")) {
+                    flush()
+                    val content = data.objects("content")
+                    val textBody = blocksText(content)
+                    if (sourceKind == "agent-message") {
+                        val sender = source.string("senderName")
+                            .ifBlank { source.string("fromName") }
+                            .ifBlank { source.string("senderSessionId") }
+                            .ifBlank { source.string("from") }
+                            .ifBlank { "协作智能体" }
+                        val display = if (textBody.isBlank()) "来自 $sender 的消息" else "来自 $sender：$textBody"
+                        rows += NativeRow(id, "agent", display, false, images(content))
+                    } else {
+                        rows += NativeRow(id, "user", textBody, false, images(content))
+                    }
+                }
             }
             "assistant/chunk" -> {
                 if (partial.isEmpty()) partialSeq = seq

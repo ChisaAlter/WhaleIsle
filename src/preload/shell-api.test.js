@@ -767,3 +767,104 @@ test('starPrompt API is exposed only on the harness surface and routes to expect
     assert.equal(other.onStarPromptChanged, undefined);
   }
 });
+
+test('window.shell.cloud exposes all frozen cloud API methods only on the harness surface', async () => {
+  const invokes = [];
+  const subscriptions = [];
+  const renderer = {
+    invoke: async (channel, ...args) => {
+      invokes.push([channel, ...args]);
+      return { channel };
+    },
+    send: () => {},
+    on: (channel, listener) => {
+      subscriptions.push([channel, listener]);
+    },
+    removeListener: () => {},
+  };
+
+  const harness = buildShellApi('harness', renderer);
+  assert.equal(typeof harness.cloud, 'object');
+  const expected = [
+    ['getState', 'shell:cloud-get-state', []],
+    ['setServer', 'shell:cloud-set-server', [{ mode: 'official' }]],
+    ['signInOAuth', 'shell:cloud-sign-in-oauth', [{ spaceId: 'sp1' }]],
+    ['signInPassword', 'shell:cloud-sign-in-password', [{ email: 'a@b.c', password: 'pw' }]],
+    ['signOut', 'shell:cloud-sign-out', []],
+    ['confirmForeignDevice', 'shell:cloud-confirm-foreign-device', [{ spaceId: 'sp1', action: 'replace' }]],
+    ['listDevices', 'shell:cloud-list-devices', [{ spaceId: 'sp1' }]],
+    ['revokeDevice', 'shell:cloud-revoke-device', [{ deviceId: 'dev1' }]],
+    ['setTrustMode', 'shell:cloud-set-trust-mode', [{ mode: 'observe' }]],
+    ['grantStanding', 'shell:cloud-grant-standing', [{ scope: 'run', ttlDays: 7 }]],
+    ['revokeStanding', 'shell:cloud-revoke-standing', [{ grantId: 'g1' }]],
+    ['listSyncedCredentials', 'shell:cloud-credential-sync-list', [{ spaceId: 'sp1' }]],
+    ['setCredentialSync', 'shell:cloud-credential-sync-set', [{ provider: 'anthropic', scope: 'personal', enabled: false }]],
+    ['setModelRouting', 'shell:cloud-credential-routing-set', [{ policy: { blockServerFallback: true } }]],
+    ['handoffToLocal', 'shell:cloud-handoff-to-local', [{ spaceId: 's', sessionId: 'c', snapshotId: 'h', targetRepoPath: 'r' }]],
+    ['handoffToCloud', 'shell:cloud-handoff-to-cloud', [{ spaceId: 's', sessionId: 'c', sourceRepoPath: 'r' }]],
+    ['listAuthProviders', 'shell:cloud-auth-providers', [{ serverOrigin: 'https://cloud.example' }]],
+    ['signInExternalOAuth', 'shell:cloud-sign-in-external', [{ provider: 'github', serverOrigin: 'https://cloud.example' }]],
+    ['getBillingSummary', 'shell:cloud-billing-summary', [{ spaceId: 'sp1' }]],
+    ['exportSessionToCloud', 'shell:cloud-session-export', [{ sessionId: 'ses1', spaceId: 'sp1' }]],
+    ['importSessionFromCloud', 'shell:cloud-session-import', [{ sessionId: 'ses1', spaceId: 'sp1' }]],
+  ];
+  for (const [method, channel, args] of expected) {
+    assert.equal(typeof harness.cloud[method], 'function');
+    const res = await harness.cloud[method](...args);
+    assert.deepEqual(res, { channel });
+  }
+  assert.deepEqual(invokes, expected.map(([, channel, args]) => [channel, ...args]));
+
+  const unsub = harness.cloud.onStateChanged(() => {});
+  assert.equal(typeof unsub, 'function');
+  assert.equal(subscriptions.length, 1);
+  assert.equal(subscriptions[0][0], 'shell:cloud-state-changed');
+  unsub();
+
+  for (const role of ['boot', 'launcher', 'pet', 'pet-live2d']) {
+    const other = buildShellApi(role, renderer);
+    assert.equal(other.cloud, undefined);
+  }
+});
+
+test('bgDesktop API is exposed only on the harness surface and routes to expected channels', async () => {
+  const invokes = [];
+  const subscriptions = [];
+  const snapshot = { supported: true, phase: 'idle' };
+  const renderer = {
+    invoke: async (channel, ...args) => {
+      invokes.push([channel, ...args]);
+      return snapshot;
+    },
+    send: () => {},
+    on: (channel, listener) => {
+      subscriptions.push([channel, listener]);
+    },
+    removeListener: () => {},
+  };
+
+  const harness = buildShellApi('harness', renderer);
+  assert.equal(typeof harness.bgDesktop?.status, 'function');
+  assert.equal(typeof harness.bgDesktop?.openPanel, 'function');
+  assert.equal(typeof harness.bgDesktop?.command, 'function');
+  assert.equal(typeof harness.bgDesktop?.onState, 'function');
+
+  assert.deepEqual(await harness.bgDesktop.status(), snapshot);
+  assert.deepEqual(await harness.bgDesktop.openPanel(), snapshot);
+  assert.deepEqual(await harness.bgDesktop.command({ action: 'precheck' }), snapshot);
+  assert.deepEqual(invokes, [
+    ['shell:bg-desktop-status'],
+    ['shell:bg-desktop-open-panel'],
+    ['shell:bg-desktop-command', { action: 'precheck' }],
+  ]);
+
+  const unsub = harness.bgDesktop.onState(() => {});
+  assert.equal(subscriptions.length, 1);
+  assert.equal(subscriptions[0][0], 'shell:bg-desktop-state');
+  unsub();
+
+  for (const role of ['boot', 'launcher', 'pet', 'pet-live2d']) {
+    const other = buildShellApi(role, renderer);
+    assert.equal(other.bgDesktop, undefined);
+  }
+});

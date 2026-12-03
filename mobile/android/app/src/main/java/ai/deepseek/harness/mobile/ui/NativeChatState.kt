@@ -1,7 +1,8 @@
 package ai.deepseek.harness.mobile.ui
 
+import androidx.compose.runtime.Immutable
 
-
+@Immutable
 internal data class NativeSession(
     val id: String,
     val title: String,
@@ -13,8 +14,18 @@ internal data class NativeSession(
     val archived: Boolean = false,
     val origin: String = "",
     val parentSessionId: String = "",
+    val presentationOwner: String = "",
+    val subagentMode: String = "",
 )
 
+@Immutable
+internal data class NativeAgentPreset(
+    val id: String,
+    val name: String,
+    val description: String = "",
+)
+
+@Immutable
 internal data class NativeRow(
     val id: String,
     val role: String,
@@ -32,9 +43,23 @@ internal data class NativeRow(
 
 internal typealias NativeChatRow = NativeRow
 
-internal data class NativeImage(val mediaType: String, val data: String, val attachmentId: String = "", val error: String = "")
-internal data class NativeWorkspace(val id: String, val title: String, val path: String)
+@Immutable
+internal data class NativeImage(
+    val mediaType: String,
+    val data: String,
+    val attachmentId: String = "",
+    val error: String = "",
+    val attachmentJson: String = "",
+)
 
+@Immutable
+internal data class NativeWorkspace(
+    val id: String,
+    val title: String,
+    val path: String,
+)
+
+@Immutable
 internal data class NativeSessionGroup(
     val id: String,
     val title: String,
@@ -42,34 +67,65 @@ internal data class NativeSessionGroup(
     val sessions: List<NativeSession>,
 )
 
-/** Preserve catalog order and every non-archived session, including legacy ungrouped rows. */
+/** Preserve catalog order and every non-archived session, including legacy ungrouped and managed rows. */
 internal fun nativeSessionGroups(workspaces: List<NativeWorkspace>, sessions: List<NativeSession>): List<NativeSessionGroup> {
     val active = sessions.filterNot { it.archived }
     val byId = active.associateBy { it.id }
     fun root(row: NativeSession): NativeSession {
         var current = row
         val visited = mutableSetOf<String>()
-        while (current.origin == "subagent" && current.parentSessionId.isNotBlank() && visited.add(current.id)) current = byId[current.parentSessionId] ?: break
+        while (current.origin == "subagent" && current.parentSessionId.isNotBlank() && visited.add(current.id)) {
+            current = byId[current.parentSessionId] ?: break
+        }
         return current
     }
-    val visible = active.map { row -> if (row.origin != "subagent") row else root(row).let { parent -> row.copy(workspaceId = parent.workspaceId, workspace = parent.workspace, cwd = parent.cwd) } }
+    val visible = active.map { row ->
+        if (row.origin != "subagent") row
+        else root(row).let { parent -> row.copy(workspaceId = parent.workspaceId, workspace = parent.workspace, cwd = parent.cwd) }
+    }
     val knownIds = workspaces.map { it.id }.toSet()
-    val groups = workspaces.map { workspace ->
-        NativeSessionGroup("workspace:${workspace.id}", workspace.title.ifBlank {
-            workspace.path.trimEnd('/', '\\').substringAfterLast('/').substringAfterLast('\\').ifBlank { workspace.path }
-        }, workspace, visible.filter { it.workspaceId == workspace.id })
+    val groups = workspaces.mapNotNull { workspace ->
+        val rows = visible.filter { it.workspaceId == workspace.id }
+        if (rows.none { it.origin != "subagent" }) return@mapNotNull null
+        NativeSessionGroup(
+            "workspace:${workspace.id}",
+            workspace.title.ifBlank {
+                workspace.path.trimEnd('/', '\\').substringAfterLast('/').substringAfterLast('\\').ifBlank { workspace.path }
+            },
+            workspace,
+            rows,
+        )
     }
     val remaining = visible.filter { it.workspaceId !in knownIds }
-    return groups + remaining.groupBy { it.workspaceId.ifBlank { it.cwd } }.map { (key, rows) ->
+    return groups + remaining.groupBy { row ->
+        row.workspaceId.ifBlank {
+            when {
+                row.presentationOwner.startsWith("dsh-whale:") -> "managed:dsh-whale"
+                row.presentationOwner.startsWith("dsh-bots:") -> "managed:dsh-bots"
+                else -> row.cwd
+            }
+        }
+    }.mapNotNull { (key, rows) ->
+        if (rows.none { it.origin != "subagent" }) return@mapNotNull null
         val first = rows.first()
-        NativeSessionGroup("other:$key", first.workspace.ifBlank {
-            first.cwd.trimEnd('/', '\\').substringAfterLast('/').substringAfterLast('\\').ifBlank { "无工作目录" }
-        }, null, rows)
+        NativeSessionGroup(
+            "other:$key",
+            first.workspace.ifBlank {
+                first.cwd.trimEnd('/', '\\').substringAfterLast('/').substringAfterLast('\\').ifBlank { "无工作目录" }
+            },
+            null,
+            rows,
+        )
     }
 }
 
+@Immutable
 internal data class NativeApprovalAction(val id: String, val label: String)
+
+@Immutable
 internal data class NativeModelEffort(val id: String, val label: String)
+
+@Immutable
 internal data class NativeModelOption(
     val provider: String,
     val id: String,
@@ -80,9 +136,21 @@ internal data class NativeModelOption(
     val description: String = "",
     val contextWindow: Long? = null,
     val maxTokens: Long? = null,
+    val configured: Boolean = true,
+    val defaultEffort: String = "",
 )
-internal data class NativePermissionOption(val id: String, val label: String)
+
+@Immutable
+internal data class NativePermissionOption(
+    val id: String,
+    val label: String,
+    val description: String = "",
+)
+
+@Immutable
 internal data class NativeSlashCommand(val name: String, val description: String, val hint: String)
+
+@Immutable
 internal data class NativeApproval(
     val id: String,
     val title: String,
@@ -94,6 +162,7 @@ internal data class NativeApproval(
 )
 
 /** Kotlin-owned UI state. Device secrets live only in the encrypted credential store. */
+@Immutable
 internal data class NativeChatState(
     val seq: Long = 0,
     val epoch: String = "",
@@ -130,4 +199,8 @@ internal data class NativeChatState(
     val draft: String = "",
     val attachments: List<NativeImage> = emptyList(),
     val busy: Boolean = false,
+    val isSubagentView: Boolean = false,
+    val parentSessionId: String = "",
+    val gitBranchSummary: String = "",
+    val gitChangeCount: Int = 0,
 )

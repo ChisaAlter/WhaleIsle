@@ -27,7 +27,7 @@ const INSTALL_TIMEOUT_MS = CONFIRM_TOOL_TIMEOUT_MS;
 // behavior or built-in capability — a patch touching any of them confirms on
 // the desktop first. Ordinary appearance/policy keys stay local.
 export const SENSITIVE_CONFIG_KEYS = new Set([
-  'githubToken', 'remoteWorkspaceEnabled', 'dshImEnabled', 'acpAgentsEnabled', 'openAtLogin', 'autoStartDesktop',
+  'githubToken', 'remoteWorkspaceEnabled', 'dshImEnabled', 'acpAgentsEnabled', 'backgroundDesktopEnabled', 'openAtLogin', 'autoStartDesktop',
   'openDevTools', 'downloadRoute', 'projectEnabled', 'whaleAssistantEnabled',
 ]);
 

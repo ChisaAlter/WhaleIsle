@@ -34,14 +34,15 @@ let muxUnsub = null;
 const LEGACY_HOST_RPC_MSG = '当前为 dshd 配对会话，旧 Host RPC 已退役';
 
 export function assertNotLegacyHostRpc() {
-  if (state.transport === 'chisacode') {
+  if (state.transport === 'chisacode' || state.transport === 'cloud') {
     throw new Error(LEGACY_HOST_RPC_MSG);
   }
 }
 
 export async function call(method, payload = {}) {
-  if (state.transport === 'chisacode' && state.chisacode?.client) {
-    const value = await hostCall(state.chisacode.client, method, payload);
+  const client = state.transport === 'cloud' ? state.cloud?.client : state.chisacode?.client;
+  if ((state.transport === 'chisacode' || state.transport === 'cloud') && client) {
+    const value = await hostCall(client, method, payload);
     return { ok: true, value };
   }
   assertNotLegacyHostRpc();
@@ -64,33 +65,73 @@ export function stopMux() {
   muxUnsub = null;
 }
 
+/**
+ * @param {any[]} liveRows
+ * @param {any} sessions
+ * @param {string[]} archivedSessionIds
+ * @returns {any[]}
+ */
+function mergeCloudLiveRows(liveRows, sessions, archivedSessionIds) {
+  const seen = new Set(liveRows.map((/** @type {any} */ row) => row.sessionId));
+  const archived = new Set(archivedSessionIds || []);
+  const rawItems = Array.isArray(sessions?.items) ? sessions.items : (Array.isArray(sessions) ? sessions : []);
+  for (const item of rawItems) {
+    if (!item?.sessionId || seen.has(item.sessionId) || archived.has(item.sessionId) || item.origin === 'dshbot') continue;
+    liveRows.push({
+      sessionId: item.sessionId,
+      cwd: typeof item.cwd === 'string' ? item.cwd : '',
+      running: item.running === true,
+      parentSessionId: typeof item.parentSessionId === 'string' ? item.parentSessionId : '',
+      origin: typeof item.origin === 'string' ? item.origin : '',
+      presentationOwner: '',
+      workspaceId: typeof item.workspaceId === 'string' ? item.workspaceId : '',
+      workspaceTitle: '',
+      workspacePath: '',
+      projections: item.projections && typeof item.projections === 'object'
+        ? item.projections
+        : { values: { ...(item.title ? { title: item.title } : {}) } },
+      archived: false,
+      blank: false,
+    });
+  }
+  return liveRows;
+}
+
 export function applyHostCatalog({ sessions, workspaces }) {
-  state.catalogSessions = sessions;
-  state.workspaces = workspaces && typeof workspaces === 'object'
-    ? workspaces
+  const normalizedWs = workspaces && typeof workspaces === 'object'
+    ? {
+      items: Array.isArray(workspaces.items) ? workspaces.items : [],
+      archivedSessionIds: Array.isArray(workspaces.archivedSessionIds) ? workspaces.archivedSessionIds : [],
+      ...(typeof workspaces.scratchCwd === 'string' ? { scratchCwd: workspaces.scratchCwd } : {}),
+    }
     : { items: [], archivedSessionIds: [] };
+  state.catalogSessions = sessions;
+  state.workspaces = normalizedWs;
   state.heldSession = heldSessionRow({
     sessions,
     workspaces: state.workspaces,
     sessionId: state.sessionId,
   });
   state.archivedRows = archivedSessionRows({ sessions, workspaces: state.workspaces });
+  const liveRows = liveSessionRows({ sessions, workspaces: state.workspaces });
   state.sessions = withHeldLiveRow(
-    liveSessionRows({ sessions, workspaces: state.workspaces }),
+    state.transport === 'cloud' ? mergeCloudLiveRows(liveRows, sessions, normalizedWs.archivedSessionIds) : liveRows,
     state.heldSession,
   );
   state.sessionsError = '';
 }
 
 export async function refreshHostCatalog() {
-  const paired = state.chisacode;
+  const paired = state.transport === 'cloud' ? state.cloud : state.chisacode;
   const client = paired?.client;
   if (!client) throw new Error('桌面端未启动');
   const [sessions, workspaces] = await Promise.all([
     hostCall(client, 'session.list', {}),
     hostCall(client, 'workspace.list', {}),
   ]);
-  if (state.chisacode === paired) applyHostCatalog({ sessions, workspaces });
+  if ((state.transport === 'cloud' ? state.cloud : state.chisacode) === paired) {
+    applyHostCatalog({ sessions, workspaces });
+  }
 }
 
 /**
@@ -181,7 +222,7 @@ function applySessionValues(values) {
 }
 
 const scheduleCatalogRefresh = createCatalogRefreshScheduler(async () => {
-  if (!state.chisacode?.client) return;
+  if (!state.chisacode?.client && !state.cloud?.client) return;
   await refreshHostCatalog();
   renderSessions();
   renderHeader();
@@ -200,7 +241,7 @@ if (muxDebug) {
   window.__dshdMux = [];
   // Read-only diagnostics for QA drivers (same opt-in flag): raw host RPC and state snapshot.
   window.__dshdDebug = {
-    hostCall: (method, payload) => hostCall(state.chisacode?.client, method, payload),
+    hostCall: (method, payload) => hostCall(state.chisacode?.client || state.cloud?.client, method, payload),
     workspaces: () => JSON.parse(JSON.stringify(state.workspaces || null)),
     sessions: () => state.sessions.map((row) => ({ sessionId: row.sessionId, workspaceId: row.workspaceId, title: sessionTitle(row) })),
     // Timeline preview for layout QA: paint an event log without a host.
@@ -362,13 +403,13 @@ function handleMuxFrame(frame) {
 export function startLiveFollow() {
   stopHistoryPoll();
   stopMux();
-  const client = state.chisacode?.client;
+  const client = state.chisacode?.client || state.cloud?.client;
   if (!client) return;
   if (typeof client.subscribeHostMux === 'function') {
     muxUnsub = client.subscribeHostMux((frame) => handleMuxFrame(frame));
   }
   historyPollTimer = setInterval(() => {
-    if (!state.sessionId || !state.chisacode?.client) return;
+    if (!state.sessionId || (!state.chisacode?.client && !state.cloud?.client)) return;
     // A hidden tab does not need streaming ticks; visibility resumes them.
     if (document.visibilityState === 'hidden') return;
     const row = currentRow();
@@ -387,7 +428,7 @@ let historyPullInflight = null;
 
 export function pullCurrentHistory() {
   const sessionId = state.sessionId;
-  const client = state.chisacode?.client;
+  const client = state.chisacode?.client || state.cloud?.client;
   if (!sessionId || !client) return Promise.resolve();
   if (historyPullInflight) return historyPullInflight;
   const fetchPage = (extra) => hostCall(client, 'session.history', historyRequest(sessionId, extra));
@@ -432,10 +473,11 @@ export function renderBlankHero() {
 }
 
 export async function loadSessionModels() {
-  if (!state.sessionId || !state.chisacode?.client) return;
+  const client = state.chisacode?.client || state.cloud?.client;
+  if (!state.sessionId || !client) return;
   const owner = sessionOwner(state);
   try {
-    const catalog = await hostCall(state.chisacode.client, 'session.models', {
+    const catalog = await hostCall(client, 'session.models', {
       sessionId: state.sessionId,
     });
     if (!owner.owns()) return;

@@ -7,6 +7,7 @@ import {
 } from '@whiskeysockets/baileys';
 
 import { splitMessageText } from '../shared/editable-message-stream.mjs';
+import { guardRuntimeStart } from '../shared/channel-ownership.mjs';
 import { getActiveBotOutboundBridge } from '../shared/bot-outbound-bridge.mjs';
 import { t } from '../shared/i18n.mjs';
 import { ImagePromptError } from '../shared/image-prompt.mjs';
@@ -545,6 +546,10 @@ export class WhatsappRuntime {
   #allowedPrivateNumbers;
   #createSession;
   #outboundBridge;
+  #ownership;
+  #ownershipStore;
+  #runtimeMode;
+  #instanceId;
   #unregisterOutboundSender = null;
   #status = createWhatsappRuntimeStatus();
   #abortController = null;
@@ -559,6 +564,10 @@ export class WhatsappRuntime {
     harness,
     state,
     outboundBridge,
+    ownership,
+    ownershipStore,
+    runtimeMode = 'local',
+    instanceId = null,
     logger = console,
     replyTimeoutMs = 600_000,
     connectTimeoutMs = 30_000,
@@ -573,6 +582,10 @@ export class WhatsappRuntime {
     this.#harness = harness;
     this.#state = state;
     this.#outboundBridge = outboundBridge === undefined ? getActiveBotOutboundBridge() : outboundBridge;
+    this.#ownership = ownership;
+    this.#ownershipStore = ownershipStore ?? null;
+    this.#runtimeMode = runtimeMode;
+    this.#instanceId = instanceId;
     this.#logger = logger;
     this.#replyTimeoutMs = replyTimeoutMs;
     this.#connectTimeoutMs = connectTimeoutMs;
@@ -611,6 +624,18 @@ export class WhatsappRuntime {
     this.#status.startedAt = new Date().toISOString();
     this.#status.connectionState = 'connecting';
     this.#status.lastError = null;
+    await guardRuntimeStart({
+      channel: 'whatsapp',
+      botId: this.#config.botId,
+      config: this.#config,
+      authDir: this.#authDir,
+      ownership: this.#ownership,
+      ownershipStore: this.#ownershipStore,
+      runtimeMode: this.#runtimeMode,
+      instanceId: this.#instanceId,
+      status: this.#status,
+      connectionStateKey: 'connectionState',
+    });
     await this.#harness.ensureRunning();
     this.#status.harnessReachable = true;
     const controller = new AbortController();

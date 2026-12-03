@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { ownershipSafeError } from '../shared/channel-ownership.mjs';
 import { connectionTestMessage } from '../shared/connection-test.mjs';
 import { t } from '../shared/i18n.mjs';
 import { publicMessageFailure } from '../shared/message-failure.mjs';
@@ -82,12 +83,9 @@ export class WhatsappController {
           await this.#startRuntime(config);
           this.#errors.delete(config.botId);
         } catch (error) {
-          this.#errors.set(config.botId, safeError(
-            error?.code === 'relink-required' ? 'relink-required' : 'connection-failed',
-            error?.code === 'relink-required'
-              ? t('WhatsApp 关联设备已失效，请移除后重新扫码。')
-              : t('WhatsApp 连接未就绪，插件会自动重试。'),
-          ));
+          this.#errors.set(config.botId, error?.code === 'relink-required'
+            ? safeError('relink-required', t('WhatsApp 关联设备已失效，请移除后重新扫码。'))
+            : ownershipSafeError(error, 'connection-failed', t('WhatsApp 连接未就绪，插件会自动重试。')));
           this.#logger.warn?.(`[dsh-im:whatsapp] bot ${config.botId} failed to initialize`);
         } finally {
           this.#touch();
@@ -191,12 +189,9 @@ export class WhatsappController {
         await this.#startRuntime(config);
         this.#errors.delete(botId);
       } catch (error) {
-        this.#errors.set(botId, safeError(
-          error?.code === 'relink-required' ? 'relink-required' : 'connection-failed',
-          error?.code === 'relink-required'
-            ? t('WhatsApp 关联设备已失效，请移除后重新扫码。')
-            : t('WhatsApp 连接仍未就绪，请稍后重试。'),
-        ));
+        this.#errors.set(botId, error?.code === 'relink-required'
+          ? safeError('relink-required', t('WhatsApp 关联设备已失效，请移除后重新扫码。'))
+          : ownershipSafeError(error, 'connection-failed', t('WhatsApp 连接仍未就绪，请稍后重试。')));
         throw error;
       } finally {
         this.#touch();

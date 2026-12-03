@@ -111,7 +111,7 @@ export function showBanner(message) {
 }
 
 export function renderConnBanner() {
-  const visible = state.transport === 'chisacode' && state.connected && state.connPhase !== 'online';
+  const visible = (state.transport === 'chisacode' || state.transport === 'cloud') && state.connected && state.connPhase !== 'online';
   connBanner.classList.toggle('hidden', !visible);
   if (visible) {
     connBanner.dataset.phase = state.connPhase;
@@ -132,10 +132,11 @@ export function renderConnBanner() {
 }
 
 export function composerOffline() {
-  return state.transport === 'chisacode' && state.connPhase !== 'online';
+  return (state.transport === 'chisacode' || state.transport === 'cloud') && state.connPhase !== 'online';
 }
 
 export function connectionLabel() {
+  if (state.transport === 'cloud') return transportModeLabel('cloud');
   return state.transport === 'chisacode'
     ? transportModeLabel(state.transportMode)
     : channelLabel(origin);

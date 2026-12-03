@@ -36,6 +36,8 @@ export interface ProviderOAuthControlProps {
   hasApiKeyConflict?: boolean
   /** Disable actions while the parent card is read-only or submitting. */
   disabled?: boolean
+  /** Optional provider-card extension content rendered inside the card footer area. */
+  extras?: ReactNode
   /** Host operations for streaming auth, prompt replies, record deletion, and URL opening. */
   operations: ModelsOperations
   /** Section copy accessor. */
@@ -59,7 +61,10 @@ interface ActivePrompt {
  * @returns the OAuth sign-in or connected control, or null when no method is offered.
  */
 export function ProviderOAuthControl(props: ProviderOAuthControlProps): ReactNode {
-  const { provider, title, oauthKey, oauthFlow, oauthCredential, hasApiKeyConflict = false, disabled = false, operations, t } = props
+  const {
+    provider, title, oauthKey, oauthFlow, oauthCredential, hasApiKeyConflict = false, disabled = false, extras,
+    operations, t,
+  } = props
   const oauthMethod = oauthFlow.methods.find(method => method.id === 'oauth') ?? oauthFlow.methods[0]
   const [running, setRunning] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
@@ -274,6 +279,7 @@ export function ProviderOAuthControl(props: ProviderOAuthControlProps): ReactNod
           ? <p className={styles['notice']}>{t(isOpenAi ? 'oauthApiKeyPrecedence' : 'oauthApiKeyPrecedenceGeneric')}</p>
           : null}
         {error !== undefined ? <p className={styles['error']}>{error}</p> : null}
+        {extras}
       </div>
     )
   }
@@ -385,6 +391,7 @@ export function ProviderOAuthControl(props: ProviderOAuthControlProps): ReactNod
           </>
         )}
       {error !== undefined ? <p className={styles['error']}>{error}</p> : null}
+      {extras}
     </div>
   )
 }

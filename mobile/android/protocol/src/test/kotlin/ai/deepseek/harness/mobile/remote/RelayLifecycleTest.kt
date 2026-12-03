@@ -4,6 +4,7 @@ import ai.deepseek.harness.mobile.pair.Offer
 import ai.deepseek.harness.mobile.pair.RelayOffer
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.WebSocket
 import okio.ByteString
@@ -38,6 +39,24 @@ class RelayLifecycleTest {
             assertSame(failure, withTimeout(1_000) { relay.awaitDisconnect() })
             assertEquals("relay transport lost", relay.status.value)
         } finally { relay.close() }
+    }
+    @Test fun sharedHttpClientIsNotShutDownWhenOwnsHttpClientIsFalse() {
+        val sharedHttp = OkHttpClient.Builder().build()
+        val key = Base64.getEncoder().encodeToString(ByteArray(32) { (it + 2).toByte() })
+        val relay = RelayClient(
+            offer = Offer(2, "test-shared", key, RelayOffer("127.0.0.1:1", false), null),
+            saved = SavedComputer("test-shared", "device", "secret", key, "127.0.0.1:1", false),
+            deviceName = "test phone",
+            persist = {},
+            onMux = {},
+            onComputerName = {},
+            http = sharedHttp,
+            ownsHttpClient = false,
+        )
+        relay.close()
+        assertFalse(sharedHttp.dispatcher.executorService.isShutdown)
+        sharedHttp.dispatcher.executorService.shutdown()
+        sharedHttp.connectionPool.evictAll()
     }
     private class FakeSocket : WebSocket {
         var closeCode = 0

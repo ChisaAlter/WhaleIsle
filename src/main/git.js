@@ -19,7 +19,6 @@ const {
   safeRefName,
   COMMIT_TIMEOUT_MS,
   PREPARED_COMMIT_PATCH_MAX_OUTPUT_BYTES,
-  RANGE_DIFF_PATCH_MAX_OUTPUT_BYTES,
   setWorkspaceAuthority,
   gitChildEnv,
   sanitizeProgressText,
@@ -55,6 +54,8 @@ const {
   parseGhPullRequestRow,
   setLookupOpenPullRequest,
   resetLastKnownPrCache,
+  collectRangeContext,
+  readRangeContext,
 } = require('./git-pullrequest');
 const { fetchForStatus, resetFetchCooldowns } = require('./git-fetch');
 const {
@@ -856,57 +857,27 @@ async function resolvePreferredHeadSelector(cwd, refName, targetRepository) {
   return ctx.preferredHeadSelector;
 }
 
-async function collectRangeContext(cwd, range) {
-  const [commitSummary, diffSummary, diffPatch] = await Promise.all([
-    runGit(cwd, ['log', '--oneline', range]),
-    runGit(cwd, ['diff', '--stat', range]),
-    runGit(cwd, ['diff', '--no-ext-diff', '--patch', '--minimal', range], {
-      maxBytes: RANGE_DIFF_PATCH_MAX_OUTPUT_BYTES,
-    }),
-  ]);
-  return {
-    commitSummary: commitSummary.stdout.trim(),
-    diffSummary: diffSummary.stdout.trim(),
-    diffPatch: withTruncationMarker(diffPatch.stdout, diffPatch.truncated),
-  };
-}
-
-async function rangeHasCommits(cwd, range) {
-  const listed = await runGit(cwd, ['rev-list', '--count', range]);
-  if (listed.code !== 0) return false;
-  const count = Number(listed.stdout.trim());
-  return Number.isFinite(count) && count > 0;
-}
-
-async function readRangeContext(cwd) {
-  const remote = await resolvePrimaryRemoteName(cwd);
-  const candidates = [];
-  if (remote) {
-    const symbolic = await runGit(cwd, ['rev-parse', '--verify', '--quiet', `${remote}/HEAD`]);
-    if (symbolic.code === 0) candidates.push(`${remote}/HEAD`);
-    const defaultRef = await defaultRefName(cwd, true);
-    if (defaultRef) candidates.push(`${remote}/${defaultRef}`);
-  }
-  const localDefault = await defaultRefName(cwd, false);
-  if (localDefault) candidates.push(localDefault);
-
-  for (const base of candidates) {
-    const range = `${base}..HEAD`;
-    if (await rangeHasCommits(cwd, range)) {
-      return { ...(await collectRangeContext(cwd, range)), baseRef: base };
-    }
-  }
-
-  const counted = await runGit(cwd, ['rev-list', '--count', 'HEAD']);
-  const total = Number(counted.stdout.trim());
-  const depth = Number.isFinite(total) && total > 1 ? Math.min(20, total - 1) : 0;
-  if (depth > 0) {
-    return { ...(await collectRangeContext(cwd, `HEAD~${depth}..HEAD`)), baseRef: `HEAD~${depth}` };
-  }
-  return { ...(await collectRangeContext(cwd, 'HEAD')), baseRef: 'HEAD' };
+/** @param {string} cwd */
+async function gitGenerateChangeRequestDraft(cwd) {
+  const root = asCwd(cwd);
+  if (!root) return fail('Git status is unavailable.');
+  const status = await gitStatus(cwd);
+  if (!status?.isRepo) return fail('Not inside a Git repository.');
+  const range = await readRangeContext(root);
+  const generated = await generatePrContent({
+    ...range,
+    fallbackTitle: status.refName || 'Change',
+    changeRequestTemplate: await readPrTemplate(root, range.baseRef || 'HEAD'),
+  });
+  if (generated.error) return fail(generated.error);
+  return ok({
+    title: generated.title,
+    body: generated.body,
+  });
 }
 
 async function gitCreateChangeRequest(cwd, input, onProgress) {
+  if (input?.generateOnly) return gitGenerateChangeRequestDraft(cwd);
   const emit = typeof onProgress === 'function' ? onProgress : () => {};
   const root = asCwd(cwd);
   if (!root) return fail('Git status is unavailable.');
@@ -1395,7 +1366,7 @@ async function gitCheckLargeFiles(cwd) {
 
 module.exports = {
   gitStatus, gitFetchForStatus, gitReadPullRequest, gitInit, gitDiff, gitCommit,
-  gitPush, gitPull, gitCreateChangeRequest, gitPublishRepository, openWorkspacePath,
+  gitPush, gitPull, gitGenerateChangeRequestDraft, gitCreateChangeRequest, gitPublishRepository, openWorkspacePath,
   gitStage, gitStagePatch, gitUnstage, gitUnstagePatch, gitDiscard,
   gitStatusEntries, gitBranchList, gitSwitchBranch, gitCreateBranch, gitCheckLargeFiles,
   summarizeCommitMessage, sanitizeFeatureBranchName, uniqueFeatureBranchName,

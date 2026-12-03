@@ -122,7 +122,7 @@ function sessionRowNode(row, { subagentCount = 0 } = {}) {
     openSession(row.sessionId).catch((error) => showBanner(error.message));
   });
   wrap.append(button);
-  if (state.transport === 'chisacode') {
+  if (state.transport === 'chisacode' || state.transport === 'cloud') {
     const more = document.createElement('button');
     more.type = 'button';
     more.className = 'session-more';
@@ -296,7 +296,7 @@ export function renderSessions() {
     nodes.push(cardOfRows(collectRows(rows)));
   }
   if (!query) appendSessionsError(nodes, state.catalogBusy === true);
-  if (state.transport === 'chisacode' && !query) {
+  if ((state.transport === 'chisacode' || state.transport === 'cloud') && !query) {
     nodes.push(drawerFootButton(
       state.sessionView === 'grouped' ? '一个列表' : '按工作区分组',
       {
@@ -350,7 +350,7 @@ export function renderDrawer(visibleRows) {
     nodes.push(descNode('还没有会话，选择工作区或开始新会话。', 'row-desc drawer-empty'));
   }
   appendSessionsError(nodes, busy);
-  if (state.transport === 'chisacode') {
+  if (state.transport === 'chisacode' || state.transport === 'cloud') {
     nodes.push(drawerFootButton('已归档会话', { onClick: () => openHistorySheet() }));
   }
   const scroll = drawerDirectory.scrollTop;
@@ -364,7 +364,7 @@ export function renderDrawer(visibleRows) {
 }
 
 async function runSessionSearch(query) {
-  const paired = state.chisacode;
+  const paired = state.chisacode || state.cloud;
   if (!paired || !query) {
     state.searchHits = null;
     state.searchHasMore = false;
@@ -376,7 +376,7 @@ async function runSessionSearch(query) {
   renderSessions();
   try {
     const result = await hostCall(paired.client, 'session.search', { query, limit: 20 });
-    if (state.chisacode !== paired || state.query.trim() !== query) return;
+    if ((state.chisacode || state.cloud) !== paired || state.query.trim() !== query) return;
     const byId = new Map(state.sessions.map((row) => [row.sessionId, row]));
     const items = Array.isArray(result.items) ? result.items : [];
     state.searchHits = items.slice(0, 20)
@@ -389,7 +389,7 @@ async function runSessionSearch(query) {
     state.searchLoading = false;
     renderSessions();
   } catch (error) {
-    if (state.chisacode !== paired) return;
+    if ((state.chisacode || state.cloud) !== paired) return;
     state.searchLoading = false;
     state.searchHits = [];
     state.searchHasMore = false;

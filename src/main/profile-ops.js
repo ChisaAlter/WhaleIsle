@@ -282,7 +282,7 @@ async function enablePlugin(name, { dsh, startHarness, configIO } = {}) {
 
 /** Config fields that choose which built-in plugin overlays the next Harness start composes. */
 const BUILT_IN_PLUGIN_TOGGLES = ['projectEnabled', 'whaleAssistantEnabled', 'remoteWorkspaceEnabled', 'dshImEnabled', 'acpAgentsEnabled'];
-const LIVE_CONFIG_FIELDS = ['approvalPopupEnabled', 'locale'];
+const LIVE_CONFIG_FIELDS = ['approvalPopupEnabled', 'backgroundDesktopEnabled', 'locale'];
 
 /**
  * @param {((next: Record<string, any>, patch: Record<string, any>) => void) | undefined} onConfigChanged

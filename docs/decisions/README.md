@@ -5,7 +5,7 @@
 ## 目录结构
 
 - **活跃提案（`proposed/*.md`）**：当前待落地或正在推进的重大架构与产品决策：
-  - [proposed/2026-11-29-whaleisle-cloud-route-b.md](proposed/2026-11-29-whaleisle-cloud-route-b.md)：WhaleIsle 端云架构路线 B、双账号解耦与本机信任模型
+  - [proposed/2026-12-01-wisle-cloud-architecture.md](proposed/2026-12-01-wisle-cloud-architecture.md)：Wisle 云端能力、双账号解耦、单侧栏混排与混合执行正式架构（取代 [2026-11-29-whaleisle-cloud-route-b.md](proposed/2026-11-29-whaleisle-cloud-route-b.md)）
   - 历史未推进提案已合并归档至 [proposed/ARCHIVE-2026-09.md](proposed/ARCHIVE-2026-09.md)
 - **已落地决策分类账本（`implemented/`）**：按领域合并索引历次架构、产品、流程与缺陷修复根因，完整原始单文件可通过各条目标注的 Git 历史提交查阅：
   - [implemented/architecture.md](implemented/architecture.md)

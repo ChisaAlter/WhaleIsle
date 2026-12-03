@@ -22,6 +22,7 @@ const GIT_TUNNEL_HANDLERS = {
   ),
   'git-push': (git, cwd) => git.gitPush(cwd, noopProgress),
   'git-pull': (git, cwd) => git.gitPull(cwd, noopProgress),
+  'git-generate-change-request-draft': (git, cwd) => git.gitGenerateChangeRequestDraft(cwd),
   'git-create-change-request': (git, cwd, body) => git.gitCreateChangeRequest(cwd, body.input || body, noopProgress),
   'git-publish': (git, cwd, body) => git.gitPublishRepository(cwd, body.input || body, noopProgress),
   'git-status-entries': (git, cwd) => git.gitStatusEntries(cwd),

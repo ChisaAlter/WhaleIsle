@@ -46,6 +46,7 @@
 | [account-settings-entry](account-settings-entry.md) | 设置与远程配对收束到账户菜单，缺席保留原入口 | `ui-settings-account` / `settings.launcher` | 定向测试、官方构建、桌面复核 |
 | [account-browser-sign-in](account-browser-sign-in.md) | 桌面登录链接就绪时自动打开系统浏览器 | `ui-settings-account` / `shell.openExternal` | 定向测试、桌面复核 |
 | [mobile-remote](mobile-remote.md) | 侧栏远程弹窗 + `mobile/web` SPA；入口开放，配对默认关闭 | `DshdRemote` / `ui-settings-remote` | 卡内实机矩阵为准 |
+| [wisle-cloud](wisle-cloud.md) | Wisle Cloud 双账号解耦、Space 混排、`.seal` 信任防线、模式 A 凭据、Handoff/Bundle 与移动端直连 | `src/main/cloud` / `dsh-cloud` / `cloud-multiplexer` / `mobile/*/cloud` | 云运行时/插件/混排/移动端单测 + `check:guards` + `Wisle-Cloud` E2E |
 | [remote-settings](remote-settings.md) | 设置→远程双标签（网关 + dsh-im）；未配置时默认服务器模式 | `ui-settings-remote` / `dsh-im-desktop` | 桌面装配回归；真实账号绑定/收发按卡内门槛验收 |
 | [remote-workspace](remote-workspace.md) | SSH 机器管理、远程目录选择与镜像工作区 | `dsh-remote-desktop` / `vendor/dsh-remote` | ensure/overlay/skip-compose + 负路径测试 |
 | [kill-http-remote](_kill-http-remote.md) | 旧版 HTTP RemoteGateway 退役清单，统一单栈 ChisaCode 配对 | `DshdRemote` / `mobile/web` | 禁止恢复旧 `:3180` HTTP 网关 |

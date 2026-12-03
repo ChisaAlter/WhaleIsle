@@ -54,10 +54,11 @@ open class RelayClient(
     private val onMux: (JsonObject) -> Unit,
     private val onComputerName: (String) -> Unit,
     private val http: OkHttpClient = OkHttpClient.Builder().pingInterval(20, TimeUnit.SECONDS).build(),
+    private val ownsHttpClient: Boolean = true,
     private val webRtcPeerFactory: WebRtcPeerFactory? = null,
     private val extraIceServers: List<IceServerConfig> = emptyList(),
     private val lanConnectTimeoutMs: Long = 2_500L,
-) : WebSocketListener() {
+) : WebSocketListener(), MobileSessionTransport {
     private val crypto = RelayCrypto(offer.daemonPublicKeyB64)
     private var deviceId = saved?.deviceId ?: "dev_${UUID.randomUUID().toString().replace("-", "")}"
     private var secret = saved?.deviceSecret.orEmpty()
@@ -68,10 +69,10 @@ open class RelayClient(
     private val ended = CompletableDeferred<Throwable>()
     private val pending = ConcurrentHashMap<String, CompletableDeferred<JsonElement>>()
     private val _status = MutableStateFlow("未连接")
-    open val status = _status.asStateFlow()
+    override val status: StateFlow<String> = _status.asStateFlow()
     private val _transportMode = MutableStateFlow<TransportMode?>(null)
-    open val transportMode: StateFlow<TransportMode?> = _transportMode.asStateFlow()
-    @Volatile open var connected = false
+    override val transportMode: StateFlow<TransportMode?> = _transportMode.asStateFlow()
+    @Volatile override var connected = false
         protected set
     @Volatile private var disposed = false
     private var authenticated = false
@@ -79,10 +80,12 @@ open class RelayClient(
     @Volatile private var helloSent = false
     @Volatile private var transportOpen = false
     private val sendLock = Any()
+    private val probeLock = Any()
+    private val activeProbeSockets = ConcurrentHashMap.newKeySet<WebSocket>()
     private val upgradeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     @Volatile private var upgradeController: AdaptiveUpgradeController? = null
 
-    open suspend fun connect() {
+    override suspend fun connect() {
         check(!disposed) { "连接已关闭" }
         val bootstrap = offer.authBootstrap
         require(bootstrap == null || bootstrap.expiresAtMs > System.currentTimeMillis()) { "配对码已过期，请在电脑端刷新后重新扫码" }
@@ -139,28 +142,46 @@ open class RelayClient(
         val urls = lanOffer.endpoints.mapNotNull { endpoint ->
             runCatching { buildWsUrl(endpoint, lanOffer.useTls) }.getOrNull()
         }
-        if (urls.isEmpty()) return false
+        if (urls.isEmpty() || disposed) return false
 
         val won = AtomicBoolean(false)
         val remaining = AtomicInteger(urls.size)
         val result = CompletableDeferred<Boolean>()
         val probeSockets = ConcurrentHashMap.newKeySet<WebSocket>()
 
+        fun cancelProbes(except: WebSocket? = null) {
+            val toCancel = synchronized(probeLock) {
+                probeSockets.filter { it !== except }.also {
+                    activeProbeSockets.removeAll(it.toSet())
+                }
+            }
+            for (other in toCancel) {
+                runCatching { other.cancel() }
+            }
+        }
+
         for (url in urls) {
+            if (disposed || won.get()) {
+                remaining.decrementAndGet()
+                continue
+            }
             val probeListener = object : WebSocketListener() {
                 @Volatile var isWinner = false
 
                 override fun onOpen(webSocket: WebSocket, response: Response) {
                     if (!disposed && !ended.isCompleted && won.compareAndSet(false, true)) {
                         isWinner = true
+                        synchronized(probeLock) {
+                            activeProbeSockets.remove(webSocket)
+                        }
                         _transportMode.value = TransportMode.LAN
                         this@RelayClient.onOpen(webSocket, response)
                         result.complete(true)
-                        // Cancel all losing LAN probe sockets immediately.
-                        for (other in probeSockets) {
-                            if (other !== webSocket) runCatching { other.cancel() }
-                        }
+                        cancelProbes(except = webSocket)
                     } else {
+                        synchronized(probeLock) {
+                            activeProbeSockets.remove(webSocket)
+                        }
                         runCatching { webSocket.close(1000, "lan_race_lost") }
                     }
                 }
@@ -178,28 +199,37 @@ open class RelayClient(
                 }
 
                 override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                    synchronized(probeLock) { activeProbeSockets.remove(webSocket) }
                     if (isWinner) this@RelayClient.onClosed(webSocket, code, reason)
                     else if (remaining.decrementAndGet() == 0 && !won.get()) result.complete(false)
                 }
 
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                    synchronized(probeLock) { activeProbeSockets.remove(webSocket) }
                     if (isWinner) this@RelayClient.onFailure(webSocket, t, response)
                     else if (remaining.decrementAndGet() == 0 && !won.get()) result.complete(false)
                 }
             }
             val ws = http.newWebSocket(Request.Builder().url(url).build(), probeListener)
-            probeSockets.add(ws)
+            val keep = synchronized(probeLock) {
+                if (disposed || won.get()) {
+                    false
+                } else {
+                    probeSockets.add(ws)
+                    activeProbeSockets.add(ws)
+                    true
+                }
+            }
+            if (!keep) {
+                runCatching { ws.cancel() }
+            }
         }
 
         val succeeded = withTimeoutOrNull(lanConnectTimeoutMs) { result.await() } == true
         if (!succeeded) {
-            // Prevent any slow LAN probe from winning after timeout.
             if (won.compareAndSet(false, true)) {
-                for (ws in probeSockets) {
-                    runCatching { ws.cancel() }
-                }
+                cancelProbes()
             } else {
-                // Won right at the timeout boundary; keep the winning LAN connection.
                 return true
             }
         }
@@ -247,10 +277,12 @@ open class RelayClient(
 
     private fun handleDecryptedPlaintext(plaintext: String) {
         if (disposed || ended.isCompleted) return
+        upgradeController?.onInboundActivity()
         val wire = Json.parseToJsonElement(plaintext).objectValue()
         val frame = if (wire.string("type") == "session") wire["message"].objectValue() else wire
         val payload = frame["payload"].objectValue()
         when (frame.string("type")) {
+            "pong" -> Unit
             "relay_device_auth_result" -> {
                 if (!frame["ok"].flag()) throw RelayAuthenticationException("配对授权已失效，请重新扫码")
                 if (frame.string("deviceId").isNotEmpty()) deviceId = frame.string("deviceId")
@@ -368,13 +400,13 @@ open class RelayClient(
             return withTimeout(timeout) { answer.await() }
         } finally { pending.remove(id) }
     }
-    open suspend fun host(method: String, payload: JsonObject = obj()): JsonElement =
+    override suspend fun host(method: String, payload: JsonObject): JsonElement =
         rpc("dshd.host.rpc.request", obj("method" to method, "payload" to payload),
             if (method == "pluginManager.installBundle" || method == "pluginManager.removeBundle" || method == "pluginManager.waitForInstall") 720_000 else 30_000)
-    open suspend fun git(action: String, cwd: String, payload: JsonObject = obj()): JsonElement =
+    override suspend fun git(action: String, cwd: String, payload: JsonObject): JsonElement =
         rpc("dshd.git.rpc.request", obj("action" to action, "cwd" to cwd, "payload" to payload), 120_000)
-    open fun subscribe() = sendSession(obj("type" to "dshd.host.mux.subscribe", "requestId" to UUID.randomUUID().toString()))
-    open suspend fun awaitDisconnect(): Throwable = ended.await()
+    override fun subscribe() = sendSession(obj("type" to "dshd.host.mux.subscribe", "requestId" to UUID.randomUUID().toString()))
+    override suspend fun awaitDisconnect(): Throwable = ended.await()
     private fun isRetiredOrUpgradedRelaySocket(webSocket: WebSocket): Boolean =
         (retiredRelaySocket != null && webSocket === retiredRelaySocket) ||
             upgradeController?.state == AdaptiveUpgradeController.State.ACTIVE
@@ -406,8 +438,30 @@ open class RelayClient(
         pending.clear()
         ended.complete(error)
     }
-    open fun close() {
+    override fun abortOnNetworkDrop(reason: String) {
         disposed = true
+        val probes = synchronized(probeLock) {
+            activeProbeSockets.toList().also { activeProbeSockets.clear() }
+        }
+        probes.forEach { runCatching { it.cancel() } }
+        upgradeController?.close()
+        upgradeController = null
+        upgradeScope.cancel()
+        fail(IllegalStateException(reason))
+        socket?.cancel()
+        socket = null
+        retiredRelaySocket = null
+        if (ownsHttpClient) {
+            http.dispatcher.executorService.shutdown()
+            http.connectionPool.evictAll()
+        }
+    }
+    override fun close() {
+        disposed = true
+        val probes = synchronized(probeLock) {
+            activeProbeSockets.toList().also { activeProbeSockets.clear() }
+        }
+        probes.forEach { runCatching { it.cancel() } }
         upgradeController?.close()
         upgradeController = null
         upgradeScope.cancel()
@@ -415,8 +469,10 @@ open class RelayClient(
         socket?.close(1000, "Client closed")
         socket = null
         retiredRelaySocket = null
-        http.dispatcher.executorService.shutdown()
-        http.connectionPool.evictAll()
+        if (ownsHttpClient) {
+            http.dispatcher.executorService.shutdown()
+            http.connectionPool.evictAll()
+        }
     }
 }
 fun errorText(value: JsonElement?): String = value.objectValue().string("message").ifBlank { value.text().ifBlank { "电脑没有响应" } }

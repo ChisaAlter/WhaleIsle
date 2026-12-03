@@ -127,7 +127,7 @@ export function projectNativeSnapshot({ state, rows, title, draft, model, permis
     permissionOptions: (Array.isArray(permissionOptions) ? permissionOptions : [])
       .filter((option) => option?.id).slice(0, 12)
       .map((option) => ({ id: id(option.id), label: label(option.label).slice(0, 128) })),
-    offline: state.connected === true && state.transport === 'chisacode' && state.connPhase !== 'online',
+    offline: state.connected === true && ['chisacode', 'cloud'].includes(state.transport) && state.connPhase !== 'online',
     banner: label(state.banner).slice(0, 1_000), draft: message(draft),
   };
   // JSON escaping may expand text; prune the oldest projected rows until the

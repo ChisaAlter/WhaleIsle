@@ -221,6 +221,67 @@ function watchBrowserNetwork(controller: ConnectionController): () => void {
   }
 }
 
+/** Read the current global page transport hooks when no explicit carrier was injected. */
+function readGlobalTransport(): ClientTransportHooks | undefined {
+  return (globalThis as ClientTransportGlobal).__DSH_TRANSPORT__
+}
+
+/**
+ * Dynamic RPC carrier for browser installations: evaluates `globalThis.__DSH_TRANSPORT__`
+ * on every call and `open` lookup so cloud sign-in/out hot-swaps take effect on `reconnect()`.
+ */
+function createDynamicConnectionRpc(): ClientConnectionRpc {
+  let cachedTransport: ClientTransportHooks | undefined
+  let cachedFetch: RpcFetch | undefined
+  let cachedOpenStream: RpcStreamOpen | undefined
+  let cachedDefaultRpc: ClientConnectionRpc | undefined
+  let hasCache = false
+
+  const resolveRpc = (): ClientConnectionRpc => {
+    const current = readGlobalTransport()
+    if (current?.rpc !== undefined) return current.rpc
+    if (
+      hasCache
+      && current === cachedTransport
+      && current?.fetch === cachedFetch
+      && current?.openStream === cachedOpenStream
+      && cachedDefaultRpc !== undefined
+    ) {
+      return cachedDefaultRpc
+    }
+    cachedTransport = current
+    cachedFetch = current?.fetch
+    cachedOpenStream = current?.openStream
+    cachedDefaultRpc = createWebConnectionRpc(cachedFetch, cachedOpenStream)
+    hasCache = true
+    return cachedDefaultRpc
+  }
+
+  const dynamicRpc: ClientConnectionRpc = {
+    call(channel, endpoint, payload, signal) {
+      const target = resolveRpc()
+      return target.call(channel, endpoint, payload, signal)
+    },
+  }
+  Object.defineProperty(dynamicRpc, 'open', {
+    enumerable: true,
+    configurable: true,
+    get() {
+      const target = resolveRpc()
+      const open = target.open
+      if (open === undefined) return undefined
+      return (
+        channel: string,
+        endpoint: string,
+        payload: unknown,
+        signal: AbortSignal,
+        uplink?: AsyncIterable<unknown>,
+      ) => open.call(target, channel, endpoint, payload, signal, uplink)
+    },
+  })
+  return dynamicRpc
+}
+
 /**
  * Install one Context-owned Connection service from explicit composition inputs.
  * @param ctx - client Cordis context.
@@ -228,10 +289,13 @@ function watchBrowserNetwork(controller: ConnectionController): () => void {
  */
 export function installConnection(ctx: Context, options: ConnectionInstallOptions = {}): void {
   const pageLocation = options.location
-  const transport = options.transport
+  const explicitTransport = options.transport
+  const initialTransport = explicitTransport ?? readGlobalTransport()
   const recovery = options.recovery ?? {}
   const interactions = options.interactions ?? (pageLocation === undefined ? 'none' : 'answer')
-  const rpc = transport?.rpc ?? createWebConnectionRpc(transport?.fetch, transport?.openStream)
+  const rpc = explicitTransport !== undefined
+    ? (explicitTransport.rpc ?? createWebConnectionRpc(explicitTransport.fetch, explicitTransport.openStream))
+    : createDynamicConnectionRpc()
   let generationSource: ConnectionGenerationSource | undefined
   let owner: ConnectionOwner | undefined
   let generationId = 0
@@ -271,8 +335,11 @@ export function installConnection(ctx: Context, options: ConnectionInstallOption
   }
   const handle: ConnectionHandle = {
     interactions,
-    openWebSocket: path => openConnectionWebSocket(path, transport?.createWebSocket, transport?.streamBaseUrl),
-    isLoopback: transport?.ownsHost === true || pageLocation === undefined || isLoopbackHostname(pageLocation.hostname),
+    openWebSocket: (path) => {
+      const current = explicitTransport ?? readGlobalTransport()
+      return openConnectionWebSocket(path, current?.createWebSocket, current?.streamBaseUrl)
+    },
+    isLoopback: initialTransport?.ownsHost === true || pageLocation === undefined || isLoopbackHostname(pageLocation.hostname),
     generation: {
       getSnapshot: () => generation,
       subscribe: (listener) => {
@@ -343,11 +410,8 @@ export function installConnection(ctx: Context, options: ConnectionInstallOption
  * @param config - Host-synced recovery timing, read once here; an absent value uses the recovery defaults.
  */
 export function apply(ctx: Context, config: SyncedConfig<ConnectionConfig>): void {
-  const globals = globalThis as ClientTransportGlobal
   const pageLocation = typeof location === 'undefined' ? undefined : location
-  const transport = globals.__DSH_TRANSPORT__
   installConnection(ctx, {
-    ...(transport === undefined ? {} : { transport }),
     recovery: resolveConnectionConfig(config.recovery.get()),
     ...(pageLocation === undefined ? {} : { location: pageLocation }),
   })

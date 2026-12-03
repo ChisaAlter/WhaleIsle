@@ -4,10 +4,11 @@
 // Mobile WebViews cache module URLs independently, so updating app.js alone
 // can otherwise combine a new parent with an older fold implementation.
 import { buttonBusy } from './ui/button-busy.js?v=20261021-button-feedback';
-import { hasOfferFragment, listStickyServerIds, getMostRecentStickyServerId } from './chisacode/session.js';
+import { hasOfferFragment, listStickyServerIds, getMostRecentStickyServerId, loadSecrets } from './chisacode/session.js';
+import { loadCloudSession } from './cloud/cloud-store.js';
 import { applyAppearance, applyComposerPreferences, showBanner, showError } from './app/chrome.js?v=20261117-app-split';
 import { renderComposer } from './app/composer.js?v=20261117-app-split';
-import { connect, connectSaved } from './app/connect.js?v=20261117-app-split';
+import { connect, connectCloud, connectSaved } from './app/connect.js?v=20261117-app-split';
 import { accessChip, backdrop, blankWorkspaceChip, el, phone, planChip, settingsBack, state, stopBtn, subagentsBtn } from './app/context.js?v=20261117-app-split';
 import { openSessionsPage, openSubagentSheet } from './app/drawer.js?v=20261117-app-split';
 import { navigation, navigationBusy } from './app/navigation.js?v=20261117-app-split';
@@ -113,8 +114,15 @@ initScanButton();
 
 if (hasOfferFragment(window.location.hash)) {
   connect(window.location.href).catch((error) => showError(error.message || '配对链接无效'));
-} else if (listStickyServerIds().length) {
-  // Auto-reconnect targets the most recent computer; the connect screen's
-  // saved-computer rows stay disabled until this attempt settles.
-  void connectSaved(getMostRecentStickyServerId());
+} else {
+  const stickyId = listStickyServerIds().length ? getMostRecentStickyServerId() : '';
+  const stickySavedAt = stickyId ? (Number(loadSecrets()[stickyId]?.savedAt) || 0) : -1;
+  const cloudSession = loadCloudSession(localStorage);
+  if (cloudSession && (!stickyId || cloudSession.savedAt > stickySavedAt)) {
+    void connectCloud(cloudSession.activeSpaceId);
+  } else if (stickyId) {
+    // Auto-reconnect targets the most recent computer; the connect screen's
+    // saved-computer rows stay disabled until this attempt settles.
+    void connectSaved(stickyId);
+  }
 }

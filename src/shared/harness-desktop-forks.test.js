@@ -16,6 +16,7 @@ const { WAVE1_FORK_FILE_MARKERS } = require('./harness-desktop-forks-wave1');
 const { WAVE2_FORK_FILE_MARKERS } = require('./harness-desktop-forks-wave2');
 const { WAVE3_FORK_FILE_MARKERS } = require('./harness-desktop-forks-wave3');
 const { WAVE4_FORK_FILE_MARKERS } = require('./harness-desktop-forks-wave4');
+const { WAVE5_FORK_FILE_MARKERS } = require('./harness-desktop-forks-wave5');
 
 function writeFile(root, rel, content) {
   const full = path.join(root, ...rel.split('/'));
@@ -89,7 +90,13 @@ function makeFixture(t, npmVersion = '0.1.0-rc.5') {
   ].join('\n'));
   const written = new Set();
   const extraByFile = new Map();
-  for (const entry of [...WAVE1_FORK_FILE_MARKERS, ...WAVE2_FORK_FILE_MARKERS, ...WAVE3_FORK_FILE_MARKERS, ...WAVE4_FORK_FILE_MARKERS]) {
+  for (const entry of [
+    ...WAVE1_FORK_FILE_MARKERS,
+    ...WAVE2_FORK_FILE_MARKERS,
+    ...WAVE3_FORK_FILE_MARKERS,
+    ...WAVE4_FORK_FILE_MARKERS,
+    ...WAVE5_FORK_FILE_MARKERS,
+  ]) {
     const extra = (entry.includes || []).join('\n');
     if (extra) extraByFile.set(entry.file, `${extraByFile.get(entry.file) || ''}${extra}\n`);
   }
@@ -647,4 +654,16 @@ test('assertDesktopForks throws when DesktopUpdateIndicator regains inline label
   const cssPath = path.join(cssRoot, ...'packages/client/ui-settings-general/src/client/DesktopUpdateIndicator.module.css'.split('/'));
   fs.appendFileSync(cssPath, '.progress { min-inline-size: calc(3ch + 1em); }\n');
   assert.throws(() => assertDesktopForks(cssRoot, '0.1.0-rc.5'), /DesktopUpdateIndicator\.module\.css must not contain/);
+});
+
+test('assertDesktopForks throws when Wave 5 dual-account decoupling or Models slots regress', (t) => {
+  const launcherRoot = makeFixture(t);
+  const accountIndex = path.join(launcherRoot, ...'packages/client/ui-settings-account/src/client/index.ts'.split('/'));
+  fs.appendFileSync(accountIndex, "ctx.slots.inject('settings.launcher', () => () => {})\n");
+  assert.throws(() => assertDesktopForks(launcherRoot, '0.1.0-rc.5'), /ui-settings-account\/src\/client\/index\.ts must not contain/);
+
+  const modelsRoot = makeFixture(t);
+  const contractPath = path.join(modelsRoot, ...'packages/client/ui-settings-models/src/client/slot-contract.ts'.split('/'));
+  fs.writeFileSync(contractPath, "export interface ProviderCardExtrasOwnerProps { provider: unknown }\n");
+  assert.throws(() => assertDesktopForks(modelsRoot, '0.1.0-rc.5'), /settings\.models\.header/);
 });

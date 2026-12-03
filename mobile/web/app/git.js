@@ -43,17 +43,18 @@ function refreshGitButtonFeedback() {
 }
 
 export async function refreshGit() {
-  if (!state.cwd) return;
+  const { client } = sessionOwner(state);
+  if (!state.cwd || !client) return;
   state.gitAuthError = '';
   try {
-    const status = await gitCall(state.chisacode.client, 'git-status', state.cwd, {});
+    const status = await gitCall(client, 'git-status', state.cwd, {});
     if (!status) {
       state.gitAuthError = 'Git 未授权该目录';
       state.gitStatus = parseVcsStatus({ isRepo: false, refName: null });
     } else {
       state.gitStatus = parseVcsStatus(status);
       try {
-        const pr = await gitCall(state.chisacode.client, 'git-pull-request', state.cwd, {});
+        const pr = await gitCall(client, 'git-pull-request', state.cwd, {});
         if (pr && typeof pr === 'object' && (pr.url || pr.state)) {
           state.gitStatus.pr = {
             state: pr.state || null,

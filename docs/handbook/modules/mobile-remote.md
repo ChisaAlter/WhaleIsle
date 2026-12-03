@@ -21,8 +21,8 @@
 - 已配对 Git：daemon 回调 Electron `git.js`（`dshd-git-dispatch.js`），同一套 `workspace-authority.js`。不在 daemon 里再实现一套 git CLI。
 - Git 用户路径：分支搜索/切换/远端跟踪、创建并检出分支、Commit/Push/PR 组合动作与 Publish 均走 `shell:git-*` 白名单；不是「创建分支请到电脑端」。修复已进入当前本地候选，构建通过不代替整轨行为验收。
 - Web：`mobile/web` + `--dsw-alias-*` tokens。贴边直角侧栏直接呈现工作区分组会话，品牌使用同源鲸鱼娘头像和双色 `Wisle` 字标；22px 无外投影输入卡适配竖屏与软键盘。模型、思考、权限及附件来源跟随触发按钮展开菜单，优先向上并右对齐，视口、输入卡及键盘变化时重新定位；下钻在同一菜单切页，无居中模态遮罩。重命名、新会话选择与简短设置使用紧凑弹窗，长目录、搜索和复杂 Git 任务保留任务面。短面板与长任务复用 `ui/surfaces.js` 的头部/正文和焦点范围；`ui/navigation.js` 协调网页与原生返回。按钮忙碌反馈由 `ui/button-busy.js` 保留原内容占位，加载圈固定，完整短状态文案溢出时在按钮内部往返滚动，减弱动态时静止；纯图标控件保留图标语义，调用者负责禁用与恢复。文件、更改、MCP、技能、插件与会话用量使用正式 Host 服务（数据整理在 `host/desktop.js`、`host/projections.js`）；时间线的轮询合并在 `host/history.js`，行节点复用在 `ui/keyed-list.js`，待确认发送在 `conversation/outbox.js`。
-- Android：`mobile/android` 的 Kotlin `protocol` 模块实现 offer、挑战凭据认证与中继 E2EE；Compose 负责聊天、分页/增量历史、审批、工作区/会话/目录、Git 和设置。加密存储按电脑/会话保留凭据与文字草稿，系统媒体请求校验归属。IME 返回先收键盘，前台恢复同步目录和连接；一次性 offer 不用于重连。
-- Android 升级：包名保持稳定，已发布 0.3.11 / versionCode 5（2026-10-28，`android-v0.3.11`）；0.3.10 / code 4 是旧 Web 覆盖升级基线。不再打包 Web SPA。唯一临时 WebView 在原 asset origin 的空白页读取旧 localStorage 后销毁，禁止网络，不执行 SPA 或协议，旧数据不删除。迁移完成前不写成功标记。同正式证书升级与迁移仍须在集成后的候选 APK 上用模拟器确认，本轮按用户要求跳过物理设备。
+- Android：`mobile/android` 的 Kotlin `protocol` 模块实现 offer、挑战凭据认证、中继/WebRTC 升级与 Wisle 云端空间 Gateway 连接（`CloudGatewayClient`、`WisleCloudDialogs`）；Compose 负责聊天、分页/增量历史、审批、工作区/会话/目录、Scheme 03 分组模型选择、`subagent.list` 子智能体切换与 `agentPreset.list` 预设创建、虚拟化 Git、Diff/Files 增强、统一 `NativeToast`、全屏 Edge-to-Edge 与自适应图标。加密存储按电脑/会话保留凭据与文字草稿（KeyStore 损坏时自动安全重置并提示），系统媒体请求校验归属与 EXIF 方向，Markwon 单例缓存池与共享图片 LruCache 降低内存与滚动分配，IME 返回先收键盘，前台恢复同步目录和连接；一次性 offer 不用于重连。
+- Android 升级：包名保持稳定，已发布 0.3.10 / versionCode 4（旧 Web 覆盖升级基线）与 0.3.11 / versionCode 5（2026-10-28，`android-v0.3.11`）；当前候选版本为 **0.3.17 / versionCode 6**。不再打包 Web SPA，改为在 `:app:verifyWhaleUiAssets` / `:app:syncWhaleUiAssets` 门禁校验后仅打入离线 Whale UI 渲染资源（`viewer.html` 与 `echarts-core.js` 等）。唯一临时 WebView 在原 asset origin 的空白页读取旧 localStorage 后销毁，禁止网络，不执行 SPA 或协议，旧数据不删除。迁移完成前不写成功标记。同正式证书升级与迁移仍须在最终签名候选 APK 上验证。
 
 ## 实现入口
 
@@ -31,7 +31,7 @@
 - `src/shared/dshd-host-tunnel.js`、`src/main/dshd-git-dispatch.js`
 - `mobile/web/app.js`、`mobile/web/app/connection-details.js`、`mobile/web/chisacode/{session,controller,entry}.js`、`mobile/web/native-bridge.js`、`mobile/web/host/`、`mobile/web/git/`
 - `mobile/web/ui/navigation.js`、`mobile/web/ui/surfaces.js`；交互动效见 [motion 手机 inventory](../../motion.md#手机交互-inventory)
-- `mobile/android/app/src/main/java/ai/deepseek/harness/mobile/` 下的 `DshViewModel.kt`、`webrtc/AndroidWebRtcPeerFactory.kt`、`ui/NativeChatScreen.kt`、`ui/NativeHistory.kt`、`ui/NativeRemoteScreen.kt`、`ui/NativeSettingsScreen.kt`、`NativeImagePicker.kt`、`LegacyStorageMigration.kt`；`mobile/android/protocol/src/main/kotlin/ai/deepseek/harness/mobile/remote/`（含 `RtcChunkCodec.kt`、`AdaptiveUpgradeController.kt`、`WebRtcPeer.kt`、`TransportMode.kt`）；`mobile/android/app/build.gradle.kts`
+- `mobile/android/app/src/main/java/ai/deepseek/harness/mobile/` 下的 `DshViewModel.kt`、`webrtc/AndroidWebRtcPeerFactory.kt`、`ui/NativeChatScreen.kt`、`ui/NativeDrawer.kt`、`ui/NativeTimeline.kt`、`ui/NativeComposer.kt`、`ui/NativeModelPicker.kt`、`ui/NativeGitScreen.kt`、`ui/NativeToast.kt`、`ui/NativeHistory.kt`、`ui/NativeRemoteScreen.kt`、`ui/NativeSettingsScreen.kt`、`ui/WisleCloudDialogs.kt`、`NativeImagePicker.kt`、`LegacyStorageMigration.kt`；`mobile/android/protocol/src/main/kotlin/ai/deepseek/harness/mobile/remote/`（含 `RtcChunkCodec.kt`、`AdaptiveUpgradeController.kt`、`CloudGatewayClient.kt`、`WebRtcPeer.kt`、`TransportMode.kt`）；`mobile/android/app/build.gradle.kts`
 - `tools/mobile-web-qa/server.mjs`（支持动态端口与 `/dshd/` 的本地 fixture）、`runtime-assets.mjs`（资源清单/审计）
 - 全量启动内容搜索 overlay：`src/main/session-search-overlay.js`（`--patch`，产品契约见 desktop-launcher）
 - [mobile/README.md](../../../mobile/README.md)

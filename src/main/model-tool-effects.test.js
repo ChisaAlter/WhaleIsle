@@ -41,9 +41,22 @@ const SCAN_DIRS = [
   'vendor/dsh-deepseek-tools/lib',
   'vendor/dsh-task-control/lib',
   'vendor/dsh-platform-session/lib',
+  'vendor/dsh-cloud/lib',
   'src/host',
   'dsh-acp/lib',
 ];
+
+// Wave 3 staged cloud remote-device tools implemented concurrently in vendor/dsh-cloud/lib/remote-device-tools.js.
+const STAGED_CLOUD_TOOLS = new Set([
+  'wisle_local_devices',
+  'wisle_local_exec',
+  'wisle_handoff_capture',
+  'wisle_handoff_restore',
+  'wisle_handoff_release',
+  'wisle_dev_loop_start',
+  'wisle_dev_loop_status',
+  'wisle_dev_loop_stop',
+]);
 
 // The dsh-im host bundle is generated/minified; its source module registers
 // the only model-callable tool and is the authoritative declaration site.
@@ -274,7 +287,12 @@ describe('model tool effect registry', () => {
   });
 
   test('registry contains no stale tool names', () => {
-    const stale = Object.keys(TOOLS).filter((name) => !discovered.has(name));
+    const hasCloudDeviceTools = fs.existsSync(path.join(ROOT, 'vendor/dsh-cloud/lib/remote-device-tools.js'));
+    const stale = Object.keys(TOOLS).filter((name) => {
+      if (discovered.has(name)) return false;
+      if (!hasCloudDeviceTools && STAGED_CLOUD_TOOLS.has(name)) return false;
+      return true;
+    });
     assert.deepEqual(stale, []);
   });
 
@@ -321,8 +339,13 @@ describe('model tool effect registry', () => {
         if ((entry.confirm === true || entry.confirm === 'keys') && !/confirmModelAction\s*\(/.test(source)) {
           failures.push(`${name} (${file})`);
         }
-        if (entry.confirm === 'endpoint' && !/\/desktop\/|\/install|DSH_DESKTOP_INSTALL/.test(source)) {
-          failures.push(`${name} endpoint (${file})`);
+        if (entry.confirm === 'endpoint') {
+          const okPattern = file.startsWith('vendor/dsh-cloud/lib/')
+            ? /WISLE_CLOUD_CONTROL_URL|\/api\/v1\/devices\/|\/desktop\/|\/install|DSH_DESKTOP_INSTALL/
+            : /\/desktop\/|\/install|DSH_DESKTOP_INSTALL/;
+          if (!okPattern.test(source)) {
+            failures.push(`${name} endpoint (${file})`);
+          }
         }
       }
     }

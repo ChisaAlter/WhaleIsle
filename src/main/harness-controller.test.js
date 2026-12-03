@@ -347,6 +347,7 @@ const OPTIONAL_BUILTINS = [
   ['ensureDesktopMarket', '插件市场'],
   ['ensureDshWhalePlugin', '鲸鱼娘助理（dsh-whale）'],
   ['ensureDshRemotePlugin', '远程工作区（dsh-remote）'],
+  ['ensureDshCloudPlugin', '云端工作台（dsh-cloud）'],
   ['ensureDshPadPlugin', '悬浮面板（dsh-pad）'],
 ];
 
@@ -788,6 +789,32 @@ test('remote workspace is ensured before disabled bundles and Harness spawn', as
   assert.ok(events.indexOf('remote') < events.indexOf('disabled-bundles'));
   assert.ok(events.indexOf('disabled-bundles') < events.indexOf('start'));
   assert.ok(f.dsh.startOptions[0].patchFiles.includes(remoteOverlay));
+});
+
+test('desktop cloud plugin (dsh-cloud) overlay rides --patch on full and skip starts before disabled bundles', async () => {
+  const events = [];
+  const cloudOverlay = 'C:/profiles/web/desktop-plugins/dsh-cloud/desktop-dsh-cloud.patch.yml';
+  for (const skipUserPlugins of [false, true]) {
+    events.length = 0;
+    const seenOpts = [];
+    const f = fixture({
+      ensureDshCloudPlugin: async (opts) => {
+        events.push('cloud');
+        seenOpts.push(opts);
+        return { ok: true, added: true, overlayFile: cloudOverlay };
+      },
+      applyDisabledBundles: () => {
+        events.push('disabled-bundles');
+        return { ok: true, changed: false };
+      },
+    });
+    if (skipUserPlugins) f.controller.writePluginSkip(new Error('recovery'));
+    await f.controller.start();
+    assert.ok(events.indexOf('cloud') >= 0);
+    assert.ok(events.indexOf('cloud') < events.indexOf('disabled-bundles'));
+    assert.equal(seenOpts[0].skipUserPlugins, skipUserPlugins);
+    assert.ok(f.dsh.startOptions[0].patchFiles.includes(cloudOverlay));
+  }
 });
 
 test('skip start without a desktop-owned overlay passes no patch files', async () => {

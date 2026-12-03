@@ -8,6 +8,7 @@ import {
   sendRememberedConnectionTest,
 } from '../shared/connection-test.mjs';
 import { getActiveBotOutboundBridge } from '../shared/bot-outbound-bridge.mjs';
+import { guardRuntimeStart } from '../shared/channel-ownership.mjs';
 import { t } from '../shared/i18n.mjs';
 
 function nonEmptyString(value) {
@@ -149,6 +150,10 @@ export class DingtalkRuntime {
   #connectionMonitor = null;
   #abortController = null;
   #callbackTasks = new Set();
+  #ownership;
+  #ownershipStore;
+  #runtimeMode;
+  #instanceId;
 
   constructor({
     config,
@@ -156,6 +161,10 @@ export class DingtalkRuntime {
     harness,
     state,
     outboundBridge,
+    ownership,
+    ownershipStore,
+    runtimeMode = 'local',
+    instanceId = null,
     logger = console,
     replyTimeoutMs = 600_000,
     maxMessageChars = 4_000,
@@ -174,6 +183,10 @@ export class DingtalkRuntime {
     this.#harness = harness;
     this.#state = state;
     this.#outboundBridge = outboundBridge === undefined ? getActiveBotOutboundBridge() : outboundBridge;
+    this.#ownership = ownership;
+    this.#ownershipStore = ownershipStore ?? null;
+    this.#runtimeMode = runtimeMode;
+    this.#instanceId = instanceId;
     this.#logger = logger;
     this.#replyTimeoutMs = replyTimeoutMs;
     this.#maxMessageChars = maxMessageChars;
@@ -226,6 +239,17 @@ export class DingtalkRuntime {
     this.#status.lastError = null;
 
     try {
+      await guardRuntimeStart({
+        channel: 'dingtalk',
+        botId: this.#config.botId,
+        config: this.#config,
+        ownership: this.#ownership,
+        ownershipStore: this.#ownershipStore,
+        runtimeMode: this.#runtimeMode,
+        instanceId: this.#instanceId,
+        status: this.#status,
+        connectionStateKey: 'dingtalkStreamState',
+      });
       await this.#harness.ensureRunning({ signal });
       this.#status.harnessReachable = true;
       if (typeof this.#state.removePendingSenderByStaffId === 'function') {

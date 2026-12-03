@@ -57,7 +57,7 @@ export function startNewSessionChooser() {
     workspace: null,
   };
   renderSheet();
-  const client = state.chisacode?.client;
+  const client = state.chisacode?.client || state.cloud?.client;
   const session = state.newSession;
   if (!client) return;
   void hostCall(client, 'agentPreset.list', {}).then((listed) => {
@@ -70,7 +70,7 @@ export function startNewSessionChooser() {
 }
 
 export async function createWorkspaceSession(workspaceId, extra = {}) {
-  const client = state.chisacode?.client;
+  const client = state.chisacode?.client || state.cloud?.client;
   if (!client) return;
   try {
     const created = await hostCall(client, 'session.create', {
@@ -128,7 +128,7 @@ export async function chooseNewSessionWorkspace(workspace, options = {}) {
 }
 
 export async function openDirectoryBrowse() {
-  const client = state.chisacode?.client;
+  const client = state.chisacode?.client || state.cloud?.client;
   if (!client) return;
   state.newSession.retry = openDirectoryBrowse;
   if (state.newSession?.browse) {
@@ -149,7 +149,7 @@ export async function openDirectoryBrowse() {
 }
 
 export async function browseDirectory(path) {
-  const client = state.chisacode?.client;
+  const client = state.chisacode?.client || state.cloud?.client;
   if (!client || !state.newSession) return;
   state.newSession.retry = () => browseDirectory(path);
   updateNewSession({ loading: true, error: '' });
@@ -166,7 +166,7 @@ export async function browseDirectory(path) {
 }
 
 export async function createBrowsedWorkspace() {
-  const client = state.chisacode?.client;
+  const client = state.chisacode?.client || state.cloud?.client;
   const path = state.newSession?.browse?.path;
   if (!client || !path || state.newSession.creating) return;
   const owner = sessionOwner(state);
@@ -207,7 +207,7 @@ export function startFolderCreate() {
 
 export async function submitFolderCreate() {
   const create = state.folderCreate;
-  const client = state.chisacode?.client;
+  const client = state.chisacode?.client || state.cloud?.client;
   const path = state.newSession?.browse?.path;
   const task = state.newSession;
   if (!create || create.busy || !client || !path) return;
@@ -275,7 +275,7 @@ export function startWorkspaceRename(workspace) {
 
 export async function submitWorkspaceRename() {
   const rename = state.workspaceRename;
-  const paired = state.chisacode;
+  const paired = state.chisacode || state.cloud;
   if (!rename || rename.busy || !paired) return;
   const title = rename.value.trim();
   if (!title) return;

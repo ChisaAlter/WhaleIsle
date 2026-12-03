@@ -96,6 +96,11 @@ export class RemoteStreamMuxClient {
     private readonly waitForReconnect = false,
   ) {}
 
+  /** True while the physical mux carrier is active and neither suspended nor disposed. */
+  get active(): boolean {
+    return this.running && !this.disposed
+  }
+
   /** Ensure a physical attempt exists, following the current attempt once if needed. */
   start(): void {
     if (this.disposed) return
@@ -122,6 +127,26 @@ export class RemoteStreamMuxClient {
     }
     if (pending === undefined) this.maintain()
     else void pending.then(() => { this.maintain() })
+  }
+
+  /**
+   * Suspend the physical WebSocket carrier when switching to an in-process stream opener
+   * without restarting `maintain()`.
+   */
+  suspend(): void {
+    if (this.disposed) return
+    this.running = false
+    this.revision++
+    this.failure = undefined
+    const failure = new RemoteStreamCarrierError('api gateway: Remote stream carrier suspended')
+    for (const waiter of [...this.waiters]) waiter.reject(failure)
+    this.cancelCandidate?.(failure)
+    this.failAll(failure)
+    const socket = this.socket
+    if (socket !== undefined) {
+      this.socket = undefined
+      socket.close(4000, 'carrier suspended')
+    }
   }
 
   /**

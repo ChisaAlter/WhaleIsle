@@ -1,0 +1,1000 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
+import { apply as applyHost, name as hostName } from '../lib/index.js';
+import { translateCloud } from '../client-src/locales.js';
+import { createCloudStore } from '../client-src/cloud-store.js';
+
+const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+/**
+ * Minimal deterministic React + UI-primitives mock enabling full execution of
+ * the bundled `client/client.js` against real `cloud-runtime.js` & `Menu.tsx` contracts.
+ */
+function createUiHarness(initialState) {
+  let state = { ...initialState };
+  const apiCalls = [];
+  const stateListeners = new Set();
+  let failNextCredentialSync = '';
+  let failNextBundleError = '';
+
+  const cloudApi = {
+    async getState() { return { ...state }; },
+    async setServer(payload) {
+      apiCalls.push(['setServer', payload]);
+      state = { ...state, serverMode: payload.mode, serverOrigin: payload.serverOrigin ?? state.serverOrigin };
+      return { ...state };
+    },
+    async listAuthProviders(opts) {
+      apiCalls.push(['listAuthProviders', opts]);
+      return { providers: state.authProviders || [] };
+    },
+    async signInOAuth(opts) {
+      apiCalls.push(['signInOAuth', opts]);
+      return { ok: true };
+    },
+    async cancelSignIn() {
+      apiCalls.push(['cancelSignIn']);
+      state = { ...state, signInPending: false };
+      return { ok: true };
+    },
+    async signInExternalOAuth(payload) {
+      apiCalls.push(['signInExternalOAuth', payload]);
+      return { ok: true };
+    },
+    async getBillingSummary(opts) {
+      apiCalls.push(['getBillingSummary', opts]);
+      return state.billingSummary || { ok: false, error: 'billing disabled' };
+    },
+    async signInPassword(payload) {
+      apiCalls.push(['signInPassword', payload]);
+      return { ok: true };
+    },
+    async signOut() {
+      apiCalls.push(['signOut']);
+      state = {
+        ...state,
+        signedIn: false,
+        user: null,
+        activeSpaceId: '',
+        spaces: [],
+        deviceState: { state: 'signed-out', canConnect: false, deviceId: null, reason: null },
+        activeTunnelTasks: [],
+        proxyBaseUrl: null,
+      };
+      for (const fn of [...stateListeners]) fn(state);
+      return { ok: true };
+    },
+    async confirmForeignDevice(payload) {
+      apiCalls.push(['confirmForeignDevice', payload]);
+      if (payload.action === 'replace') {
+        state = { ...state, deviceState: { ...(state.deviceState || {}), state: 'active', canConnect: true, reason: null } };
+      }
+      return { ok: true };
+    },
+    async listDevices(opts) {
+      apiCalls.push(['listDevices', opts]);
+      return state.devicesPayload || {
+        localDevices: [{ deviceId: 'dev-1', state: state.deviceState?.state || 'active', isCurrent: true }],
+        serverDevices: [{ deviceId: 'dev-1', name: 'Workstation', platform: 'win32', isCurrent: true }],
+      };
+    },
+    async revokeDevice(payload) {
+      apiCalls.push(['revokeDevice', payload]);
+      return { revoked: true, deviceId: payload.deviceId };
+    },
+    async setTrustMode(payload) {
+      apiCalls.push(['setTrustMode', payload]);
+      state = { ...state, trustMode: { ...(state.trustMode || {}), mode: payload.mode, effectiveMode: payload.mode } };
+      return { ...state };
+    },
+    async grantStanding(payload) {
+      apiCalls.push(['grantStanding', payload]);
+      const grant = { grantId: 'g-new', ...payload };
+      state = { ...state, standingGrants: [...(state.standingGrants || []), grant] };
+      return { grant, state };
+    },
+    async revokeStanding(payload) {
+      apiCalls.push(['revokeStanding', payload]);
+      state = { ...state, standingGrants: (state.standingGrants || []).filter((g) => g.grantId !== payload.grantId) };
+      return { ok: true };
+    },
+    async listSyncedCredentials(opts) {
+      apiCalls.push(['listSyncedCredentials', opts]);
+      return {
+        items: state.syncedCredentials || [],
+        routingPolicy: state.routingPolicy || { tierOrder: ['personal', 'space', 'server_default'], blockServerFallback: false },
+      };
+    },
+    async setCredentialSync(payload) {
+      apiCalls.push(['setCredentialSync', payload]);
+      if (failNextCredentialSync) {
+        const errMsg = failNextCredentialSync;
+        failNextCredentialSync = '';
+        throw new Error(errMsg);
+      }
+      if (payload.enabled && (!payload.secret || typeof payload.secret !== 'object')) {
+        throw new Error('VALIDATION_ERROR: Enabling credential sync requires secret object');
+      }
+      const next = (state.syncedCredentials || []).filter(
+        (c) => !(c.provider === payload.provider && c.scope === payload.scope),
+      );
+      if (payload.enabled) {
+        next.push({ id: `cred-${payload.provider}-${payload.scope}`, provider: payload.provider, scope: payload.scope, authKind: 'api_key' });
+      }
+      state = { ...state, syncedCredentials: next };
+      return { enabled: payload.enabled, revokedUpstream: false };
+    },
+    async setModelRouting(payload) {
+      apiCalls.push(['setModelRouting', payload]);
+      state = { ...state, routingPolicy: payload.policy };
+      return payload.policy;
+    },
+    async handoffToLocal(payload) { apiCalls.push(['handoffToLocal', payload]); return { ok: true }; },
+    async handoffToCloud(payload) { apiCalls.push(['handoffToCloud', payload]); return { ok: true }; },
+    async exportSessionToCloud(payload) {
+      apiCalls.push(['exportSessionToCloud', payload]);
+      if (failNextBundleError) {
+        const msg = failNextBundleError;
+        failNextBundleError = '';
+        return { ok: false, error: msg };
+      }
+      return { ok: true, cloudSessionId: 'ses-cloud-exported-1', bundleId: 'bnd-exported-1' };
+    },
+    async importSessionFromCloud(payload) {
+      apiCalls.push(['importSessionFromCloud', payload]);
+      if (failNextBundleError) {
+        const msg = failNextBundleError;
+        failNextBundleError = '';
+        return { ok: false, error: msg };
+      }
+      return { ok: true, localSessionId: 'loc-imported-9' };
+    },
+    onStateChanged(listener) {
+      stateListeners.add(listener);
+      return () => stateListeners.delete(listener);
+    },
+  };
+
+  let activeHookValues = [];
+  let activeRefs = [];
+  let hookIdx = 0;
+
+  const reactMock = {
+    Fragment: Symbol.for('react.fragment'),
+    createElement(type, props, ...children) {
+      const flat = children.flat(Infinity).filter((c) => c !== null && c !== undefined && c !== false);
+      return { type, props: props || {}, children: flat };
+    },
+    useState(init) {
+      const idx = hookIdx++;
+      if (!(idx in activeHookValues)) {
+        activeHookValues[idx] = typeof init === 'function' ? init() : init;
+      }
+      const setVal = (next) => {
+        activeHookValues[idx] = typeof next === 'function' ? next(activeHookValues[idx]) : next;
+      };
+      return [activeHookValues[idx], setVal];
+    },
+    useRef(init) {
+      const idx = hookIdx++;
+      if (!(idx in activeRefs)) activeRefs[idx] = { current: init };
+      return activeRefs[idx];
+    },
+    useCallback(fn) { return fn; },
+    useEffect() {},
+    useSyncExternalStore(_sub, getSnap) {
+      return getSnap();
+    },
+  };
+
+  const makeIcon = (iconName) => (p) => reactMock.createElement('span', { 'data-icon': iconName, size: p.size });
+
+  const primitivesMock = {
+    Button: (p) => reactMock.createElement('button', p, ...(Array.isArray(p.children) ? p.children : [p.children])),
+    Input: (p) => reactMock.createElement('input', p),
+    StateDot: (p) => reactMock.createElement('span', { 'data-dot': p.state }),
+    Tag: (p) => reactMock.createElement('span', { 'data-tag': p.tone, ...(p['data-seal-status'] ? { 'data-seal-status': p['data-seal-status'] } : {}) }, ...(Array.isArray(p.children) ? p.children : [p.children])),
+    Switch: (p) => reactMock.createElement('button', { role: 'switch', 'aria-checked': p.checked, 'aria-label': p.label, onClick: () => p.onChange?.(!p.checked) }),
+    SettingsSelect: (p) => reactMock.createElement('select', p),
+    SegmentedControl: (p) => reactMock.createElement(
+      'div',
+      { role: 'tablist', 'aria-label': p.label, id: p.id },
+      ...(p.options || []).map((opt) => reactMock.createElement(
+        'button',
+        { key: opt.value, type: 'button', role: 'tab', 'aria-selected': p.value === opt.value, onClick: () => p.onChange?.(opt.value) },
+        opt.label,
+      )),
+    ),
+    DisclosureRow: (p) => reactMock.createElement(
+      'div',
+      { 'data-disclosure-open': p.open },
+      reactMock.createElement('button', { type: 'button', role: 'button', 'aria-expanded': p.open, onClick: p.onToggle }, p.title),
+      p.open ? p.children : null,
+    ),
+    Toast: (p) => reactMock.createElement('div', { role: p.tone === 'error' ? 'alert' : 'status', 'data-toast-tone': p.tone }, p.text),
+    FishLogo: (p) => reactMock.createElement('span', { 'data-icon': 'fish-logo', size: p.size }),
+    Menu: (p) => reactMock.createElement(
+      'div',
+      { 'data-menu-open': p.open, 'data-menu-side': p.side, 'data-menu-portal': p.portal, 'data-menu-autofocus': p.autoFocus },
+      p.anchor,
+      ...(p.open && Array.isArray(p.items)
+        ? p.items.map((item) => (item.type === 'separator'
+          ? reactMock.createElement('div', { key: item.id, role: 'separator' })
+          : reactMock.createElement(
+            'button',
+            { key: item.id, role: 'menuitem', 'data-menu-id': item.id, disabled: item.disabled, onClick: () => p.onSelect?.(item.id) },
+            item.label,
+          )))
+        : []),
+    ),
+    Modal: (p) => (p.open ? reactMock.createElement('div', { role: 'dialog', 'aria-label': p.title }, p.children, p.footer) : null),
+    IconDeviceOutline16: makeIcon('device'),
+    IconSettingsOutlineMedium: makeIcon('settings-med'),
+    IconSettingsOutlineRegular: makeIcon('settings-reg'),
+    IconUserOutlineRegular: makeIcon('user'),
+    IconUserOutlineMedium: makeIcon('user-med'),
+    IconGlobeOutlineRegular: makeIcon('globe-reg'),
+  };
+
+  function renderTree(Component, props) {
+    hookIdx = 0;
+    const out = Component(props);
+    if (out && typeof out.type === 'function') {
+      return renderTree(out.type, { ...(out.props || {}), children: out.children });
+    }
+    const expand = (node) => {
+      if (!node || typeof node !== 'object') return node;
+      if (typeof node.type === 'function') {
+        const sub = node.type({ ...(node.props || {}), children: node.children });
+        return expand(sub);
+      }
+      return {
+        ...node,
+        children: Array.isArray(node.children) ? node.children.map(expand) : [],
+      };
+    };
+    return expand(out);
+  }
+
+  return {
+    cloudApi,
+    apiCalls,
+    reactMock,
+    primitivesMock,
+    renderTree,
+    failNextSync(msg) { failNextCredentialSync = msg; },
+    failNextBundle(msg) { failNextBundleError = msg; },
+    resetHooks() {
+      activeHookValues = [];
+      activeRefs = [];
+    },
+    setState(patch) {
+      state = { ...state, ...patch };
+    },
+  };
+}
+
+function findAll(node, predicate, out = []) {
+  if (!node || typeof node !== 'object') return out;
+  if (predicate(node)) out.push(node);
+  for (const child of node.children || []) {
+    findAll(child, predicate, out);
+  }
+  return out;
+}
+
+function textOf(node) {
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (!node || typeof node !== 'object') return '';
+  return (node.children || []).map(textOf).join('');
+}
+
+async function loadClientWithMocks(h) {
+  const clientCode = fs.readFileSync(path.join(PLUGIN_ROOT, 'client', 'client.js'), 'utf8');
+  let loaded = null;
+  const fakeWin = {
+    shell: { cloud: h.cloudApi },
+    __ModuleLoader__: { load(e) { loaded = e; } },
+  };
+  vm.runInNewContext(clientCode, { window: fakeWin, globalThis: fakeWin, URL, TextDecoder, AbortController, Response, setTimeout, clearTimeout, setInterval, clearInterval, console });
+  return loaded.factory((spec) => {
+    if (spec === 'react') return h.reactMock;
+    if (spec === '@deepseek-ai/dsh-client-ui-primitives') return h.primitivesMock;
+    throw new Error(`Unexpected require ${spec}`);
+  });
+}
+
+test('vendor/dsh-cloud host plugin, package manifest, cordis patch, and browser client bundle load cleanly', async () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'package.json'), 'utf8'));
+  const patch = fs.readFileSync(path.join(PLUGIN_ROOT, 'cordis.patch.yml'), 'utf8');
+  assert.equal(pkg.name, 'dsh-cloud');
+  assert.equal(pkg.exports['.'], './lib/index.js');
+  assert.equal(pkg.exports['./client'], './client/client.js');
+  assert.match(patch, /id:\s*dsh-cloud/);
+
+  const provided = [];
+  assert.equal(hostName, 'dsh-cloud');
+  applyHost({ provide: (name, value) => provided.push([name, value]) });
+  assert.equal(provided[0][0], 'cloudStatus');
+
+  const h = createUiHarness({ signedIn: false });
+  const mod = await loadClientWithMocks(h);
+  assert.equal(mod.name, 'dsh-cloud');
+  assert.deepEqual([...mod.inject], ['slots', 'locale']);
+
+  const specs = new Map([
+    ['settings.launcher', { kind: 'single', scope: 'root' }],
+    ['settings.launcher.action', { kind: 'list', scope: 'root' }],
+    ['settings.notice', { kind: 'single', scope: 'root' }],
+    ['settings.section', { kind: 'list', scope: 'root' }],
+    ['settings.models.provider-card.extras', { kind: 'list', scope: 'root' }],
+    ['sidebar.session.row.badge', { kind: 'list', scope: 'root' }],
+    ['conversation.hero.options', { kind: 'list', scope: 'session' }],
+    ['conversation.session.header.actions', { kind: 'list', scope: 'session' }],
+  ]);
+  const registered = [];
+  const mockCtx = {
+    effect(fn) { return fn(); },
+    locale: {
+      register: () => () => {},
+      bind: () => (k, v) => translateCloud('zh', k, v),
+      subscribe: () => () => {},
+      current: 'zh-CN',
+    },
+    slots: {
+      specDynamic: (key) => specs.get(key),
+      entries: () => [],
+      subscribe: () => () => {},
+      inject(_name, factory) { return factory(); },
+      register(opts, Comp) {
+        if (opts.children) {
+          for (const ck of Object.keys(opts.children)) {
+            if (specs.has(ck)) throw new Error(`slot "${ck}" already declared`);
+          }
+        }
+        registered.push({ opts, Comp });
+        return () => {};
+      },
+    },
+  };
+  mod.apply(mockCtx);
+  assert.deepEqual(registered.map((r) => r.opts.name), [
+    'settings.launcher',
+    'settings.notice',
+    'settings.section',
+    'settings.models.provider-card.extras',
+    'sidebar.session.row.badge',
+    'conversation.hero.options',
+    'conversation.session.header.actions',
+  ]);
+});
+
+test('CloudLauncher uses standard Menu items/side=top, preserves single Settings entry & remote action, and restores focus', async () => {
+  const h = createUiHarness({ signedIn: false, serverMode: 'official' });
+  const specs = new Map();
+  const slotEntries = new Map([
+    ['settings.launcher.action', [{ options: { id: 'remote', order: 50, label: () => '远程' } }]],
+  ]);
+  const slotRecords = [];
+  const ctx = {
+    effect(fn) { return fn(); },
+    locale: {
+      register: () => () => {},
+      bind: () => (k, v) => translateCloud('zh', k, v),
+      subscribe: () => () => {},
+      current: 'zh-CN',
+    },
+    slots: {
+      specDynamic: (k) => specs.get(k),
+      entries: (k) => slotEntries.get(k) || [],
+      subscribe: () => () => {},
+      inject: (_k, fn) => fn(),
+      register(opts, Comp) {
+        if (opts.children) {
+          for (const [k, v] of Object.entries(opts.children)) specs.set(k, v);
+        }
+        slotRecords.push({ opts, Comp });
+        return () => {};
+      },
+    },
+  };
+
+  const loaded = await loadClientWithMocks(h);
+  loaded.apply(ctx);
+  assert.deepEqual({ ...specs.get('settings.launcher.action') }, { kind: 'list', scope: 'root' });
+  assert.equal(slotRecords.find((r) => r.opts.name === 'settings.launcher').opts.priority, -10);
+
+  const store = createCloudStore({ cloudApi: h.cloudApi });
+  await store.start();
+  const CloudLauncher = loaded.createCloudLauncher({
+    slots: ctx.slots,
+    locale: ctx.locale,
+    cloudStore: store,
+    useCloudState: () => store.getSnapshot(),
+  });
+
+  let openedSettingsArgs = 'untouched';
+  let capturedActionOwner = null;
+  const t = (k, v) => translateCloud('zh', k, v);
+  const renderSlot = (key, owner) => {
+    if (key === 'settings.launcher.action') {
+      capturedActionOwner = owner;
+      return h.reactMock.createElement('div', { 'data-testid': 'remote-popup' });
+    }
+    return null;
+  };
+
+  let tree = h.renderTree(CloudLauncher, {
+    wide: true,
+    settingsOpen: false,
+    settingsShortcut: { keys: ['Ctrl', ','] },
+    openSettings: (id) => { openedSettingsArgs = id; },
+    renderSlot,
+    t,
+  });
+  const menuNode = findAll(tree, (n) => n.props['data-menu-side'] !== undefined)[0];
+  assert.equal(menuNode.props['data-menu-side'], 'top');
+  assert.equal(menuNode.props['data-menu-portal'], true);
+  assert.equal(menuNode.props['data-menu-autofocus'], true);
+
+  const triggerBtn = findAll(tree, (n) => n.type === 'button' && n.props['aria-haspopup'] === 'menu')[0];
+  let focusCalls = 0;
+  triggerBtn.props.ref.current = { focus: () => { focusCalls += 1; } };
+
+  // Open menu: verify strictly ONE Settings item, '远程' item, separator, and 'account-open' (NEVER blind signInOAuth!)
+  triggerBtn.props.onClick();
+  tree = h.renderTree(CloudLauncher, { wide: true, settingsOpen: false, openSettings: (id) => { openedSettingsArgs = id; }, renderSlot, t });
+  assert.equal(textOf(findAll(tree, (n) => n.type === 'button' && n.props['aria-haspopup'] === 'menu')[0]), '设置');
+  assert.equal(findAll(tree, (n) => n.props.role === 'separator').length, 1);
+  const menuItems = findAll(tree, (n) => n.type === 'button' && n.props.role === 'menuitem');
+  const ids = menuItems.map((m) => m.props['data-menu-id']);
+  assert.deepEqual(ids, ['settings', 'action:remote', 'account-open']);
+
+  // Selecting 'settings' restores focus synchronously BEFORE calling openSettings()
+  menuItems.find((m) => m.props['data-menu-id'] === 'settings').props.onClick();
+  assert.equal(focusCalls, 1);
+  assert.equal(openedSettingsArgs, undefined);
+
+  // Selecting 'account-open' opens Settings -> 'account' and NEVER blindly fires signInOAuth
+  triggerBtn.props.onClick();
+  tree = h.renderTree(CloudLauncher, { wide: true, settingsOpen: false, openSettings: (id) => { openedSettingsArgs = id; }, renderSlot, t });
+  findAll(tree, (n) => n.props['data-menu-id'] === 'account-open')[0].props.onClick();
+  assert.equal(openedSettingsArgs, 'account');
+  assert.equal(h.apiCalls.some((c) => c[0] === 'signInOAuth'), false);
+
+  // Selecting 'action:remote' -> close() synchronously restores focus to trigger button
+  triggerBtn.props.onClick();
+  tree = h.renderTree(CloudLauncher, { wide: true, settingsOpen: false, openSettings: () => {}, renderSlot, t });
+  findAll(tree, (n) => n.props['data-menu-id'] === 'action:remote')[0].props.onClick();
+  tree = h.renderTree(CloudLauncher, { wide: true, settingsOpen: false, openSettings: () => {}, renderSlot, t });
+  capturedActionOwner.close();
+  assert.equal(focusCalls, 3);
+
+  // Dual-account launcher: DeepSeek-only signed in displays avatar + name, and Wisle takes priority when signed in
+  const deepseekListeners = new Map();
+  let deepseekSignOutCalls = 0;
+  let deepseekSnap = {
+    view: { status: 'credential-stored', attempt: null, links: { usageUrl: 'https://platform.deepseek.com/usage', topUpUrl: 'https://platform.deepseek.com/top_up' } },
+    details: {
+      profile: { status: 'ready', value: { id: 'ds_1', name: '深求测试', contact: 'ds@deepseek.com', avatarUrl: '' } },
+      balance: { status: 'ready', value: [{ currency: 'CNY', balance: '12.50' }], bonusWallets: [{ currency: 'CNY', balance: '3.00' }] },
+    },
+    avatar: null,
+    failed: false,
+  };
+  const dsCtx = {
+    get: (k) => (k === 'accountUi'
+      ? { getSnapshot: () => deepseekSnap, clientMetadata: (loc) => ({ version: '0.3.17', locale: loc, timezoneOffsetSeconds: 28800 }) }
+      : (k === 'remote'
+        ? {
+          account: {
+            getProfile: async () => ({ ok: true, value: deepseekSnap.details.profile }),
+            getBalance: async () => ({ ok: true, value: deepseekSnap.details.balance }),
+            startSignIn: async () => ({ ok: true, value: { id: 'att_1', phase: 'waiting-browser', authorizeUrl: 'https://platform.deepseek.com/auth' } }),
+            cancelSignIn: async () => ({ ok: true }),
+            signOut: async () => { deepseekSignOutCalls += 1; return { ok: true }; },
+          },
+        }
+        : null)),
+    on: (evt, fn) => { deepseekListeners.set(evt, fn); return () => deepseekListeners.delete(evt); },
+    locale: { current: 'zh-CN', getSnapshot: () => ({ active: 'zh-CN' }), subscribe: () => () => {} },
+  };
+  const dsStore = loaded.createDeepSeekAccountStore({ ctx: dsCtx });
+  const stopDs = dsStore.start();
+  const DualLauncher = loaded.createCloudLauncher({
+    slots: ctx.slots,
+    locale: ctx.locale,
+    cloudStore: store,
+    useCloudState: () => store.getSnapshot(),
+    deepseekStore: dsStore,
+    useDeepSeekState: () => dsStore.getSnapshot(),
+  });
+  h.resetHooks();
+  let dualTree = h.renderTree(DualLauncher, { wide: true, settingsOpen: false, openSettings: () => {}, renderSlot, t });
+  let dualBtn = findAll(dualTree, (n) => n.type === 'button' && n.props['aria-haspopup'] === 'menu')[0];
+  assert.equal(dualBtn.props['data-launcher-source'], 'deepseek');
+  assert.match(textOf(dualBtn), /深求测试/);
+  dualBtn.props.onClick();
+  dualTree = h.renderTree(DualLauncher, { wide: true, settingsOpen: false, openSettings: () => {}, renderSlot, t });
+  const dsMenuIds = findAll(dualTree, (n) => n.type === 'button' && n.props.role === 'menuitem').map((m) => m.props['data-menu-id']);
+  assert.deepEqual(dsMenuIds, ['settings', 'action:remote', 'account-open']);
+
+  // Signing into Wisle prefers Wisle displayName while preserving single account-open entry in menu
+  h.setState({ signedIn: true, user: { id: 'w_1', displayName: '鲸屿用户' } });
+  await store.refreshDetails();
+  dualTree = h.renderTree(DualLauncher, { wide: true, settingsOpen: false, openSettings: () => {}, renderSlot, t });
+  dualBtn = findAll(dualTree, (n) => n.type === 'button' && n.props['aria-haspopup'] === 'menu')[0];
+  assert.equal(dualBtn.props['data-launcher-source'], 'wisle');
+  assert.match(textOf(dualBtn), /鲸屿用户/);
+  const dualIds = findAll(dualTree, (n) => n.type === 'button' && n.props.role === 'menuitem').map((m) => m.props['data-menu-id']);
+  assert.deepEqual(dualIds, ['settings', 'action:remote', 'account-open']);
+  findAll(dualTree, (n) => n.props['data-menu-id'] === 'account-open')[0].props.onClick();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(deepseekSignOutCalls, 0);
+
+  stopDs();
+  dsStore.dispose();
+  store.dispose();
+});
+
+test('CloudAccountSection, ModelSyncExtras, HybridExecutionUi, and CloudNotices match real cloud-runtime & credential-broker schemas', async () => {
+  const h = createUiHarness({
+    signedIn: false,
+    officialAvailable: true,
+    serverMode: 'official',
+    serverOrigin: 'https://cloud.wisle.dev',
+    user: null,
+    activeSpaceId: '',
+    spaces: [],
+    deviceState: { state: 'unpaired', canConnect: false, deviceId: null, reason: null },
+    trustMode: { mode: 'enforce', effectiveMode: 'enforce', sealIntact: true, tamperDetected: false, lockedToEnforce: false, canDowngrade: true, canIssueStandingGrant: true, reason: null },
+    standingGrants: [],
+    tunnelConnected: false,
+    activeTunnelTasks: [],
+    proxyBaseUrl: null,
+  });
+  const loaded = await loadClientWithMocks(h);
+  const store = createCloudStore({ cloudApi: h.cloudApi });
+  await store.start();
+  const useCloudState = () => store.getSnapshot();
+  const t = (k, v) => translateCloud('zh', k, v);
+
+  let deepseekSignInCalls = 0;
+  let deepseekSnap = {
+    view: { status: 'signed-out', attempt: null, links: { usageUrl: 'https://platform.deepseek.com/usage', topUpUrl: 'https://platform.deepseek.com/top_up' } },
+    details: {},
+    avatar: null,
+    failed: false,
+  };
+  const dsCtx = {
+    get: (k) => (k === 'accountUi'
+      ? { getSnapshot: () => deepseekSnap, clientMetadata: (loc) => ({ version: '0.3.17', locale: loc, timezoneOffsetSeconds: 28800 }) }
+      : (k === 'remote'
+        ? {
+          account: {
+            getProfile: async () => ({ ok: true, value: deepseekSnap.details.profile }),
+            getBalance: async () => ({ ok: true, value: deepseekSnap.details.balance }),
+            startSignIn: async () => { deepseekSignInCalls += 1; return { ok: true, value: { id: 'att_2', phase: 'waiting-browser' } }; },
+            cancelSignIn: async () => ({ ok: true }),
+            signOut: async () => ({ ok: true }),
+          },
+        }
+        : null)),
+    on: () => () => {},
+    locale: { current: 'zh-CN', getSnapshot: () => ({ active: 'zh-CN' }), subscribe: () => () => {} },
+  };
+  const dsStore = loaded.createDeepSeekAccountStore({ ctx: dsCtx });
+  const stopDs = dsStore.start();
+
+  const AccountSection = loaded.createCloudAccountSection({
+    cloudStore: store,
+    useCloudState,
+    deepseekStore: dsStore,
+    useDeepSeekState: () => dsStore.getSnapshot(),
+  });
+  const Notices = loaded.createCloudNotices({ useCloudState });
+  const ModelExtras = loaded.createModelSyncExtras({ cloudStore: store, useCloudState });
+  const Badge = loaded.createSessionRowBadge({ useCloudState });
+  const HeroTarget = loaded.createHeroTargetSelector({ cloudStore: store, useCloudState });
+  const HandoffActions = loaded.createSessionHandoffActions({ cloudStore: store, useCloudState });
+
+  // Signed-out renders symmetrical Wisle & DeepSeek cards without inline forms and triggers direct OAuth sign-in
+  let accTree = h.renderTree(AccountSection, { t });
+  const wisleCard = findAll(accTree, (n) => n.props['data-cloud-section'] === 'wisle')[0];
+  assert.ok(wisleCard);
+  assert.ok(findAll(accTree, (n) => n.props['data-cloud-section'] === 'deepseek')[0]);
+  assert.ok(findAll(wisleCard, (n) => n.props['data-wisle-action'] === 'signin')[0]);
+  assert.equal(findAll(wisleCard, (n) => n.type === 'input').length, 0);
+  await findAll(accTree, (n) => n.props['data-deepseek-action'] === 'signin')[0].props.onClick();
+  assert.equal(deepseekSignInCalls, 1);
+
+  // Transition DeepSeek to signed in with balance + bonus balance
+  deepseekSnap = {
+    view: { status: 'credential-stored', attempt: null, links: { usageUrl: 'https://platform.deepseek.com/usage', topUpUrl: 'https://platform.deepseek.com/top_up' } },
+    details: {
+      profile: { status: 'ready', value: { id: 'ds_2', name: 'DeepSeek 用户', contact: '138****0000', avatarUrl: '' } },
+      balance: { status: 'ready', value: [{ currency: 'CNY', balance: '25.50' }], bonusWallets: [{ currency: 'CNY', balance: '5.00' }] },
+    },
+    avatar: null,
+    failed: false,
+  };
+  await dsStore.refresh();
+
+  // Signed-in transition with real object shapes
+  h.resetHooks();
+  h.setState({
+    signedIn: true,
+    user: { id: 'usr_99', displayName: 'Bob', email: 'bob@wisle.test' },
+    activeSpaceId: 'sp-1',
+    spaces: [{ spaceId: 'sp-1', name: 'Workspace One' }],
+    deviceState: { state: 'foreign', canConnect: false, deviceId: 'dev-1', reason: 'cross-account binding' },
+    trustMode: { mode: 'enforce', effectiveMode: 'enforce', sealIntact: true, tamperDetected: false, lockedToEnforce: false, canDowngrade: true, canIssueStandingGrant: true, reason: null },
+    standingGrants: [{ grantId: 'g-1', allowedTier: 'read-only', pathPrefixes: ['D:\\repo'], label: 'repo' }],
+    tunnelConnected: true,
+    activeTunnelTasks: [{ id: 't-1' }, { id: 't-2' }],
+    proxyBaseUrl: 'http://127.0.0.1:41000',
+  });
+  await store.refreshDetails();
+
+  // Identity reads user displayName, activeTunnelTasks array length, DeepSeek wallet balance, and collapsed advanced row
+  accTree = h.renderTree(AccountSection, { t });
+  assert.match(textOf(accTree), /进行中的协作任务：2/);
+  assert.match(textOf(accTree), /DeepSeek 用户/);
+  assert.match(textOf(accTree), /¥25\.50/);
+  assert.match(textOf(accTree), /¥5\.00/);
+  assert.equal(findAll(accTree, (n) => n.props['data-cloud-section'] === 'trust-grants').length, 0);
+
+  // Notice appears for object deviceState.state === 'foreign'
+  const noticeNode = h.renderTree(Notices, { openSettings: () => {}, t });
+  assert.equal(noticeNode.props['data-cloud-notice'], 'foreign');
+
+  // Foreign confirm banner is visible directly; open DisclosureRow for DevicesPanel & TrustAndGrantsPanel
+  findAll(accTree, (n) => n.type === 'button' && textOf(n) === '切换到当前账号')[0].props.onClick();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(h.apiCalls.some((c) => c[0] === 'confirmForeignDevice' && c[1].action === 'replace'), true);
+
+  // Open DisclosureRow ("高级与安全设置") to interact with devices and trust-grants
+  findAll(accTree, (n) => n.props['data-cloud-advanced-toggle'] !== undefined)[0]
+    .children.find((c) => c.type === 'div')
+    .children.find((c) => c.type === 'button').props.onClick();
+  accTree = h.renderTree(AccountSection, { t });
+  assert.equal(findAll(accTree, (n) => n.props['data-cloud-section'] === 'trust-grants').length, 1);
+
+  findAll(accTree, (n) => n.type === 'button' && textOf(n) === '移除')[0].props.onClick();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(h.apiCalls.some((c) => c[0] === 'revokeDevice' && c[1].deviceId === 'dev-1' && c[1].reason === 'revoked'), true);
+
+  const pathInput = findAll(accTree, (n) => n.type === 'input' && n.props.placeholder === '工作区绝对路径（例如 D:\\repo）')[0];
+  pathInput.props.onChange({ target: { value: 'D:\\repo' } });
+  accTree = h.renderTree(AccountSection, { t });
+  findAll(accTree, (n) => n.type === 'button' && textOf(n) === '添加授权')[0].props.onClick();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(
+    h.apiCalls.some((c) => c[0] === 'grantStanding' && c[1].scope === 'read-only' && c[1].workspacePath === 'D:\\repo'),
+    true,
+  );
+
+  // Tampered/locked trustMode disables downgrade buttons and grant creation (without resetting DisclosureRow open state)
+  h.setState({
+    trustMode: { mode: 'observe', effectiveMode: 'enforce', sealIntact: false, tamperDetected: true, lockedToEnforce: true, canDowngrade: false, canIssueStandingGrant: false, reason: 'seal tampered' },
+  });
+  await store.refreshDetails();
+  accTree = h.renderTree(AccountSection, { t });
+  assert.equal(findAll(accTree, (n) => n.type === 'button' && textOf(n).includes('仅记录'))[0].props.disabled, true);
+  assert.equal(findAll(accTree, (n) => n.type === 'button' && textOf(n) === '添加授权')[0].props.disabled, true);
+  stopDs();
+  dsStore.dispose();
+
+  // ModelSyncExtras: explicit secret prompt, confirmed feedback only on success, credential-broker routing schema
+  h.resetHooks();
+  let extrasTree = h.renderTree(ModelExtras, { provider: { provider: 'deepseek-official' }, t });
+  const syncSwitch = findAll(extrasTree, (n) => n.props.role === 'switch')[0];
+  assert.equal(syncSwitch.props['aria-checked'], false);
+
+  // Turning ON opens explicit secret form without firing setCredentialSync prematurely
+  syncSwitch.props.onClick();
+  assert.equal(h.apiCalls.some((c) => c[0] === 'setCredentialSync'), false);
+  extrasTree = h.renderTree(ModelExtras, { provider: { provider: 'deepseek-official' }, t });
+  assert.ok(findAll(extrasTree, (n) => n.props['data-cloud-secret-form'] === 'deepseek-official')[0]);
+
+  // Failure keeps error notice and does not falsely mark synced
+  h.failNextSync('upload rejected');
+  findAll(extrasTree, (n) => n.type === 'input' && n.props.type === 'password')[0].props.onChange({ target: { value: 'sk-wisle-test' } });
+  extrasTree = h.renderTree(ModelExtras, { provider: { provider: 'deepseek-official' }, t });
+  findAll(extrasTree, (n) => n.type === 'button' && textOf(n) === '加密并同步到云端')[0].props.onClick();
+  await new Promise((r) => setTimeout(r, 10));
+  extrasTree = h.renderTree(ModelExtras, { provider: { provider: 'deepseek-official' }, t });
+  assert.equal(findAll(extrasTree, (n) => n.props['data-cloud-sync-notice'] === 'error').length, 1);
+
+  // Successful upload passes { apiKey }, revokeUpstream:false, turns switch ON
+  findAll(extrasTree, (n) => n.type === 'button' && textOf(n) === '加密并同步到云端')[0].props.onClick();
+  await new Promise((r) => setTimeout(r, 10));
+  extrasTree = h.renderTree(ModelExtras, { provider: { provider: 'deepseek-official' }, t });
+  assert.equal(
+    h.apiCalls.some((c) => c[0] === 'setCredentialSync' && c[1].enabled === true && c[1].secret?.apiKey === 'sk-wisle-test' && c[1].revokeUpstream === false),
+    true,
+  );
+  assert.equal(findAll(extrasTree, (n) => n.props.role === 'switch')[0].props['aria-checked'], true);
+  assert.equal(findAll(extrasTree, (n) => n.props['data-cloud-sync-notice'] === 'ok').length, 1);
+
+  // Unsync error must NOT show off-notice; confirmed unsync shows off-notice
+  h.failNextSync('delete failed');
+  findAll(extrasTree, (n) => n.props.role === 'switch')[0].props.onClick();
+  await new Promise((r) => setTimeout(r, 5));
+  extrasTree = h.renderTree(ModelExtras, { provider: { provider: 'deepseek-official' }, t });
+  assert.equal(findAll(extrasTree, (n) => n.props['data-cloud-sync-notice'] === 'error').length, 1);
+
+  findAll(extrasTree, (n) => n.props.role === 'switch')[0].props.onClick();
+  await new Promise((r) => setTimeout(r, 5));
+  extrasTree = h.renderTree(ModelExtras, { provider: { provider: 'deepseek-official' }, t });
+  assert.match(textOf(extrasTree), /仅清除云端密文，不吊销本机\/上游令牌/);
+
+  // 3-tier routing writes { tierOrder: ['space', 'personal', 'server_default'], blockServerFallback: false }
+  findAll(extrasTree, (n) => n.type === 'select' && n.props['aria-label'] === '路由策略')[0].props.onChange('space-first');
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(
+    h.apiCalls.some((c) => c[0] === 'setModelRouting' && JSON.stringify(c[1].policy.tierOrder) === JSON.stringify(['space', 'personal', 'server_default']) && c[1].policy.blockServerFallback === false),
+    true,
+  );
+
+  // Badges, hero target, handoff actions
+  store.recordSessionTarget('cloud:sp-1:s-hybrid', 'cloud-local-target');
+  assert.equal(textOf(h.renderTree(Badge, { sessionId: 'cloud:sp-1:s-box', t })), '云端沙箱');
+  assert.equal(textOf(h.renderTree(Badge, { sessionId: 'cloud:sp-1:s-hybrid', t })), '云端·本机运行');
+  assert.equal(textOf(h.renderTree(Badge, { sessionId: 'loc-1', t })), '本地');
+
+  h.resetHooks();
+  const heroTree = h.renderTree(HeroTarget, { t });
+  findAll(heroTree, (n) => n.type === 'select')[0].props.onChange('cloud-local-target');
+  assert.equal(store.getSnapshot().executionTarget, 'cloud-local-target');
+
+  h.resetHooks();
+  let handoffTree = h.renderTree(HandoffActions, { sessionId: 'cloud:sp-1:s-box', useSessions: (sel) => sel({ byId: {} }), t });
+  findAll(handoffTree, (n) => n.props['data-cloud-handoff'] === 'to-local')[0].props.onClick();
+  handoffTree = h.renderTree(HandoffActions, { sessionId: 'cloud:sp-1:s-box', useSessions: (sel) => sel({ byId: {} }), t });
+  findAll(handoffTree, (n) => n.type === 'input' && n.props['aria-label'] === '本地仓库路径')[0].props.onChange({ target: { value: 'D:\\repo' } });
+  handoffTree = h.renderTree(HandoffActions, { sessionId: 'cloud:sp-1:s-box', useSessions: (sel) => sel({ byId: {} }), t });
+  await findAll(handoffTree, (n) => n.type === 'button' && textOf(n) === '开始接力')[0].props.onClick();
+  assert.equal(h.apiCalls.some((c) => c[0] === 'handoffToLocal' && c[1].targetRepoPath === 'D:\\repo' && c[1].sessionId === 's-box'), true);
+
+  store.dispose();
+});
+
+test('Phase 2 UI renders third-party OAuth providers, billing summary, session bundle migration, and client reconnect', async () => {
+  const h = createUiHarness({
+    signedIn: false,
+    officialAvailable: true,
+    serverMode: 'official',
+    serverOrigin: 'https://cloud.wisle.dev',
+    authProviders: [
+      { id: 'github', name: 'GitHub', kind: 'github' },
+      { id: 'google', name: 'Google', kind: 'google' },
+      { id: 'oidc', name: 'Corp OIDC', kind: 'oidc' },
+    ],
+    user: null,
+    activeSpaceId: '',
+    spaces: [],
+    deviceState: { state: 'unpaired', canConnect: false, deviceId: null, reason: null },
+    trustMode: { mode: 'enforce', effectiveMode: 'enforce', sealIntact: true, tamperDetected: false, lockedToEnforce: false, canDowngrade: true, canIssueStandingGrant: true, reason: null },
+    standingGrants: [],
+    tunnelConnected: false,
+    activeTunnelTasks: [],
+    proxyBaseUrl: null,
+  });
+
+  const loaded = await loadClientWithMocks(h);
+  const store = createCloudStore({ cloudApi: h.cloudApi });
+  await store.start();
+  const useCloudState = () => store.getSnapshot();
+  const t = (k, v) => translateCloud('zh', k, v);
+
+  const AccountSection = loaded.createCloudAccountSection({ cloudStore: store, useCloudState });
+  const HandoffActions = loaded.createSessionHandoffActions({ cloudStore: store, useCloudState });
+
+  // 1) Open Private Server modal and switch to self-hosted to expose external OAuth buttons & invoke signInExternalOAuth
+  let accTree = h.renderTree(AccountSection, { t });
+  findAll(accTree, (n) => n.props['data-cloud-action'] === 'open-server-modal')[0].props.onClick();
+  accTree = h.renderTree(AccountSection, { t });
+  const modalSelfBtn = findAll(accTree, (n) => n.type === 'button' && textOf(n) === '自建服务器')[0];
+  assert.ok(modalSelfBtn);
+  modalSelfBtn.props.onClick();
+  accTree = h.renderTree(AccountSection, { t });
+  const modalOriginInput = findAll(accTree, (n) => n.type === 'input' && n.props['aria-label'] === '服务器地址')[0];
+  modalOriginInput.props.onChange({ target: { value: 'https://cloud.wisle.dev' } });
+  accTree = h.renderTree(AccountSection, { t });
+  const githubBtn = findAll(accTree, (n) => n.type === 'button' && n.props['data-auth-provider'] === 'github')[0];
+  const googleBtn = findAll(accTree, (n) => n.type === 'button' && n.props['data-auth-provider'] === 'google')[0];
+  const oidcBtn = findAll(accTree, (n) => n.type === 'button' && n.props['data-auth-provider'] === 'oidc')[0];
+  assert.ok(githubBtn && googleBtn && oidcBtn);
+  githubBtn.props.onClick();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(
+    h.apiCalls.some((c) => c[0] === 'signInExternalOAuth' && c[1].provider === 'github' && c[1].serverOrigin === 'https://cloud.wisle.dev'),
+    true,
+  );
+
+  // 2) Signed-in billing card renders balance, usage/quota, and recent ledger entries
+  h.resetHooks();
+  h.setState({
+    signedIn: true,
+    user: { id: 'usr_2', displayName: 'Alice' },
+    activeSpaceId: 'sp-9',
+    spaces: [{ spaceId: 'sp-9', name: 'Prod Space' }],
+    deviceState: { state: 'active', canConnect: true, deviceId: 'dev-9', reason: null },
+    proxyBaseUrl: 'http://127.0.0.1:41999/spaces/sp-9',
+    billingSummary: {
+      account: {
+        balanceCents: 4250,
+        currency: 'USD',
+        quotaLimitCents: 10000,
+        usedThisPeriodCents: 1850,
+        status: 'active',
+      },
+      items: [
+        { id: 'led-1', kind: 'usage', amountCents: -150, description: 'Cloud Sandbox Run' },
+      ],
+    },
+  });
+  await store.refreshDetails();
+
+  accTree = h.renderTree(AccountSection, { t });
+  // Expand collapsed advanced DisclosureRow before checking billing summary
+  findAll(accTree, (n) => n.props['data-cloud-advanced-toggle'] !== undefined)[0]
+    .children.find((c) => c.type === 'div')
+    .children.find((c) => c.type === 'button').props.onClick();
+  accTree = h.renderTree(AccountSection, { t });
+  const billingCard = findAll(accTree, (n) => n.props['data-cloud-section'] === 'billing')[0];
+  assert.ok(billingCard);
+  assert.match(textOf(billingCard), /\$42\.50/);
+  assert.match(textOf(billingCard), /\$18\.50 \/ \$100\.00/);
+  assert.match(textOf(billingCard), /Cloud Sandbox Run/);
+  assert.match(textOf(billingCard), /-\$1\.50/);
+
+  findAll(accTree, (n) => n.props['data-cloud-action'] === 'refresh-billing')[0].props.onClick();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(h.apiCalls.some((c) => c[0] === 'getBillingSummary'), true);
+
+  // 3) HybridExecutionUi one-click exportSessionToCloud + error + importSessionFromCloud + panel modal
+  h.resetHooks();
+  let localActions = h.renderTree(HandoffActions, {
+    sessionId: 'loc-42',
+    useSessions: (sel) => sel({ byId: { 'loc-42': { cwd: 'D:\\repos\\demo' } } }),
+    t,
+  });
+  findAll(localActions, (n) => n.props['data-cloud-bundle'] === 'export')[0].props.onClick();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(
+    h.apiCalls.some((c) => c[0] === 'exportSessionToCloud' && c[1].sessionId === 'loc-42' && c[1].spaceId === 'sp-9'),
+    true,
+  );
+  localActions = h.renderTree(HandoffActions, { sessionId: 'loc-42', useSessions: (sel) => sel({ byId: {} }), t });
+  const exportOk = findAll(localActions, (n) => n.props['data-cloud-bundle-feedback'] === 'ok')[0];
+  assert.ok(exportOk);
+  assert.match(textOf(exportOk), /ses-cloud-exported-1/);
+
+  h.failNextBundle('quota exceeded');
+  findAll(localActions, (n) => n.props['data-cloud-bundle'] === 'export')[0].props.onClick();
+  await new Promise((r) => setTimeout(r, 10));
+  localActions = h.renderTree(HandoffActions, { sessionId: 'loc-42', useSessions: (sel) => sel({ byId: {} }), t });
+  const exportErr = findAll(localActions, (n) => n.props['data-cloud-bundle-feedback'] === 'error')[0];
+  assert.ok(exportErr);
+  assert.match(textOf(exportErr), /quota exceeded/);
+
+  // Open migration panel from local session and import an explicit cloud session ID
+  findAll(localActions, (n) => n.props['data-cloud-bundle'] === 'panel')[0].props.onClick();
+  localActions = h.renderTree(HandoffActions, { sessionId: 'loc-42', useSessions: (sel) => sel({ byId: {} }), t });
+  const cloudSessInput = findAll(localActions, (n) => n.type === 'input' && n.props['aria-label'] === '云端会话 ID')[0];
+  cloudSessInput.props.onChange({ target: { value: 'ses-remote-77' } });
+  localActions = h.renderTree(HandoffActions, { sessionId: 'loc-42', useSessions: (sel) => sel({ byId: {} }), t });
+  findAll(localActions, (n) => n.props['data-cloud-bundle-submit'] === 'import')[0].props.onClick();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(
+    h.apiCalls.some((c) => c[0] === 'importSessionFromCloud' && c[1].cloudSessionId === 'ses-remote-77' && c[1].spaceId === 'sp-9'),
+    true,
+  );
+
+  // Cloud session header one-click import
+  h.resetHooks();
+  const cloudActions = h.renderTree(HandoffActions, { sessionId: 'cloud:sp-9:ses-c9', useSessions: (sel) => sel({ byId: {} }), t });
+  findAll(cloudActions, (n) => n.props['data-cloud-bundle'] === 'import')[0].props.onClick();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(
+    h.apiCalls.some((c) => c[0] === 'importSessionFromCloud' && c[1].cloudSessionId === 'ses-c9' && c[1].spaceId === 'sp-9'),
+    true,
+  );
+
+  // 4) Compiled client bundle wires ctx.get('connection').reconnect() on bootstrap
+  const disposers = [];
+  let reconnectCalls = 0;
+  const fakeWindow = {
+    shell: { cloud: h.cloudApi },
+    __DSH_TRANSPORT__: { rpc: { call: async () => ({ ok: true }), open: () => (async function* () {})() } },
+    __ModuleLoader__: null,
+  };
+  let bundleLoaded = null;
+  fakeWindow.__ModuleLoader__ = { load(e) { bundleLoaded = e; } };
+  const clientCode = fs.readFileSync(path.join(PLUGIN_ROOT, 'client', 'client.js'), 'utf8');
+  vm.runInNewContext(clientCode, { window: fakeWindow, globalThis: fakeWindow, URL, TextDecoder, AbortController, Response, setTimeout, clearTimeout, setInterval, clearInterval, console });
+  const clientMod = bundleLoaded.factory((spec) => {
+    if (spec === 'react') return h.reactMock;
+    if (spec === '@deepseek-ai/dsh-client-ui-primitives') return h.primitivesMock;
+    throw new Error(`Unexpected require ${spec}`);
+  });
+  const bootCtx = {
+    get(key) {
+      return key === 'connection' ? { reconnect: () => { reconnectCalls += 1; } } : null;
+    },
+    effect(fn) {
+      const cleanup = fn();
+      if (typeof cleanup === 'function') disposers.push(cleanup);
+      return cleanup;
+    },
+    locale: {
+      register: () => () => undefined,
+      bind: () => (k, v) => translateCloud('zh', k, v),
+      subscribe: () => () => undefined,
+      current: 'zh-CN',
+    },
+    slots: {
+      specDynamic: () => ({ kind: 'list', scope: 'root' }),
+      entries: () => [],
+      subscribe: () => () => undefined,
+      inject: (_n, f) => f(),
+      register: () => () => undefined,
+    },
+  };
+  clientMod.apply(bootCtx);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(reconnectCalls, 1);
+  disposers.forEach((d) => d());
+  store.dispose();
+});
+
+test('cloud-store commits getState immediately without blocking officialAvailable on slow listAuthProviders', async () => {
+  const h = createUiHarness({
+    signedIn: false,
+    officialAvailable: true,
+    serverMode: 'official',
+    serverOrigin: 'https://whaleisle.net',
+    spaces: [],
+    deviceState: { state: 'unpaired', canConnect: false },
+  });
+  let listProvidersStarted = false;
+  h.cloudApi.listAuthProviders = () => {
+    listProvidersStarted = true;
+    return new Promise(() => {});
+  };
+
+  const store = createCloudStore({ cloudApi: h.cloudApi });
+  void store.start();
+  // Yield microtasks so synchronous/local getState() finishes while listAuthProviders remains pending
+  await new Promise((r) => setTimeout(r, 10));
+
+  assert.equal(listProvidersStarted, true);
+  const snap = store.getSnapshot();
+  assert.equal(snap.loaded, true);
+  assert.equal(snap.officialAvailable, true);
+  assert.equal(snap.serverMode, 'official');
+  assert.equal(snap.serverOrigin, 'https://whaleisle.net');
+
+  const clientCode = fs.readFileSync(path.join(PLUGIN_ROOT, 'client', 'client.js'), 'utf8');
+  let loaded = null;
+  const fakeWin = { shell: { cloud: h.cloudApi }, __ModuleLoader__: { load(e) { loaded = e; } } };
+  vm.runInNewContext(clientCode, { window: fakeWin, globalThis: fakeWin, URL, TextDecoder, AbortController, Response, setTimeout, clearTimeout, console });
+  const mod = loaded.factory((spec) => (spec === 'react' ? h.reactMock : h.primitivesMock));
+  const AccountSection = mod.createCloudAccountSection({
+    cloudStore: store,
+    useCloudState: () => store.getSnapshot(),
+  });
+  const t = (k, v) => translateCloud('zh', k, v);
+  let tree = h.renderTree(AccountSection, { t });
+  findAll(tree, (n) => n.props['data-cloud-action'] === 'open-server-modal')[0].props.onClick();
+  tree = h.renderTree(AccountSection, { t });
+  assert.ok(findAll(tree, (n) => n.type === 'button' && textOf(n) === '官方云')[0]);
+  assert.ok(findAll(tree, (n) => n.type === 'button' && textOf(n) === '自建服务器')[0]);
+  store.dispose();
+});

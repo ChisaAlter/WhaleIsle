@@ -1,3 +1,4 @@
+import { ownershipSafeError } from '../shared/channel-ownership.mjs';
 import { connectionTestMessage } from '../shared/connection-test.mjs';
 import { publicMessageFailure } from '../shared/message-failure.mjs';
 import { t } from '../shared/i18n.mjs';
@@ -70,7 +71,8 @@ export class SlackController {
           await this.#startRuntime(config, resolved);
           this.#errors.delete(config.botId);
         } catch (error) {
-          this.#errors.set(config.botId, safeError(
+          this.#errors.set(config.botId, ownershipSafeError(
+            error,
             'connection-failed',
             t('Slack Socket Mode 连接未就绪，插件会自动重试。'),
           ));
@@ -159,7 +161,8 @@ export class SlackController {
         await this.#startRuntime(config, resolved);
         this.#errors.delete(botId);
       } catch (error) {
-        this.#errors.set(botId, safeError(
+        this.#errors.set(botId, ownershipSafeError(
+          error,
           'connection-failed',
           t('Slack Socket Mode 连接仍未就绪，请检查两个 Token。'),
         ));

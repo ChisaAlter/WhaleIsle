@@ -29,6 +29,7 @@ const { registerPreviewIpc } = require('./preview');
 const { registerPtyIpc } = require('./pty');
 const { IPC_ROLES, assertIpcSender } = require('./ipc-authorization');
 const { registerIpc: registerChannel } = require('./ipc-register');
+const { registerCloudIpc } = require('./cloud/cloud-ipc');
 
 const HARNESS_ONLY = [IPC_ROLES.HARNESS];
 // Boot page and harness may summon the launcher window; the launcher itself
@@ -86,9 +87,11 @@ async function restartAfterProfileWrite(event, result, startHarness, downError, 
 function registerIpc({
   dsh, harness, startHarness, reloadPage, startDesktop, stopDesktopCleanup, remote, onOpenLauncher,
   getLive2dPet,
+  getBgDesktop = /** @type {(() => any) | any} */ (() => null),
   getStarPrompt = /** @type {(() => any) | any} */ (() => null),
   updateCenter = null, openUpdateCenter = () => {},
   onConfigChanged = /** @type {((next: Record<string, any>, patch?: Record<string, any>) => void) | undefined} */ (undefined),
+  cloudRuntime = null,
 }) {
   // Every channel mounts through the shared wrapper: the IPC contract
   // authorizes the sender roles and normalizes the argument list before the
@@ -598,6 +601,37 @@ function registerIpc({
     return remote ? remote.snapshot() : null;
   });
 
+  handle('shell:bg-desktop-status', () => {
+    const mgr = typeof getBgDesktop === 'function' ? getBgDesktop() : null;
+    return mgr ? mgr.snapshot() : {
+      platform: process.platform,
+      binaryAvailable: false,
+      enabled: false,
+      supported: false,
+      unsupportedReason: '后台桌面服务尚未初始化。',
+      phase: 'unsupported',
+      authMode: 'credui',
+      windowMode: 'pip',
+      childSessionId: null,
+      hostLocked: false,
+      lastError: '',
+      precheck: null,
+      events: [],
+    };
+  });
+
+  handle('shell:bg-desktop-open-panel', () => {
+    const mgr = typeof getBgDesktop === 'function' ? getBgDesktop() : null;
+    if (!mgr) throw new Error('Background desktop manager unavailable');
+    return mgr.openPanel();
+  });
+
+  handle('shell:bg-desktop-command', async (/** @type {any} */ _event, /** @type {unknown} */ payload) => {
+    const mgr = typeof getBgDesktop === 'function' ? getBgDesktop() : null;
+    if (!mgr) throw new Error('Background desktop manager unavailable');
+    return mgr.executeCommand(payload);
+  });
+
   // Every launcher-renderer channel (status / config / import / releases /
   // runtime install / forensics / start-stop) registers through the shared
   // table so the slim launcher package binds the identical surface.
@@ -615,6 +649,12 @@ function registerIpc({
     // Component teardown rides the protection commit point so a cancelled
     // quit prompt never leaves supervised services dead.
     onQuitCommit: (fn) => getTaskProtection().onCommitCleanup(fn),
+  });
+
+  registerCloudIpc({
+    cloudRuntime,
+    registerChannel,
+    getHarnessWebContents: () => getHarnessWebContents(getMainWindow()),
   });
 
   return { pty, preview, stopWorkspaceWatch, launcher };

@@ -139,6 +139,59 @@ function installStarPrompt(state, dsh, { shellOverlays, updateCenterWindow }) {
 }
 
 /**
+ * Create main-package Wisle Cloud runtime and bind graceful shutdown on quit commit.
+ * @param {import('./app-shell-state').ShellState} state
+ * @param {import('./dsh').DshManager} dsh
+ * @param {{ taskProtection: any, presentNativeMessageBox?: (options: Record<string, any>) => Promise<any>, deepLinks?: any }} deps
+ */
+function installDesktopCloudRuntime(state, dsh, { taskProtection, presentNativeMessageBox, deepLinks }) {
+  const { createCloudRuntime } = require('./cloud/cloud-runtime');
+  state.cloudRuntime = createCloudRuntime({
+    userDataDir: app.getPath('userData'),
+    clientVersion: currentVersion(),
+    presentNativeMessageBox,
+    getAllowedProxyOrigin: () => getHarnessOrigin() || null,
+    isLauncherPackage,
+    deepLinkCoordinator: deepLinks,
+    log: (/** @type {string} */ line) => dsh.log(line, 'app'),
+  });
+  taskProtection.onCommitCleanup(() => state.cloudRuntime?.stop());
+}
+
+/**
+ * Start Wisle Cloud runtime asynchronously after the startup windows prepare.
+ * @param {import('./app-shell-state').ShellState} state
+ * @param {import('./dsh').DshManager} dsh
+ */
+function startDesktopCloudRuntime(state, dsh) {
+  if (!state.cloudRuntime || typeof state.cloudRuntime.start !== 'function') return;
+  void state.cloudRuntime.start().catch((/** @type {any} */ error) => {
+    dsh.log(`云账号运行时启动失败：${error?.message || String(error)}`, 'error');
+  });
+}
+
+/**
+ * @param {import('./app-shell-state').ShellState} state
+ * @param {import('./dsh').DshManager} dsh
+ * @param {any} taskProtection
+ */
+function installBackgroundDesktop(state, dsh, taskProtection) {
+  const { createBackgroundDesktopManager } = require('./bg-desktop');
+  const manager = createBackgroundDesktopManager({
+    loadConfig,
+    getUserDataDir: () => app.getPath('userData'),
+    getMainWindow,
+    getHarnessWebContents: () => getHarnessWebContents(getMainWindow()),
+    isPackaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+    log: (/** @type {string} */ line) => dsh.log(line, 'app'),
+  });
+  state.bgDesktop = manager;
+  taskProtection?.onCommitCleanup?.(() => manager.dispose());
+  return process.platform === 'win32' ? () => manager.openPanel() : undefined;
+}
+
+/**
  * The `app.whenReady()` body extracted from index.js (#439 P3-4): legacy
  * shortcut migration, GPU/DSHD_HOME setup, pet and profile configuration, the
  * desktop install control channel, task-control peer, update center, IPC +
@@ -174,6 +227,8 @@ function installStarPrompt(state, dsh, { shellOverlays, updateCenterWindow }) {
  * @param {any} [deps.shellOverlays]
  * @param {(request: Record<string, any>) => Promise<any>} deps.confirmModelAction
  * @param {(request: Record<string, any>) => Promise<{ ok: boolean }>} deps.showDesktopSecret
+ * @param {(options: Record<string, any>) => Promise<any>} [deps.presentNativeMessageBox]
+ * @param {any} [deps.deepLinks]
  * @param {() => Record<string, any>} deps.welcomeClientMetadata
  * @param {() => string|undefined} deps.getWelcomeLocaleId
  */
@@ -204,6 +259,8 @@ async function runAppReady({
   shellOverlays,
   confirmModelAction,
   showDesktopSecret,
+  presentNativeMessageBox,
+  deepLinks,
   welcomeClientMetadata,
   getWelcomeLocaleId,
 }) {
@@ -351,6 +408,7 @@ async function runAppReady({
             onConfigChanged: (/** @type {Record<string, any>} */ updated) => {
               state.approvalMonitor?.syncConfig(updated);
               state.starPrompt?.syncConfig(updated);
+              state.bgDesktop?.syncConfig(updated);
             },
           }));
           return { ok: true, config: publicConfig(next) };
@@ -395,6 +453,8 @@ async function runAppReady({
       },
       disablePlugins: (/** @type {any} */ names) => disablePlugins(names, /** @type {any} */ ({ dsh, startHarness: restartWithCleanup })),
       enablePlugin: (/** @type {any} */ name) => enablePlugin(name, /** @type {any} */ ({ dsh, startHarness: restartWithCleanup })),
+      cloudCredentials: (/** @type {any} */ payload) => resolveDesktopCloudCredentials(state, payload),
+      cloudStatus: () => readDesktopCloudStatus(state),
     },
   });
   try {
@@ -423,11 +483,14 @@ async function runAppReady({
     state.updateCenter = createDesktopUpdateCenter(/** @type {any} */ ({
       app, loadConfig, saveConfig, taskProtection, log: (/** @type {string} */ line) => dsh.log(line, 'app'),
     }));
+    installDesktopCloudRuntime(state, dsh, { taskProtection, presentNativeMessageBox, deepLinks });
   }
   await yieldTurn();
+  const openBgDesktopPanel = installBackgroundDesktop(state, dsh, taskProtection);
   const { registerIpc } = require('./ipc');
   state.desktopResources = registerIpc(/** @type {any} */ ({
     updateCenter: state.updateCenter,
+    cloudRuntime: state.cloudRuntime,
     openUpdateCenter,
     dsh,
     harness,
@@ -437,10 +500,12 @@ async function runAppReady({
     stopDesktopCleanup: cleanupDesktopResources,
     remote,
     getLive2dPet,
+    getBgDesktop: () => state.bgDesktop,
     getStarPrompt: () => state.starPrompt,
     onConfigChanged: (/** @type {Record<string, any>} */ updated) => {
       state.approvalMonitor?.syncConfig(updated);
       state.starPrompt?.syncConfig(updated);
+      state.bgDesktop?.syncConfig(updated);
     },
     onOpenLauncher: async (/** @type {Record<string, any>} */ options = {}) => {
       await openLauncher();
@@ -471,6 +536,7 @@ async function runAppReady({
     onOpenLauncher: () => ignoreFailure(openLauncher()),
     onRestart: () => ignoreFailure(restartWithCleanup()),
     onReload: () => ignoreFailure(reloadWithCleanup()),
+    onOpenBgDesktop: openBgDesktopPanel,
     shortcuts: getShortcutService(),
   });
   rebuildMenu();
@@ -479,6 +545,7 @@ async function runAppReady({
   createTray(/** @type {any} */ ({
     onShow: showForeground,
     onOpenLauncher: () => ignoreFailure(openLauncher()),
+    onBgDesktop: openBgDesktopPanel,
     ...(state.updateCenter ? {
       updateLabel: () => {
         const view = state.updateCenter.snapshot();
@@ -608,6 +675,7 @@ async function runAppReady({
   await yieldTurn();
   const launcherWin = await prepareLauncher();
   bindLauncherClose(launcherWin);
+  startDesktopCloudRuntime(state, dsh);
   const startupOptions = { activate: !state.backgroundStartup };
   try {
     if (process.argv.includes('--dshd-from-launcher')) {
@@ -627,6 +695,31 @@ async function runAppReady({
   } finally {
     state.backgroundStartup = false;
   }
+}
+
+/**
+ * Lazily forward Mode A host credential resolution to `state.cloudRuntime`.
+ * @param {any} state
+ * @param {any} payload
+ */
+async function resolveDesktopCloudCredentials(state, payload) {
+  const runtime = state?.cloudRuntime;
+  if (!runtime || typeof runtime.handleDesktopCredentialRequest !== 'function') {
+    return { ok: true, hit: false };
+  }
+  return await runtime.handleDesktopCredentialRequest(payload);
+}
+
+/**
+ * Lazily read current Wisle Cloud sign-in/space/device status from `state.cloudRuntime`.
+ * @param {any} state
+ */
+function readDesktopCloudStatus(state) {
+  const runtime = state?.cloudRuntime;
+  if (!runtime || typeof runtime.getDesktopCloudStatus !== 'function') {
+    return { ok: true, signedIn: false, serverOrigin: null, activeSpaceId: null, deviceId: null };
+  }
+  return runtime.getDesktopCloudStatus();
 }
 
 module.exports = { runAppReady };

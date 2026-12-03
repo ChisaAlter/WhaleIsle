@@ -6,6 +6,7 @@ import {
   maskDingtalkClientId,
   maskDingtalkSenderId,
 } from './config-store.mjs';
+import { ownershipSafeError } from '../shared/channel-ownership.mjs';
 import {
   connectionTestMessage,
   connectionTestTargetUnavailable,
@@ -216,10 +217,10 @@ export class DingtalkController {
         try {
           await this.#startRuntime(latest, clientSecret);
           this.#errors.delete(latest.botId);
-        } catch {
+        } catch (error) {
           this.#errors.set(
             latest.botId,
-            safeError('connection-failed', t('钉钉连接未就绪，请稍后重试。')),
+            ownershipSafeError(error, 'connection-failed', t('钉钉连接未就绪，请稍后重试。')),
           );
           this.#logger.warn?.(`[dsh-dingtalk] bot ${latest.botId} failed to initialize`);
         }
@@ -382,7 +383,7 @@ export class DingtalkController {
       } catch (error) {
         this.#errors.set(
           botId,
-          safeError('connection-failed', t('钉钉连接仍未就绪，请稍后重试。')),
+          ownershipSafeError(error, 'connection-failed', t('钉钉连接仍未就绪，请稍后重试。')),
         );
         throw error;
       } finally {

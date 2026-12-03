@@ -41,7 +41,7 @@ export function startSessionRename(row) {
 
 export async function submitSessionRename() {
   const rename = state.sessionRename;
-  const paired = state.chisacode;
+  const paired = state.chisacode || state.cloud;
   if (!rename || rename.busy || !paired) return;
   rename.busy = true;
   rename.error = '';
@@ -82,7 +82,8 @@ export async function forkSession(row) {
   state.sessionMenu = '';
   renderSheet();
   try {
-    const created = await hostCall(state.chisacode.client, 'session.fork', {
+    const client = state.chisacode?.client || state.cloud?.client;
+    const created = await hostCall(client, 'session.fork', {
       sessionId: row.sessionId,
     });
     await refreshHostCatalog();
@@ -94,7 +95,7 @@ export async function forkSession(row) {
 }
 
 export async function moveSession(row, direction) {
-  const client = state.chisacode?.client;
+  const client = state.chisacode?.client || state.cloud?.client;
   const payload = insertSessionMove(row, direction, state.workspaces, state.sessions);
   if (!client || !payload) return;
   state.sessionMenu = '';
@@ -112,7 +113,8 @@ async function regenerateSessionTitle(row) {
   state.sessionMenu = '';
   renderSheet();
   try {
-    await hostCall(state.chisacode.client, 'session.prompt', {
+    const client = state.chisacode?.client || state.cloud?.client;
+    await hostCall(client, 'session.prompt', {
       sessionId: row.sessionId,
       ...promptPayload([textBlock('/rename')]),
     });
@@ -139,7 +141,7 @@ export function startSessionConfirm(kind, row) {
 
 export async function runSessionConfirm() {
   const confirm = state.sessionConfirm;
-  const paired = state.chisacode;
+  const paired = state.chisacode || state.cloud;
   if (!confirm || confirm.busy || !paired) return;
   confirm.busy = true;
   confirm.error = '';
@@ -191,7 +193,7 @@ export async function loadHistoryPage() {
 
 export async function unarchiveFromHistory(row) {
   const view = state.history;
-  const paired = state.chisacode;
+  const paired = state.chisacode || state.cloud;
   if (!view || !paired || view.busyId) return;
   view.busyId = row.sessionId;
   view.error = '';
@@ -219,7 +221,7 @@ export async function unarchiveFromHistory(row) {
 }
 
 export async function createSession() {
-  if (state.transport === 'chisacode') {
+  if (state.transport === 'chisacode' || state.transport === 'cloud') {
     startNewSessionChooser();
     return;
   }

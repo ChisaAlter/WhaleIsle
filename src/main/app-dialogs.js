@@ -15,17 +15,51 @@ const { UpdateOverlays } = require('./update-overlay');
 const { ShellConfirmDialog } = require('./update-dialog');
 const { rendererFile } = require('./paths');
 
+let nativeQueue = Promise.resolve();
+
 /**
- * Shell-modal confirmation layer extracted from index.js (#439 P3-4): the
- * shared overlay confirm dialog plus every desktop confirmation it hosts —
- * unverified installs, model-tool/plugin prompts, secret display, and the
- * task-protection stop prompt. Pure functions and dialogs; dependencies are
- * the leaf modules above and there is no mutable state of its own.
+ * Serialized native OS dialog helper shared between shell fallback dialogs and
+ * Wisle Cloud security confirmations so concurrent prompts never overlap.
+ * @param {any} parentOrOptions
+ * @param {Record<string, any>} [maybeOptions]
+ * @returns {Promise<any>}
+ */
+function presentNativeMessageBox(parentOrOptions, maybeOptions) {
+  const hasExplicitParent = maybeOptions !== undefined;
+  const parent = hasExplicitParent ? parentOrOptions : undefined;
+  const options = hasExplicitParent ? (maybeOptions || {}) : (parentOrOptions || {});
+  const task = nativeQueue.then(async () => {
+    const targetParent = parent && !parent.isDestroyed?.() ? parent : undefined;
+    const nativeDetail = detailWithContext(options);
+    if (options.downloadMethods?.length > 0) {
+      const methods = options.downloadMethods.filter((/** @type {any} */ method) => !method.disabledReason);
+      const result = await dialog.showMessageBox(targetParent, /** @type {any} */ ({
+        ...options,
+        buttons: [...methods.map((/** @type {any} */ method) => method.label), '稍后'],
+        defaultId: 0, cancelId: methods.length,
+        detail: options.downloadMethods.map((/** @type {any} */ method) => `${method.label}：${method.disabledReason || method.description}`).join('\n')
+          + '\n\n' + nativeDetail,
+      }));
+      return result.response < methods.length
+        ? { response: 0, downloadMode: methods[result.response].id }
+        : { response: options.cancelId };
+    }
+    return dialog.showMessageBox(targetParent, /** @type {any} */ ({ ...options, detail: nativeDetail }));
+  });
+  nativeQueue = task.then(() => undefined, () => undefined);
+  return task;
+}
+
+/**
+ * Dialog and overlay factories extracted from index.js (#439 P3-4). Preserves
+ * confirmation queuing, parent-fallback to native message boxes, and live
+ * window resolution; contains zero direct Electron startup wiring.
  *
  * @returns {{
  *   shellOverlays: UpdateOverlays,
  *   shellConfirm: () => ShellConfirmDialog,
  *   confirmDialog: (parent: any, options: Record<string, any>) => Promise<any>,
+ *   presentNativeMessageBox: (parentOrOptions: any, maybeOptions?: Record<string, any>) => Promise<any>,
  *   firstVisibleWindow: () => any,
  *   confirmDesktopPluginChange: (request: Record<string, any>) => Promise<boolean>,
  *   confirmModelAction: (request: Record<string, any>) => Promise<any>,
@@ -41,7 +75,6 @@ function createShellDialogs() {
   /** @type {ShellConfirmDialog|undefined} */
   let shellConfirmInstance;
   let confirmQueue = Promise.resolve();
-  let nativeQueue = Promise.resolve();
   function shellConfirm() {
     if (!shellConfirmInstance) {
       shellConfirmInstance = new ShellConfirmDialog(
@@ -51,31 +84,6 @@ function createShellDialogs() {
       );
     }
     return shellConfirmInstance;
-  }
-
-  function presentNativeMessageBox(/** @type {any} */ parent, /** @type {Record<string, any>} */ options) {
-    const task = nativeQueue.then(async () => {
-      const targetParent = parent && !parent.isDestroyed?.() ? parent : undefined;
-      // The native messagebox has no context slot: the fixed attribution line
-      // folds ahead of the detail text so the fallback never drops it.
-      const nativeDetail = detailWithContext(options);
-      if (options.downloadMethods?.length > 0) {
-        const methods = options.downloadMethods.filter((/** @type {any} */ method) => !method.disabledReason);
-        const result = await dialog.showMessageBox(targetParent, /** @type {any} */ ({
-          ...options,
-          buttons: [...methods.map((/** @type {any} */ method) => method.label), '稍后'],
-          defaultId: 0, cancelId: methods.length,
-          detail: options.downloadMethods.map((/** @type {any} */ method) => `${method.label}：${method.disabledReason || method.description}`).join('\n')
-            + '\n\n' + nativeDetail,
-        }));
-        return result.response < methods.length
-          ? { response: 0, downloadMode: methods[result.response].id }
-          : { response: options.cancelId };
-      }
-      return dialog.showMessageBox(targetParent, /** @type {any} */ ({ ...options, detail: nativeDetail }));
-    });
-    nativeQueue = task.then(() => undefined, () => undefined);
-    return task;
   }
 
   async function presentConfirmDialog(/** @type {any} */ parent, /** @type {Record<string, any>} */ options) {
@@ -308,6 +316,7 @@ function createShellDialogs() {
     shellOverlays,
     shellConfirm,
     confirmDialog,
+    presentNativeMessageBox,
     firstVisibleWindow,
     confirmDesktopPluginChange,
     confirmModelAction,

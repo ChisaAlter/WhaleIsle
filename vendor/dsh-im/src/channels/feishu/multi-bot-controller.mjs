@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { ownershipSafeError } from '../shared/channel-ownership.mjs';
 import { connectionTestMessage } from '../shared/connection-test.mjs';
 import { publicMessageFailure } from '../shared/message-failure.mjs';
 import { RegistrationManager } from './registration-manager.mjs';
@@ -201,11 +202,12 @@ export class MultiBotDshFeishuController {
       try {
         await this.#startRuntime(config, resolved.value);
         this.#botErrors.delete(config.id);
-      } catch {
-        this.#botErrors.set(config.id, {
-          code: 'connection_failed',
-          message: '机器人暂时无法连接飞书，请重试。',
-        });
+      } catch (error) {
+        this.#botErrors.set(config.id, ownershipSafeError(
+          error,
+          'connection_failed',
+          '机器人暂时无法连接飞书，请重试。',
+        ));
       }
     })));
     if (attempted) this.#touch();
@@ -506,11 +508,12 @@ export class MultiBotDshFeishuController {
       try {
         await this.#startRuntime(config, resolved.value);
         this.#botErrors.delete(botId);
-      } catch {
-        this.#botErrors.set(botId, {
-          code: 'connection_failed',
-          message: '机器人暂时无法连接飞书，请重试。',
-        });
+      } catch (error) {
+        this.#botErrors.set(botId, ownershipSafeError(
+          error,
+          'connection_failed',
+          '机器人暂时无法连接飞书，请重试。',
+        ));
       }
       this.#touch();
       return this.status(botId);

@@ -9,6 +9,7 @@ const { isValidGithubSpec, normalizeAllowBuilds } = require('../host/install-dsh
 const { effectOf, NEVER_ALWAYS_LEVELS, TOOLS } = require('../shared/model-tool-effects.js');
 const { constantTimeEqual, readBodyLimited } = require('../shared/secret');
 const { tryGetDesktopDshHome } = require('../shared/dsh-home');
+const { handleDesktopCloudCredentials, handleDesktopCloudStatus } = require('./cloud/desktop-cloud-control');
 
 const SENSITIVE_CONFIG_KEYS = new Set(TOOLS.whale_desktop_config?.keys ?? []);
 
@@ -703,6 +704,8 @@ async function dispatchDesktopSettingsOrPlugin(/** @type {any} */ req, /** @type
     return;
   }
   if (req.method === 'POST' && pathname === '/desktop/plugin') return handleDesktopPlugin(req, res, desktop, ops);
+  if (req.method === 'POST' && pathname === '/desktop/cloud-credentials') return handleDesktopCloudCredentials(req, res, desktop, { readJsonPayload, sendJson, badRequest });
+  if (req.method === 'POST' && pathname === '/desktop/cloud-status') return handleDesktopCloudStatus(req, res, desktop, { readJsonPayload, sendJson });
   sendJson(res, 404, { ok: false, error: 'not found' });
 }
 

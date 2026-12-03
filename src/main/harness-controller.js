@@ -4,6 +4,7 @@ const path = require('node:path');
 const { isPluginTreeFailure } = require('./plugin-tree-failure');
 const { stickySkipActive, kernelLogTail } = require('./launcher-gate');
 const { prepareDshImForStart } = require('./dsh-im-desktop');
+const { prepareDshCloudForStart, resolveDshCloudEnsure } = require('./dsh-cloud-desktop');
 const { prepareAcpAgentsStep, recordAcpAgentsResult } = require('./dsh-acp-agents-desktop');
 const importGuard = require('./import-guard');
 const { invalidateWorkspaceAuthorities } = require('./workspace-authority');
@@ -74,6 +75,7 @@ class HarnessController extends EventEmitter {
       || (async () => ({ ok: true, added: false }));
     this.ensureDshRemotePlugin = options.ensureDshRemotePlugin
       || (async () => ({ ok: true, added: false }));
+    this.ensureDshCloudPlugin = resolveDshCloudEnsure(options);
     this.ensureDshPadPlugin = options.ensureDshPadPlugin
       || (async () => ({ ok: true, added: false }));
     this.ensureDeepSeekToolsPlugin = options.ensureDeepSeekToolsPlugin
@@ -697,6 +699,7 @@ class HarnessController extends EventEmitter {
       this.dsh.log('跳过用户插件：不预置会话搜索', 'app');
     }
     await prepareDshImForStart(this, startConfig, skipUserPlugins, checkCurrent, patchFiles);
+    await prepareDshCloudForStart(this, startConfig, skipUserPlugins, checkCurrent, patchFiles);
     // Project shares the actual Harness peer instances. A fresh packaged
     // runtime must be extracted before those instances can be linked.
     const prepareProjectPlugin = async ({ harnessRoot } = {}) => {

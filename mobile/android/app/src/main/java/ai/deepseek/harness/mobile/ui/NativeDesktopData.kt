@@ -81,9 +81,61 @@ internal fun nativeGitQuick(status: JsonObject): NativeGitQuick {
     return NativeGitQuick("Commit", hint = "分支已是最新，无需操作。")
 }
 
-internal fun nativeRelativeChild(parent: String, name: String): String {
-    require(name.isNotBlank() && name != "." && name != ".." && '/' !in name && '\\' !in name) { "电脑返回了无效的文件名称" }
+internal fun nativeRelativeChildOrNull(parent: String, name: String): String? {
+    if (name.isBlank() || name == "." || name == ".." || '/' in name || '\\' in name) return null
     return if (parent.isBlank()) name else "$parent/$name"
+}
+
+internal fun nativeRelativeChild(parent: String, name: String): String =
+    nativeRelativeChildOrNull(parent, name) ?: throw IllegalArgumentException("电脑返回了无效的文件名称")
+
+internal enum class NativeGitBadgeTone { Added, Deleted, Renamed, Untracked, Modified, Neutral }
+
+internal data class NativeGitBadge(val label: String, val tone: NativeGitBadgeTone)
+
+private fun nativeGitCodeInfo(code: Char): Pair<String, NativeGitBadgeTone>? = when (code) {
+    'A' -> "新增" to NativeGitBadgeTone.Added
+    'M' -> "修改" to NativeGitBadgeTone.Modified
+    'D' -> "删除" to NativeGitBadgeTone.Deleted
+    'R' -> "重命名" to NativeGitBadgeTone.Renamed
+    'C' -> "复制" to NativeGitBadgeTone.Renamed
+    'T' -> "类型" to NativeGitBadgeTone.Modified
+    '?' -> "未跟踪" to NativeGitBadgeTone.Untracked
+    else -> null
+}
+
+/** Parse two-character git porcelain v1 `xy` status codes or legacy status labels into badges. */
+internal fun nativeGitStatusBadge(raw: String): NativeGitBadge? {
+    if (raw.isBlank()) return null
+    val upper = raw.uppercase()
+    if (raw == "??") return NativeGitBadge("?? 未跟踪", NativeGitBadgeTone.Untracked)
+    if (raw == "!!") return NativeGitBadge("!! 已忽略", NativeGitBadgeTone.Untracked)
+    if (raw.length == 2 && ('U' in upper || upper == "AA" || upper == "DD")) {
+        return NativeGitBadge("$upper 冲突", NativeGitBadgeTone.Deleted)
+    }
+    if (raw.length == 2) {
+        val x = upper[0]
+        val y = upper[1]
+        if (x != ' ' && y == ' ') {
+            nativeGitCodeInfo(x)?.let { (desc, tone) -> return NativeGitBadge("$x 暂存$desc", tone) }
+        }
+        if (x == ' ' && y != ' ') {
+            nativeGitCodeInfo(y)?.let { (desc, tone) -> return NativeGitBadge("$y $desc", tone) }
+        }
+        if (x != ' ' && y != ' ') {
+            val info = nativeGitCodeInfo(y) ?: nativeGitCodeInfo(x)
+            info?.let { (desc, tone) -> return NativeGitBadge("$x$y 暂存+$desc", tone) }
+        }
+    }
+    return when (raw.trim().lowercase()) {
+        "added", "a" -> NativeGitBadge("A 新增", NativeGitBadgeTone.Added)
+        "deleted", "d" -> NativeGitBadge("D 删除", NativeGitBadgeTone.Deleted)
+        "renamed", "r" -> NativeGitBadge("R 重命名", NativeGitBadgeTone.Renamed)
+        "copied", "c" -> NativeGitBadge("C 复制", NativeGitBadgeTone.Renamed)
+        "untracked", "?" -> NativeGitBadge("?? 未跟踪", NativeGitBadgeTone.Untracked)
+        "modified", "m" -> NativeGitBadge("M 修改", NativeGitBadgeTone.Modified)
+        else -> NativeGitBadge(raw.trim(), NativeGitBadgeTone.Neutral)
+    }
 }
 internal fun nativeMcpId(): String = java.util.UUID.randomUUID().toString().replace("-", "")
 internal fun nativeParentPath(path: String) = path.substringBeforeLast('/', "")

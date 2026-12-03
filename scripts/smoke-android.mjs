@@ -13,6 +13,10 @@ const adb = (...args) => execFileSync('adb', args, { encoding: 'utf8', timeout: 
 const steps = []
 await mkdir(directory, { recursive: true })
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
+/**
+ * @param {(value: string) => boolean} predicate
+ * @param {string} label
+ */
 async function uiUntil(predicate, label) {
   const deadline = Date.now() + 30000
   let xml = ''
@@ -55,15 +59,26 @@ try {
   // exercises the real parser rather than tapping a disabled control.
   adb('shell', 'input', 'text', 'not-a-pairing-link')
   xml = await uiUntil(value => value.includes('text="not-a-pairing-link"'), 'invalid pairing text entered')
-  // The focused field opens the IME; Android Back must first dismiss it.
-  adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
-  xml = await uiUntil(value => value.includes('收起粘贴输入'), 'paste field retained after keyboard back')
+  // The focused field opens the IME; inspect dumpsys before using Back to dismiss it.
+  const isImeShown = () => adb('shell', 'dumpsys', 'input_method').includes('mInputShown=true')
+  if (isImeShown()) {
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    xml = await uiUntil(value => !isImeShown() && value.includes('收起粘贴输入') && value.includes('BASED ON DEEPSEEK HARNESS'), 'paste field retained after keyboard back')
+  } else {
+    xml = await uiUntil(value => value.includes('收起粘贴输入') && value.includes('BASED ON DEEPSEEK HARNESS'), 'paste field retained')
+  }
   tap(xml, '连接')
   xml = await uiUntil(value => value.includes('无效的配对链接'), 'invalid pairing input rejected')
   await capture('invalid-pairing', xml)
   steps.push('invalid-pairing-rejected')
-  tap(xml, '收起粘贴输入')
-  xml = await uiUntil(value => value.includes('粘贴配对链接') && !value.includes('收起粘贴输入'), 'paste field collapsed')
+  // With paste expanded and soft keyboard hidden, Back must collapse paste without exiting the app.
+  if (isImeShown()) {
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    await uiUntil(() => !isImeShown(), 'soft keyboard dismissed before collapse test')
+  }
+  adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+  xml = await uiUntil(value => value.includes('粘贴配对链接') && !value.includes('收起粘贴输入'), 'paste field collapsed by back')
+  assert.ok(adb('shell', 'pidof', applicationId), 'App process must stay alive when Back collapses paste entry')
   steps.push('paste-entry-collapsed')
   adb('shell', 'cmd', 'uimode', 'night', 'yes')
   xml = await uiUntil(value => value.includes('扫描二维码') && value.includes('粘贴配对链接'), 'dark theme connection entry')
