@@ -7,7 +7,7 @@ import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { usePinnedBrowserLanguages } from '@deepseek-ai/dsh-client-test-runtime'
 import { apply, inject } from '../src/client/index.ts'
 import { GatewaySettingsTab } from '../src/client/GatewaySettingsTab.tsx'
-import { RemoteSettingsSection } from '../src/client/RemoteSettingsSection.tsx'
+import { RemoteSettingsSection, type RemoteSettingsSectionProps, type RemoteSettingsTabEntry } from '../src/client/RemoteSettingsSection.tsx'
 import type { GatewaySettingsTabProps } from '../src/client/GatewaySettingsTab.tsx'
 import type { RemotePatch, RemoteSnapshot } from '../src/client/desktop-shell.ts'
 import { en, zh, type RemoteLocaleKey } from '../src/client/locales.ts'
@@ -121,16 +121,16 @@ describe('GatewaySettingsTab', () => {
     expect(screen.getByRole('tab', { name: en.modeLan }).getAttribute('aria-selected')).toBe('false')
   })
 
-  it('orders relay credentials before connection mode (T1)', async () => {
+  it('orders connection mode before relay host and legacy credentials', async () => {
     renderGateway()
     const root = await screen.findByLabelText(en.relayUrl).then(el => el.closest('[data-dsh-remote-gateway]')!)
     const text = root.textContent || ''
+    const modeAt = text.indexOf(en.mode)
     const urlAt = text.indexOf(en.relayUrl)
     const tokenAt = text.indexOf(en.relayToken)
-    const modeAt = text.indexOf(en.mode)
-    expect(urlAt).toBeGreaterThanOrEqual(0)
+    expect(modeAt).toBeGreaterThanOrEqual(0)
+    expect(urlAt).toBeGreaterThan(modeAt)
     expect(tokenAt).toBeGreaterThan(urlAt)
-    expect(modeAt).toBeGreaterThan(tokenAt)
   })
 
   it('applies the desktop default relay origin in one click', async () => {
@@ -399,5 +399,148 @@ describe('GatewaySettingsTab', () => {
     await waitFor(() => {
       expect(saveRemote).toHaveBeenCalledWith({ remoteIceServers: [] })
     })
+  })
+
+  it('hides legacy configuration cleanup when chisacode-v2 has no retired token', async () => {
+    renderGateway({
+      getRemote: vi.fn(async () => ({ ...SNAP, protocol: 'chisacode-v2', legacyRelayTokenSet: false })),
+    })
+    await screen.findByLabelText(en.relayUrl)
+    expect(screen.queryByRole('button', { name: en.legacyConfiguration })).toBeNull()
+  })
+
+  it('renders gateway status overview across active, disabled, and error snapshots', async () => {
+    renderGateway({
+      getRemote: vi.fn(async () => ({
+        ...SNAP,
+        mode: 'relay' as const,
+        activeTransportMode: 'p2p' as const,
+        port: 6767,
+        devices: [
+          { id: 'd1', name: 'Phone 1' },
+          { id: 'd2', name: 'Phone 2' },
+        ],
+      })),
+    })
+    const statusCard = await screen.findByText(en.statusRunning).then(el => el.closest('[data-dsh-remote-status]')!)
+    expect(statusCard.textContent).toContain(en.transportP2p)
+    expect(statusCard.textContent).toContain(t('statusDevices', { count: '2' }))
+    expect(statusCard.textContent).toContain(en.statusE2ee)
+
+    cleanup()
+    renderGateway({
+      getRemote: vi.fn(async () => ({ ...SNAP, enabled: false, listening: false })),
+    })
+    const offCard = await screen.findByText(en.statusOff).then(el => el.closest('[data-dsh-remote-status]')!)
+    expect(offCard.textContent).toContain(en.statusOffHint)
+
+    cleanup()
+    renderGateway({
+      getRemote: vi.fn(async () => ({ ...SNAP, error: 'EADDRINUSE' })),
+    })
+    const errCard = await screen.findByText(en.statusFault).then(el => el.closest('[data-dsh-remote-status]')!)
+    expect(errCard.querySelector('[data-tone="danger"]')).toBeTruthy()
+  })
+
+  it('emphasizes save buttons only when dirty and submits single-line inputs on Enter', async () => {
+    const saveRemote = vi.fn(async (patch: RemotePatch) => ({
+      ...SNAP,
+      relayUrl: patch.remoteRelayUrl ?? SNAP.relayUrl,
+      port: patch.remotePort ?? SNAP.port,
+    }))
+    renderGateway({ saveRemote })
+
+    const urlInput = await screen.findByLabelText(en.relayUrl) as HTMLInputElement
+    const urlSave = within(urlInput.parentElement!).getByRole('button', { name: en.save })
+    const portInput = screen.getByLabelText(en.port) as HTMLInputElement
+    const portSave = within(portInput.parentElement!).getByRole('button', { name: en.save })
+
+    expect(urlSave.className).toMatch(/outline/)
+    expect(urlSave.className).not.toMatch(/primary/)
+    expect(portSave.className).toMatch(/outline/)
+
+    fireEvent.change(urlInput, { target: { value: 'custom.example:443' } })
+    expect(urlSave.className).toMatch(/primary/)
+    fireEvent.keyDown(urlInput, { key: 'Enter' })
+    await waitFor(() => {
+      expect(saveRemote).toHaveBeenCalledWith({ remoteRelayUrl: 'custom.example:443' })
+    })
+
+    fireEvent.change(portInput, { target: { value: '6868' } })
+    expect(portSave.className).toMatch(/primary/)
+    fireEvent.keyDown(portInput, { key: 'Enter' })
+    await waitFor(() => {
+      expect(saveRemote).toHaveBeenCalledWith({ remotePort: 6868 })
+    })
+  })
+
+  it('validates invalid STUN/TURN configuration with aria-invalid and portaled Toast', async () => {
+    const saveRemote = vi.fn(async (patch: RemotePatch) => ({
+      ...SNAP,
+      iceServers: patch.remoteIceServers ?? [],
+    }))
+    renderGateway({ saveRemote })
+
+    const input = await screen.findByLabelText(en.iceServers) as HTMLTextAreaElement
+    const saveButtons = screen.getAllByRole('button', { name: en.save })
+    const iceSave = saveButtons[saveButtons.length - 1]!
+
+    fireEvent.change(input, { target: { value: 'http://invalid.example' } })
+    fireEvent.click(iceSave)
+
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toBe(en.iceServersInvalid)
+    expect(input.getAttribute('aria-invalid')).toBe('true')
+    expect(input.title).toBe(en.iceServersInvalid)
+    expect(input.closest('[data-dsh-remote-gateway]')!.contains(alert)).toBe(false)
+    expect(saveRemote).not.toHaveBeenCalled()
+
+    fireEvent.change(input, { target: { value: 'stun:stun.cloudflare.com:3478' } })
+    expect(input.getAttribute('aria-invalid')).toBeNull()
+    fireEvent.click(iceSave)
+    await waitFor(() => {
+      expect(saveRemote).toHaveBeenCalledWith({
+        remoteIceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }],
+      })
+    })
+  })
+})
+
+describe('RemoteSettingsSection', () => {
+  it('switches between Gateway and Channels via SegmentedTabs using click and keyboard', async () => {
+    const rows: readonly RemoteSettingsTabEntry[] = [
+      { id: 'gateway', order: 0, label: en.gatewayTab },
+      { id: 'channels', order: 10, label: en.channelsTab },
+    ]
+    const renderSlot = vi.fn((_slot: string, _props: unknown, options?: { only?: string }) => (
+      <div data-testid={`slot-${options?.only ?? 'none'}`}>{options?.only}</div>
+    ))
+    const sectionProps = {
+      close: () => {},
+      t,
+      useTabs: (selector => selector(rows)) as RemoteSettingsSectionProps['useTabs'],
+      renderSlot: renderSlot as RemoteSettingsSectionProps['renderSlot'],
+    } as RemoteSettingsSectionProps
+    render(<RemoteSettingsSection {...sectionProps} />)
+
+    const gatewayTab = screen.getByRole('tab', { name: en.gatewayTab })
+    const channelsTab = screen.getByRole('tab', { name: en.channelsTab })
+    expect(gatewayTab.getAttribute('aria-selected')).toBe('true')
+    expect(channelsTab.getAttribute('aria-selected')).toBe('false')
+    expect(screen.getByTestId('slot-gateway')).toBeTruthy()
+    expect(screen.queryByTestId('slot-channels')).toBeNull()
+
+    fireEvent.keyDown(gatewayTab, { key: 'ArrowRight' })
+    expect(channelsTab.getAttribute('aria-selected')).toBe('true')
+    const channelsPanel = document.getElementById(channelsTab.getAttribute('aria-controls')!)!
+    const gatewayPanel = document.getElementById(gatewayTab.getAttribute('aria-controls')!)!
+    expect(channelsPanel.hidden).toBe(false)
+    expect(gatewayPanel.hidden).toBe(true)
+    expect(screen.getByTestId('slot-channels')).toBeTruthy()
+
+    fireEvent.click(gatewayTab)
+    expect(gatewayTab.getAttribute('aria-selected')).toBe('true')
+    expect(gatewayPanel.hidden).toBe(false)
+    expect(channelsPanel.hidden).toBe(true)
   })
 })

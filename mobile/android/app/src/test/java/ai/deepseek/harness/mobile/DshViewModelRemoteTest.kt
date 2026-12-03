@@ -1246,6 +1246,65 @@ class DshViewModelRemoteTest {
         assertEquals("", Json.parseToJsonElement(store.draftsJson).objectValue().string("computer/s1"))
     }
 
+    @Test fun startupAutoReconnectFailureShowsPerComputerHintWithoutGlobalErrorAndClearsOnRetryOrForget() = remoteTest {
+        val (vm, clients) = model { index, relay ->
+            when (index) {
+                0 -> relay.connectAttempt = { awaitCancellation() }
+                1 -> relay.connectAttempt = { withTimeout(30_000) { awaitCancellation() } }
+            }
+        }
+        vm.start(); runCurrent()
+        assertEquals(Route.Connect, vm.route)
+        assertTrue(vm.connecting)
+        assertTrue(vm.autoConnecting)
+        assertEquals("", vm.error)
+
+        advanceTimeBy(11_999); runCurrent()
+        assertTrue(vm.connecting)
+        advanceTimeBy(1); runCurrent()
+
+        assertEquals(Route.Connect, vm.route)
+        assertFalse(vm.connecting)
+        assertFalse(vm.autoConnecting)
+        assertEquals("", vm.error)
+        assertEquals("", vm.connectionStatus)
+        assertEquals("连接不上", vm.computerConnectionHints["computer"])
+
+        advanceTimeBy(60_000); runCurrent()
+        assertEquals(1, clients.size)
+
+        vm.reopenComputer("computer"); runCurrent()
+        assertTrue(vm.connecting)
+        assertFalse(vm.autoConnecting)
+        assertFalse("computer" in vm.computerConnectionHints)
+
+        advanceTimeBy(30_000); runCurrent()
+        assertFalse(vm.connecting)
+        assertFalse(vm.autoConnecting)
+        assertTrue(vm.error.contains("超时"))
+        assertFalse(vm.error.contains("Timed out"))
+        assertEquals("连接不上", vm.computerConnectionHints["computer"])
+        assertTrue(vm.canRetryConnection)
+
+        vm.forgetComputer("computer")
+        assertTrue(vm.computers.isEmpty())
+        assertEquals("", vm.error)
+        assertEquals("", vm.connectionStatus)
+        assertTrue(vm.computerConnectionHints.isEmpty())
+        assertFalse(vm.canRetryConnection)
+
+        val (authVm, _) = model { _, relay -> relay.connectFailure = RelayAuthenticationException("配对授权已失效，请重新扫码") }
+        authVm.start(); runCurrent()
+        assertEquals("", authVm.error)
+        assertEquals("", authVm.connectionStatus)
+        assertEquals("授权已失效", authVm.computerConnectionHints["computer"])
+
+        authVm.openPairingLink("android.intent.action.VIEW", "http://192.168.1.8:3180/")
+        assertTrue(authVm.error.isNotBlank())
+        authVm.leaveComputer()
+        assertEquals("", authVm.error)
+    }
+
     private class FakeRelay(
         val usedOffer: Offer,
         credential: SavedComputer?,

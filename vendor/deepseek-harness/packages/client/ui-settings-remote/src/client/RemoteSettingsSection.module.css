@@ -1,81 +1,53 @@
-/* Remote settings section: tabs around gateway + channels pages. */
+/* Remote settings section: aligned header typography and SegmentedTabs over gateway + channels pages. */
 
 .section {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  max-width: 760px;
+  width: 100%;
+  min-width: 0;
+  padding: 4px 0 24px;
   color: var(--dsw-alias-label-primary);
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 14px;
 }
 
 .heading {
   margin: 0;
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 600;
+  line-height: 24px;
+  color: var(--dsw-alias-label-primary);
 }
 
 .intro {
   margin: 0;
-  font-size: 13px;
+  font-size: 12px;
+  line-height: 18px;
   color: var(--dsw-alias-label-tertiary);
 }
 
 .tabs {
-  display: flex;
-  align-items: flex-end;
-  gap: 22px;
-  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
-  margin-top: 2px;
-}
-
-.tab {
-  position: relative;
-  border: 0;
-  padding: 7px 1px 9px;
-  background: transparent;
-  color: var(--dsw-alias-label-tertiary);
-  font: inherit;
-  font-size: 13px;
-  line-height: 20px;
-  cursor: pointer;
-}
-
-.tab[data-active='true'] {
-  color: var(--dsw-alias-label-primary);
-}
-
-@media (hover: hover) {
-  .tab:hover {
-    color: var(--dsw-alias-label-primary);
-  }
-}
-
-.tab[data-active='true']::after,
-.tab:focus-visible::after {
-  position: absolute;
-  right: 0;
-  bottom: -1px;
-  left: 0;
-  height: 2px;
-  border-radius: 2px 2px 0 0;
-  background: var(--dsw-alias-label-primary);
-  content: '';
-}
-
-.tab:focus-visible {
-  outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-  outline-offset: 2px;
-  border-radius: 2px;
-  color: var(--dsw-alias-label-primary);
+  width: min(100%, 280px);
+  margin-bottom: 16px;
 }
 
 .panel {
+  width: 100%;
   min-width: 0;
-  padding-top: 2px;
+}
+
+.panel[hidden] {
+  display: none;
 }
 
 .empty {
   margin: 0;
   font-size: 13px;
+  line-height: 20px;
   color: var(--dsw-alias-label-tertiary);
 }

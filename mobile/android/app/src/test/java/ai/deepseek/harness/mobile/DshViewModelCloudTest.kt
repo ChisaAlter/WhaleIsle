@@ -604,4 +604,59 @@ class DshViewModelCloudTest {
             withContext(dispatcher) { vm.leaveComputer() }
         }
     }
+
+    @Test
+    fun startupCloudAutoConnectTimeoutSetsCloudHintWithoutGlobalErrorAndClearsOnSignOut() = runVmTest { dispatcher, await ->
+        val session = CloudSessionRecord(
+            serverOrigin = OFFICIAL_WISLE_CLOUD_URL,
+            accessToken = "jwt-valid",
+            refreshToken = "refresh-1",
+            activeSpaceId = "space-1",
+            spaces = listOf(CloudSpaceSummary(id = "space-1", name = "Personal Space")),
+            savedAt = System.currentTimeMillis(),
+        )
+        val store = TestCloudStore(initialCloudJson = Json.encodeToString(CloudSessionRecord.serializer(), session))
+        val api = FakeCloudGatewayApi()
+        val vm = withContext(dispatcher) {
+            DshViewModel(store).apply {
+                cloudApi = api
+                createCloudClient = { rec, mux, ack ->
+                    FakeCloudTransport(
+                        rec,
+                        mux,
+                        ack,
+                        hostResponder(),
+                        onConnectAttempt = { _, _ ->
+                            withTimeout(20) { delay(5_000) }
+                        },
+                    )
+                }
+            }
+        }
+        try {
+            withContext(dispatcher) { vm.start() }
+            await(5_000L) { !vm.connecting && vm.cloudConnectionHint.isNotBlank() }
+
+            assertEquals(Route.Connect, vm.route)
+            assertFalse(vm.autoConnecting)
+            assertEquals("", vm.error)
+            assertEquals("", vm.connectionStatus)
+            assertEquals("连接不上", vm.cloudConnectionHint)
+
+            withContext(dispatcher) { vm.connectCloudSpace("space-1") }
+            await(5_000L) { !vm.connecting && vm.error.isNotBlank() }
+
+            assertTrue(vm.error.contains("超时"))
+            assertFalse(vm.error.contains("Timed out"))
+            assertEquals("连接不上", vm.cloudConnectionHint)
+
+            withContext(dispatcher) { vm.signOutCloud() }
+            await(5_000L) { vm.cloudSession == null }
+
+            assertEquals("", vm.error)
+            assertEquals("", vm.cloudConnectionHint)
+        } finally {
+            withContext(dispatcher) { vm.leaveComputer() }
+        }
+    }
 }

@@ -1,6 +1,7 @@
 /** Remote settings section: localized tabs around gateway + channels pages. */
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
+import { SegmentedTabs, type SegmentedTab } from '@deepseek-ai/dsh-client-ui-primitives'
 import type {
   HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime,
 } from '@deepseek-ai/dsh-client-ui-slots'
@@ -28,10 +29,18 @@ export type RemoteSettingsSectionProps =
   & PropsRenderSlots<'settings.remote.tab'>
   & InjectFace<RemoteSettingsSectionInjected>
 
+function toSegmentedTab(tabsId: string, row: RemoteSettingsTabEntry): SegmentedTab {
+  return {
+    value: row.id,
+    label: row.label,
+    id: `${tabsId}-tab-${row.id}`,
+    panelId: `${tabsId}-panel-${row.id}`,
+  }
+}
+
 /** Render the Remote settings page whose contents arrive from feature-owned tabs. */
-export function RemoteSettingsSection({ t, renderSlot, useTabs, close }: RemoteSettingsSectionProps) {
+export function RemoteSettingsSection({ t, renderSlot, useTabs, close }: RemoteSettingsSectionProps): ReactNode {
   const tabsId = useId()
-  const tabRefs = useRef<Array<HTMLButtonElement | null>>([])
   const rows = useTabs(value => value)
   const [activeId, setActiveId] = useState<string>()
   const [visitedIds, setVisitedIds] = useState<ReadonlySet<string>>(() => new Set())
@@ -45,50 +54,27 @@ export function RemoteSettingsSection({ t, renderSlot, useTabs, close }: RemoteS
     })
   }, [active])
 
+  const firstRow = rows[0]
+  const tabItems: readonly [SegmentedTab, ...SegmentedTab[]] | null = firstRow
+    ? [toSegmentedTab(tabsId, firstRow), ...rows.slice(1).map(row => toSegmentedTab(tabsId, row))]
+    : null
+
   return (
     <div className={css.section} data-dsh-remote-settings="">
-      <h2 className={css.heading}>{t('title')}</h2>
-      <p className={css.intro}>{t('intro')}</p>
-      {rows.length === 0 ? <p className={css.empty}>{t('empty')}</p> : (
+      <div className={css.header}>
+        <h2 className={css.heading}>{t('title')}</h2>
+        <p className={css.intro}>{t('intro')}</p>
+      </div>
+      {tabItems === null || active === undefined ? <p className={css.empty}>{t('empty')}</p> : (
         <>
-          <div className={css.tabs} role="tablist" aria-label={t('tabs')}>
-            {rows.map((row, index) => {
-              const selected = row.id === active
-              return (
-                <button
-                  key={row.id}
-                  ref={(element) => { tabRefs.current[index] = element }}
-                  id={`${tabsId}-tab-${row.id}`}
-                  type="button"
-                  role="tab"
-                  className={css.tab}
-                  aria-selected={selected}
-                  aria-controls={`${tabsId}-panel-${row.id}`}
-                  data-active={selected ? 'true' : undefined}
-                  data-dsh-settings-remote-tab={row.id}
-                  tabIndex={selected ? 0 : -1}
-                  onClick={() => { setActiveId(row.id) }}
-                  onKeyDown={(event) => {
-                    let nextIndex: number
-                    switch (event.key) {
-                      case 'ArrowRight': nextIndex = (index + 1) % rows.length; break
-                      case 'ArrowLeft': nextIndex = (index - 1 + rows.length) % rows.length; break
-                      case 'Home': nextIndex = 0; break
-                      case 'End': nextIndex = rows.length - 1; break
-                      default: return
-                    }
-                    event.preventDefault()
-                    const nextRow = rows[nextIndex] as RemoteSettingsTabEntry
-                    const nextTab = tabRefs.current[nextIndex] as HTMLButtonElement
-                    setActiveId(nextRow.id)
-                    nextTab.focus()
-                  }}
-                >
-                  {row.label}
-                </button>
-              )
-            })}
-          </div>
+          <SegmentedTabs
+            size="sm"
+            label={t('tabs')}
+            items={tabItems}
+            value={active}
+            onChange={setActiveId}
+            className={css.tabs}
+          />
           {rows
             .filter(row => row.id === active || visitedIds.has(row.id))
             .map((row) => {

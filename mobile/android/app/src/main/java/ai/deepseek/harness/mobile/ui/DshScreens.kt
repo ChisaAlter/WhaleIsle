@@ -271,16 +271,17 @@ private fun ConnectScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     var showCloudLogin by rememberSaveable { mutableStateOf(false) }
     var showCloudManage by rememberSaveable { mutableStateOf(false) }
+    val isBlockingConnect = vm.connecting && !vm.autoConnecting
     val dividerColor = connection.hairline.copy(alpha = 0.35f)
-    BackHandler(enabled = vm.connecting || pasteExpanded) {
-        if (vm.connecting) {
+    BackHandler(enabled = isBlockingConnect || pasteExpanded) {
+        if (isBlockingConnect) {
             vm.cancelConnecting()
         } else {
             keyboard?.hide()
             onPasteExpandedChange(false)
         }
     }
-    val pinnedConnect: (@Composable () -> Unit)? = if (pasteExpanded && !vm.connecting) {
+    val pinnedConnect: (@Composable () -> Unit)? = if (pasteExpanded && !isBlockingConnect) {
         {
             ConnectionButton(
                 "连接",
@@ -290,10 +291,10 @@ private fun ConnectScreen(
             )
         }
     } else null
-    LaunchedEffect(pasteFocusRequestId, pasteExpanded) {
-        if (pasteExpanded && pasteFocusRequestId > 0L && !vm.connecting) pasteFocusRequester.requestFocus()
+    LaunchedEffect(pasteFocusRequestId, pasteExpanded, isBlockingConnect) {
+        if (pasteExpanded && pasteFocusRequestId > 0L && !isBlockingConnect) pasteFocusRequester.requestFocus()
     }
-    LaunchedEffect(vm.connecting) { if (vm.connecting) keyboard?.hide() }
+    LaunchedEffect(isBlockingConnect) { if (isBlockingConnect) keyboard?.hide() }
     ConnectionLayout(
         topEndAction = {
             Box(
@@ -301,19 +302,22 @@ private fun ConnectScreen(
                     .size(48.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .semantics { contentDescription = "设置" }
-                    .dshClickable(enabled = !vm.connecting, onClick = vm::openSettings),
+                    .dshClickable(enabled = !isBlockingConnect, onClick = {
+                        if (vm.connecting && vm.autoConnecting) vm.leaveComputer()
+                        vm.openSettings()
+                    }),
                 contentAlignment = Alignment.Center,
             ) {
                 NativeIcon(
                     NativeGlyph.Settings,
-                    tint = connection.ink.copy(alpha = if (vm.connecting) 0.35f else 0.78f),
+                    tint = connection.ink.copy(alpha = if (isBlockingConnect) 0.35f else 0.78f),
                 )
             }
         },
         dockActions = pinnedConnect,
     ) {
         when {
-            vm.connecting -> {
+            isBlockingConnect -> {
                 val fallbackLabel = if (vm.activeTargetKind == ActiveTargetKind.CLOUD) "正在连接云端…" else "正在连接电脑…"
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -469,10 +473,21 @@ private fun ConnectScreen(
                             if (hasPreviousRow) {
                                 Box(Modifier.fillMaxWidth().height(1.dp).background(dividerColor))
                             }
+                            val isRowConnecting = vm.connecting &&
+                                vm.autoConnecting &&
+                                vm.activeTargetKind == ActiveTargetKind.COMPUTER &&
+                                vm.selectedComputerId == computer.serverId
+                            val rowStatusHint = if (isRowConnecting) "" else vm.computerConnectionHints[computer.serverId].orEmpty()
                             SavedComputerRow(
                                 name = computer.computerName,
                                 endpoint = computer.relayEndpoint,
-                                onClick = { vm.reopenComputer(computer.serverId) },
+                                connecting = isRowConnecting,
+                                statusHint = rowStatusHint,
+                                onClick = {
+                                    if (vm.connecting && vm.autoConnecting) vm.leaveComputer()
+                                    vm.reopenComputer(computer.serverId)
+                                },
+                                onCancelConnect = vm::cancelConnecting,
                                 onForget = { vm.forgetComputer(computer.serverId) },
                             )
                             hasPreviousRow = true
@@ -481,21 +496,31 @@ private fun ConnectScreen(
                     Box(Modifier.fillMaxWidth().height(1.dp).background(dividerColor))
                 }
 
-                ConnectionButton("扫描二维码", primary = true, onClick = onRequestScan)
+                ConnectionButton("扫描二维码", primary = true, onClick = {
+                    if (vm.connecting && vm.autoConnecting) vm.leaveComputer()
+                    onRequestScan()
+                })
                 if (cloudSession == null) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(Modifier.weight(1f)) {
-                            ConnectionButton("粘贴配对链接", primary = false, onClick = { onPasteExpandedChange(true) })
+                            ConnectionButton("粘贴配对链接", primary = false, onClick = {
+                                if (vm.connecting && vm.autoConnecting) vm.leaveComputer()
+                                onPasteExpandedChange(true)
+                            })
                         }
                         Box(Modifier.weight(1f)) {
                             ConnectionButton("登录云端", primary = false, onClick = {
+                                if (vm.connecting && vm.autoConnecting) vm.leaveComputer()
                                 vm.cloudAuthError = ""
                                 showCloudLogin = true
                             })
                         }
                     }
                 } else {
-                    ConnectionButton("粘贴配对链接", primary = false, onClick = { onPasteExpandedChange(true) })
+                    ConnectionButton("粘贴配对链接", primary = false, onClick = {
+                        if (vm.connecting && vm.autoConnecting) vm.leaveComputer()
+                        onPasteExpandedChange(true)
+                    })
                 }
             }
         }
@@ -551,15 +576,77 @@ private fun PermissionScreen(
 }
 
 @Composable
+internal fun ConnectionTargetTitleRow(
+    title: String,
+    connecting: Boolean = false,
+    statusHint: String = "",
+    modifier: Modifier = Modifier,
+) {
+    val palette = dsh()
+    val connection = palette.connection
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            title,
+            color = connection.ink,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (connecting) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(11.dp),
+                color = connection.muted,
+                strokeWidth = 1.5.dp,
+            )
+            Text(
+                "连接中…",
+                color = connection.muted,
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
+                maxLines = 1,
+                softWrap = false,
+            )
+        } else if (statusHint.isNotBlank()) {
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(palette.error.copy(alpha = 0.10f))
+                    .padding(horizontal = 6.dp, vertical = 1.dp),
+            ) {
+                Text(
+                    statusHint,
+                    color = palette.error,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun SavedComputerRow(
     name: String,
     endpoint: String,
+    connecting: Boolean = false,
+    statusHint: String = "",
     onClick: () -> Unit,
+    onCancelConnect: () -> Unit = {},
     onForget: () -> Unit,
 ) {
     val palette = dsh()
     val connection = palette.connection
-    var confirmForget by remember(name, endpoint) { mutableStateOf(false) }
+    var confirmForget by remember(name, endpoint, connecting) { mutableStateOf(false) }
     val cleanHost = remember(endpoint) {
         endpoint.trim()
             .removePrefix("https://")
@@ -568,6 +655,7 @@ private fun SavedComputerRow(
             .removePrefix("ws://")
             .substringBefore('/')
     }
+    val dotColor = if (statusHint.isNotBlank() && !connecting) palette.error.copy(alpha = 0.72f) else connection.mark
     Row(
         Modifier
             .fillMaxWidth()
@@ -579,23 +667,19 @@ private fun SavedComputerRow(
                 .weight(1f)
                 .heightIn(min = 52.dp)
                 .clip(FieldShape)
-                .dshClickable(onClick = { confirmForget = false; onClick() })
+                .dshClickable(enabled = !connecting, onClick = { confirmForget = false; onClick() })
                 .padding(horizontal = 4.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(7.dp).clip(Capsule).background(connection.mark))
+            Box(Modifier.size(7.dp).clip(Capsule).background(dotColor))
             Column(
                 Modifier.weight(1f).padding(horizontal = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Text(
-                    name,
-                    color = connection.ink,
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                ConnectionTargetTitleRow(
+                    title = name.ifBlank { "我的电脑" },
+                    connecting = connecting,
+                    statusHint = statusHint,
                 )
                 if (cleanHost.isNotBlank()) {
                     Text(
@@ -609,7 +693,24 @@ private fun SavedComputerRow(
                 }
             }
         }
-        if (confirmForget) {
+        if (connecting) {
+            Box(
+                Modifier
+                    .widthIn(min = 48.dp)
+                    .heightIn(min = 48.dp)
+                    .clip(FieldShape)
+                    .dshClickable(onClick = onCancelConnect)
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "取消",
+                    color = connection.muted,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                )
+            }
+        } else if (confirmForget) {
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier
