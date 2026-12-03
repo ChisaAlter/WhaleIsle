@@ -368,7 +368,7 @@ function CloudAccountSignedOut({ state, cloudStore, onDone, t }) {
                   type: 'button',
                   variant: 'outline',
                   size: 'md',
-                  disabled: Boolean(state.busy || !trimmedOrigin),
+                  disabled: Boolean(state.busy || state.signInPending || !trimmedOrigin),
                   onClick: handleOAuth,
                 },
                 t('account.oauthSignIn'),
