@@ -70,14 +70,26 @@ test('Harness stage restores cannot overwrite the checked-in sidebar or native s
 
 test('workflows wire setup-whale and mark macos release builds with is-release true', () => {
   const testWf = readYaml('.github/workflows/test.yml');
-  for (const jobName of ['tools', 'web', 'windows', 'macos', 'linux-tests', 'macos-tests']) {
+  const executionJobs = Object.keys(testWf.jobs).filter((jobName) => jobName !== 'scope' && jobName !== 'result');
+  assert.ok(executionJobs.includes('windows-harness'), 'test.yml must include windows-harness execution job');
+
+  for (const jobName of executionJobs) {
     const job = testWf.jobs[jobName];
     const setupStep = (job.steps || []).find((step) => step.uses === './.github/actions/setup-whale');
     assert.ok(setupStep, `test.yml job ${jobName} must use ./.github/actions/setup-whale`);
-    if (jobName === 'macos') {
-      assert.equal(setupStep.with['is-release'], 'true');
+    if (setupStep.with?.['cache-harness'] === 'true') {
+      if (jobName === 'macos') {
+        assert.equal(setupStep.with['is-release'], 'true');
+      } else {
+        assert.equal(setupStep.with['is-release'], '${{ needs.scope.outputs.release }}', `${jobName} must wire scope release flag`);
+        assert.equal(setupStep.with['harness-changed'], '${{ needs.scope.outputs.harness }}', `${jobName} must wire scope harness flag`);
+      }
     }
   }
+
+  const whSetup = testWf.jobs['windows-harness'].steps.find((step) => step.uses === './.github/actions/setup-whale');
+  assert.equal(whSetup.with['cache-electron'], 'false');
+  assert.equal(whSetup.with['cache-office'], 'false');
 
   const flakyWf = readYaml('.github/workflows/flaky.yml');
   const flakySetup = (flakyWf.jobs['repeated-tests'].steps || []).find((step) => step.uses === './.github/actions/setup-whale');

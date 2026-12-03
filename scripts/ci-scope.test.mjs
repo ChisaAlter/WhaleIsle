@@ -158,3 +158,56 @@ test('development CI produces assets; release has no rebuild and no PR trigger',
   assert.ok(release.jobs.publish.steps.some(s => s.run === 'node scripts/publish-release.mjs'))
   assert.ok(!release.jobs.publish.steps.some(s => /npm (test|run (dist|setup:harness))/.test(s.run || '')))
 })
+test('windows-harness runs the four Harness suites in parallel while windows keeps desktop checks', () => {
+  const ci = load(readFileSync(new URL('../.github/workflows/test.yml', import.meta.url), 'utf8'))
+  const guiCmd = 'node node_modules/pnpm/bin/pnpm.mjs --dir vendor/deepseek-harness run test:gui'
+  const coreCmd = 'node node_modules/pnpm/bin/pnpm.mjs --dir vendor/deepseek-harness exec vitest run packages/core/agent-loop packages/core/session packages/core/tools packages/llm packages/api/session-controller packages/api/workspace-controller packages/fs/tool-fs packages/workspace packages/session/session-projection-cache packages/subagent/subagent packages/boot/app-boot/tests/desktop-market.spec.ts packages/boot/app-boot/tests/desktop-pad.spec.ts --maxWorkers 2'
+  const malformedCmd = 'node node_modules/pnpm/bin/pnpm.mjs --dir vendor/deepseek-harness exec vitest run --config vitest.snapshot.config.ts snapshots/session/headless.snapshot.ts -t "replays malformed-tool-call-retry"'
+  const hardeningCmd = 'node node_modules/pnpm/bin/pnpm.mjs --dir vendor/deepseek-harness exec vitest run packages/compaction/compaction-basic packages/compaction/compaction-image-offload packages/compaction/compaction-tool-result-pruner packages/spill/spill-policy packages/fs/fs-observation-policy packages/fs/tool-fs-search packages/fs/tool-str-replace-editor packages/plan/plan-mode packages/todo/tool-todo packages/mcp/mcp-client packages/lsp/lsp packages/lsp/lsp-stdio packages/lsp/tool-lsp packages/subagent/tool-subagent packages/subagent/tool-subagent-control packages/subagent/subagent-dsh-sdk packages/team/tool-agent-team packages/context/time-context packages/skill/skill-filesystem packages/subprocess/subprocess-local/tests/native-windows.spec.ts packages/subprocess/subprocess-local/tests/windows-inspector.spec.ts packages/sandbox/sandbox-windows-acl/tests/acl-failure-paths.spec.ts packages/sandbox/sandbox-windows-acl/tests/acl-skill.spec.ts packages/sandbox/sandbox-windows-acl/tests/ffi.spec.ts packages/sandbox/sandbox-windows-acl/tests/grant-failure-paths.spec.ts packages/sandbox/sandbox-windows-acl/tests/index-failure-paths.spec.ts packages/sandbox/sandbox-windows-acl/tests/path-boundary.spec.ts packages/sandbox/sandbox-windows-acl/tests/provider-chain.spec.ts packages/sandbox/sandbox-windows-acl/tests/workspace-sid.spec.ts --maxWorkers 2'
+  const harnessCommands = [guiCmd, coreCmd, malformedCmd, hardeningCmd]
+
+  const wh = ci.jobs['windows-harness']
+  assert.equal(wh.needs, 'scope')
+  assert.equal(wh['runs-on'], 'windows-latest')
+  assert.equal(wh.if, "needs.scope.outputs.harness == 'true'")
+  const whRuns = wh.steps.map(s => String(s.run || '').trim())
+  const npmCiIdx = whRuns.indexOf('npm ci')
+  const setupHarnessIdx = whRuns.indexOf('npm run setup:harness')
+  assert.ok(npmCiIdx >= 0 && setupHarnessIdx > npmCiIdx, 'windows-harness must run npm ci before setup:harness')
+  for (const cmd of harnessCommands) {
+    assert.ok(whRuns.indexOf(cmd) > setupHarnessIdx, `windows-harness missing or misordered command: ${cmd}`)
+  }
+  const hardeningStep = wh.steps.find(s => String(s.run || '').trim() === hardeningCmd)
+  assert.equal(hardeningStep.env?.DSH_COVERAGE_TEST_TIMEOUT_MS, '15000')
+
+  const winRuns = ci.jobs.windows.steps.map(s => String(s.run || '').trim())
+  for (const cmd of harnessCommands) {
+    assert.equal(winRuns.includes(cmd), false, `windows should no longer run moved Harness suite: ${cmd}`)
+  }
+  for (const expected of [
+    'npm test',
+    'node scripts/eval-harness.mjs --mode offline',
+    'node scripts/check-skip-compose-contract.js vendor/deepseek-harness',
+    'node scripts/check-built-shell.mjs',
+    'node scripts/run-window-motion-qa.mjs',
+    'npm run dist',
+    'npm run smoke:packaged',
+  ]) {
+    assert.ok(winRuns.some(r => r.split(/\r?\n/).map(l => l.trim()).includes(expected)), `windows missing ${expected}`)
+  }
+})
+test('CSS static gates run before heavy installs in windows and web jobs', () => {
+  const ci = load(readFileSync(new URL('../.github/workflows/test.yml', import.meta.url), 'utf8'))
+
+  const winSteps = ci.jobs.windows.steps
+  const setupWhaleIdx = winSteps.findIndex(s => s.uses === './.github/actions/setup-whale')
+  const cssInvalidationIdx = winSteps.findIndex(s => String(s.run || '').trim() === 'node --test src/shared/harness-css-invalidation.test.js')
+  const winNpmCiIdx = winSteps.findIndex(s => String(s.run || '').trim() === 'npm ci')
+  assert.ok(setupWhaleIdx >= 0 && cssInvalidationIdx > setupWhaleIdx && cssInvalidationIdx < winNpmCiIdx)
+
+  const webRuns = ci.jobs.web.steps.map(s => String(s.run || '').trim())
+  const webSetupHarnessIdx = webRuns.indexOf('npm run setup:harness')
+  const cornerShapeIdx = webRuns.indexOf('node node_modules/pnpm/bin/pnpm.mjs --dir vendor/deepseek-harness exec vitest run packages/client/ui-theme/tests/corner-shape-styles.client.spec.ts')
+  const firstPlaywrightIdx = webRuns.findIndex(r => r.includes('playwright install'))
+  assert.ok(webSetupHarnessIdx >= 0 && cornerShapeIdx > webSetupHarnessIdx && cornerShapeIdx < firstPlaywrightIdx)
+})
