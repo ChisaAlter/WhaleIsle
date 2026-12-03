@@ -354,7 +354,5 @@ function createWorkspaceFollowOpener(deps) {
 }
 
 module.exports = {
-  applyWorkspaceIncrementToState,
   createWorkspaceFollowOpener,
-  mergeUniqueStrings,
 };

@@ -22,7 +22,6 @@ const {
   encodeSessionLogZstd,
   findLocalSessionLogFile,
   projectKey,
-  scanZstdFrames,
 } = require('./portable-bundle-jsonl');
 
 const BUNDLE_VERSION = '1.0';
@@ -620,16 +619,12 @@ function restoreBundleToLocalSession(bundle, opts = {}) {
 }
 
 module.exports = {
-  BUNDLE_VERSION,
   sha256Hex,
-  canonicalJsonStringify,
   computeBundleSha256,
   encodeSegment,
   projectKey,
-  scanZstdFrames,
   decodeSessionLogBytes,
   encodeSessionLogZstd,
-  findLocalSessionLogFile,
   packLocalSessionToBundle,
   restoreBundleToLocalSession,
 };

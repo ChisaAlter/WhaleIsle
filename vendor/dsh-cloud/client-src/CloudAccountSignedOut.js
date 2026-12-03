@@ -74,7 +74,7 @@ function ExternalAuthSection({ providers, busy, onSelect, t }) {
  * Server configuration and fallback self-hosted authentication body.
  * @param {{ state: Record<string, any>, cloudStore: any, onDone?: () => void, t: Function }} props
  */
-export function CloudAccountSignedOut({ state, cloudStore, onDone, t }) {
+function CloudAccountSignedOut({ state, cloudStore, onDone, t }) {
   const officialAvailable = Boolean(state.officialAvailable);
   const initialMode = state.serverMode === 'official' && officialAvailable ? 'official' : 'self-hosted';
   const [serverMode, setServerMode] = React.useState(initialMode);

@@ -577,6 +577,5 @@ async function runLocalBuildCommand(cwd, rawCommand) {
 module.exports = {
   createCloudApiClient,
   decodeRemoteHandoffPayload,
-  parseSafeBuildCommand,
   runLocalBuildCommand,
 };

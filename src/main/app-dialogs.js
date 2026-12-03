@@ -325,4 +325,4 @@ function createShellDialogs() {
   };
 }
 
-module.exports = { createShellDialogs, presentNativeMessageBox };
+module.exports = { createShellDialogs };

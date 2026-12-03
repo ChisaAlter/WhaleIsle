@@ -9,7 +9,6 @@ import {
   fetchServerInfo,
   importCloudSessionBundle,
   isAuthClose,
-  listCloudSpaces,
   loginWithPassword,
   loginWithToken,
   logoutCloudSession,
@@ -36,12 +35,10 @@ export {
   fetchBillingSummary,
   fetchServerInfo,
   importCloudSessionBundle,
-  listCloudSpaces,
   loginWithPassword,
   loginWithToken,
   logoutCloudSession,
   normalizeSafeExternalHttpUrl,
-  refreshCloudToken,
   startExternalAuth,
 };
 

@@ -278,6 +278,5 @@ function createCloudSessionStore(options = {}) {
 
 module.exports = {
   SESSION_FILENAME,
-  SESSION_ENVELOPE_SCHEME,
   createCloudSessionStore,
 };

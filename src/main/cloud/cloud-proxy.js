@@ -239,7 +239,7 @@ function buildClientUpgradeResponse(upstreamHeaders) {
  * @param {Buffer} clientHead
  * @param {Buffer} upstreamHead
  * @param {import('node:http').IncomingHttpHeaders} upstreamHeaders
- * @param {Set<import('node:stream').Duplex>} activeSockets
+ * @param {{ add(sock: import('node:stream').Duplex): any, delete(sock: import('node:stream').Duplex): boolean }} activeSockets
  */
 function bridgeUpgradedSockets(clientSocket, upstreamSocket, clientHead, upstreamHead, upstreamHeaders, activeSockets) {
   if ('setNoDelay' in clientSocket && typeof clientSocket.setNoDelay === 'function') clientSocket.setNoDelay(true);
@@ -300,7 +300,7 @@ function validateProxyUpgradeRequest(req, options) {
  * @param {import('node:stream').Duplex} socket
  * @param {Buffer} head
  * @param {{ target: { spaceId: string, upstreamPath: string }, accessToken: string, upstreamOrigin: string }} validated
- * @param {Set<import('node:stream').Duplex>} activeSockets
+ * @param {{ add(sock: import('node:stream').Duplex): any, delete(sock: import('node:stream').Duplex): boolean }} activeSockets
  */
 function forwardUpgradeRequest(req, socket, head, validated, activeSockets) {
   const upstreamUrl = new URL(validated.target.upstreamPath, validated.upstreamOrigin);
@@ -586,8 +586,5 @@ function createCloudProxyServer(options) {
 }
 
 module.exports = {
-  PROXY_PREFIX,
-  parseProxyTarget,
-  resolveLoopbackCorsOrigin,
   createCloudProxyServer,
 };

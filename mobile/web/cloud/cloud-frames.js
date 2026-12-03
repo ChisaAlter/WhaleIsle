@@ -1,6 +1,6 @@
 import { CloudGatewayError, createCloudId } from './cloud-api.js';
 
-export const SUBPROTOCOL_TOKEN_RE = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+const SUBPROTOCOL_TOKEN_RE = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 
 /**
  * @param {string} accessToken

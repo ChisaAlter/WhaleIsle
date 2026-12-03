@@ -44,7 +44,7 @@
 
 ## 实现入口
 
-- 主进程与共享多路复用：[`src/main/cloud/index.js`](../../../src/main/cloud/index.js)、[`src/main/dsh-cloud-desktop.js`](../../../src/main/dsh-cloud-desktop.js)、[`src/shared/cloud-multiplexer/index.js`](../../../src/shared/cloud-multiplexer/index.js)；模块分表见 [`src/main` 模块索引](../appendix/main-modules.md#wisle-cloud)
+- 主进程与共享多路复用：[`src/main/cloud/cloud-runtime.js`](../../../src/main/cloud/cloud-runtime.js)、[`src/main/dsh-cloud-desktop.js`](../../../src/main/dsh-cloud-desktop.js)、[`src/shared/cloud-multiplexer/index.js`](../../../src/shared/cloud-multiplexer/index.js)；模块分表见 [`src/main` 模块索引](../appendix/main-modules.md#wisle-cloud)
 - 壳 API 与设置分区：[window.shell 能力索引](../appendix/shell-api.md#wisle-cloud)、[设置 section id](../appendix/settings-sections.md)
 - 插件与移动端：[`vendor/dsh-cloud/package.json`](../../../vendor/dsh-cloud/package.json)、[`mobile/web/cloud/cloud-client.js`](../../../mobile/web/cloud/cloud-client.js)、[`mobile/web/app/cloud-connect.js`](../../../mobile/web/app/cloud-connect.js)、[`CloudGatewayClient.kt`](../../../mobile/android/protocol/src/main/kotlin/ai/deepseek/harness/mobile/remote/CloudGatewayClient.kt)、[`WisleCloudDialogs.kt`](../../../mobile/android/app/src/main/java/ai/deepseek/harness/mobile/ui/WisleCloudDialogs.kt)
 - 协议规范（跨仓唯一真相源）：`Wisle-Cloud/docs/protocol/`

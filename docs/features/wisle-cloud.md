@@ -56,4 +56,4 @@
 - Decision: [Wisle 云端能力、双账号解耦与混合执行正式架构](../decisions/proposed/2026-12-01-wisle-cloud-architecture.md)
 - Handbook: [Wisle Cloud 端云协同模块手册](../handbook/modules/wisle-cloud.md)
 - Protocol truth (`Wisle-Cloud`): `Wisle-Cloud/docs/protocol/{rest-api-v1,device-tunnel-v1,portable-session-bundle-v1,mobile-gateway-v1,cloud-confirmation-v1}.md`
-- Implementation entries: [cloud/index.js](../../src/main/cloud/index.js)、[dsh-cloud-desktop.js](../../src/main/dsh-cloud-desktop.js)、[cloud-multiplexer/index.js](../../src/shared/cloud-multiplexer/index.js)、[vendor/dsh-cloud/package.json](../../vendor/dsh-cloud/package.json)、[mobile/web/cloud/cloud-client.js](../../mobile/web/cloud/cloud-client.js)
+- Implementation entries: [cloud-runtime.js](../../src/main/cloud/cloud-runtime.js)、[dsh-cloud-desktop.js](../../src/main/dsh-cloud-desktop.js)、[cloud-multiplexer/index.js](../../src/shared/cloud-multiplexer/index.js)、[vendor/dsh-cloud/package.json](../../vendor/dsh-cloud/package.json)、[mobile/web/cloud/cloud-client.js](../../mobile/web/cloud/cloud-client.js)

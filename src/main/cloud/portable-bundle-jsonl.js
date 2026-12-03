@@ -226,7 +226,6 @@ module.exports = {
   assertContainedPath,
   encodeSegment,
   projectKey,
-  scanZstdFrames,
   decodeSessionLogBytes,
   encodeSessionLogZstd,
   findLocalSessionLogFile,

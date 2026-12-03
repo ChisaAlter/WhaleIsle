@@ -182,10 +182,6 @@ async function handleDesktopCloudStatus(req, res, desktop, { readJsonPayload, se
 }
 
 module.exports = {
-  FIVE_MINUTES_MS,
-  sanitizeCloudCredentialRecord,
-  sanitizeCloudCredentialsResponse,
-  parseCloudCredentialRequest,
   handleDesktopCloudCredentials,
   handleDesktopCloudStatus,
 };

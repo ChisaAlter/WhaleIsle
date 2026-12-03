@@ -23,7 +23,6 @@ const { isPathInside, hasGitDirSegment, hasGitMetadataTarget } = require('../wor
 const { createCloudError } = require('./crypto-envelope');
 
 const DEFAULT_PACK_MAX_BYTES = 32 * 1024 * 1024;
-const EMPTY_TREE_SHA = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
 const SAFE_SNAPSHOT_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 const HEX_SHA_RE = /^[0-9a-f]{40,64}$/i;
 
@@ -329,8 +328,6 @@ function assertSafePackFilePath(candidatePath, authorizedRoots) {
 }
 
 module.exports = {
-  DEFAULT_PACK_MAX_BYTES,
-  EMPTY_TREE_SHA,
   HEX_SHA_RE,
   runGitRaw,
   execGitOrThrow,

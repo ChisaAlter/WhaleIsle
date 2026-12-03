@@ -72,7 +72,7 @@ function extractAbortSignal(signalOrOpts) {
  * @param {any} [locationObj]
  * @returns {string}
  */
-export function resolveRemoteMuxWsUrl(baseUrl, channel = '/api', locationObj) {
+function resolveRemoteMuxWsUrl(baseUrl, channel = '/api', locationObj) {
   const root = trimTrailingSlashes(baseUrl);
   const cleanChannel = `/${trimTrailingSlashes(String(channel || '/api')).replace(/^\/+/, '')}`;
   if (root) {
@@ -193,7 +193,7 @@ function pumpStreamUplink(socket, streamId, uplink, signal, inbox) {
  * Ensures local Host Token peer limits (1 mux WS per peer) are respected across all streams.
  * @param {{ wsUrl: string, protocols?: string[], wsFactory?: (url: string, protocols?: string[]) => any }} opts
  */
-export function createRemoteMuxSocketClient({ wsUrl, protocols, wsFactory }) {
+function createRemoteMuxSocketClient({ wsUrl, protocols, wsFactory }) {
   /** @type {any} */
   let activeSocket = null;
   /** @type {Promise<any> | null} */

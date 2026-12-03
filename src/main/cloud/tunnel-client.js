@@ -473,9 +473,5 @@ function createTunnelClient(options) {
 }
 
 module.exports = {
-  PROTOCOL_VERSION,
-  DEFAULT_CAPABILITIES,
-  buildTunnelWebSocketUrl,
-  classifyTerminalDisconnect,
   createTunnelClient,
 };

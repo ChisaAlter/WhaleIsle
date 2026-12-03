@@ -779,8 +779,5 @@ class CloudBackedCredentialProvider {
 }
 
 module.exports = {
-  FIVE_MINUTES_MS,
-  DEFAULT_ROUTING_POLICY,
   CloudBackedCredentialProvider,
-  normalizeRoutingPolicy,
 };

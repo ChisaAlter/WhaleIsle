@@ -385,8 +385,6 @@ function createBackgroundDesktopManager(deps = {}) {
 }
 
 module.exports = {
-  BG_DESKTOP_HARNESS_CHANGED,
-  BG_DESKTOP_PANEL_IPC,
   registerBgDesktopPanelIpc,
   createBackgroundDesktopManager,
 };

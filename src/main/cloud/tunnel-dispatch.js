@@ -791,7 +791,5 @@ function createTunnelDispatcher(options) {
 }
 
 module.exports = {
-  parseSafeCommandSpec,
-  buildTrustEvaluationRequest,
   createTunnelDispatcher,
 };

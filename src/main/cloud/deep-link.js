@@ -246,7 +246,6 @@ function createDeepLinkCoordinator(options = {}) {
 }
 
 module.exports = {
-  MAX_DEEP_LINK_LENGTH,
   parseWisleDeepLink,
   extractDeepLinksFromArgv,
   createDeepLinkCoordinator,

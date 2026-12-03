@@ -514,7 +514,6 @@ module.exports = {
   DEVICE_ENVELOPE_SCHEME,
   DEVICE_STATES,
   normalizeSlot,
-  compareSemver,
   generateDeviceId,
   optionalString,
   writeJsonAtomic,

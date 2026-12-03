@@ -1,9 +1,11 @@
-const { run, runGit, asCwd, GH_TIMEOUT_MS } = require('./git-exec');
+const { run, runGit, asCwd, GH_TIMEOUT_MS, withTruncationMarker, RANGE_DIFF_PATCH_MAX_OUTPUT_BYTES } = require('./git-exec');
 const {
   normalizeGitRemoteUrl,
   selectProviderContext,
   parseGitHubRepositoryNameWithOwner,
   resolveCurrentUpstream,
+  resolvePrimaryRemoteName,
+  defaultRefName,
 } = require('./git-remotes');
 
 const PR_LOOKUP_CACHE_CAPACITY = 32;
@@ -288,6 +290,70 @@ async function readPullRequest(cwd, refName, targetRepository, readRun = runGit)
   return looked.pr;
 }
 
+/**
+ * Collect commit summary, diff stat, and bounded patch for a git revision range.
+ * @param {string} cwd
+ * @param {string} range
+ */
+async function collectRangeContext(cwd, range) {
+  const [commitSummary, diffSummary, diffPatch] = await Promise.all([
+    runGit(cwd, ['log', '--oneline', range]),
+    runGit(cwd, ['diff', '--stat', range]),
+    runGit(cwd, ['diff', '--no-ext-diff', '--patch', '--minimal', range], {
+      maxBytes: RANGE_DIFF_PATCH_MAX_OUTPUT_BYTES,
+    }),
+  ]);
+  return {
+    commitSummary: commitSummary.stdout.trim(),
+    diffSummary: diffSummary.stdout.trim(),
+    diffPatch: withTruncationMarker(diffPatch.stdout, diffPatch.truncated),
+  };
+}
+
+/**
+ * @param {string} cwd
+ * @param {string} range
+ * @returns {Promise<boolean>}
+ */
+async function rangeHasCommits(cwd, range) {
+  const listed = await runGit(cwd, ['rev-list', '--count', range]);
+  if (listed.code !== 0) return false;
+  const count = Number(listed.stdout.trim());
+  return Number.isFinite(count) && count > 0;
+}
+
+/**
+ * Resolve the primary base range against remote/default HEAD or recent commits.
+ * @param {string} cwd
+ */
+async function readRangeContext(cwd) {
+  const remote = await resolvePrimaryRemoteName(cwd);
+  const candidates = [];
+  if (remote) {
+    const symbolic = await runGit(cwd, ['rev-parse', '--verify', '--quiet', `${remote}/HEAD`]);
+    if (symbolic.code === 0) candidates.push(`${remote}/HEAD`);
+    const defaultRef = await defaultRefName(cwd, true);
+    if (defaultRef) candidates.push(`${remote}/${defaultRef}`);
+  }
+  const localDefault = await defaultRefName(cwd, false);
+  if (localDefault) candidates.push(localDefault);
+
+  for (const base of candidates) {
+    const range = `${base}..HEAD`;
+    if (await rangeHasCommits(cwd, range)) {
+      return { ...(await collectRangeContext(cwd, range)), baseRef: base };
+    }
+  }
+
+  const counted = await runGit(cwd, ['rev-list', '--count', 'HEAD']);
+  const total = Number(counted.stdout.trim());
+  const depth = Number.isFinite(total) && total > 1 ? Math.min(20, total - 1) : 0;
+  if (depth > 0) {
+    return { ...(await collectRangeContext(cwd, `HEAD~${depth}..HEAD`)), baseRef: `HEAD~${depth}` };
+  }
+  return { ...(await collectRangeContext(cwd, 'HEAD')), baseRef: 'HEAD' };
+}
+
 module.exports = {
   rememberLastKnownPr,
   resolveLastKnownPr,
@@ -300,4 +366,6 @@ module.exports = {
   lookupOpenPullRequest,
   setLookupOpenPullRequest,
   readPullRequest,
+  collectRangeContext,
+  readRangeContext,
 };

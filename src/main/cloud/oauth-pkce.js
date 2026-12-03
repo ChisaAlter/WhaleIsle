@@ -733,10 +733,7 @@ function createOAuthPkceManager(options = {}) {
 }
 
 module.exports = {
-  DEFAULT_CLIENT_ID,
-  DEFAULT_DEEP_LINK_REDIRECT_URI,
   generatePkcePair,
-  generateOAuthState,
   buildAuthorizationUrl,
   createOAuthPkceManager,
 };

@@ -58,7 +58,7 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `cloud/index.js` | 云运行时模块公共导出入口 |
+| `cloud/cloud-runtime-helpers.js` | 云运行时纯辅助（官方源解析、头像 URL、服务器偏好读写、档案与站立授权构造） |
 | `cloud/cloud-runtime.js` | 桌面云运行时编排器（登录、隧道、模式 A 代理、Handoff、反向代理） |
 | `cloud/cloud-ipc.js` | 挂载 `shell:cloud-*` IPC 通道并推送 `shell:cloud-state-changed` |
 | `cloud/cloud-api.js` | Wisle-Cloud `/api/v1/*` HTTP REST 客户端与构建命令执行辅助 |

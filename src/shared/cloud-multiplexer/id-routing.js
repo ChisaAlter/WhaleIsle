@@ -652,13 +652,6 @@ function extractTargetFromCall(endpoint, payload, router) {
 }
 
 module.exports = {
-  AGGREGATED_ENDPOINTS,
-  CLOUD_EVENT_ID_PREFIX,
-  CLOUD_ID_PREFIX,
-  CREATE_ENDPOINTS,
-  HOST_GLOBAL_METHODS,
-  HOST_GLOBAL_NAMESPACES,
-  SCOPED_NAMESPACES,
   IdRouter,
   createIdRouter,
   decodeCloudEventId,
@@ -668,6 +661,6 @@ module.exports = {
   extractTargetFromCall,
   isHostGlobalEndpoint,
   isPlainRecord,
-  namespaceOf,
   normalizeEndpoint,
+  HOST_GLOBAL_NAMESPACES,
 };

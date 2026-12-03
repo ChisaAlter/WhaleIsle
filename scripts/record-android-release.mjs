@@ -16,6 +16,7 @@ export function validateAndroidManifest(manifest, { version, versionCode }) {
   assert.doesNotMatch(manifest, /android:debuggable[^\n]*(?:0xffffffff|true)/)
 }
 
+/** @param {string} assetList */
 export function validateAndroidApkAssets(assetList) {
   assert.match(assetList, /^assets\/whale-ui\/viewer\.html$/m, 'APK must bundle Whale UI viewer.html')
   assert.match(assetList, /^assets\/whale-ui\/assets\/echarts-core\.js$/m, 'APK must bundle Whale UI echarts-core.js')

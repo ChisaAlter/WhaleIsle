@@ -696,10 +696,6 @@ function createDeviceTrustManager(options) {
 }
 
 module.exports = {
-  TRUST_FILENAME,
-  TRUST_SEAL_FILENAME,
-  TRUST_NEXT_FILENAME,
-  TRUST_SEAL_SCHEME,
   createDeviceTrustManager,
   classifyInboundAction,
 };

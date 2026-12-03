@@ -4,7 +4,7 @@
  * cleanly into `dsh-cloud` components and tests.
  */
 
-export const EXECUTION_TARGETS = Object.freeze([
+const EXECUTION_TARGETS = Object.freeze([
   'local',
   'cloud-sandbox',
   'cloud-local-target',
@@ -12,7 +12,7 @@ export const EXECUTION_TARGETS = Object.freeze([
 
 export const TRUST_MODES = Object.freeze(['enforce', 'observe', 'off']);
 
-export const DEFAULT_ROUTING_POLICY = Object.freeze({
+const DEFAULT_ROUTING_POLICY = Object.freeze({
   tierOrder: Object.freeze(['personal', 'space', 'server_default']),
   blockServerFallback: false,
 });
@@ -62,7 +62,7 @@ export function normalizeDeviceState(raw, prev) {
  * @param {unknown} raw
  * @param {Record<string, any>} [prev]
  */
-export function normalizeTrustMode(raw, prev) {
+function normalizeTrustMode(raw, prev) {
   if (typeof raw === 'string' && raw) {
     return {
       mode: raw,
@@ -222,7 +222,7 @@ export function normalizeBillingSummary(raw) {
  * Create a baseline empty cloud UI state (zero side effects for signed-out / web).
  * @returns {Record<string, any>}
  */
-export function createEmptyCloudState() {
+function createEmptyCloudState() {
   return {
     available: false,
     loaded: false,
@@ -263,7 +263,7 @@ export function createEmptyCloudState() {
  * @param {unknown} raw
  * @returns {string}
  */
-export function formatCloudErrorMessage(raw) {
+function formatCloudErrorMessage(raw) {
   const msg = raw instanceof Error ? raw.message : String(raw || '').trim();
   if (!msg) return '';
   if (/SERVER_ORIGIN_REQUIRED|Please.*serverOrigin|填写服务器地址/i.test(msg)) {

@@ -13,6 +13,10 @@ const adb = (...args) => execFileSync('adb', args, { encoding: 'utf8', timeout: 
 const steps = []
 await mkdir(directory, { recursive: true })
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
+/**
+ * @param {(value: string) => boolean} predicate
+ * @param {string} label
+ */
 async function uiUntil(predicate, label) {
   const deadline = Date.now() + 30000
   let xml = ''

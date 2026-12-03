@@ -409,8 +409,6 @@ function isSensitiveUserCredentialPath(candidatePath) {
 module.exports = {
   MAX_STANDING_GRANT_TTL_MS,
   READ_ONLY_METHODS,
-  RUN_METHODS,
-  COMPUTER_USE_METHODS,
   classifyInboundAction,
   isTierSpoofed,
   buildValidatedStandingGrant,

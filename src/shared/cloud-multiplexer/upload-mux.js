@@ -166,5 +166,4 @@ function createDualFileUpload(options) {
 
 module.exports = {
   createDualFileUpload,
-  parseUploadInput,
 };

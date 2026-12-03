@@ -24,7 +24,6 @@ const {
   DEVICE_IDS_FILENAME,
   DEVICE_ENVELOPE_SCHEME,
   DEVICE_STATES,
-  compareSemver,
   decryptSlotSecret,
   evaluateSlot,
   findTombstone,
@@ -656,10 +655,6 @@ function createCloudDeviceStore(options) {
 }
 
 module.exports = {
-  DEVICES_FILENAME,
-  DEVICE_IDS_FILENAME,
-  DEVICE_ENVELOPE_SCHEME,
   DEVICE_STATES,
-  compareSemver,
   createCloudDeviceStore,
 };

@@ -662,8 +662,5 @@ function createEventsMultiplexer(options) {
 }
 
 module.exports = {
-  SESSION_SCOPED_EMITS,
   createEventsMultiplexer,
-  translateCloudDownlinkFrame,
-  translateCloudEmitFrame,
 };

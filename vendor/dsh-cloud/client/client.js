@@ -38,9 +38,9 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 ));
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-// ../../src/shared/cloud-multiplexer/id-routing.js
+// src/shared/cloud-multiplexer/id-routing.js
 var require_id_routing = __commonJS({
-  "../../src/shared/cloud-multiplexer/id-routing.js"(exports, module2) {
+  "src/shared/cloud-multiplexer/id-routing.js"(exports, module2) {
     "use strict";
     var CLOUD_ID_PREFIX = "cloud:";
     var CLOUD_EVENT_ID_PREFIX = "cloud::";
@@ -504,13 +504,6 @@ var require_id_routing = __commonJS({
       return { kind: "global", backend: "local", spaceId: null, reason: "unscoped-default-local" };
     }
     module2.exports = {
-      AGGREGATED_ENDPOINTS,
-      CLOUD_EVENT_ID_PREFIX,
-      CLOUD_ID_PREFIX,
-      CREATE_ENDPOINTS,
-      HOST_GLOBAL_METHODS,
-      HOST_GLOBAL_NAMESPACES,
-      SCOPED_NAMESPACES,
       IdRouter,
       createIdRouter,
       decodeCloudEventId,
@@ -520,15 +513,15 @@ var require_id_routing = __commonJS({
       extractTargetFromCall,
       isHostGlobalEndpoint,
       isPlainRecord,
-      namespaceOf,
-      normalizeEndpoint
+      normalizeEndpoint,
+      HOST_GLOBAL_NAMESPACES
     };
   }
 });
 
-// ../../src/shared/cloud-multiplexer/wire-rewriter.js
+// src/shared/cloud-multiplexer/wire-rewriter.js
 var require_wire_rewriter = __commonJS({
-  "../../src/shared/cloud-multiplexer/wire-rewriter.js"(exports, module2) {
+  "src/shared/cloud-multiplexer/wire-rewriter.js"(exports, module2) {
     "use strict";
     var {
       isPlainRecord,
@@ -750,8 +743,6 @@ var require_wire_rewriter = __commonJS({
     }
     module2.exports = {
       rewriteCloudSessionSummary,
-      rewriteCloudWorkspaceBaseline,
-      rewriteCloudWorkspaceView,
       rewritePayloadToRaw,
       rewriteProjectionValuesToVirtual,
       rewriteValueToVirtual
@@ -759,9 +750,9 @@ var require_wire_rewriter = __commonJS({
   }
 });
 
-// ../../src/shared/cloud-multiplexer/stream-utils.js
+// src/shared/cloud-multiplexer/stream-utils.js
 var require_stream_utils = __commonJS({
-  "../../src/shared/cloud-multiplexer/stream-utils.js"(exports, module2) {
+  "src/shared/cloud-multiplexer/stream-utils.js"(exports, module2) {
     "use strict";
     var { isPlainRecord } = require_id_routing();
     function rpcError(code, message, details = {}) {
@@ -807,19 +798,6 @@ var require_stream_utils = __commonJS({
           cleanups.length = 0;
         }
       };
-    }
-    function sleep(ms, signal) {
-      if (signal?.aborted) return Promise.resolve();
-      return new Promise((resolve) => {
-        const timer = setTimeout(done, Math.max(0, ms));
-        if (typeof timer.unref === "function") timer.unref();
-        function done() {
-          clearTimeout(timer);
-          if (signal) signal.removeEventListener("abort", done);
-          resolve();
-        }
-        if (signal) signal.addEventListener("abort", done, { once: true });
-      });
     }
     function computeBackoffMs(attempt, opts = {}) {
       const base = opts.backoffBaseMs ?? 500;
@@ -1020,19 +998,17 @@ var require_stream_utils = __commonJS({
       collectCloudBackends,
       combineSignals,
       computeBackoffMs,
-      createFetchRpc,
       errorToRpcFailure,
       normalizeBackend,
       rpcError,
-      sleep,
       withOptionalTimeout
     };
   }
 });
 
-// ../../src/shared/cloud-multiplexer/events-mux.js
+// src/shared/cloud-multiplexer/events-mux.js
 var require_events_mux = __commonJS({
-  "../../src/shared/cloud-multiplexer/events-mux.js"(exports, module2) {
+  "src/shared/cloud-multiplexer/events-mux.js"(exports, module2) {
     "use strict";
     var {
       decodeCloudEventId,
@@ -1491,17 +1467,14 @@ var require_events_mux = __commonJS({
       };
     }
     module2.exports = {
-      SESSION_SCOPED_EMITS,
-      createEventsMultiplexer,
-      translateCloudDownlinkFrame,
-      translateCloudEmitFrame
+      createEventsMultiplexer
     };
   }
 });
 
-// ../../src/shared/cloud-multiplexer/workspace-aggregator.js
+// src/shared/cloud-multiplexer/workspace-aggregator.js
 var require_workspace_aggregator = __commonJS({
-  "../../src/shared/cloud-multiplexer/workspace-aggregator.js"(exports, module2) {
+  "src/shared/cloud-multiplexer/workspace-aggregator.js"(exports, module2) {
     "use strict";
     var { isPlainRecord } = require_id_routing();
     var { rewriteValueToVirtual } = require_wire_rewriter();
@@ -1781,9 +1754,9 @@ var require_workspace_aggregator = __commonJS({
   }
 });
 
-// ../../src/shared/cloud-multiplexer/aggregators.js
+// src/shared/cloud-multiplexer/aggregators.js
 var require_aggregators = __commonJS({
-  "../../src/shared/cloud-multiplexer/aggregators.js"(exports, module2) {
+  "src/shared/cloud-multiplexer/aggregators.js"(exports, module2) {
     "use strict";
     var {
       extractTargetFromCall,
@@ -1804,9 +1777,7 @@ var require_aggregators = __commonJS({
       withOptionalTimeout
     } = require_stream_utils();
     var {
-      applyWorkspaceIncrementToState,
-      createWorkspaceFollowOpener,
-      mergeUniqueStrings
+      createWorkspaceFollowOpener
     } = require_workspace_aggregator();
     function createAggregators(deps) {
       const { local, cloudBackends, router, eventsMux } = deps;
@@ -2283,16 +2254,14 @@ var require_aggregators = __commonJS({
       };
     }
     module2.exports = {
-      applyWorkspaceIncrementToState,
-      createAggregators,
-      mergeUniqueStrings
+      createAggregators
     };
   }
 });
 
-// ../../src/shared/cloud-multiplexer/transport-mux.js
+// src/shared/cloud-multiplexer/transport-mux.js
 var require_transport_mux = __commonJS({
-  "../../src/shared/cloud-multiplexer/transport-mux.js"(exports, module2) {
+  "src/shared/cloud-multiplexer/transport-mux.js"(exports, module2) {
     "use strict";
     var {
       createIdRouter,
@@ -2592,15 +2561,14 @@ var require_transport_mux = __commonJS({
       };
     }
     module2.exports = {
-      AGGREGATED_ENDPOINTS,
       createDualBackendTransport
     };
   }
 });
 
-// ../../src/shared/cloud-multiplexer/upload-mux.js
+// src/shared/cloud-multiplexer/upload-mux.js
 var require_upload_mux = __commonJS({
-  "../../src/shared/cloud-multiplexer/upload-mux.js"(exports, module2) {
+  "src/shared/cloud-multiplexer/upload-mux.js"(exports, module2) {
     "use strict";
     var { createIdRouter } = require_id_routing();
     var RELATIVE_DUMMY_ORIGIN = "http://wisle-upload.invalid";
@@ -2703,27 +2671,36 @@ var require_upload_mux = __commonJS({
       };
     }
     module2.exports = {
-      createDualFileUpload,
-      parseUploadInput
+      createDualFileUpload
     };
   }
 });
 
-// ../../src/shared/cloud-multiplexer/index.js
+// src/shared/cloud-multiplexer/index.js
 var require_cloud_multiplexer = __commonJS({
-  "../../src/shared/cloud-multiplexer/index.js"(exports, module2) {
+  "src/shared/cloud-multiplexer/index.js"(exports, module2) {
     "use strict";
-    var idRouting = require_id_routing();
-    var wireRewriter = require_wire_rewriter();
-    var eventsMux = require_events_mux();
-    var workspaceAggregator = require_workspace_aggregator();
-    var aggregators = require_aggregators();
-    var transportMux = require_transport_mux();
-    var uploadMux = require_upload_mux();
-    var streamUtils = require_stream_utils();
+    var {
+      HOST_GLOBAL_NAMESPACES,
+      createIdRouter,
+      decodeCloudEventId,
+      decodeCloudId: decodeCloudId3,
+      encodeCloudEventId,
+      encodeCloudId,
+      extractTargetFromCall,
+      isHostGlobalEndpoint
+    } = require_id_routing();
+    var {
+      rewritePayloadToRaw,
+      rewriteValueToVirtual
+    } = require_wire_rewriter();
+    var { createEventsMultiplexer } = require_events_mux();
+    var { createDualBackendTransport } = require_transport_mux();
+    var { createDualFileUpload } = require_upload_mux();
+    var { AsyncQueue } = require_stream_utils();
     function createWisleCloudMultiplexer2(options) {
-      const router = options.router || idRouting.createIdRouter();
-      const transport = transportMux.createDualBackendTransport({
+      const router = options.router || createIdRouter();
+      const transport = createDualBackendTransport({
         ...options,
         router
       });
@@ -2736,7 +2713,7 @@ var require_cloud_multiplexer = __commonJS({
         authenticated: options.cloud.authenticated
       } : null);
       const cloudUploadsFromArray = options.cloudUploads || extractCloudUploads(options.clouds);
-      const fileUpload = localUpload ? uploadMux.createDualFileUpload({
+      const fileUpload = localUpload ? createDualFileUpload({
         local: localUpload,
         cloud: resolvedCloudUpload,
         clouds: cloudUploadsFromArray,
@@ -2783,20 +2760,26 @@ var require_cloud_multiplexer = __commonJS({
       return out;
     }
     module2.exports = {
-      ...idRouting,
-      ...wireRewriter,
-      ...eventsMux,
-      ...workspaceAggregator,
-      ...aggregators,
-      ...transportMux,
-      ...uploadMux,
-      ...streamUtils,
-      createWisleCloudMultiplexer: createWisleCloudMultiplexer2
+      AsyncQueue,
+      HOST_GLOBAL_NAMESPACES,
+      createDualBackendTransport,
+      createDualFileUpload,
+      createEventsMultiplexer,
+      createIdRouter,
+      createWisleCloudMultiplexer: createWisleCloudMultiplexer2,
+      decodeCloudEventId,
+      decodeCloudId: decodeCloudId3,
+      encodeCloudEventId,
+      encodeCloudId,
+      extractTargetFromCall,
+      isHostGlobalEndpoint,
+      rewritePayloadToRaw,
+      rewriteValueToVirtual
     };
   }
 });
 
-// client-src/index.js
+// vendor/dsh-cloud/client-src/index.js
 var index_exports = {};
 __export(index_exports, {
   NS: () => NS,
@@ -2819,7 +2802,7 @@ __export(index_exports, {
 module.exports = __toCommonJS(index_exports);
 var React6 = __toESM(require("react"), 1);
 
-// client-src/locales.js
+// vendor/dsh-cloud/client-src/locales.js
 var NS = "dsh-cloud";
 var zh = Object.freeze({
   "launcher.menu": "\u8D26\u53F7\u4E0E\u8BBE\u7F6E\u83DC\u5355",
@@ -3188,7 +3171,7 @@ var en = Object.freeze({
   "common.retry": "Retry"
 });
 
-// client-src/styles.js
+// vendor/dsh-cloud/client-src/styles.js
 var STYLE_ID = "dsh-cloud";
 var CSS = `
 .dshc-launcherLayer { position: relative; flex: none; display: flex; align-items: center; width: 100%; min-width: 0; }
@@ -3340,7 +3323,7 @@ function installCloudStyles() {
   return () => style.remove();
 }
 
-// client-src/cloud-store.js
+// vendor/dsh-cloud/client-src/cloud-store.js
 var EXECUTION_TARGETS = Object.freeze([
   "local",
   "cloud-sandbox",
@@ -3972,7 +3955,7 @@ function createCloudStore(options = {}) {
   };
 }
 
-// client-src/deepseek-account-store.js
+// vendor/dsh-cloud/client-src/deepseek-account-store.js
 var ACTIVE_ATTEMPT_PHASES = /* @__PURE__ */ new Set(["initializing", "waiting-browser", "exchanging", "committing"]);
 function createEmptyDeepSeekState() {
   return {
@@ -4391,10 +4374,10 @@ function createDeepSeekAccountStore(options = {}) {
   };
 }
 
-// client-src/multiplexer-boot.js
+// vendor/dsh-cloud/client-src/multiplexer-boot.js
 var import_cloud_multiplexer = __toESM(require_cloud_multiplexer(), 1);
 
-// client-src/harness-rpc-backend.js
+// vendor/dsh-cloud/client-src/harness-rpc-backend.js
 var nextIdCounter = 0;
 function trimTrailingSlashes(url) {
   return String(url || "").replace(/\/+$/, "");
@@ -4857,7 +4840,7 @@ function createHarnessRpcBackend({
   };
 }
 
-// client-src/multiplexer-boot.js
+// vendor/dsh-cloud/client-src/multiplexer-boot.js
 var { createWisleCloudMultiplexer, decodeCloudId } = import_cloud_multiplexer.default;
 function pickSpaceId(state) {
   if (state.activeSpaceId) return state.activeSpaceId;
@@ -5127,7 +5110,7 @@ function bootstrapCloudMultiplexer(options = {}) {
   };
 }
 
-// client-src/CloudLauncher.js
+// vendor/dsh-cloud/client-src/CloudLauncher.js
 var React = __toESM(require("react"), 1);
 var Primitives = __toESM(require("@deepseek-ai/dsh-client-ui-primitives"), 1);
 var import_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primitives");
@@ -5406,12 +5389,12 @@ function createCloudNotices({ useCloudState }) {
   };
 }
 
-// client-src/CloudAccountSection.js
+// vendor/dsh-cloud/client-src/CloudAccountSection.js
 var React3 = __toESM(require("react"), 1);
 var Primitives3 = __toESM(require("@deepseek-ai/dsh-client-ui-primitives"), 1);
 var import_dsh_client_ui_primitives3 = require("@deepseek-ai/dsh-client-ui-primitives");
 
-// client-src/CloudAccountSignedOut.js
+// vendor/dsh-cloud/client-src/CloudAccountSignedOut.js
 var React2 = __toESM(require("react"), 1);
 var Primitives2 = __toESM(require("@deepseek-ai/dsh-client-ui-primitives"), 1);
 var import_dsh_client_ui_primitives2 = require("@deepseek-ai/dsh-client-ui-primitives");
@@ -5801,7 +5784,7 @@ function CloudServerModal({ open, onClose, state, cloudStore, t }) {
   );
 }
 
-// client-src/CloudAccountSection.js
+// vendor/dsh-cloud/client-src/CloudAccountSection.js
 var h3 = React3.createElement;
 var isComponentType2 = (comp) => typeof comp === "function" || typeof comp === "object" && comp !== null && "$$typeof" in comp;
 var FALLBACK_DEEPSEEK_STATE2 = Object.freeze({
@@ -6750,7 +6733,7 @@ function createCloudAccountSection({
   };
 }
 
-// client-src/ModelSyncExtras.js
+// vendor/dsh-cloud/client-src/ModelSyncExtras.js
 var React4 = __toESM(require("react"), 1);
 var import_dsh_client_ui_primitives4 = require("@deepseek-ai/dsh-client-ui-primitives");
 var h4 = React4.createElement;
@@ -6993,7 +6976,7 @@ function createModelSyncExtras({ cloudStore, useCloudState }) {
   };
 }
 
-// client-src/HybridExecutionUi.js
+// vendor/dsh-cloud/client-src/HybridExecutionUi.js
 var React5 = __toESM(require("react"), 1);
 var import_dsh_client_ui_primitives5 = require("@deepseek-ai/dsh-client-ui-primitives");
 var import_cloud_multiplexer2 = __toESM(require_cloud_multiplexer(), 1);
@@ -7452,7 +7435,7 @@ function createSessionHandoffActions({ cloudStore, useCloudState }) {
   };
 }
 
-// client-src/index.js
+// vendor/dsh-cloud/client-src/index.js
 var name = "dsh-cloud";
 var inject = ["slots", "locale"];
 function hasSlotSpec(slots, key) {

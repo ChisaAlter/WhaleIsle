@@ -19,7 +19,7 @@ const h = React.createElement;
  * @param {any} [sessionMeta]
  * @returns {'cloud-local' | 'cloud-sandbox' | 'local' | null}
  */
-export function resolveSessionBadgeKind(sessionId, state, sessionMeta) {
+function resolveSessionBadgeKind(sessionId, state, sessionMeta) {
   const decoded = decodeCloudId(sessionId);
   if (decoded) {
     const tracked = state.sessionTargets?.[sessionId];

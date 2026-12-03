@@ -121,27 +121,6 @@ function combineSignals(signals) {
 }
 
 /**
- * Sleep for `ms` milliseconds or until `signal` aborts.
- * @param {number} ms
- * @param {AbortSignal} [signal]
- * @returns {Promise<void>}
- */
-function sleep(ms, signal) {
-  if (signal?.aborted) return Promise.resolve();
-  return new Promise((resolve) => {
-    /** @type {ReturnType<typeof setTimeout> & { unref?: () => void }} */
-    const timer = setTimeout(done, Math.max(0, ms));
-    if (typeof timer.unref === 'function') timer.unref();
-    function done() {
-      clearTimeout(timer);
-      if (signal) signal.removeEventListener('abort', done);
-      resolve();
-    }
-    if (signal) signal.addEventListener('abort', done, { once: true });
-  });
-}
-
-/**
  * Compute exponential backoff delay capped at `maxMs`.
  * @param {number} attempt 1-based retry attempt.
  * @param {{ backoffBaseMs?: number, backoffFactor?: number, backoffMaxMs?: number, jitter?: boolean }} [opts]
@@ -387,10 +366,8 @@ module.exports = {
   collectCloudBackends,
   combineSignals,
   computeBackoffMs,
-  createFetchRpc,
   errorToRpcFailure,
   normalizeBackend,
   rpcError,
-  sleep,
   withOptionalTimeout,
 };

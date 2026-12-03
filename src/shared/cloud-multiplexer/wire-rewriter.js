@@ -382,8 +382,6 @@ function rewriteValueToVirtual(endpoint, value, spaceId, router, cloudState = 'c
 
 module.exports = {
   rewriteCloudSessionSummary,
-  rewriteCloudWorkspaceBaseline,
-  rewriteCloudWorkspaceView,
   rewritePayloadToRaw,
   rewriteProjectionValuesToVirtual,
   rewriteValueToVirtual,

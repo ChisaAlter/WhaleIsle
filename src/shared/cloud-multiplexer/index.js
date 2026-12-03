@@ -8,14 +8,24 @@
  * - `upload-mux`: `ClientFileUploadHooks` (`window.__DSH_FILE_UPLOAD__`) binary upload router
  */
 
-const idRouting = require('./id-routing.js');
-const wireRewriter = require('./wire-rewriter.js');
-const eventsMux = require('./events-mux.js');
-const workspaceAggregator = require('./workspace-aggregator.js');
-const aggregators = require('./aggregators.js');
-const transportMux = require('./transport-mux.js');
-const uploadMux = require('./upload-mux.js');
-const streamUtils = require('./stream-utils.js');
+const {
+  HOST_GLOBAL_NAMESPACES,
+  createIdRouter,
+  decodeCloudEventId,
+  decodeCloudId,
+  encodeCloudEventId,
+  encodeCloudId,
+  extractTargetFromCall,
+  isHostGlobalEndpoint,
+} = require('./id-routing.js');
+const {
+  rewritePayloadToRaw,
+  rewriteValueToVirtual,
+} = require('./wire-rewriter.js');
+const { createEventsMultiplexer } = require('./events-mux.js');
+const { createDualBackendTransport } = require('./transport-mux.js');
+const { createDualFileUpload } = require('./upload-mux.js');
+const { AsyncQueue } = require('./stream-utils.js');
 
 /**
  * @typedef {import('./transport-mux.js').DualTransportOptions & {
@@ -31,8 +41,8 @@ const streamUtils = require('./stream-utils.js');
  * @param {WisleCloudMultiplexerOptions} options
  */
 function createWisleCloudMultiplexer(options) {
-  const router = options.router || idRouting.createIdRouter();
-  const transport = transportMux.createDualBackendTransport({
+  const router = options.router || createIdRouter();
+  const transport = createDualBackendTransport({
     ...options,
     router,
   });
@@ -51,7 +61,7 @@ function createWisleCloudMultiplexer(options) {
 
   const cloudUploadsFromArray = options.cloudUploads || extractCloudUploads(options.clouds);
   const fileUpload = localUpload
-    ? uploadMux.createDualFileUpload({
+    ? createDualFileUpload({
       local: localUpload,
       cloud: resolvedCloudUpload,
       clouds: cloudUploadsFromArray,
@@ -112,13 +122,19 @@ function extractCloudUploads(clouds) {
 }
 
 module.exports = {
-  ...idRouting,
-  ...wireRewriter,
-  ...eventsMux,
-  ...workspaceAggregator,
-  ...aggregators,
-  ...transportMux,
-  ...uploadMux,
-  ...streamUtils,
+  AsyncQueue,
+  HOST_GLOBAL_NAMESPACES,
+  createDualBackendTransport,
+  createDualFileUpload,
+  createEventsMultiplexer,
+  createIdRouter,
   createWisleCloudMultiplexer,
+  decodeCloudEventId,
+  decodeCloudId,
+  encodeCloudEventId,
+  encodeCloudId,
+  extractTargetFromCall,
+  isHostGlobalEndpoint,
+  rewritePayloadToRaw,
+  rewriteValueToVirtual,
 };

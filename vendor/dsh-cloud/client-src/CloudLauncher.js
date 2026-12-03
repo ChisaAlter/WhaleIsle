@@ -39,7 +39,7 @@ const FALLBACK_DEEPSEEK_STATE = Object.freeze({
  * @param {string} locale
  * @returns {string}
  */
-export function resolveActionLabel(entry, locale) {
+function resolveActionLabel(entry, locale) {
   const label = entry?.options?.label;
   if (typeof label === 'function') {
     try {
@@ -364,5 +364,3 @@ export function createCloudNotices({ useCloudState }) {
     );
   };
 }
-
-export { NS };

@@ -447,6 +447,5 @@ function createDualBackendTransport(options) {
 }
 
 module.exports = {
-  AGGREGATED_ENDPOINTS,
   createDualBackendTransport,
 };

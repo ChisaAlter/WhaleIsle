@@ -5,7 +5,7 @@
  */
 
 export const OFFICIAL_CLOUD_URL = 'https://cloud.wisle.ai';
-export const CLOUD_SESSION_KEY = 'dsh-wisle-cloud-session';
+const CLOUD_SESSION_KEY = 'dsh-wisle-cloud-session';
 
 /**
  * @typedef {{ id: string, username: string, email: string, displayName: string, authProvider: string }} CloudUserSummary
@@ -88,7 +88,7 @@ export function buildMobileWsUrl(serverUrl, spaceId = '') {
  * @param {unknown} user
  * @returns {CloudUserSummary | null}
  */
-export function normalizeUserSummary(user) {
+function normalizeUserSummary(user) {
   if (!user || typeof user !== 'object') return null;
   const raw = /** @type {Record<string, unknown>} */ (user);
   const id = pickTrimmed(raw.id);
@@ -110,7 +110,7 @@ export function normalizeUserSummary(user) {
  * @param {unknown} space
  * @returns {CloudSpaceSummary | null}
  */
-export function normalizeSpaceSummary(space) {
+function normalizeSpaceSummary(space) {
   if (!space || typeof space !== 'object') return null;
   const raw = /** @type {Record<string, unknown>} */ (space);
   const id = pickTrimmed(raw.id);

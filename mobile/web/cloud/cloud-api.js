@@ -1,6 +1,6 @@
 import { normalizeServerUrl } from './cloud-store.js';
 
-export const CLOUD_CLIENT_VERSION = '0.4.0';
+const CLOUD_CLIENT_VERSION = '0.4.0';
 
 /**
  * @param {unknown} rawUrl
@@ -237,22 +237,6 @@ export async function loginWithToken(serverUrl, accessToken, options = {}) {
     activeSpace: me?.activeSpace || null,
     spaces: Array.isArray(me?.spaces) ? me.spaces : (me?.activeSpace ? [me.activeSpace] : []),
   };
-}
-
-/**
- * List spaces accessible to the current JWT (`GET /api/v1/spaces`).
- * @param {string} serverUrl
- * @param {string} accessToken
- * @param {CloudApiOptions} [options]
- * @returns {Promise<any[]>}
- */
-export async function listCloudSpaces(serverUrl, accessToken, options = {}) {
-  const data = await apiJson(serverUrl, '/api/v1/spaces', {
-    accessToken,
-    fetchImpl: options.fetchImpl,
-    signal: options.signal,
-  });
-  return Array.isArray(data?.items) ? data.items : (Array.isArray(data) ? data : []);
 }
 
 /**

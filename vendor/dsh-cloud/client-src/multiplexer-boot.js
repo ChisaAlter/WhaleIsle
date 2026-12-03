@@ -44,7 +44,7 @@ function pickLocalDeviceId(state) {
  * from the active cloud UI state.
  * @param {() => Record<string, any>} getState
  */
-export function createTargetResolver(getState) {
+function createTargetResolver(getState) {
   return () => {
     const state = getState();
     const target = state.executionTarget;

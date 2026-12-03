@@ -29,9 +29,7 @@ const {
   withOptionalTimeout,
 } = require('./stream-utils.js');
 const {
-  applyWorkspaceIncrementToState,
   createWorkspaceFollowOpener,
-  mergeUniqueStrings,
 } = require('./workspace-aggregator.js');
 
 /**
@@ -642,7 +640,5 @@ function createAggregators(deps) {
 }
 
 module.exports = {
-  applyWorkspaceIncrementToState,
   createAggregators,
-  mergeUniqueStrings,
 };

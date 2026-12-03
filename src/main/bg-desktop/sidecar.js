@@ -230,7 +230,6 @@ function createBgDesktopSidecar(options = {}) {
 }
 
 module.exports = {
-  HOST_FILENAME,
   resolveBgDesktopHostPath,
   createBgDesktopSidecar,
 };

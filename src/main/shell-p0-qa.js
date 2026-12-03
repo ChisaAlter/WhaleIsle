@@ -151,7 +151,7 @@ async function runShellP0Qa(wc, helpers) {
     'shell.desk.trayLabels',
     true,
     trayMenuTemplate({
-      onShow() {}, onSettings() {}, onMarketplace() {}, onRestart() {}, onQuit() {},
+      onShow() {}, onOpenLauncher() {}, onSettings() {}, onMarketplace() {}, onRestart() {}, onQuit() {},
     }).map((item) => item.label || item.type).join(' | '),
   );
 

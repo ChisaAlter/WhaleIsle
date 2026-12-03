@@ -1,21 +1,29 @@
 'use strict';
 
-const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { atomicWriteFileSync } = require('../../shared/fs-safe');
 const { loadWorkspaceAuthority } = require('../workspace-authority');
 const { createCloudApiClient } = require('./cloud-api');
 const {
-  DAY_MS,
-  RUN_DEFAULT_ALLOWLIST,
   performHandoffToCloud,
   performHandoffToLocal,
-  resolveStandingPathPrefixes,
   runNativeTrustDialog,
 } = require('./cloud-handoff');
 const { createCloudProxyServer } = require('./cloud-proxy');
 const { createPhase2CloudOps } = require('./cloud-phase2-ops');
+const {
+  TUNNEL_CAPABILITIES,
+  resolveConfiguredOfficialOrigin,
+  resolveUserAvatarUrl,
+  loadServerPreference,
+  saveServerPreference,
+  formatCloudRuntimeState,
+  resolveSignInProfile,
+  resolveTokenExpiresAtMs,
+  pickInitialSpaceId,
+  computeNextUserProfile,
+  buildStandingGrantPayload,
+} = require('./cloud-runtime-helpers');
 const { tryGetDesktopDshHome } = require('../../shared/dsh-home');
 const { CloudBackedCredentialProvider } = require('./credential-broker');
 const { createCloudError, errorMessageOf, isPlainObject, normalizeNonEmptyId, normalizeServerOrigin } = require('./crypto-envelope');
@@ -27,33 +35,6 @@ const { createOAuthPkceManager } = require('./oauth-pkce');
 const { createCloudSessionStore } = require('./session-store');
 const { createTunnelClient } = require('./tunnel-client');
 const { createTunnelDispatcher } = require('./tunnel-dispatch');
-const { MAX_STANDING_GRANT_TTL_MS, READ_ONLY_METHODS } = require('./trust-policy');
-
-const DEFAULT_OFFICIAL_SERVER_ORIGIN = 'https://whaleisle.net';
-const LEGACY_PLACEHOLDER_OFFICIAL_ORIGINS = new Set(['https://cloud.wisle.ai', 'https://cloud.wisle.dev']);
-const SERVER_PREF_FILENAME = 'cloud-server.json';
-const TUNNEL_CAPABILITIES = Object.freeze(['worktree', 'handoff', 'dev-loop', 'ports', 'fs', 'subprocess']);
-
-/**
- * Resolve user avatar path/URL against the server origin.
- * @param {string} serverOrigin
- * @param {unknown} rawAvatarUrl
- * @returns {string | null}
- */
-function resolveUserAvatarUrl(serverOrigin, rawAvatarUrl) {
-  if (typeof rawAvatarUrl !== 'string') return null;
-  const trimmed = rawAvatarUrl.trim();
-  if (!trimmed) return null;
-  if (/^https?:\/\//i.test(trimmed)) return trimmed;
-  if (trimmed.startsWith('/') && serverOrigin) {
-    try {
-      return new URL(trimmed, serverOrigin).toString();
-    } catch {
-      return null;
-    }
-  }
-  return null;
-}
 
 /**
  * Create the main-process Wisle Cloud runtime orchestrator integrating
@@ -82,19 +63,13 @@ function createCloudRuntime(options) {
     throw createCloudError('VALIDATION_ERROR', 'createCloudRuntime requires userDataDir');
   }
   const userDataDir = path.resolve(options.userDataDir.trim());
-  const rawOfficialOrigin = typeof options.officialServerOrigin === 'string'
-    ? options.officialServerOrigin.trim()
-    : (typeof process.env.WISLE_OFFICIAL_CLOUD_ORIGIN === 'string' && process.env.WISLE_OFFICIAL_CLOUD_ORIGIN.trim()
-      ? process.env.WISLE_OFFICIAL_CLOUD_ORIGIN.trim()
-      : DEFAULT_OFFICIAL_SERVER_ORIGIN);
-  const officialOrigin = rawOfficialOrigin ? normalizeServerOrigin(rawOfficialOrigin) : '';
+  const officialOrigin = resolveConfiguredOfficialOrigin(options.officialServerOrigin);
   const clientVersion = typeof options.clientVersion === 'string' && options.clientVersion.trim()
     ? options.clientVersion.trim()
     : '0.0.0';
   const fetchImpl = typeof options.fetchImpl === 'function' ? options.fetchImpl : fetch;
   const now = typeof options.now === 'function' ? options.now : () => Date.now();
   const log = typeof options.log === 'function' ? options.log : () => {};
-  const serverPrefPath = path.join(userDataDir, SERVER_PREF_FILENAME);
 
   /** @returns {ReturnType<typeof loadWorkspaceAuthority>} */
   function authority() {
@@ -136,7 +111,7 @@ function createCloudRuntime(options) {
   let activeSpaceId = null;
   let signInPending = false;
   let pendingAuthorizeUrl = /** @type {string | null} */ (null);
-  serverConfig = loadServerPreference();
+  serverConfig = loadServerPreference(userDataDir, officialOrigin);
 
   const oauthPkce = createOAuthPkceManager({ now, openExternal: options.openExternal, fetchImpl });
 
@@ -191,59 +166,6 @@ function createCloudRuntime(options) {
       : null),
   });
 
-  /** @returns {{ mode: 'official' | 'self-hosted', serverOrigin: string }} */
-  function loadServerPreference() {
-    try {
-      const parsed = JSON.parse(fs.readFileSync(serverPrefPath, 'utf8'));
-      if (isPlainObject(parsed)) {
-        const rawMode = parsed.mode === 'self-hosted' ? 'self-hosted' : 'official';
-        const rawOrigin = typeof parsed.serverOrigin === 'string' ? parsed.serverOrigin.trim() : '';
-        const cleanedRaw = rawOrigin.replace(/\/+$/, '');
-        if (rawMode === 'official') {
-          if (officialOrigin) {
-            const migrated = { mode: /** @type {const} */ ('official'), serverOrigin: officialOrigin };
-            if (cleanedRaw !== officialOrigin.replace(/\/+$/, '')) {
-              try {
-                atomicWriteFileSync(serverPrefPath, JSON.stringify(migrated, null, 2), { encoding: 'utf8', mode: 0o600 });
-              } catch { /* best effort */ }
-            }
-            return migrated;
-          }
-          const migrated = { mode: /** @type {const} */ ('self-hosted'), serverOrigin: '' };
-          try {
-            atomicWriteFileSync(serverPrefPath, JSON.stringify(migrated, null, 2), { encoding: 'utf8', mode: 0o600 });
-          } catch {
-            /* Best-effort migration cleanup. */
-          }
-          return migrated;
-        }
-        if (!rawOrigin || LEGACY_PLACEHOLDER_OFFICIAL_ORIGINS.has(cleanedRaw)) {
-          if (officialOrigin) {
-            const migrated = { mode: /** @type {const} */ ('official'), serverOrigin: officialOrigin };
-            try {
-              atomicWriteFileSync(serverPrefPath, JSON.stringify(migrated, null, 2), { encoding: 'utf8', mode: 0o600 });
-            } catch { /* best effort */ }
-            return migrated;
-          }
-          return { mode: 'self-hosted', serverOrigin: '' };
-        }
-        return { mode: 'self-hosted', serverOrigin: normalizeServerOrigin(rawOrigin) };
-      }
-    } catch {
-      // Missing/corrupt non-secret server preference safely falls back to configured default.
-    }
-    return officialOrigin
-      ? { mode: 'official', serverOrigin: officialOrigin }
-      : { mode: 'self-hosted', serverOrigin: '' };
-  }
-
-  /** @param {'official' | 'self-hosted'} mode @param {string} serverOrigin */
-  function saveServerPreference(mode, serverOrigin) {
-    fs.mkdirSync(path.dirname(serverPrefPath), { recursive: true });
-    atomicWriteFileSync(serverPrefPath, JSON.stringify({ mode, serverOrigin }, null, 2), { encoding: 'utf8', mode: 0o600 });
-    serverConfig = { mode, serverOrigin };
-  }
-
   function getCurrentDeviceState() {
     if (!activeSpaceId) {
       return {
@@ -270,43 +192,21 @@ function createCloudRuntime(options) {
   }
 
   function getState() {
-    const trust = deviceTrust.load();
-    const tunnelState = tunnelClient.getState();
-    return {
-      signedIn: Boolean(activeSession && activeSession.accessToken),
+    return formatCloudRuntimeState({
+      activeSession,
       signInPending,
-      authorizeUrl: signInPending ? pendingAuthorizeUrl : null,
-      officialAvailable: Boolean(officialOrigin),
-      serverOrigin: activeSession ? activeSession.serverOrigin : serverConfig.serverOrigin,
-      serverMode: serverConfig.mode,
+      pendingAuthorizeUrl,
+      officialOrigin,
+      serverConfig,
       serverInfo,
-      user: activeSession
-        ? {
-          id: activeSession.userId,
-          email: activeSession.email || null,
-          displayName: activeSession.displayName || null,
-          avatarUrl: resolveUserAvatarUrl(activeSession.serverOrigin, activeSession.avatarUrl) || null,
-        }
-        : null,
+      spaces,
       activeSpaceId,
-      spaces: spaces.map((s) => ({ ...s })),
       deviceState: getCurrentDeviceState(),
-      trustMode: {
-        mode: trust.mode,
-        effectiveMode: trust.effectiveMode,
-        sealIntact: trust.sealIntact,
-        tamperDetected: trust.tamperDetected,
-        keychainUnavailable: trust.keychainUnavailable,
-        lockedToEnforce: trust.lockedToEnforce,
-        canDowngrade: trust.canDowngrade,
-        canIssueStandingGrant: trust.canIssueStandingGrant,
-        reason: trust.reason,
-      },
-      standingGrants: trust.standingGrants.map((g) => ({ ...g })),
-      tunnelConnected: Boolean(tunnelState.connected),
+      trust: deviceTrust.load(),
+      tunnelConnected: Boolean(tunnelClient.getState().connected),
       activeTunnelTasks: activeShellWork(),
-      proxyBaseUrl: activeSession ? cloudProxy.getBaseUrl() : null,
-    };
+      proxyBaseUrl: cloudProxy.getBaseUrl(),
+    });
   }
 
   function emitStateChanged() {
@@ -392,81 +292,25 @@ function createCloudRuntime(options) {
     }
   }
 
-  /**
-   * Hydrate missing user profile or space list from `/api/v1/auth/me`.
-   * @param {string} cleanOrigin
-   * @param {string} accessToken
-   * @param {Record<string, any>} authPayload
-   */
-  async function resolveSignInProfile(cleanOrigin, accessToken, authPayload) {
-    let user = isPlainObject(authPayload.user) ? authPayload.user : null;
-    let resolvedSpaces = Array.isArray(authPayload.spaces) ? authPayload.spaces : [];
-    const defaultSpace = isPlainObject(authPayload.defaultSpace) ? authPayload.defaultSpace : null;
-    if (defaultSpace && resolvedSpaces.length === 0) resolvedSpaces = [defaultSpace];
-    if (user && resolvedSpaces.length > 0) {
-      return { user, resolvedSpaces, defaultSpace };
-    }
-    try {
-      const me = await apiClient.fetchCurrentUser(cleanOrigin, accessToken);
-      if (isPlainObject(me?.user)) user = me.user;
-      if (Array.isArray(me?.spaces) && me.spaces.length > 0) resolvedSpaces = me.spaces;
-      if (!defaultSpace && isPlainObject(me?.activeSpace) && resolvedSpaces.length === 0) resolvedSpaces = [me.activeSpace];
-    } catch (error) {
-      if (!user) throw error;
-    }
-    return { user, resolvedSpaces, defaultSpace };
-  }
-
-  /** @param {Record<string, any>} authPayload */
-  function resolveTokenExpiresAtMs(authPayload) {
-    if (Number.isFinite(authPayload.expiresInSec)) return now() + Number(authPayload.expiresInSec) * 1000;
-    return Number.isFinite(authPayload.expiresAtMs) ? Number(authPayload.expiresAtMs) : null;
-  }
-
-  /** @param {string | null} preferredSpaceId @param {Record<string, any> | null} defaultSpace @param {Array<Record<string, any>>} resolvedSpaces */
-  function pickInitialSpaceId(preferredSpaceId, defaultSpace, resolvedSpaces) {
-    if (typeof preferredSpaceId === 'string' && preferredSpaceId.trim()) return preferredSpaceId.trim();
-    if (defaultSpace && typeof defaultSpace.id === 'string') return defaultSpace.id;
-    return resolvedSpaces[0] && typeof resolvedSpaces[0].id === 'string' ? resolvedSpaces[0].id : null;
-  }
-
   /** @param {Record<string, any> | null | undefined} me */
   function syncActiveUserProfile(me) {
     if (!activeSession) return false;
-    let changed = false;
     if (Array.isArray(me?.spaces)) spaces = me.spaces;
     if (!activeSpaceId && isPlainObject(me?.activeSpace) && typeof me.activeSpace.id === 'string') {
       activeSpaceId = me.activeSpace.id;
     }
-    if (isPlainObject(me?.user)) {
-      const nextEmail = typeof me.user.email === 'string' ? me.user.email.trim() : (activeSession.email || '');
-      const nextDisplayName = typeof me.user.displayName === 'string'
-        ? me.user.displayName.trim()
-        : (activeSession.displayName || '');
-      const nextAvatarUrl = resolveUserAvatarUrl(activeSession.serverOrigin, me.user.avatarUrl) || '';
-      if (
-        nextEmail !== (activeSession.email || '')
-        || nextDisplayName !== (activeSession.displayName || '')
-        || nextAvatarUrl !== (activeSession.avatarUrl || '')
-      ) {
-        activeSession = sessionStore.save({
-          ...activeSession,
-          email: nextEmail,
-          displayName: nextDisplayName,
-          avatarUrl: nextAvatarUrl,
-          activeSpaceId: activeSpaceId || activeSession.activeSpaceId || '',
-        });
-        changed = true;
-      }
+    const profile = computeNextUserProfile(activeSession, me?.user, activeSpaceId);
+    if (profile.changed) {
+      activeSession = sessionStore.save(profile.nextSession);
     }
-    return changed;
+    return profile.changed;
   }
 
   /** @param {string} serverOrigin @param {Record<string, any>} authPayload @param {string | null} [preferredSpaceId] */
   async function completeSignIn(serverOrigin, authPayload, preferredSpaceId = null) {
     const cleanOrigin = normalizeServerOrigin(serverOrigin);
     const accessToken = normalizeNonEmptyId(authPayload.accessToken, 'accessToken', 16_384);
-    const { user, resolvedSpaces, defaultSpace } = await resolveSignInProfile(cleanOrigin, accessToken, authPayload);
+    const { user, resolvedSpaces, defaultSpace } = await resolveSignInProfile(apiClient, cleanOrigin, accessToken, authPayload);
     const userId = normalizeNonEmptyId(user?.id, 'user.id', 256);
     const chosenSpaceId = pickInitialSpaceId(preferredSpaceId, defaultSpace, resolvedSpaces);
 
@@ -478,7 +322,7 @@ function createCloudRuntime(options) {
       avatarUrl: resolveUserAvatarUrl(cleanOrigin, user?.avatarUrl) || '',
       accessToken,
       refreshToken: typeof authPayload.refreshToken === 'string' ? authPayload.refreshToken : null,
-      expiresAtMs: resolveTokenExpiresAtMs(authPayload),
+      expiresAtMs: resolveTokenExpiresAtMs(authPayload, now),
       activeSpaceId: chosenSpaceId,
     });
     spaces = resolvedSpaces;
@@ -575,7 +419,7 @@ function createCloudRuntime(options) {
       }
       probedInfo = null;
     }
-    saveServerPreference(payload.mode, targetOrigin);
+    serverConfig = saveServerPreference(userDataDir, payload.mode, targetOrigin);
     serverInfo = probedInfo;
     emitStateChanged();
     return getState();
@@ -592,7 +436,7 @@ function createCloudRuntime(options) {
     const targetOrigin = normalizeServerOrigin(candidate);
     if (targetOrigin !== serverConfig.serverOrigin) {
       const nextMode = officialOrigin && targetOrigin === officialOrigin ? 'official' : 'self-hosted';
-      saveServerPreference(nextMode, targetOrigin);
+      serverConfig = saveServerPreference(userDataDir, nextMode, targetOrigin);
     }
     return targetOrigin;
   }
@@ -777,43 +621,11 @@ function createCloudRuntime(options) {
   }
 
   /** @param {Record<string, any>} payload */
-  function buildStandingGrantPayload(payload) {
-    const spaceId = normalizeNonEmptyId(payload.spaceId || activeSpaceId, 'spaceId', 256);
-    const rawScope = payload.scope || payload.allowedTier;
-    if (rawScope !== 'read-only' && rawScope !== 'run') {
-      throw createCloudError('FORBIDDEN_STANDING_GRANT_TOOL', "standing-grant scope must be 'read-only' or 'run'");
-    }
-    const ttlDays = payload.ttlDays !== undefined ? Number(payload.ttlDays) : 7;
-    if (!Number.isFinite(ttlDays) || ttlDays <= 0 || ttlDays * DAY_MS > MAX_STANDING_GRANT_TTL_MS) {
-      throw createCloudError('VALIDATION_ERROR', 'standing-grant ttlDays must be between 1 and 30 days');
-    }
-    const toolAllowlist = Array.isArray(payload.toolAllowlist) && payload.toolAllowlist.length > 0
-      ? payload.toolAllowlist
-      : (rawScope === 'read-only' ? Array.from(READ_ONLY_METHODS) : [...RUN_DEFAULT_ALLOWLIST]);
-    const pathPrefixes = resolveStandingPathPrefixes(authority(), payload, rawScope);
-    return {
-      ttlDays,
-      input: {
-        spaceId,
-        botId: typeof payload.botId === 'string' && payload.botId.trim() ? payload.botId.trim() : 'space-actor',
-        deviceId: typeof payload.deviceId === 'string' && payload.deviceId.trim() ? payload.deviceId.trim() : null,
-        logicalRepoKey: typeof payload.logicalRepoKey === 'string' ? payload.logicalRepoKey.trim() : '',
-        allowedTier: /** @type {'read-only' | 'run'} */ (rawScope),
-        toolAllowlist,
-        pathPrefixes,
-        commandPrefixes: Array.isArray(payload.commandPrefixes) ? payload.commandPrefixes : [],
-        ttlMs: Math.trunc(ttlDays * DAY_MS),
-        label: typeof payload.label === 'string' ? payload.label : '',
-      },
-    };
-  }
-
-  /** @param {Record<string, any>} payload */
   async function grantStanding(payload) {
     if (!isPlainObject(payload)) {
       throw createCloudError('VALIDATION_ERROR', 'grantStanding payload must be an object');
     }
-    const { ttlDays, input } = buildStandingGrantPayload(payload);
+    const { ttlDays, input } = buildStandingGrantPayload(payload, activeSpaceId, authority());
     const { grant } = await deviceTrust.issueStandingGrant(input);
 
     if (activeSession) {
@@ -959,6 +771,5 @@ function createCloudRuntime(options) {
 }
 
 module.exports = {
-  DEFAULT_OFFICIAL_SERVER_ORIGIN,
   createCloudRuntime,
 };
