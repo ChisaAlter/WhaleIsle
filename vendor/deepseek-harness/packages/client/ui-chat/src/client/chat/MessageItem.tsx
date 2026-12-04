@@ -7,7 +7,7 @@ import { IconBranchOutlineRegular, JsonBlock, StateDot, TextShimmer } from '@dee
 import type {
   ChatNodeOwnerProps, ChatNodeViewProps, ChatViewSlotProps, UserContentAttachment, UserContentData, UserContentInput,
 } from '../contract/slots.ts'
-import type { ModelRetryNode, TurnErrorNode, UserMessageNode } from '../contract/snapshot.ts'
+import type { ChatSnapshot, ModelRetryNode, TurnErrorNode, UserMessageNode } from '../contract/snapshot.ts'
 import { CommandStatusRow } from './CommandStatusRow.tsx'
 import { CompactionItem, type CompactionRowInjected } from './CompactionItem.tsx'
 import { ContextInjectionRow } from './ContextInjectionRow.tsx'
@@ -326,6 +326,23 @@ export function PendingSubmissionBubble({ submission, loadImage, renderFactorySl
   )
 }
 
+const latestUserRowKeyCache = new WeakMap<ChatSnapshot, string | null>()
+
+function latestUserRowKey(snapshot: ChatSnapshot): string | null {
+  const cached = latestUserRowKeyCache.get(snapshot)
+  if (cached !== undefined) return cached
+  let latest: string | null = null
+  for (let index = snapshot.order.length - 1; index >= 0; index -= 1) {
+    const candidate = snapshot.nodes.get(snapshot.order[index] ?? '')
+    if (candidate?.kind === 'user' || candidate?.kind === 'steering') {
+      latest = candidate.key
+      break
+    }
+  }
+  latestUserRowKeyCache.set(snapshot, latest)
+  return latest
+}
+
 /**
  * Official user keyed Chat renderer: action strip + optional inline-edit seat.
  *
@@ -346,11 +363,8 @@ export const UserMessageNodeView = memo(function UserMessageNodeView({
   // The transcript's last user-authored row keeps its actions row shown, the
   // same recency gate turn tails use; earlier rows reveal on hover.
   const isLatestUserRow = useChat((snapshot) => {
-    for (let index = snapshot.order.length - 1; index >= 0; index -= 1) {
-      const candidate = snapshot.nodes.get(snapshot.order[index] ?? '')
-      if (candidate?.kind === 'user' || candidate?.kind === 'steering') return candidate.key === node.key
-    }
-    return true
+    const latestKey = latestUserRowKey(snapshot)
+    return latestKey === null || latestKey === node.key
   })
   if (editing) {
     return renderSlot('conversation.chat.user-editor', {
@@ -395,11 +409,8 @@ export const SteeringMessageNodeView = memo(function SteeringMessageNodeView({
 }: ChatNodeViewProps<'steering'>) {
   const data = node.data
   const isLatestUserRow = useChat((snapshot) => {
-    for (let index = snapshot.order.length - 1; index >= 0; index -= 1) {
-      const candidate = snapshot.nodes.get(snapshot.order[index] ?? '')
-      if (candidate?.kind === 'user' || candidate?.kind === 'steering') return candidate.key === node.key
-    }
-    return true
+    const latestKey = latestUserRowKey(snapshot)
+    return latestKey === null || latestKey === node.key
   })
   return (
     <UserStyleBubble

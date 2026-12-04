@@ -232,12 +232,14 @@ function mount(
   const useConversationViews: SessionSlotProps['useConversationViews'] = selector => selector(viewTabs)
   /** Owner share handed to the two composer tool-row seats, per render. */
   const seatOwners: { key: string; owner: unknown }[] = []
+  const dockOwners: unknown[] = []
   let pickerOwner: unknown
   let heroOptionsOwner: unknown
   let actionsOwner: ConversationViewActionsOwnerProps | undefined
   const setPinned = vi.fn<(id: string, pinned: boolean) => void>()
   const renderSlot = ((key: string, owner: object, opts?: { only?: string; fallback?: ReactNode; children?: ReactNode }) => {
     slotCalls.push(key)
+    if (key === 'conversation.input.dock') dockOwners.push(owner)
     if (key === 'conversation.input.model' || key === 'conversation.input.plan'
       || key === 'conversation.input.managed') {
       seatOwners.push({ key, owner })
@@ -465,8 +467,8 @@ function mount(
   const props: ConversationSlotProps = { ...runtimeProps, renderSlot, renderFactorySlot }
   const view = render(<ConversationMainPanel {...props} />)
   return {
-    view, store, wiring, sink, retargetWorkspace, moveDraft, session, conversation, slotCalls, composerSlotCalls, lineageOwners, seatOwners, open,
-    workspaces, headerFactory, frameOwner: () => frameOwners.at(-1),
+    view, store, wiring, sink, retargetWorkspace, moveDraft, session, conversation, slotCalls, composerSlotCalls,
+    lineageOwners, seatOwners, dockOwners, open, workspaces, headerFactory, frameOwner: () => frameOwners.at(-1),
     pickerOwner: () => pickerOwner,
     heroOptionsOwner: () => heroOptionsOwner,
     sessionBodyChainOwner: () => sessionBodyChainOwner,
@@ -1733,6 +1735,93 @@ describe('ConversationRoot resident composer', () => {
     expect(seat.hasAttribute('data-composer-collapsed')).toBe(true)
 
     act(() => { b.wiring.addAttachments(['att-1' as never]) })
+    expect(seat.hasAttribute('data-composer-collapsed')).toBe(false)
+  })
+
+  it('keeps single-line typing from re-rendering Views while updating the input dock and expanding on multiline draft', () => {
+    const b = mount(sessionSnapshotOf())
+    const scroller = b.view.container.querySelector<HTMLElement>('[data-conversation-scroll]')!
+    const seat = b.view.container.querySelector<HTMLElement>('[data-composer-seat]')!
+
+    let scrollTop = 1200
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, get: () => 800 })
+    Object.defineProperty(scroller, 'scrollHeight', { configurable: true, get: () => 2000 })
+    Object.defineProperty(scroller, 'scrollTop', {
+      configurable: true,
+      get: () => scrollTop,
+      set: (value: number) => { scrollTop = value },
+    })
+
+    act(() => { fireEvent.scroll(scroller) })
+    scrollTop = 900
+    act(() => { fireEvent.scroll(scroller) })
+    expect(seat.hasAttribute('data-composer-collapsed')).toBe(true)
+
+    const countSlot = (key: string) => b.slotCalls.filter(call => call === key).length
+    const viewsBefore = countSlot('conversation.session')
+    const frameBefore = countSlot('conversation.hero.frame')
+    const dockBefore = countSlot('conversation.input.dock')
+
+    act(() => { b.wiring.setDraft('typing a') })
+    act(() => { b.wiring.setDraft('typing ab') })
+    act(() => { b.wiring.setDraft('typing abc') })
+
+    expect(countSlot('conversation.session')).toBe(viewsBefore)
+    expect(countSlot('conversation.hero.frame')).toBe(frameBefore)
+    expect(countSlot('conversation.input.dock')).toBeGreaterThan(dockBefore)
+    expect((b.dockOwners.at(-1) as { input: { draft: string } }).input.draft).toBe('typing abc')
+    expect(seat.hasAttribute('data-composer-collapsed')).toBe(true)
+
+    act(() => { b.wiring.setDraft('typing abc\nsecond line') })
+    expect(seat.hasAttribute('data-composer-collapsed')).toBe(false)
+  })
+
+  it('skips collapsed-composer guard wakes for streaming appends inside [data-chat-flow] while still expanding on sibling overlays', async () => {
+    const b = mount(sessionSnapshotOf())
+    const scroller = b.view.container.querySelector<HTMLElement>('[data-conversation-scroll]')!
+    const seat = b.view.container.querySelector<HTMLElement>('[data-composer-seat]')!
+
+    const viewHost = document.createElement('div')
+    const chatFlow = document.createElement('div')
+    chatFlow.setAttribute('data-chat-flow', '')
+    viewHost.appendChild(chatFlow)
+    scroller.insertBefore(viewHost, seat)
+
+    let scrollTop = 1200
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, get: () => 800 })
+    Object.defineProperty(scroller, 'scrollHeight', { configurable: true, get: () => 2000 })
+    Object.defineProperty(scroller, 'scrollTop', {
+      configurable: true,
+      get: () => scrollTop,
+      set: (value: number) => { scrollTop = value },
+    })
+
+    act(() => { fireEvent.scroll(scroller) })
+    scrollTop = 900
+    act(() => { fireEvent.scroll(scroller) })
+    expect(seat.hasAttribute('data-composer-collapsed')).toBe(true)
+
+    const querySpy = vi.spyOn(scroller, 'querySelector')
+    for (let i = 0; i < 5; i += 1) {
+      const token = document.createElement('span')
+      token.textContent = `chunk-${i}`
+      chatFlow.appendChild(token)
+    }
+    await act(async () => { await Promise.resolve() })
+    expect(querySpy).not.toHaveBeenCalled()
+    expect(seat.hasAttribute('data-composer-collapsed')).toBe(true)
+
+    // Dynamically mounted sibling wrapper outside [data-chat-flow] gets observed
+    // so a subsequent overlay mount inside it still expands the collapsed bar.
+    const siblingWrapper = document.createElement('div')
+    viewHost.appendChild(siblingWrapper)
+    await act(async () => { await Promise.resolve() })
+    expect(seat.hasAttribute('data-composer-collapsed')).toBe(true)
+
+    const overlay = document.createElement('div')
+    overlay.setAttribute('data-conversation-composer-overlay', '')
+    siblingWrapper.appendChild(overlay)
+    await act(async () => { await Promise.resolve() })
     expect(seat.hasAttribute('data-composer-collapsed')).toBe(false)
   })
 })

@@ -193,14 +193,45 @@ function mountTrail(canvas: HTMLCanvasElement, config: CursorFxConfig): CursorFx
   let last: { x: number; y: number } | null = null
   let frame = 0
   let disposed = false
+  let cssWidth = 0
+  let cssHeight = 0
+  let rectLeft = 0
+  let rectTop = 0
+  let cachedDpr = 0
+  let geometryDirty = true
+
+  const markGeometryDirty = (): void => {
+    geometryDirty = true
+  }
+  const onScroll = (event: Event): void => {
+    const target = event.target
+    if (target === document || target === window || (target instanceof Node && target.contains(canvas))) {
+      geometryDirty = true
+    }
+  }
+
+  const resizeObserver = typeof ResizeObserver === 'function'
+    ? new ResizeObserver(markGeometryDirty)
+    : null
+  resizeObserver?.observe(canvas)
+  window.addEventListener('resize', markGeometryDirty, { passive: true })
+  window.addEventListener('scroll', onScroll, { passive: true, capture: true })
 
   /* v8 ignore next -- the bounded index always resolves; the fallback only satisfies noUncheckedIndexedAccess */
   const pick = (): string => palette[Math.floor(Math.random() * palette.length)] ?? '#888888'
 
-  function resize(): void {
+  function syncGeometry(): void {
     const dpr = window.devicePixelRatio || 1
-    const w = Math.max(1, Math.round(canvas.clientWidth * dpr))
-    const h = Math.max(1, Math.round(canvas.clientHeight * dpr))
+    if (!geometryDirty && dpr === cachedDpr && cssWidth > 0 && cssHeight > 0) return
+    geometryDirty = false
+    cachedDpr = dpr
+    cssWidth = canvas.clientWidth
+    cssHeight = canvas.clientHeight
+    const rect = canvas.getBoundingClientRect()
+    rectLeft = rect.left
+    rectTop = rect.top
+    const w = Math.max(1, Math.round(cssWidth * dpr))
+    const h = Math.max(1, Math.round(cssHeight * dpr))
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w
       canvas.height = h
@@ -210,7 +241,7 @@ function mountTrail(canvas: HTMLCanvasElement, config: CursorFxConfig): CursorFx
   }
 
   function stamp(x: number, y: number): void {
-    const cols = Math.ceil(canvas.clientWidth / cellPx)
+    const cols = Math.max(1, Math.ceil(cssWidth / cellPx))
     const r = cellPx * PIXEL_STAMP_RADIUS
     const gx0 = Math.floor((x - r) / cellPx)
     const gx1 = Math.floor((x + r) / cellPx)
@@ -231,17 +262,17 @@ function mountTrail(canvas: HTMLCanvasElement, config: CursorFxConfig): CursorFx
   function tick(): void {
     if (disposed) return
     frame = 0
-    resize()
+    syncGeometry()
     const now = Date.now()
-    ctx.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight)
+    ctx.clearRect(0, 0, cssWidth, cssHeight)
     const gap = Math.max(1, Math.round(cellPx * 0.12))
+    const cols = Math.max(1, Math.ceil(cssWidth / cellPx))
     for (const [key, cell] of cells) {
       const age = now - cell.born
       if (age >= life) {
         cells.delete(key)
         continue
       }
-      const cols = Math.ceil(canvas.clientWidth / cellPx)
       const gx = key % cols
       const gy = Math.floor(key / cols)
       ctx.globalAlpha = 1 - age / life
@@ -259,10 +290,9 @@ function mountTrail(canvas: HTMLCanvasElement, config: CursorFxConfig): CursorFx
   function feed(x: number, y: number): void {
     // Reconcile canvas size before stamping so the tick's own resize does not
     // wipe the cells this move just laid.
-    resize()
-    const rect = canvas.getBoundingClientRect()
-    const px = x - rect.left
-    const py = y - rect.top
+    syncGeometry()
+    const px = x - rectLeft
+    const py = y - rectTop
     if (last === null) {
       stamp(px, py)
     } else {
@@ -290,6 +320,9 @@ function mountTrail(canvas: HTMLCanvasElement, config: CursorFxConfig): CursorFx
     dispose(): void {
       if (disposed) return
       disposed = true
+      resizeObserver?.disconnect()
+      window.removeEventListener('resize', markGeometryDirty)
+      window.removeEventListener('scroll', onScroll, true)
       if (frame !== 0) {
         cancelAnimationFrame(frame)
         frame = 0

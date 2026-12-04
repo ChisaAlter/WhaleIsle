@@ -157,6 +157,75 @@ describe('mountCursorFx', () => {
       handle.dispose()
     }).not.toThrow()
   })
+
+  it('caches layout reads across pointer moves and ticks, and refreshes on resize and ResizeObserver', () => {
+    const callbacks: ResizeObserverCallback[] = []
+    const disconnect = vi.fn()
+    class ResizeObserverStub {
+      constructor(cb: ResizeObserverCallback) { callbacks.push(cb) }
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void { disconnect() }
+    }
+    vi.stubGlobal('ResizeObserver', ResizeObserverStub)
+
+    const canvas = document.createElement('canvas')
+    let width = 800
+    let height = 600
+    let left = 10
+    let top = 20
+    const readWidth = vi.fn(() => width)
+    const readHeight = vi.fn(() => height)
+    const readRect = vi.fn(() => ({
+      left, top, right: left + width, bottom: top + height,
+      width, height, x: left, y: top, toJSON: () => ({}),
+    }))
+    Object.defineProperty(canvas, 'clientWidth', { configurable: true, get: readWidth })
+    Object.defineProperty(canvas, 'clientHeight', { configurable: true, get: readHeight })
+    vi.spyOn(canvas, 'getBoundingClientRect').mockImplementation(readRect)
+
+    const handle = mountCursorFx(canvas, 'trail', { colors: ['#112233'], speed: 100, size: 100 })
+    handle.pointerMove(100, 100)
+    handle.pointerMove(200, 150)
+    handle.pointerMove(300, 200)
+    stepFrames()
+
+    expect(fillRects).toBeGreaterThan(0)
+    expect(readWidth).toHaveBeenCalledTimes(1)
+    expect(readHeight).toHaveBeenCalledTimes(1)
+    expect(readRect).toHaveBeenCalledTimes(1)
+    expect(canvas.width).toBe(800)
+    expect(canvas.height).toBe(600)
+
+    width = 1000
+    height = 700
+    left = 30
+    top = 40
+    window.dispatchEvent(new Event('resize'))
+    handle.pointerMove(320, 220)
+    stepFrames()
+
+    expect(readWidth).toHaveBeenCalledTimes(2)
+    expect(readHeight).toHaveBeenCalledTimes(2)
+    expect(readRect).toHaveBeenCalledTimes(2)
+    expect(canvas.width).toBe(1000)
+    expect(canvas.height).toBe(700)
+
+    width = 640
+    height = 480
+    for (const cb of callbacks) cb([], undefined as never)
+    handle.pointerMove(340, 240)
+    stepFrames()
+
+    expect(readWidth).toHaveBeenCalledTimes(3)
+    expect(readHeight).toHaveBeenCalledTimes(3)
+    expect(readRect).toHaveBeenCalledTimes(3)
+    expect(canvas.width).toBe(640)
+    expect(canvas.height).toBe(480)
+
+    handle.dispose()
+    expect(disconnect).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('applyCursorFxLayer', () => {
