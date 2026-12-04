@@ -1,10 +1,10 @@
 const EventEmitter = require('events');
-const fs = require('node:fs');
-const path = require('node:path');
 const { isPluginTreeFailure } = require('./plugin-tree-failure');
+const { canonicalHarnessRoot } = require('./desktop-plugin-runtime');
 const { stickySkipActive, kernelLogTail } = require('./launcher-gate');
 const { prepareDshImForStart } = require('./dsh-im-desktop');
 const { prepareDshCloudForStart, resolveDshCloudEnsure } = require('./dsh-cloud-desktop');
+const { startDshProjectForStart } = require('./dsh-project-desktop');
 const { prepareAcpAgentsStep, recordAcpAgentsResult } = require('./dsh-acp-agents-desktop');
 const importGuard = require('./import-guard');
 const { invalidateWorkspaceAuthorities } = require('./workspace-authority');
@@ -30,6 +30,12 @@ function isCancellation(error) {
 
 function emptyPluginRecovery() {
   return { skipUserPlugins: false, reason: '', at: '', appVersion: '' };
+}
+
+/** @param {any} recovery */
+function isPluginRecoveryEmpty(recovery) {
+  return !recovery?.skipUserPlugins && !recovery?.reason && !recovery?.at
+    && !recovery?.appVersion && (!recovery?.logTail || recovery.logTail.length === 0);
 }
 
 class HarnessController extends EventEmitter {
@@ -293,8 +299,9 @@ class HarnessController extends EventEmitter {
   }
 
   clearPluginRecovery() {
+    const alreadyEmpty = isPluginRecoveryEmpty(this.pluginRecovery);
     this.pluginRecovery = emptyPluginRecovery();
-    this.saveConfig({ pluginRecovery: this.pluginRecovery });
+    if (!alreadyEmpty) this.saveConfig({ pluginRecovery: this.pluginRecovery });
     return this.sendState();
   }
 
@@ -700,46 +707,38 @@ class HarnessController extends EventEmitter {
     }
     await prepareDshImForStart(this, startConfig, skipUserPlugins, checkCurrent, patchFiles);
     await prepareDshCloudForStart(this, startConfig, skipUserPlugins, checkCurrent, patchFiles);
-    // Project shares the actual Harness peer instances. A fresh packaged
-    // runtime must be extracted before those instances can be linked.
-    const prepareProjectPlugin = async ({ harnessRoot } = {}) => {
-      try {
-        const project = await this.ensureDshProjectPlugin({ skipUserPlugins,
-          enabled: this.projectAvailable(process.env, startConfig) && !(startConfig.disabledPlugins || []).includes('dsh-project'),
-          ...(harnessRoot ? { harnessRoot } : {}) });
-        checkCurrent();
-        if (project?.ok === false) this.dsh.log(`Project 不可用：${project.error || 'missing runtime'}`, 'app');
-        if (project?.ok && !project.disabled) this.dsh.log('桌面 Project 已就绪', 'app');
-        return project?.ok !== false ? project : null;
-      } catch (error) {
-        checkCurrent();
-        if (isCancellation(error)) throw error;
-        this.dsh.log(`Project 不可用：${errorMessage(error)}`, 'app');
-        return null;
-      }
-    };
-    // Start async dsh-whale staging concurrently while yielding between sync built-in preparers.
-    const whalePromise = this.prepareOptionalBuiltin('鲸鱼娘助理（dsh-whale）', () => this.ensureDshWhalePlugin({
-      enabled: startConfig.whaleAssistantEnabled !== false,
-    }), checkCurrent);
-    whalePromise.catch(() => { /* Awaited after the batch; prevent unhandled rejection if the batch throws first. */ });
-    const [market, removedDshbot, deepseekTools, remotePlugin, pad] = await this.runYieldedPrepBatch([
-      () => this.prepareOptionalBuiltin('插件市场', () => this.ensureDesktopMarket(), checkCurrent),
-      () => this.prepareLoggedStep('清理 dshbot 预置残留失败', () => this.removeLegacyDshbotPreset(), checkCurrent),
-      async () => {
-        checkCurrent();
-        const res = await this.ensureDeepSeekToolsPlugin();
-        checkCurrent();
-        return res;
-      },
-      () => this.prepareOptionalBuiltin('远程工作区（dsh-remote）', () => this.ensureDshRemotePlugin({
-        enabled: startConfig.remoteWorkspaceEnabled !== false,
-      }), checkCurrent),
-      () => this.prepareOptionalBuiltin('悬浮面板（dsh-pad）',
-        () => this.ensureDshPadPlugin({ skipUserPlugins, disabledPlugins: startConfig.disabledPlugins }), checkCurrent),
-    ], checkCurrent);
-    const whale = await whalePromise;
-    checkCurrent();
+    await this.yieldPrep(checkCurrent);
+    const projectStart = startDshProjectForStart(this, startConfig, skipUserPlugins, checkCurrent);
+    projectStart.promise.catch(() => { /* Drained below; prevent unhandled rejection if an earlier step throws. */ });
+    /** @type {Promise<any> | null} */
+    let whalePromise = null;
+    let batchResults;
+    let whale;
+    let preStagedProject;
+    try {
+      await this.yieldPrep(checkCurrent);
+      whalePromise = this.prepareOptionalBuiltin('鲸鱼娘助理（dsh-whale）', () => this.ensureDshWhalePlugin({
+        enabled: startConfig.whaleAssistantEnabled !== false,
+      }), checkCurrent);
+      whalePromise.catch(() => { /* Drained below; prevent unhandled rejection if the batch throws first. */ });
+      batchResults = await this.runYieldedPrepBatch([
+        () => this.prepareOptionalBuiltin('插件市场', () => this.ensureDesktopMarket(), checkCurrent),
+        () => this.prepareLoggedStep('清理 dshbot 预置残留失败', () => this.removeLegacyDshbotPreset(), checkCurrent),
+        async () => { checkCurrent(); const res = await this.ensureDeepSeekToolsPlugin(); checkCurrent(); return res; },
+        () => this.prepareOptionalBuiltin('远程工作区（dsh-remote）', () => this.ensureDshRemotePlugin({
+          enabled: startConfig.remoteWorkspaceEnabled !== false,
+        }), checkCurrent),
+        () => this.prepareOptionalBuiltin('悬浮面板（dsh-pad）',
+          () => this.ensureDshPadPlugin({ skipUserPlugins, disabledPlugins: startConfig.disabledPlugins }), checkCurrent),
+      ], checkCurrent);
+      [whale, preStagedProject] = await Promise.all([whalePromise, projectStart.promise]);
+      checkCurrent();
+    } catch (error) {
+      await Promise.allSettled(whalePromise ? [whalePromise, projectStart.promise] : [projectStart.promise]);
+      throw error;
+    }
+    const [market, removedDshbot, deepseekTools, remotePlugin, pad] = batchResults;
+    const prepareProjectPlugin = projectStart.makePrepare(preStagedProject);
     if (market?.overlayFile) patchFiles.push(market.overlayFile);
     if (market?.ok) this.dsh.log('桌面内置插件市场已就绪：设置 → 市场', 'app');
     if (removedDshbot?.ok !== false && removedDshbot?.changed) this.dsh.log('已清理 dshbot 旧版预置残留', 'app');
@@ -749,11 +748,7 @@ class HarnessController extends EventEmitter {
     /** @param {{ harnessRoot?: string }} [opts] */
     const prepareWhalePlugin = async ({ harnessRoot } = {}) => {
       if (startConfig.whaleAssistantEnabled === false || !whale?.ok || !harnessRoot) return null;
-      if (whale.peersHarnessRoot) {
-        let canonical = path.resolve(harnessRoot);
-        try { canonical = fs.realpathSync.native(canonical); } catch { /* Fall back to resolved path. */ }
-        if (whale.peersHarnessRoot === canonical) return whale;
-      }
+      if (whale.peersHarnessRoot && whale.peersHarnessRoot === canonicalHarnessRoot(harnessRoot)) return whale;
       return this.prepareOptionalBuiltin('鲸鱼娘助理（dsh-whale）', () => this.ensureDshWhalePlugin({
         enabled: true,
         harnessRoot,

@@ -453,3 +453,22 @@ test('installNow keeps ready phase when install returns cancelled: true', async 
   assert.equal(after.phase, 'ready');
   assert.equal(after.error, null);
 });
+
+test('restore skips writing update-center.json when absent or already cleared, and persists when clearing stale state', (t) => {
+  const f = fixture(t);
+  const stateFile = path.join(f.dir, 'update-center.json');
+  const fresh = f.make();
+  fresh.start();
+  assert.equal(fs.existsSync(stateFile), false, 'fresh start must not create an empty update-center.json');
+
+  fs.writeFileSync(stateFile, JSON.stringify({ version: 1, target: null, plan: null, job: null }, null, 2), 'utf8');
+  const statBefore = fs.statSync(stateFile);
+  const warm = f.make();
+  warm.start();
+  assert.equal(fs.statSync(stateFile).ino, statBefore.ino, 'already-cleared state must not rewrite update-center.json');
+
+  fs.writeFileSync(stateFile, JSON.stringify({ version: 1, target: { version: '0.3.12' }, plan: null, job: null }), 'utf8');
+  const upgraded = f.make();
+  upgraded.start();
+  assert.equal(JSON.parse(fs.readFileSync(stateFile, 'utf8')).target, null, 'stale target must be cleared on disk');
+});

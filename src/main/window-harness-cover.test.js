@@ -577,7 +577,7 @@ test('harness view relayouts after cross-monitor moves and metric changes', () =
   assert.match(src, /win\.on\('moved', relayout\)/);
   assert.match(src, /win\.on\('restore', relayout\)/);
   assert.match(src, /screen\.on\('display-metrics-changed', relayoutOnMetricsChange\)/);
-  assert.match(src, /win\.once\('closed', \(\) => \{\s*screen\.removeListener\('display-metrics-changed', relayoutOnMetricsChange\)/);
+  assert.match(src, /win\.once\('closed',[\s\S]*?screen\.removeListener\('display-metrics-changed', relayoutOnMetricsChange\)/);
 });
 
 test('injected chrome re-applies on navigation commit and re-asserts on window return', () => {
@@ -1207,6 +1207,105 @@ test('watchPluginBoot fails closed without revealHarnessView when PLUGIN_BOOT_TI
     dismissMainWindow();
   } finally {
     Date.now = originalDateNow;
+    for (const [modulePath, entry] of cached) {
+      if (entry) require.cache[modulePath] = entry;
+      else delete require.cache[modulePath];
+    }
+    delete require.cache[require.resolve('./window.js')];
+  }
+});
+
+test('harness window lifecycle registers one consolidated closed listener that cleans up screen and powerMonitor', async () => {
+  const electronPath = require.resolve('electron');
+  const chromePath = require.resolve('./chrome.js');
+  const pathsPath = require.resolve('./paths.js');
+  const acrylicPath = require.resolve('./window-acrylic');
+  const cached = new Map([
+    [electronPath, require.cache[electronPath]],
+    [chromePath, require.cache[chromePath]],
+    [pathsPath, require.cache[pathsPath]],
+    [acrylicPath, require.cache[acrylicPath]],
+  ]);
+  const fakeScreen = new EventEmitter();
+  const fakePowerMonitor = new EventEmitter();
+
+  class FakeWebContents extends EventEmitter {
+    constructor() { super(); this.destroyed = false; this.url = ''; }
+    isDestroyed() { return this.destroyed; }
+    getURL() { return this.url; }
+    setWindowOpenHandler() {}
+    send() {}
+    invalidate() {}
+    close() { this.destroyed = true; }
+    loadURL(url) { this.url = url; return Promise.resolve(); }
+    executeJavaScript() { return Promise.resolve({ pending: true, ready: 0, total: 0, failed: false, hasApp: false, error: '' }); }
+  }
+  class FakeBrowserView {
+    constructor() { this.webContents = new FakeWebContents(); }
+    setBounds() {}
+  }
+  class FakeBrowserWindow extends EventEmitter {
+    constructor() { super(); this.webContents = new FakeWebContents(); this.views = []; }
+    isDestroyed() { return false; }
+    setBackgroundColor() {}
+    getContentBounds() { return { width: 1200, height: 800 }; }
+    getBrowserViews() { return this.views; }
+    setTopBrowserView() {}
+    show() {}
+    setAppDetails() {}
+    addBrowserView(view) { if (!this.views.includes(view)) this.views.push(view); }
+    removeBrowserView(view) { this.views = this.views.filter((v) => v !== view); }
+    loadFile(file) { this.webContents.url = pathToFileURL(path.resolve(file)).href; return Promise.resolve(); }
+  }
+
+  require.cache[electronPath] = {
+    id: electronPath, filename: electronPath, loaded: true,
+    exports: {
+      app: { isPackaged: false, getAppPath: () => 'C:/app' },
+      BrowserView: FakeBrowserView, BrowserWindow: FakeBrowserWindow,
+      screen: fakeScreen, powerMonitor: fakePowerMonitor,
+      shell: { openExternal() {} }, nativeImage: { createFromPath: () => ({ isEmpty: () => true }) },
+    },
+  };
+  require.cache[chromePath] = {
+    id: chromePath, filename: chromePath, loaded: true,
+    exports: {
+      shellWindowChrome: (o) => o, attachIntegratedChrome() {}, hideNativeMenu() {},
+      prepareHarnessChrome() {}, syncHarnessChrome() {}, currentTheme: () => ({ bg: '#ffffff' }),
+      markWindowTransparent() {}, paintBackground() {},
+    },
+  };
+  require.cache[pathsPath] = {
+    id: pathsPath, filename: pathsPath, loaded: true,
+    exports: {
+      rendererFile: (n) => path.join(__dirname, '..', 'renderer', n),
+      assetFile: (n) => path.join(__dirname, '..', '..', 'assets', n),
+      preloadFile: () => 'C:/app/preload.js',
+    },
+  };
+  require.cache[acrylicPath] = {
+    id: acrylicPath, filename: acrylicPath, loaded: true,
+    exports: { prepareWindowAcrylic: () => false },
+  };
+  try {
+    delete require.cache[require.resolve('./window.js')];
+    const { getMainWindow, showBoot, showHarness } = require('./window.js');
+    await showBoot();
+    const win = getMainWindow();
+    const closedBefore = win.listenerCount('closed');
+    const pending = showHarness('http://127.0.0.1:3080/').then(() => null, (err) => err);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(win.listenerCount('closed') - closedBefore, 1, 'must register a single consolidated closed listener');
+    assert.equal(fakeScreen.listenerCount('display-metrics-changed'), 1);
+    assert.equal(fakePowerMonitor.listenerCount('resume'), 1);
+    assert.equal(fakePowerMonitor.listenerCount('unlock-screen'), 1);
+    win.emit('closed');
+    const cancelled = await pending;
+    assert.equal(cancelled?.code, 'HARNESS_OPERATION_CANCELLED');
+    assert.equal(fakeScreen.listenerCount('display-metrics-changed'), 0);
+    assert.equal(fakePowerMonitor.listenerCount('resume'), 0);
+    assert.equal(fakePowerMonitor.listenerCount('unlock-screen'), 0);
+  } finally {
     for (const [modulePath, entry] of cached) {
       if (entry) require.cache[modulePath] = entry;
       else delete require.cache[modulePath];

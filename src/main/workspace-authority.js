@@ -4,6 +4,9 @@ const path = require('node:path');
 const { logicalRealpathSync } = require('./logical-realpath');
 const { getDesktopDshHome, tryGetDesktopDshHome } = require('../shared/dsh-home');
 
+/** @type {WeakMap<Function, (cwd: unknown, relativePath: unknown) => { base: string, target: string } | null>} */
+const defaultResolveInsideWithBase = new WeakMap();
+
 /**
  * Workspace authority: the trust roots for desktop capabilities that touch
  * the filesystem (git, PTY, file browse/read). Every renderer-supplied cwd
@@ -88,21 +91,11 @@ function createWorkspaceAuthority({
   }
 
   /**
-   * Resolve a relative path inside an authorized cwd, refusing traversal and
-   * symlink escapes: the deepest existing node on the target chain must stay
-   * inside the base after realpath normalization. Symlinks that stay inside
-   * the workspace (pnpm store links) keep working.
-   *
-   * Paths that spell or *land in* a `.git` directory are refused here so every
-   * caller (files, git, editors, preview) shares one rule. The spelled form is
-   * not enough: a link with an innocent name (`notes` -> `.git`) resolves into
-   * the repository metadata, and a save there escalates to code execution
-   * through hooks. See `hasGitDirSegment`.
-   * @param {unknown} cwd - the renderer-supplied cwd (authorized first).
-   * @param {unknown} relativePath - path relative to the cwd.
-   * @returns {string | null} the canonical target, or null.
+   * @param {unknown} cwd
+   * @param {unknown} relativePath
+   * @returns {{ base: string, target: string } | null}
    */
-  function resolveInside(cwd, relativePath) {
+  function resolveInsidePair(cwd, relativePath) {
     const base = resolveAuthorizedCwd(cwd);
     if (base === null) return null;
     const rel = typeof relativePath === 'string' ? relativePath : '';
@@ -120,7 +113,7 @@ function createWorkspaceAuthority({
         // Canonical form: catches `.git` reached through a link whose own name
         // is innocuous, and `.GIT` on case-insensitive filesystems.
         if (hasGitDirSegment(path.relative(base, nodeReal)) || hasGitMetadataTarget(nodeReal)) return null;
-        return target;
+        return { base, target };
       }
       // realpath failed. Only a genuinely absent node may be folded into a
       // not-yet-existing path: an existing link whose destination cannot be
@@ -133,7 +126,45 @@ function createWorkspaceAuthority({
     }
   }
 
+  /**
+   * Resolve a relative path inside an authorized cwd, refusing traversal and
+   * symlink escapes: the deepest existing node on the target chain must stay
+   * inside the base after realpath normalization. Symlinks that stay inside
+   * the workspace (pnpm store links) keep working.
+   *
+   * Paths that spell or *land in* a `.git` directory are refused here so every
+   * caller (files, git, editors, preview) shares one rule. The spelled form is
+   * not enough: a link with an innocent name (`notes` -> `.git`) resolves into
+   * the repository metadata, and a save there escalates to code execution
+   * through hooks. See `hasGitDirSegment`.
+   * @param {unknown} cwd - the renderer-supplied cwd (authorized first).
+   * @param {unknown} relativePath - path relative to the cwd.
+   * @returns {string | null} the canonical target, or null.
+   */
+  function resolveInside(cwd, relativePath) {
+    const resolved = resolveInsidePair(cwd, relativePath);
+    return resolved ? resolved.target : null;
+  }
+
+  defaultResolveInsideWithBase.set(resolveInside, resolveInsidePair);
+
   return { authorizedRoot, authorizedRoots, resolveAuthorizedCwd, resolveInside };
+}
+
+/**
+ * Resolve both the authorized canonical base and lexical target in one
+ * authorization pass for an unwrapped authority, falling back to
+ * `auth.resolveInside` when a caller or test replaced `resolveInside`.
+ * @param {{ resolveInside: (cwd: unknown, relativePath: unknown) => string | null }} auth
+ * @param {unknown} cwd
+ * @param {unknown} relativePath
+ * @returns {{ base: string | null, target: string } | null}
+ */
+function resolveInsideWithBase(auth, cwd, relativePath) {
+  const fast = defaultResolveInsideWithBase.get(auth.resolveInside);
+  if (fast) return fast(cwd, relativePath);
+  const target = auth.resolveInside(cwd, relativePath);
+  return target === null ? null : { base: null, target };
 }
 
 function safeListedWorkspaces(listRegisteredWorkspaces) {
@@ -526,6 +557,9 @@ function isFilesystemRoot(dir) {
   return path.parse(resolved).root === resolved;
 }
 
+/** @type {{ key: string, realpath: typeof fs.realpathSync.native, anchors: string[], missingCandidates: string[] } | null} */
+let highRiskAnchorCache = null;
+
 /**
  * Sensitive anchors that a plugin-writable trust root must never equal or
  * contain: the user home (SSH keys, credentials), the per-user config trees
@@ -534,8 +568,26 @@ function isFilesystemRoot(dir) {
  * @returns {string[]} canonical anchor paths that exist on this machine.
  */
 function highRiskAnchorPaths() {
-  const candidates = [];
   const home = os.homedir();
+  const desktopHome = tryGetDesktopDshHome();
+  const key = [
+    process.platform,
+    home || '',
+    process.env.APPDATA || '',
+    process.env.LOCALAPPDATA || '',
+    process.env.XDG_CONFIG_HOME || '',
+    process.env.XDG_DATA_HOME || '',
+    desktopHome || '',
+  ].join('\0');
+  if (
+    highRiskAnchorCache
+    && highRiskAnchorCache.key === key
+    && highRiskAnchorCache.realpath === fs.realpathSync.native
+    && !highRiskAnchorCache.missingCandidates.some((candidate) => fs.existsSync(candidate))
+  ) {
+    return highRiskAnchorCache.anchors.slice();
+  }
+  const candidates = [];
   if (home) {
     candidates.push(home);
     if (process.platform === 'darwin') {
@@ -543,21 +595,25 @@ function highRiskAnchorPaths() {
     }
     candidates.push(path.join(home, '.config'), path.join(home, '.ssh'));
   }
-  for (const key of ['APPDATA', 'LOCALAPPDATA', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME']) {
-    const value = process.env[key];
+  for (const envKey of ['APPDATA', 'LOCALAPPDATA', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME']) {
+    const value = process.env[envKey];
     if (typeof value === 'string' && value.trim() !== '') candidates.push(value);
   }
-  const desktopHome = tryGetDesktopDshHome();
   if (desktopHome) {
     candidates.push(desktopHome, path.dirname(desktopHome));
   }
   const anchors = [];
+  const missingCandidates = [];
   for (const candidate of candidates) {
+    const resolved = path.resolve(candidate);
     try {
-      anchors.push(fs.realpathSync.native(path.resolve(candidate)));
-    } catch { /* Missing anchors cannot expose stored data. */ }
+      anchors.push(fs.realpathSync.native(resolved));
+    } catch {
+      missingCandidates.push(resolved);
+    }
   }
-  return anchors;
+  highRiskAnchorCache = { key, realpath: fs.realpathSync.native, anchors, missingCandidates };
+  return anchors.slice();
 }
 
 /**
@@ -637,6 +693,7 @@ let authorityEpoch = 0;
  */
 function invalidateWorkspaceAuthorities() {
   authorityEpoch += 1;
+  highRiskAnchorCache = null;
 }
 
 function readConfigRevision() {
@@ -730,4 +787,5 @@ module.exports = {
   hasGitDirSegment,
   hasGitMetadataTarget,
   isPathInside,
+  resolveInsideWithBase,
 };

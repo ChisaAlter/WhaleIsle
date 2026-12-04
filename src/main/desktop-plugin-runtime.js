@@ -4,11 +4,87 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createRequire } = require('node:module');
 const { ensureDirectoryLink, linkInfo } = require('./desktop-plugin-link');
-const { missingDeclaredEntries } = require('./plugin-runtime-files');
+const { inspectDeclaredEntries } = require('./plugin-runtime-files');
 
 const EXTRA_ANCHOR_BUNDLES = Object.freeze(['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app']);
 const COPY_SKIP_AGE_MS = 2000;
 const ASYNC_COPY_CONCURRENCY = 16;
+const PEER_CACHE_LIMIT = 16;
+
+/**
+ * @typedef {{
+ *   dir: string,
+ *   linkPkgPath: string,
+ *   pkgStatKey: string,
+ *   requiredPaths: string[],
+ *   viaPeer: string | null,
+ * }} CachedPeer
+ * @typedef {{
+ *   cliStatKey: string | null,
+ *   rootPkgStatKey: string | null,
+ *   bundleAnchors: Array<{ pkgPath: string, statKey: string }>,
+ *   peers: Map<string, CachedPeer>,
+ * }} HarnessPeerCacheEntry
+ */
+
+/** @type {Map<string, HarnessPeerCacheEntry>} */
+const harnessPeerCache = new Map();
+/** @type {Map<string, Promise<void>>} */
+const stagingLocks = new Map();
+
+/** @param {string | undefined | null} root */
+function canonicalHarnessRoot(root) {
+  if (!root) return null;
+  try { return fs.realpathSync.native(path.resolve(root)); }
+  catch { return path.resolve(root); }
+}
+
+/** @param {string | undefined | null} root */
+function isHarnessRootReady(root) {
+  return Boolean(
+    root
+    && (fs.existsSync(path.join(root, 'apps', 'cli', 'package.json'))
+      || fs.existsSync(path.join(root, 'package.json'))),
+  );
+}
+
+/**
+ * Serialize async staging calls targeting the same plugin runtime directory.
+ * @template T
+ * @param {string} key
+ * @param {() => Promise<T>} task
+ * @returns {Promise<T>}
+ */
+async function withStagingLock(key, task) {
+  const previous = stagingLocks.get(key) || Promise.resolve();
+  /** @type {() => void} */
+  let release = () => {};
+  /** @type {Promise<void>} */
+  const gate = new Promise((resolve) => { release = () => resolve(); });
+  const tail = previous.then(() => gate);
+  stagingLocks.set(key, tail);
+  await previous;
+  try {
+    return await task();
+  } finally {
+    release();
+    if (stagingLocks.get(key) === tail) stagingLocks.delete(key);
+  }
+}
+
+function yieldMacrotask() {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+/** @param {string} file */
+function fileStatKey(file) {
+  try {
+    const stat = fs.statSync(file, { bigint: true });
+    return `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Run async tasks with bounded concurrency so cold plugin staging stays off
@@ -227,6 +303,167 @@ function createPackageDirFinder(options = {}) {
 }
 
 /**
+ * @param {HarnessPeerCacheEntry} entry
+ * @param {string | null} cliStatKey
+ * @param {string | null} rootPkgStatKey
+ */
+function rootCacheValid(entry, cliStatKey, rootPkgStatKey) {
+  if (entry.cliStatKey !== cliStatKey || entry.rootPkgStatKey !== rootPkgStatKey) return false;
+  for (const anchor of entry.bundleAnchors) {
+    if (fileStatKey(anchor.pkgPath) !== anchor.statKey) return false;
+  }
+  return true;
+}
+
+/**
+ * @param {Map<string, CachedPeer>} peers
+ * @param {CachedPeer} cached
+ * @param {Set<string>} requested
+ */
+function viaPeersSatisfied(peers, cached, requested) {
+  let via = cached.viaPeer;
+  while (via) {
+    if (!requested.has(via)) return false;
+    const parent = peers.get(via);
+    if (!parent) return false;
+    via = parent.viaPeer;
+  }
+  return true;
+}
+
+/** @param {CachedPeer} cached */
+function cachedPeerValid(cached) {
+  if (fileStatKey(cached.linkPkgPath) !== cached.pkgStatKey) return false;
+  for (const entryPath of cached.requiredPaths) {
+    if (!fs.existsSync(entryPath)) return false;
+  }
+  return true;
+}
+
+/**
+ * @param {HarnessPeerCacheEntry} entry
+ * @param {string[]} peerNames
+ * @returns {Map<string, string> | null}
+ */
+function tryResolveCachedPeers(entry, peerNames) {
+  const requested = new Set(peerNames);
+  /** @type {Map<string, string>} */
+  const directories = new Map();
+  for (const name of peerNames) {
+    const cached = entry.peers.get(name);
+    if (!cached || !viaPeersSatisfied(entry.peers, cached, requested)) return null;
+    if (!cachedPeerValid(cached)) {
+      entry.peers.delete(name);
+      return null;
+    }
+    directories.set(name, cached.dir);
+  }
+  return directories;
+}
+
+/**
+ * @param {string} canonicalRoot
+ * @param {string | null} cliStatKey
+ * @param {string | null} rootPkgStatKey
+ * @param {Array<{ pkgPath: string, statKey: string }>} bundleAnchors
+ * @param {Map<string, CachedPeer>} resolvedPeers
+ */
+function storeResolvedPeers(canonicalRoot, cliStatKey, rootPkgStatKey, bundleAnchors, resolvedPeers) {
+  const existing = harnessPeerCache.get(canonicalRoot);
+  if (existing && rootCacheValid(existing, cliStatKey, rootPkgStatKey)) {
+    existing.bundleAnchors = bundleAnchors;
+    for (const [name, peer] of resolvedPeers) existing.peers.set(name, peer);
+    return;
+  }
+  if (harnessPeerCache.size >= PEER_CACHE_LIMIT) harnessPeerCache.clear();
+  harnessPeerCache.set(canonicalRoot, {
+    cliStatKey,
+    rootPkgStatKey,
+    bundleAnchors,
+    peers: resolvedPeers,
+  });
+}
+
+/**
+ * @param {string} canonicalRoot
+ * @param {string[]} peerNames
+ * @param {string | null} cliStatKey
+ * @param {string | null} rootPkgStatKey
+ * @param {string} label
+ * @returns {Map<string, string>}
+ */
+function walkHarnessPeerDirectories(canonicalRoot, peerNames, cliStatKey, rootPkgStatKey, label) {
+  const cli = path.join(canonicalRoot, 'apps', 'cli', 'package.json');
+  const rootPkg = path.join(canonicalRoot, 'package.json');
+  /** @type {Array<{ pkgPath: string, ownerPeer: string | null }>} */
+  const anchors = [];
+  if (cliStatKey !== null) anchors.push({ pkgPath: cli, ownerPeer: null });
+  if (rootPkgStatKey !== null) anchors.push({ pkgPath: rootPkg, ownerPeer: null });
+  // Bound peer lookup strictly inside Harness so workspace node_modules
+  // in development can never shadow packaged Harness dependencies.
+  const findFromAnchor = createPackageDirFinder({ within: canonicalRoot });
+
+  /** @param {string} name */
+  const find = (name) => {
+    for (const anchor of anchors) {
+      const linkDir = findFromAnchor(anchor.pkgPath, name);
+      if (linkDir) {
+        return { linkDir, dir: fs.realpathSync.native(linkDir), viaPeer: anchor.ownerPeer };
+      }
+    }
+    return null;
+  };
+
+  /** @type {Array<{ pkgPath: string, statKey: string }>} */
+  const bundleAnchors = [];
+  for (const bundle of EXTRA_ANCHOR_BUNDLES) {
+    const match = find(bundle);
+    if (match) {
+      const linkPkgPath = path.join(match.linkDir, 'package.json');
+      const statKey = fileStatKey(linkPkgPath);
+      if (statKey !== null) bundleAnchors.push({ pkgPath: linkPkgPath, statKey });
+      anchors.push({ pkgPath: path.join(match.dir, 'package.json'), ownerPeer: null });
+    }
+  }
+
+  /** @type {Map<string, string>} */
+  const directories = new Map();
+  /** @type {Map<string, CachedPeer>} */
+  const resolvedPeers = new Map();
+  const remaining = new Set(peerNames);
+  while (remaining.size) {
+    let found = false;
+    for (const name of [...remaining]) {
+      const match = find(name);
+      if (!match) continue;
+      const linkPkgPath = path.join(match.linkDir, 'package.json');
+      const pkgStatKey = fileStatKey(linkPkgPath);
+      const pkg = JSON.parse(fs.readFileSync(path.join(match.dir, 'package.json'), 'utf8'));
+      const { missing, resolvedPaths } = inspectDeclaredEntries(match.dir, pkg);
+      if (missing.length) {
+        throw new Error(`${label} peer ${name} has missing runtime entries: ${missing.join(',')}`);
+      }
+      directories.set(name, match.dir);
+      if (pkgStatKey !== null) {
+        resolvedPeers.set(name, {
+          dir: match.dir,
+          linkPkgPath,
+          pkgStatKey,
+          requiredPaths: resolvedPaths,
+          viaPeer: match.viaPeer,
+        });
+      }
+      anchors.push({ pkgPath: path.join(match.dir, 'package.json'), ownerPeer: name });
+      remaining.delete(name);
+      found = true;
+    }
+    if (!found) throw new Error(`${label} peers unavailable: ${[...remaining].join(',')}`);
+  }
+  storeResolvedPeers(canonicalRoot, cliStatKey, rootPkgStatKey, bundleAnchors, resolvedPeers);
+  return directories;
+}
+
+/**
  * Resolve every declared peerDependency strictly inside `harnessRoot` using the
  * same CLI and bundle package positions that compose Harness at runtime.
  * @param {string} harnessRoot
@@ -239,50 +476,21 @@ function resolveHarnessPeerDirectories(harnessRoot, manifest, { label = 'Plugin'
     throw new Error(`${label} peers unavailable: missing Harness root.`);
   }
   const canonicalRoot = fs.realpathSync.native(path.resolve(harnessRoot));
-  const cli = path.join(canonicalRoot, 'apps', 'cli', 'package.json');
-  const rootPkg = path.join(canonicalRoot, 'package.json');
-  /** @type {string[]} */
-  const anchors = [];
-  if (fs.existsSync(cli)) anchors.push(cli);
-  if (fs.existsSync(rootPkg)) anchors.push(rootPkg);
-  // Bound peer lookup strictly inside Harness so workspace node_modules
-  // in development can never shadow packaged Harness dependencies.
-  const findFromAnchor = createPackageDirFinder({ within: canonicalRoot });
+  const peerNames = Object.keys(manifest?.peerDependencies || {});
+  if (peerNames.length === 0) return new Map();
 
-  /** @param {string} name */
-  const find = (name) => {
-    for (const anchor of anchors) {
-      const dir = findFromAnchor(anchor, name);
-      if (dir) return fs.realpathSync.native(dir);
+  const cliStatKey = fileStatKey(path.join(canonicalRoot, 'apps', 'cli', 'package.json'));
+  const rootPkgStatKey = fileStatKey(path.join(canonicalRoot, 'package.json'));
+  const existing = harnessPeerCache.get(canonicalRoot);
+  if (existing) {
+    if (rootCacheValid(existing, cliStatKey, rootPkgStatKey)) {
+      const hit = tryResolveCachedPeers(existing, peerNames);
+      if (hit) return hit;
+    } else {
+      harnessPeerCache.delete(canonicalRoot);
     }
-    return null;
-  };
-
-  for (const bundle of EXTRA_ANCHOR_BUNDLES) {
-    const dir = find(bundle);
-    if (dir) anchors.push(path.join(dir, 'package.json'));
   }
-
-  const directories = new Map();
-  const remaining = new Set(Object.keys(manifest?.peerDependencies || {}));
-  while (remaining.size) {
-    let found = false;
-    for (const name of [...remaining]) {
-      const dir = find(name);
-      if (!dir) continue;
-      const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
-      const missing = missingDeclaredEntries(dir, pkg).filter((entry) => !entry.endsWith('.ts'));
-      if (missing.length) {
-        throw new Error(`${label} peer ${name} has missing runtime entries: ${missing.join(',')}`);
-      }
-      directories.set(name, dir);
-      anchors.push(path.join(dir, 'package.json'));
-      remaining.delete(name);
-      found = true;
-    }
-    if (!found) throw new Error(`${label} peers unavailable: ${[...remaining].join(',')}`);
-  }
-  return directories;
+  return walkHarnessPeerDirectories(canonicalRoot, peerNames, cliStatKey, rootPkgStatKey, label);
 }
 
 /**
@@ -420,45 +628,50 @@ async function stageDesktopPluginRuntimeAsync({
   const peers = linkPeers && peerNames.length
     ? resolveHarnessPeerDirectories(harnessRoot || require('./paths').harnessRoot(), manifest, { label })
     : new Map();
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await yieldMacrotask();
   await fs.promises.mkdir(profileDir, { recursive: true });
   const realProfileDir = fs.realpathSync.native(profileDir);
-  const pluginsDir = ownedDirectory(realProfileDir, 'desktop-plugins', label);
-  const owned = ownedDirectory(pluginsDir, packageName, label);
-  const runtimeDir = ownedDirectory(owned, 'runtime', label);
+  const lockKey = process.platform === 'win32'
+    ? `${realProfileDir.toLowerCase()}|${packageName.toLowerCase()}`
+    : `${realProfileDir}|${packageName}`;
+  return withStagingLock(lockKey, async () => {
+    const pluginsDir = ownedDirectory(realProfileDir, 'desktop-plugins', label);
+    const owned = ownedDirectory(pluginsDir, packageName, label);
+    const runtimeDir = ownedDirectory(owned, 'runtime', label);
 
-  for (const name of entries) {
-    const src = path.join(sourceDir, name);
-    const dst = path.join(runtimeDir, name);
-    if (fs.existsSync(src)) {
-      const segments = name.split(/[\\/]+/).filter(Boolean);
-      let cursor = runtimeDir;
-      for (const parent of segments.slice(0, -1)) {
-        cursor = ownedDirectory(cursor, parent, label);
+    for (const name of entries) {
+      const src = path.join(sourceDir, name);
+      const dst = path.join(runtimeDir, name);
+      if (fs.existsSync(src)) {
+        const segments = name.split(/[\\/]+/).filter(Boolean);
+        let cursor = runtimeDir;
+        for (const parent of segments.slice(0, -1)) {
+          cursor = ownedDirectory(cursor, parent, label);
+        }
+        await copyRuntimeAsync(src, dst, label);
+      } else if (fs.existsSync(dst)) {
+        await fs.promises.rm(dst, { recursive: true, force: true });
       }
-      await copyRuntimeAsync(src, dst, label);
-    } else if (fs.existsSync(dst)) {
-      await fs.promises.rm(dst, { recursive: true, force: true });
     }
-  }
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  linkRuntimeEntries(sourceDir, runtimeDir, linkedEntries, label);
+    await yieldMacrotask();
+    linkRuntimeEntries(sourceDir, runtimeDir, linkedEntries, label);
 
-  const modules = ownedDirectory(runtimeDir, 'node_modules', label);
-  const sharedSrc = path.join(path.dirname(path.resolve(sourceDir)), 'dsh-shared');
-  if (fs.existsSync(path.join(sharedSrc, 'lib'))) {
-    ensureDirectoryLink(sharedSrc, path.join(owned, 'dsh-shared'));
-    ensureDirectoryLink(sharedSrc, path.join(modules, 'dsh-shared'));
-  }
+    const modules = ownedDirectory(runtimeDir, 'node_modules', label);
+    const sharedSrc = path.join(path.dirname(path.resolve(sourceDir)), 'dsh-shared');
+    if (fs.existsSync(path.join(sharedSrc, 'lib'))) {
+      ensureDirectoryLink(sharedSrc, path.join(owned, 'dsh-shared'));
+      ensureDirectoryLink(sharedSrc, path.join(modules, 'dsh-shared'));
+    }
 
-  for (const [name, dir] of peers) {
-    const parts = name.split('/');
-    const parent = parts.length === 2 ? ownedDirectory(modules, parts[0], label) : modules;
-    ensureDirectoryLink(dir, path.join(parent, parts.at(-1)));
-  }
+    for (const [name, dir] of peers) {
+      const parts = name.split('/');
+      const parent = parts.length === 2 ? ownedDirectory(modules, parts[0], label) : modules;
+      ensureDirectoryLink(dir, path.join(parent, parts.at(-1)));
+    }
 
-  ensureDirectoryLink(runtimeDir, path.join(profileDir, 'node_modules', packageName));
-  return { owned, runtimeDir, peers };
+    ensureDirectoryLink(runtimeDir, path.join(profileDir, 'node_modules', packageName));
+    return { owned, runtimeDir, peers };
+  });
 }
 
 /**
@@ -485,6 +698,8 @@ async function applyPreparedPluginOverlays(options, { harnessRoot, isCurrent, ca
 }
 
 module.exports = {
+  canonicalHarnessRoot,
+  isHarnessRootReady,
   createPackageDirFinder,
   resolveHarnessPeerDirectories,
   stageDesktopPluginRuntime,

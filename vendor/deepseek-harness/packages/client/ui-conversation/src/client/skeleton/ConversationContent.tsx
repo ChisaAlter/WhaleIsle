@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { sessionWorkingDirectory } from '@deepseek-ai/dsh-api-session-controller/types'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
@@ -26,6 +26,36 @@ function hasDomCollapseBlockers(seat: HTMLElement, scroller: HTMLElement): boole
     || seat.querySelector(POPOVER_SELECTOR) !== null
   )
 }
+
+function isChatFlowBoundary(el: Element): boolean {
+  return el.hasAttribute('data-chat-flow') || el.getAttribute('data-slot') === 'conversation.chat.flow'
+}
+
+function observeNonFlowTree(observer: MutationObserver, el: Element, seat: HTMLElement): void {
+  if (el === seat || isChatFlowBoundary(el)) return
+  observer.observe(el, { childList: true })
+  for (let child = el.firstElementChild; child !== null; child = child.nextElementSibling) {
+    observeNonFlowTree(observer, child, seat)
+  }
+}
+
+const ComposerInputDock = memo(function ComposerInputDock({
+  session,
+  useInput,
+  renderSlot,
+}: {
+  session: InputZone['session'] | undefined
+  useInput: ConversationContentProps['useInput']
+  renderSlot: ConversationContentProps['renderSlot']
+}) {
+  const inputState = useInput(s => s)
+  if (session === undefined || inputState === undefined) return null
+  return (
+    <div className={css.composerDockSlot} data-composer-dock-slot="">
+      {renderSlot('conversation.input.dock', { session, input: inputState })}
+    </div>
+  )
+})
 
 function ConversationSessionView({ renderSlot }: ConversationViewsProps) {
   return renderSlot('conversation.session', {})
@@ -63,7 +93,10 @@ export function ConversationContent(props: ConversationContentProps) {
   const [body, setBody] = useState<HTMLDivElement | null>(null)
   const pendingInteraction = useSessionStatus(snapshot =>
     sessionId === undefined ? undefined : snapshot.get(sessionId)?.pendingInteraction)
-  const inputState = useInput(s => s)
+  const hasMultilineOrAttachment = useInput(s =>
+    /[\r\n]/.test(s.draft) || s.attachmentIds.length > 0,
+  ) === true
+  const hasEditSession = useInput(s => s.edit != null) === true
   const cwd = useSessions(s => sessionId === undefined ? undefined : sessionWorkingDirectory(s.byId[sessionId]))
   const workspaces = useWorkspaces(s => s)
   // A plugin this package cannot import (ui-model-selection) says this session cannot
@@ -95,8 +128,8 @@ export function ConversationContent(props: ConversationContentProps) {
     activePhase: effectivePhase === 'active' && !effectiveHero,
     hasOverlay: false,
     hasPendingInteraction: pendingInteraction !== undefined,
-    hasMultilineOrAttachment: /[\r\n]/.test(inputState?.draft ?? '') || (inputState?.attachmentIds.length ?? 0) > 0,
-    hasEditSession: inputState?.edit != null,
+    hasMultilineOrAttachment,
+    hasEditSession,
     hasOpenPopover: false,
   }
   const effectiveCollapsed = isComposerCollapsed(collapseState, staticGuards)
@@ -133,14 +166,22 @@ export function ConversationContent(props: ConversationContentProps) {
     }
     checkDomGuards()
     if (typeof MutationObserver !== 'function') return
-    const observer = new MutationObserver(checkDomGuards)
+    const observer = new MutationObserver((records, obs) => {
+      for (const record of records) {
+        if (record.type !== 'childList' || seat.contains(record.target)) continue
+        for (const added of record.addedNodes) {
+          if (added instanceof Element) observeNonFlowTree(obs, added, seat)
+        }
+      }
+      checkDomGuards()
+    })
     observer.observe(seat, {
       childList: true,
       subtree: true,
       attributes: true,
       attributeFilter: ['aria-expanded', 'aria-hidden'],
     })
-    observer.observe(scroller, { childList: true, subtree: true })
+    observeNonFlowTree(observer, scroller, seat)
     return () => { observer.disconnect() }
   }, [effectiveCollapsed])
 
@@ -383,9 +424,6 @@ export function ConversationContent(props: ConversationContentProps) {
     }
   }, [effectiveHero, sessionId])
 
-  const zone: InputZone | undefined =
-    session === undefined || inputState === undefined ? undefined : { session, input: inputState }
-
   // The chip is a selector; label resolution walks the flow top-down:
   //   1. a just-picked workspace (pending) → its title;
   //   2. a just-picked or landed no-directory session → "No workspace folder"
@@ -487,11 +525,7 @@ export function ConversationContent(props: ConversationContentProps) {
     <div ref={stackRef} className={clsx(css.composerStack, effectiveHero && css.composerHero)}>
       {effectiveHero && <HeroShell t={t} renderSlot={renderSlot} headline={props.headline} />}
       {heroWorkspaceRow}
-      {zone !== undefined && (
-        <div className={css.composerDockSlot} data-composer-dock-slot="">
-          {renderSlot('conversation.input.dock', zone)}
-        </div>
-      )}
+      <ComposerInputDock session={session} useInput={useInput} renderSlot={renderSlot} />
       {inputBar}
     </div>
   )

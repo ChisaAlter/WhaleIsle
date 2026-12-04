@@ -5,12 +5,16 @@ const { logicalRealpathSync } = require('./logical-realpath');
 const { spawn } = require('node:child_process');
 const { spawnTreeOptions } = require('../shared/process-tree');
 const { gitChildEnv, killProcessTree, probeGitExecutable, GIT_MAX_OUTPUT_BYTES } = require('./git-exec');
+const { matchGitIgnoredInProcess } = require('./gitignore-matcher');
 const {
   createCachedWorkspaceAuthority,
   hasGitDirSegment,
   hasGitMetadataTarget,
   isPathInside,
+  resolveInsideWithBase,
 } = require('./workspace-authority');
+
+const NAME_COLLATOR = new Intl.Collator();
 
 const MAX_READ_BYTES = 1024 * 1024;
 const MAX_WRITE_BYTES = 1024 * 1024;
@@ -70,10 +74,12 @@ function fail(message, code) {
  * the sequence atomic, so it is not a substitute for the authority check.
  * @param {string} cwd - the authorized cwd the caller resolved against.
  * @param {string} target - the lexical target `resolveInside` returned.
+ * @param {ReturnType<typeof authority>} [authorityForRead]
+ * @param {string | null} [resolvedBase] - optional pre-resolved canonical cwd.
  * @returns {Promise<string | null>}
  */
-async function canonicalInside(cwd, target, authorityForRead = authority()) {
-  const base = authorityForRead.resolveAuthorizedCwd(cwd);
+async function canonicalInside(cwd, target, authorityForRead = authority(), resolvedBase = null) {
+  const base = resolvedBase ?? authorityForRead.resolveAuthorizedCwd(cwd);
   if (!base) return null;
   let node = target;
   const tail = [];
@@ -200,9 +206,10 @@ async function gitIgnoredSet(cwd, relPaths) {
 }
 
 async function listDir(cwd, relativePath) {
-  const target = resolveInside(cwd, relativePath);
-  if (!target) return fail('Path is outside the workspace.', 'workspace/outside');
-  const realTarget = await canonicalInside(cwd, target);
+  const auth = authority();
+  const resolved = resolveInsideWithBase(auth, cwd, relativePath);
+  if (!resolved) return fail('Path is outside the workspace.', 'workspace/outside');
+  const realTarget = await canonicalInside(cwd, resolved.target, auth, resolved.base);
   if (!realTarget) return fail('Path is outside the workspace.', 'workspace/outside');
   let names;
   try {
@@ -212,7 +219,25 @@ async function listDir(cwd, relativePath) {
   }
   const candidates = names.filter((entry) => entry.name !== '.git');
   const relPaths = candidates.map((entry) => entryRelativePath(relativePath, entry.name));
-  const { ignored, gitMissing } = await gitIgnoredSet(cwd, relPaths);
+  let ignored;
+  let gitMissing = false;
+  if (candidates.length === 0) {
+    ignored = new Set();
+  } else {
+    const fast = await matchGitIgnoredInProcess({
+      cwd,
+      relativePath,
+      target: resolved.target,
+      realTarget,
+      candidates,
+      relPaths,
+    });
+    if (fast.handled) {
+      ignored = fast.ignored;
+    } else {
+      ({ ignored, gitMissing } = await gitIgnoredSet(cwd, relPaths));
+    }
+  }
   const entries = [];
   for (let index = 0; index < candidates.length; index += 1) {
     if (!gitMissing && ignored.has(relPaths[index])) continue;
@@ -223,7 +248,7 @@ async function listDir(cwd, relativePath) {
   }
   entries.sort((left, right) => {
     if (left.kind !== right.kind) return left.kind === 'directory' ? -1 : 1;
-    return left.name.localeCompare(right.name);
+    return NAME_COLLATOR.compare(left.name, right.name);
   });
   return { ok: true, entries };
 }

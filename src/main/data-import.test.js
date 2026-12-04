@@ -1389,3 +1389,143 @@ test('scanImport streams multi-chunk plain logs with >256B message lines and mul
   }
   fs.rmSync(tree.root, { recursive: true, force: true });
 });
+
+test('scanImport skips giant multi-chunk non-session lines and resolves trailing session/title', async () => {
+  const tree = makeTree();
+  const giantDir = path.join(tree.source, 'sessions', '_no-cwd', 'giant-msg');
+  fs.mkdirSync(giantDir, { recursive: true });
+  const giantLines = [
+    JSON.stringify({ type: 'session', version: 3, id: 'giant-id', cwd: 'C:\\giant', createdAt: 1700 }),
+    JSON.stringify({ type: 'message', content: 'm'.repeat(600_000) }),
+    JSON.stringify({ type: 'status', detail: 's'.repeat(300_000) }),
+    JSON.stringify({ type: 'session/title', data: { title: 'After Giant Message' } }),
+    '',
+  ].join('\n');
+  fs.writeFileSync(path.join(giantDir, 'session.v3.jsonl'), giantLines);
+
+  const splitDir = path.join(tree.source, 'sessions', '_no-cwd', 'split-prefix');
+  fs.mkdirSync(splitDir, { recursive: true });
+  const header = `${JSON.stringify({ type: 'session', version: 3, id: 'split-id', cwd: 'C:\\split', createdAt: 1701 })}\n`;
+  const spacerTarget = 256 * 1024 - header.length - 5;
+  const spacerBase = JSON.stringify({ type: 'user', body: '' });
+  const spacer = `${JSON.stringify({ type: 'user', body: 'u'.repeat(spacerTarget - spacerBase.length - 1) })}\n`;
+  const splitLines = [
+    header,
+    spacer,
+    `${JSON.stringify({ type: 'message', content: 'z'.repeat(600_000) })}\n`,
+    JSON.stringify({ type: 'session/title', data: { title: 'After Split Prefix' } }),
+  ].join('');
+  fs.writeFileSync(path.join(splitDir, 'session.v3.jsonl'), splitLines);
+
+  const { scanImport } = require('./data-import');
+  const scan = await scanImport({ sourceHome: tree.source, destHome: tree.dest });
+  const byRel = Object.fromEntries(scan.sessions.map((row) => [row.rel, row]));
+  assert.equal(byRel['_no-cwd/giant-msg'].id, 'giant-id');
+  assert.equal(byRel['_no-cwd/giant-msg'].cwd, 'C:\\giant');
+  assert.equal(byRel['_no-cwd/giant-msg'].title, 'After Giant Message');
+  assert.equal(byRel['_no-cwd/split-prefix'].id, 'split-id');
+  assert.equal(byRel['_no-cwd/split-prefix'].title, 'After Split Prefix');
+  fs.rmSync(tree.root, { recursive: true, force: true });
+});
+
+test('scanImport resolves multi-chunk session/title lines when type is not the first key', async () => {
+  const tree = makeTree();
+  const lateKeyDir = path.join(tree.source, 'sessions', '_no-cwd', 'late-key');
+  fs.mkdirSync(lateKeyDir, { recursive: true });
+  const lateKeyLines = [
+    JSON.stringify({ type: 'session', version: 3, id: 'late-key-id', cwd: 'C:\\late', createdAt: 1702 }),
+    JSON.stringify({ padding: 'p'.repeat(300_000), type: 'session/title', data: { title: 'late' } }),
+    '',
+  ].join('\n');
+  fs.writeFileSync(path.join(lateKeyDir, 'session.v3.jsonl'), lateKeyLines);
+
+  const largeSessionDir = path.join(tree.source, 'sessions', '_no-cwd', 'large-session-title');
+  fs.mkdirSync(largeSessionDir, { recursive: true });
+  const largeSessionLines = [
+    JSON.stringify({ type: 'session', version: 3, id: 'large-title-id', cwd: 'C:\\large-title', createdAt: 1703 }),
+    JSON.stringify({ type: 'session/title', padding: 't'.repeat(300_000), data: { title: 'still-parsed' } }),
+    '',
+  ].join('\n');
+  fs.writeFileSync(path.join(largeSessionDir, 'session.v3.jsonl'), largeSessionLines);
+
+  const { scanImport } = require('./data-import');
+  const scan = await scanImport({ sourceHome: tree.source, destHome: tree.dest });
+  const byRel = Object.fromEntries(scan.sessions.map((row) => [row.rel, row]));
+  assert.equal(byRel['_no-cwd/late-key'].id, 'late-key-id');
+  assert.equal(byRel['_no-cwd/late-key'].title, 'late');
+  assert.equal(byRel['_no-cwd/large-session-title'].id, 'large-title-id');
+  assert.equal(byRel['_no-cwd/large-session-title'].title, 'still-parsed');
+  fs.rmSync(tree.root, { recursive: true, force: true });
+});
+
+test('scanImport preserves conflict flags across empty, unrelated, and case-differing destSessions', async () => {
+  const tree = makeTree();
+  const { scanImport } = require('./data-import');
+  const options = {
+    sourceHome: tree.source,
+    destHome: tree.dest,
+    agentsSkillsRoot: path.join(tree.root, 'no-agents'),
+  };
+
+  const missingDest = await scanImport(options);
+  assert.equal(missingDest.destEmpty, true);
+  assert.equal(missingDest.sessions.every((row) => row.conflict === false), true);
+
+  fs.mkdirSync(path.join(tree.dest, 'sessions'), { recursive: true });
+  const emptyDest = await scanImport(options);
+  assert.equal(emptyDest.destEmpty, true);
+  assert.equal(emptyDest.sessions.every((row) => row.conflict === false), true);
+
+  fs.mkdirSync(path.join(tree.dest, 'sessions', 'other', 'sess-z'), { recursive: true });
+  fs.writeFileSync(path.join(tree.dest, 'sessions', 'other', 'sess-z', 'session.jsonl'), '{"id":"z"}\n');
+  const unrelatedDest = await scanImport(options);
+  assert.equal(unrelatedDest.destEmpty, false);
+  const unrelatedByRel = Object.fromEntries(unrelatedDest.sessions.map((row) => [row.rel, row]));
+  assert.equal(unrelatedByRel['proj/sess-a'].conflict, false);
+  assert.equal(unrelatedByRel['proj/sess-b'].conflict, false);
+
+  const topDir = process.platform === 'win32' ? 'PROJ' : 'proj';
+  fs.mkdirSync(path.join(tree.dest, 'sessions', topDir, 'sess-a'), { recursive: true });
+  fs.writeFileSync(path.join(tree.dest, 'sessions', topDir, 'sess-a', 'session.jsonl'), '{"id":"old"}\n');
+  fs.mkdirSync(path.join(tree.dest, 'sessions', 'legacy'), { recursive: true });
+  fs.writeFileSync(path.join(tree.dest, 'sessions', 'legacy', 'session.jsonl'), '{"id":"legacy"}\n');
+  const matchingDest = await scanImport(options);
+  const matchingByRel = Object.fromEntries(matchingDest.sessions.map((row) => [row.rel, row]));
+  assert.equal(matchingByRel['proj/sess-a'].conflict, true);
+  assert.equal(matchingByRel['proj/sess-b'].conflict, false);
+  assert.equal(matchingByRel.legacy.conflict, false);
+  fs.rmSync(tree.root, { recursive: true, force: true });
+});
+
+test('consumeJsonlSlice skips giant non-session lines split across multiple 4-byte leading chunks', () => {
+  const { consumeJsonlSlice } = require('./data-import-session-meta');
+  const meta = { id: '', cwd: '', title: '', createdAt: '', compressedLog: false };
+  const state = { pending: [], pendingBytes: 0, skipUntilNewline: false };
+
+  const header = Buffer.from(`${JSON.stringify({ type: 'session', version: 3, id: 'tiny-chunk-id', cwd: 'C:\\tiny', createdAt: 1705 })}\n`);
+  consumeJsonlSlice(meta, header, state);
+
+  const giantLine = Buffer.from(`${JSON.stringify({ type: 'message', content: 'x'.repeat(400_000) })}\n`);
+  for (let offset = 0; offset < 32; offset += 4) {
+    consumeJsonlSlice(meta, giantLine.subarray(offset, offset + 4), state);
+  }
+  assert.equal(state.skipUntilNewline, true, 'non-session prefix split across multiple 4-byte chunks must trigger zero-copy skip');
+  assert.equal(state.pending.length, 0);
+  assert.equal(state.pendingBytes, 0);
+
+  consumeJsonlSlice(meta, giantLine.subarray(32, 200_000), state);
+  assert.equal(state.skipUntilNewline, true);
+  assert.equal(state.pending.length, 0);
+  consumeJsonlSlice(meta, giantLine.subarray(200_000), state);
+  assert.equal(state.skipUntilNewline, false);
+
+  const trailing = Buffer.from(`${JSON.stringify({ type: 'session/title', data: { title: 'After 4-Byte Split' } })}\n`);
+  for (let offset = 0; offset < trailing.length; offset += 4) {
+    consumeJsonlSlice(meta, trailing.subarray(offset, Math.min(offset + 4, trailing.length)), state);
+  }
+  assert.equal(meta.id, 'tiny-chunk-id');
+  assert.equal(meta.cwd, 'C:\\tiny');
+  assert.equal(meta.title, 'After 4-Byte Split');
+  assert.equal(state.pending.length, 0);
+  assert.equal(state.pendingBytes, 0);
+});

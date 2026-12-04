@@ -10,6 +10,7 @@ const {
   readHarnessRegisteredWorkspacePaths,
   filterRegisteredWorkspaceRoots,
   isHighRiskWorkspaceRoot,
+  workspaceRootRefusal,
   highRiskAnchorPaths,
   scratchWorkspacePath,
 } = require('./workspace-authority');
@@ -786,5 +787,26 @@ test('createCachedWorkspaceAuthority invalidates on revision or epoch and never 
     else delete require.cache[authPath];
     fs.rmSync(wsA, { recursive: true, force: true });
     fs.rmSync(wsB, { recursive: true, force: true });
+  }
+});
+
+test('highRiskAnchorPaths does not negative-cache absent sensitive anchors created later', () => {
+  const base = makeRoot();
+  const xdgConfig = path.join(base, 'xdg-config-later');
+  const prevXdg = process.env.XDG_CONFIG_HOME;
+  try {
+    process.env.XDG_CONFIG_HOME = xdgConfig;
+    assert.equal(workspaceRootRefusal(base), '');
+    assert.equal(isHighRiskWorkspaceRoot(canonical(base)), false);
+
+    fs.mkdirSync(xdgConfig, { recursive: true });
+    assert.equal(isHighRiskWorkspaceRoot(canonical(xdgConfig)), true);
+    assert.equal(isHighRiskWorkspaceRoot(canonical(base)), true);
+    assert.equal(workspaceRootRefusal(xdgConfig), 'system-data');
+    assert.equal(workspaceRootRefusal(base), 'system-data');
+  } finally {
+    if (prevXdg === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = prevXdg;
+    fs.rmSync(base, { recursive: true, force: true });
   }
 });

@@ -1594,3 +1594,114 @@ test('showHarness starts concurrently with ensureWorkspace and start still await
   assert.deepEqual(events, ['workspace:start', 'harness:http://127.0.0.1:3080', 'workspace:done']);
   await f.controller.shutdown();
 });
+
+test('prepareProjectPlugin overlaps staging and skips duplicate staging when peersHarnessRoot matches harnessRoot', async () => {
+  const path = require('node:path');
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hc-project-peer-'));
+  try {
+    const canonical = fs.realpathSync.native(dir);
+    const projectCalls = [];
+    const f = fixture({
+      ensureDshProjectPlugin: async (opts) => {
+        projectCalls.push(opts);
+        return { ok: true, overlayFile: path.join(dir, 'project.yml'), peersHarnessRoot: canonical };
+      },
+    });
+    await f.controller.start();
+    assert.equal(projectCalls.length, 1);
+    const reused = await f.dsh.startOptions[0].prepareProjectPlugin({ harnessRoot: dir });
+    assert.equal(projectCalls.length, 1, 'matching harnessRoot must not restage dsh-project');
+    assert.equal(reused.peersHarnessRoot, canonical);
+
+    const otherDir = path.join(dir, 'other-harness');
+    await f.dsh.startOptions[0].prepareProjectPlugin({ harnessRoot: otherDir });
+    assert.equal(projectCalls.length, 2, 'different harnessRoot must restage with explicit harnessRoot');
+    assert.equal(projectCalls[1].harnessRoot, otherDir);
+    await f.controller.shutdown();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('clearPluginRecovery skips redundant saveConfig when recovery is already empty', async () => {
+  let saves = 0;
+  const f = fixture({
+    saveConfig: () => { saves += 1; },
+  });
+  f.controller.clearPluginRecovery();
+  assert.equal(saves, 0);
+
+  f.controller.writePluginSkip(new Error('plugin-boom'));
+  assert.equal(saves, 1);
+  f.controller.clearPluginRecovery();
+  assert.equal(saves, 2);
+  f.controller.clearPluginRecovery();
+  assert.equal(saves, 2);
+  await f.controller.shutdown();
+});
+
+test('cancellation during runYieldedPrepBatch drains in-flight project and whale staging before rejecting', async () => {
+  let releaseProject;
+  let releaseWhale;
+  let markProjectStarted;
+  let markWhaleStarted;
+  let markMarketEntered;
+  const projectGate = new Promise((resolve) => { releaseProject = resolve; });
+  const whaleGate = new Promise((resolve) => { releaseWhale = resolve; });
+  const projectStarted = new Promise((resolve) => { markProjectStarted = resolve; });
+  const whaleStarted = new Promise((resolve) => { markWhaleStarted = resolve; });
+  const marketEntered = new Promise((resolve) => { markMarketEntered = resolve; });
+
+  let projectDone = false;
+  let whaleDone = false;
+  let cancelPromise = null;
+
+  const f = fixture({
+    ensureDshProjectPlugin: async () => {
+      markProjectStarted();
+      await projectGate;
+      projectDone = true;
+      return { ok: true, overlayFile: 'C:/project.yml' };
+    },
+    ensureDshWhalePlugin: async () => {
+      markWhaleStarted();
+      await whaleGate;
+      whaleDone = true;
+      return { ok: true, overlayFile: 'C:/whale.yml' };
+    },
+    ensureDesktopMarket: async () => {
+      await Promise.all([projectStarted, whaleStarted]);
+      markMarketEntered();
+      cancelPromise = f.controller.stopDesktop();
+      return { ok: true };
+    },
+  });
+
+  let startSettled = false;
+  let startError = null;
+  const starting = f.controller.start().then(
+    () => { startSettled = true; },
+    (error) => { startError = error; startSettled = true; },
+  );
+
+  await marketEntered;
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  assert.equal(startSettled, false, 'cancelled start must not reject while project and whale staging are still in flight');
+  assert.equal(projectDone, false);
+  assert.equal(whaleDone, false);
+
+  releaseProject();
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  assert.equal(projectDone, true);
+  assert.equal(startSettled, false, 'cancelled start must still wait for whale staging to settle');
+
+  releaseWhale();
+  await starting;
+  await cancelPromise;
+  assert.equal(whaleDone, true);
+  assert.equal(startSettled, true);
+  assert.equal(startError?.code, 'HARNESS_OPERATION_CANCELLED');
+  await f.controller.shutdown();
+});

@@ -8,6 +8,7 @@ import { getEnvironmentData, setEnvironmentData } from 'node:worker_threads'
 import type { ModuleLoaderV1, ModuleLoaderV2, ResolveResult } from '@deepseek-ai/cordis-plugin-loader'
 import { imports as resolvePackageImports, type Package as ResolvePackageManifest } from 'resolve.exports'
 import type { RuntimeResolutionEntry, RuntimeResolution } from '../profile.ts'
+import { realModuleDirectory } from './legacy-links.ts'
 
 const WORKER_RESOLUTION_KEY = '@deepseek-ai/dsh-app-boot/profile-resolution'
 const EMPTY_ATTRIBUTES: ImportAttributes = Object.freeze({})
@@ -100,10 +101,9 @@ interface ParentRoutes {
 
 type ResolutionRoutes = Map<string, ParentRoutes | false>
 
-/** A published entry with the real directory its modules load from. */
-interface CompiledEntry extends RuntimeResolutionEntry {
-  readonly realDir: string
-}
+type CompiledEntry =
+  | (RuntimeResolutionEntry & { readonly scope: 'profile'; readonly realDir: string })
+  | (RuntimeResolutionEntry & { readonly scope: 'installation'; readonly realDir: string | undefined })
 
 interface CompiledResolution {
   readonly entries: ReadonlyMap<string, CompiledEntry>
@@ -184,30 +184,60 @@ function realSpellings(path: string): string[] {
 
 function canonicalPath(path: string): string {
   try {
-    return realpathSync(path)
+    return realModuleDirectory(path)
   } catch {
     // A runtime resolution may name a profile scope before that directory is materialized.
     return resolve(path)
   }
 }
 
-function prefixes(path: string): readonly string[] {
+function prefixesFrom(path: string, canonical: string): readonly string[] {
   const configured = resolve(path) + sep
-  const canonical = canonicalPath(path) + sep
-  return canonical === configured ? [configured] : [configured, canonical]
+  const real = canonical + sep
+  return real === configured ? [configured] : [configured, real]
+}
+
+function prefixes(path: string): readonly string[] {
+  return prefixesFrom(path, canonicalPath(path))
 }
 
 function compileResolution(resolution: RuntimeResolution): CompiledResolution {
+  const canonicalCache = new Map<string, string>()
+  const cachedCanonical = (path: string): string => {
+    let resolved = canonicalCache.get(path)
+    if (resolved === undefined) {
+      resolved = canonicalPath(path)
+      canonicalCache.set(path, resolved)
+    }
+    return resolved
+  }
+  const cachedPrefixes = (path: string): readonly string[] => prefixesFrom(path, cachedCanonical(path))
+
+  const hasLinkedRoots = resolution.linkedRoots.length > 0
+  const entries = new Map<string, CompiledEntry>()
+  const installationPathSet = new Set<string>()
+  for (const entry of resolution.entries) {
+    if (entry.scope === 'profile') {
+      entries.set(entry.name, { ...entry, scope: 'profile', realDir: cachedCanonical(entry.packageDir) })
+      continue
+    }
+    const realDir = hasLinkedRoots ? cachedCanonical(entry.packageDir) : undefined
+    entries.set(entry.name, { ...entry, scope: 'installation', realDir })
+    if (realDir !== undefined) {
+      for (const prefix of prefixesFrom(entry.packageDir, realDir)) {
+        installationPathSet.add(prefix)
+      }
+    }
+  }
+
   return {
-    entries: new Map(resolution.entries.map(entry => [entry.name, { ...entry, realDir: canonicalPath(entry.packageDir) }])),
+    entries,
     profilesDir: resolution.profilesDir,
     profileDir: resolution.profileDir,
-    profilePaths: prefixes(resolution.profilesDir),
-    profile: resolution.profileDir === undefined ? [] : prefixes(resolution.profileDir),
-    installationPaths: [...new Set(resolution.entries
-      .filter(entry => entry.scope === 'installation')
-      .flatMap(entry => prefixes(entry.packageDir)))],
-    linkedPaths: resolution.linkedRoots.flatMap(root => prefixes(root.realPath)),
+    profilePaths: cachedPrefixes(resolution.profilesDir),
+    profile: resolution.profileDir === undefined ? [] : cachedPrefixes(resolution.profileDir),
+    installationPaths: [...installationPathSet],
+    linkedPaths: resolution.linkedRoots.flatMap(root => cachedPrefixes(root.realPath)),
     localPackageNames: new Set(resolution.localPackageNames),
     esmRoutes: new Map(),
     cjsRoutes: new Map(),
@@ -409,6 +439,10 @@ class MovedDirectories {
   /** Previous directory to current directory, both with a trailing separator. */
   private readonly targets = new Map<string, string>()
 
+  hasMoves(): boolean {
+    return this.targets.size > 0
+  }
+
   /**
    * Record that a package moved from one directory to another. Every spelling of the previous directory leads to the
    * current one. A directory that an earlier move led to the previous one now leads to the current one as well, since
@@ -514,11 +548,17 @@ class ResolutionRouter {
     for (const { name, realPath } of successor.linkedRoots) targets.set(name, realPath)
     this.linkedTargets = targets
     for (const [from, to] of moves) this.moved.record(from, to)
-    const current: string[] = []
-    for (const entry of next.entries.values()) current.push(entry.realDir)
-    for (const root of successor.linkedRoots) current.push(root.realPath)
-    this.moved.forget(current)
+    if (this.moved.hasMoves()) {
+      const current: string[] = []
+      for (const entry of next.entries.values()) current.push(entry.realDir ?? canonicalPath(entry.packageDir))
+      for (const root of successor.linkedRoots) current.push(root.realPath)
+      this.moved.forget(current)
+    }
     this.current = next
+  }
+
+  hasMovedDirectories(): boolean {
+    return this.moved.hasMoves()
   }
 
   /**
@@ -531,9 +571,17 @@ class ResolutionRouter {
     return this.moved.relocate(filename, parent)
   }
 
-  /** Whether a module path has an interception layer: it lies in the profiles tree, the active profile, or a linked root. */
+  private getOrCreateParentRoutesForPath(parent: string): ParentRoutes | false {
+    const resolution = this.current
+    let parentRoutes = resolution.cjsRoutes.get(parent)
+    if (parentRoutes !== undefined) return parentRoutes
+    parentRoutes = this.createParentRoutes(parent, resolution) ?? false
+    resolution.cjsRoutes.set(parent, parentRoutes)
+    return parentRoutes
+  }
+
   hasInterceptionLayerForPath(path: string): boolean {
-    return findInterceptionLayer(path, this.current) !== undefined
+    return this.getOrCreateParentRoutesForPath(path) !== false
   }
 
   /** Whether an importer URL is scoped; the answer is memoized with the importer's routes. */
@@ -700,15 +748,10 @@ class ResolutionRouter {
     request: string, parent: string, cjs: CommonJsLookup,
   ): ResolutionRouteState | undefined {
     const resolution = this.current
-    let parentRoutes = resolution.cjsRoutes.get(parent)
+    const parentRoutes = this.getOrCreateParentRoutesForPath(parent)
     if (parentRoutes === false) return undefined
-    const cached = cjs.cacheable ? parentRoutes?.requests.get(request) : undefined
+    const cached = cjs.cacheable ? parentRoutes.requests.get(request) : undefined
     if (cached !== undefined) return cached
-    if (parentRoutes === undefined) {
-      parentRoutes = this.createParentRoutes(parent, resolution) ?? false
-      resolution.cjsRoutes.set(parent, parentRoutes)
-      if (parentRoutes === false) return undefined
-    }
     return this.routeScoped(request, parentRoutes, resolution, 'cjs', cjs)
   }
 
@@ -887,7 +930,7 @@ export function installRuntimeInterception(
     }
     // Node's last real-path step, for routed and native requests alike, may follow a link it resolved earlier.
     const relocate = (result: ResolveResult, parent: string | undefined): ResolveResult => {
-      if (!result.url.startsWith('file:')) return result
+      if (!router.hasMovedDirectories() || !result.url.startsWith('file:')) return result
       const url = new URL(result.url)
       const filename = fileURLToPath(url)
       const relocated = router.relocate(filename, parent?.startsWith('file:') === true ? fileURLToPath(parent) : undefined)
@@ -992,6 +1035,9 @@ export function installRuntimeInterception(
       return originalFilename.call(cjs, request, parent, main, options)
     }
     const parentFilename = parent.filename
+    if (!router.hasInterceptionLayerForPath(parentFilename)) {
+      return originalFilename.call(cjs, request, parent, main, options)
+    }
     const cacheable = options?.conditions === undefined
     const routedOptions = options?.conditions === undefined ? undefined : { conditions: options.conditions }
     const state = router.routePath(request, parentFilename, {
@@ -1007,9 +1053,8 @@ export function installRuntimeInterception(
       },
     })
     if (state === undefined) {
-      const scoped = router.hasInterceptionLayerForPath(parentFilename)
       const conditions = options?.conditions ?? cjsConditions
-      const target = request[0] === '#' && scoped
+      const target = request[0] === '#'
         ? packageImportsTarget(parentFilename, request, conditions)
         : undefined
       if (target === undefined) return originalFilename.call(cjs, request, parent, main, options)
@@ -1041,7 +1086,8 @@ export function installRuntimeInterception(
   }
   const relocatedFilename: CommonJsModule['_resolveFilename'] = (request, parent, main, options) => {
     const filename = wrappedFilename(request, parent, main, options)
-    return isAbsolute(filename) ? router.relocate(filename, parent?.filename ?? undefined) : filename
+    if (!router.hasMovedDirectories() || !isAbsolute(filename)) return filename
+    return router.relocate(filename, parent?.filename ?? undefined)
   }
   cjs._resolveFilename = relocatedFilename
 

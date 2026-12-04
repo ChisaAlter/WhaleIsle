@@ -13,7 +13,7 @@ const {
   DEFAULT_PUBLIC_APP_BASE_URL,
   DEFAULT_RELAY_ENDPOINT,
   DEFAULT_RELAY_USE_TLS,
-  listLanAddresses,
+  listLanCandidates,
   normalizePublicAppBaseUrl,
   preferredLanIp,
   publicUrl,
@@ -227,9 +227,10 @@ function lanPairingEndpoints(config = {}) {
     seen.add(clean);
     ordered.push(`${clean}:${MOBILE_WEB_PORT}`);
   };
-  pushIp(preferredLanIp());
-  for (const addr of listLanAddresses()) {
-    pushIp(addr);
+  const lanCandidates = listLanCandidates();
+  pushIp(preferredLanIp(lanCandidates));
+  for (const row of lanCandidates) {
+    pushIp(row.address);
   }
   if (ordered.length === 0) {
     ordered.push(`127.0.0.1:${MOBILE_WEB_PORT}`);

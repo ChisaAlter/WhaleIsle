@@ -4378,9 +4378,6 @@
       "TS2698": {
         "Spread types may only be created from object types.": 1
       },
-      "TS7005": {
-        "Variable 'settingsCache' implicitly has an 'any' type.": 2
-      },
       "TS7006": {
         "Parameter 'canEncrypt' implicitly has an 'any' type.": 2,
         "Parameter 'config' implicitly has an 'any' type.": 7,
@@ -4399,9 +4396,6 @@
         "Parameter 'raw' implicitly has an 'any' type.": 1,
         "Parameter 'snap' implicitly has an 'any' type.": 1,
         "Parameter 'value' implicitly has an 'any' type.": 6
-      },
-      "TS7034": {
-        "Variable 'settingsCache' implicitly has type 'any' in some locations where its type cannot be determined.": 1
       },
       "TS7053": {
         "Element implicitly has an 'any' type because expression of type '\"components\"' can't be used to index type '{}'.": 1,
@@ -4797,16 +4791,8 @@
       }
     },
     "src/main/dsh-project-desktop.js": {
-      "TS18046": {
-        "'error' is of type 'unknown'.": 2
-      },
       "TS2339": {
-        "Property 'enabled' does not exist on type '{}'.": 1,
-        "Property 'harnessRoot' does not exist on type '{}'.": 1,
-        "Property 'profileDir' does not exist on type '{}'.": 1,
-        "Property 'projectEnabled' does not exist on type '{}'.": 1,
-        "Property 'skipUserPlugins' does not exist on type '{}'.": 1,
-        "Property 'sourceDir' does not exist on type '{}'.": 1
+        "Property 'projectEnabled' does not exist on type '{}'.": 1
       },
       "TS7006": {
         "Parameter 'harnessRoot' implicitly has an 'any' type.": 1,
@@ -5347,8 +5333,7 @@
       "TS2339": {
         "Property 'code' does not exist on type 'Error'.": 1,
         "Property 'code' does not exist on type '{}'.": 1,
-        "Property 'error' does not exist on type 'never'.": 1,
-        "Property 'harnessRoot' does not exist on type '{}'.": 1
+        "Property 'error' does not exist on type 'never'.": 1
       },
       "TS2345": {
         "Argument of type 'unknown' is not assignable to parameter of type 'null | undefined'.": 1

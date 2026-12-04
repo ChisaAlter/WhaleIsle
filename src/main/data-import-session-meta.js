@@ -18,9 +18,16 @@ const AGENTS_DOC = 'AGENTS.md';
 const AGENTS_DOC_SETTING_ID = 'agents-md';
 const SETTINGS_SECTION_WHITELIST = ['llm-deepseek', 'llm-pi-ai', 'agent-default-model', 'vision-fallback', 'ui-theme'];
 const LOCAL_SPEC = /^(file:|link:|workspace:)/i;
-const CHUNK_SIZE = 65536;
+const CHUNK_SIZE = 256 * 1024;
 const YIELD_BUDGET_MS = 4;
 const SESSION_NEEDLE = Buffer.from('"session');
+const TYPE_KEY = Buffer.from('"type"');
+const SESSION_PREFIX = Buffer.from('session');
+const JSON_OPEN_BRACE = 0x7b;
+const JSON_COLON = 0x3a;
+const JSON_QUOTE = 0x22;
+const JSON_BACKSLASH = 0x5c;
+const LOCALE_COLLATOR = new Intl.Collator();
 
 /** @type {((buf: Buffer) => Promise<Buffer>) | null} */
 const zstdDecompressAsync = typeof zlib.zstdDecompress === 'function'
@@ -28,7 +35,7 @@ const zstdDecompressAsync = typeof zlib.zstdDecompress === 'function'
   : null;
 
 function yieldMacrotask() {
-  return new Promise((resolve) => setTimeout(resolve, 0));
+  return new Promise((resolve) => setImmediate(resolve));
 }
 
 /** @param {number} sliceStart */
@@ -37,14 +44,9 @@ async function maybeYield(sliceStart) {
   await yieldMacrotask();
   return Date.now();
 }
+
 function emptySessionMeta() {
-  return {
-    id: '',
-    cwd: '',
-    title: '',
-    createdAt: '',
-    compressedLog: false,
-  };
+  return { id: '', cwd: '', title: '', createdAt: '', compressedLog: false };
 }
 
 /** @param {unknown} rel */
@@ -61,45 +63,27 @@ function idFromSessionRel(rel) {
  */
 function applySessionJsonlLine(meta, line) {
   let row;
-  try {
-    row = JSON.parse(line);
-  } catch {
-    return;
-  }
-  if (!row || typeof row !== 'object') {
-    return;
-  }
+  try { row = JSON.parse(line); } catch { return; }
+  if (!row || typeof row !== 'object') return;
   if (row.type === 'session') {
-    if (typeof row.id === 'string' && row.id) {
-      meta.id = row.id;
-    }
-    if (typeof row.cwd === 'string' && row.cwd) {
-      meta.cwd = row.cwd;
-    }
-    if (typeof row.createdAt === 'number' && Number.isFinite(row.createdAt)) {
-      meta.createdAt = String(row.createdAt);
-    } else if (typeof row.createdAt === 'string' && row.createdAt) {
-      meta.createdAt = row.createdAt;
-    }
+    if (typeof row.id === 'string' && row.id) meta.id = row.id;
+    if (typeof row.cwd === 'string' && row.cwd) meta.cwd = row.cwd;
+    if (typeof row.createdAt === 'number' && Number.isFinite(row.createdAt)) meta.createdAt = String(row.createdAt);
+    else if (typeof row.createdAt === 'string' && row.createdAt) meta.createdAt = row.createdAt;
     return;
   }
   if (row.type === 'session/title') {
     const title = row.data && typeof row.data.title === 'string'
       ? row.data.title
       : (typeof row.title === 'string' ? row.title : '');
-    if (title.trim()) {
-      meta.title = title.trim();
-    }
+    if (title.trim()) meta.title = title.trim();
   }
 }
 
 /** @param {any} meta @param {string} text */
 function foldSessionJsonlText(meta, text) {
-  const chunks = String(text || '').split(/\n/);
-  for (const line of chunks) {
-    if (line) {
-      applySessionJsonlLine(meta, line);
-    }
+  for (const line of String(text || '').split(/\n/)) {
+    if (line) applySessionJsonlLine(meta, line);
   }
 }
 
@@ -189,34 +173,21 @@ function readPlainSessionMeta(file) {
 function readZstdSessionMeta(file) {
   const meta = emptySessionMeta();
   meta.compressedLog = true;
-  if (typeof zlib.zstdDecompressSync !== 'function') {
-    return meta;
-  }
+  if (typeof zlib.zstdDecompressSync !== 'function') return meta;
   let buffer;
-  try {
-    buffer = fs.readFileSync(file);
-  } catch {
-    return meta;
-  }
+  try { buffer = fs.readFileSync(file); } catch { return meta; }
   return foldZstdSessionMeta(meta, buffer);
 }
 
 /** @param {any} meta @param {Buffer} buffer */
 function foldZstdSessionMeta(meta, buffer) {
   let frames;
-  try {
-    frames = scanZstdFrames(buffer);
-  } catch {
-    return meta;
-  }
-  if (!frames.length) {
-    return meta;
-  }
+  try { frames = scanZstdFrames(buffer); } catch { return meta; }
+  if (!frames.length) return meta;
   meta.compressedLog = false;
   for (const frame of frames) {
     try {
-      const text = zlib.zstdDecompressSync(buffer.subarray(frame.start, frame.end)).toString('utf8');
-      foldSessionJsonlText(meta, text);
+      foldSessionJsonlText(meta, zlib.zstdDecompressSync(buffer.subarray(frame.start, frame.end)).toString('utf8'));
     } catch {
       // skip one bad frame; keep prior meta
     }
@@ -230,33 +201,21 @@ function foldZstdSessionMeta(meta, buffer) {
  * @param {{ abs: string, rel: string, logs: string[], unsupported: boolean }} row
  */
 function readSessionDisplayMeta(row) {
-  if (!row || row.unsupported) {
-    return {
-      ...emptySessionMeta(),
-      id: idFromSessionRel(row && row.rel),
-    };
-  }
+  if (!row || row.unsupported) return { ...emptySessionMeta(), id: idFromSessionRel(row && row.rel) };
   const logs = Array.isArray(row.logs) ? row.logs : [];
   const plain = logs.find((name) => SESSION_PLAIN.test(name));
   if (plain) {
     const meta = readPlainSessionMeta(path.join(row.abs, plain));
-    if (!meta.id) {
-      meta.id = idFromSessionRel(row.rel);
-    }
+    if (!meta.id) meta.id = idFromSessionRel(row.rel);
     return meta;
   }
   const zstd = logs.find((name) => SESSION_ZSTD.test(name));
   if (zstd) {
     const meta = readZstdSessionMeta(path.join(row.abs, zstd));
-    if (!meta.id) {
-      meta.id = idFromSessionRel(row.rel);
-    }
+    if (!meta.id) meta.id = idFromSessionRel(row.rel);
     return meta;
   }
-  return {
-    ...emptySessionMeta(),
-    id: idFromSessionRel(row.rel),
-  };
+  return { ...emptySessionMeta(), id: idFromSessionRel(row.rel) };
 }
 
 /** @param {any} meta @param {Buffer} lineBuf */
@@ -266,45 +225,90 @@ function applySessionLineBuffer(meta, lineBuf) {
   applySessionJsonlLine(meta, lineBuf.toString('utf8'));
 }
 
-/** @param {any} meta @param {Buffer} slice @param {Buffer[]} pending */
-function consumeJsonlSlice(meta, slice, pending) {
+/** @param {Buffer} buf @param {number} i @param {number} limit */
+function skipJsonSpaces(buf, i, limit) {
+  while (i < limit && (buf[i] === 0x20 || buf[i] === 0x09 || buf[i] === 0x0d)) i++;
+  return i;
+}
+
+/** @param {Buffer} buf */
+function isSkippableNonSessionPrefix(buf) {
+  const limit = Math.min(buf.length, 128);
+  let i = skipJsonSpaces(buf, 0, limit);
+  if (i >= limit || buf[i] !== JSON_OPEN_BRACE) return false;
+  i = skipJsonSpaces(buf, i + 1, limit);
+  if (i + TYPE_KEY.length > limit || buf.compare(TYPE_KEY, 0, TYPE_KEY.length, i, i + TYPE_KEY.length) !== 0) return false;
+  i = skipJsonSpaces(buf, i + TYPE_KEY.length, limit);
+  if (i >= limit || buf[i] !== JSON_COLON) return false;
+  i = skipJsonSpaces(buf, i + 1, limit);
+  if (i >= limit || buf[i] !== JSON_QUOTE) return false;
+  i++;
+  for (let j = 0; j < SESSION_PREFIX.length; j++) {
+    if (i + j >= buf.length || buf[i + j] === JSON_BACKSLASH) return false;
+    if (buf[i + j] !== SESSION_PREFIX[j]) return true;
+  }
+  return false;
+}
+
+/** @param {any} meta @param {Buffer} slice @param {{ pending: Buffer[], pendingBytes: number, skipUntilNewline: boolean }} state */
+function consumeJsonlSlice(meta, slice, state) {
   let start = 0;
+  if (state.skipUntilNewline) {
+    const nl = slice.indexOf(0x0a);
+    if (nl === -1) return state;
+    state.skipUntilNewline = false;
+    start = nl + 1;
+  }
   for (;;) {
     const nl = slice.indexOf(0x0a, start);
     if (nl === -1) break;
     const tail = slice.subarray(start, nl);
-    if (pending.length) {
-      pending.push(tail);
-      applySessionLineBuffer(meta, Buffer.concat(pending));
-      pending = [];
+    if (state.pending.length) {
+      state.pending.push(tail);
+      applySessionLineBuffer(meta, Buffer.concat(state.pending));
+      state.pending = [];
+      state.pendingBytes = 0;
     } else if (tail.length) {
       applySessionLineBuffer(meta, tail);
     }
     start = nl + 1;
   }
   if (start < slice.length) {
-    pending.push(Buffer.from(slice.subarray(start)));
+    const rest = slice.subarray(start);
+    const prefix = !state.pending.length
+      ? rest
+      : (state.pendingBytes < 128
+        ? Buffer.concat([...state.pending, rest.subarray(0, 128 + SESSION_PREFIX.length - state.pendingBytes)])
+        : null);
+    if (prefix && isSkippableNonSessionPrefix(prefix)) {
+      state.pending = [];
+      state.pendingBytes = 0;
+      state.skipUntilNewline = true;
+    } else {
+      state.pending.push(Buffer.from(rest));
+      state.pendingBytes += rest.length;
+    }
   }
-  return pending;
+  return state;
 }
 
-/** @param {string} file @param {any} meta */
-async function readPlainSessionMetaAsync(file, meta) {
+/** @param {string} file @param {any} meta @param {Buffer} [chunk] */
+async function readPlainSessionMetaAsync(file, meta, chunk) {
   let fh;
-  const chunk = Buffer.allocUnsafe(CHUNK_SIZE);
-  /** @type {Buffer[]} */
-  let pending = [];
+  const buf = chunk || Buffer.allocUnsafe(CHUNK_SIZE);
+  /** @type {{ pending: Buffer[], pendingBytes: number, skipUntilNewline: boolean }} */
+  const state = { pending: [], pendingBytes: 0, skipUntilNewline: false };
   let sliceStart = Date.now();
   try {
     fh = await fs.promises.open(file, 'r');
     for (;;) {
       sliceStart = await maybeYield(sliceStart);
-      const { bytesRead } = await fh.read(chunk, 0, CHUNK_SIZE, null);
+      const { bytesRead } = await fh.read(buf, 0, buf.length, null);
       if (!bytesRead) break;
-      pending = consumeJsonlSlice(meta, chunk.subarray(0, bytesRead), pending);
+      consumeJsonlSlice(meta, buf.subarray(0, bytesRead), state);
     }
-    if (pending.length) {
-      applySessionLineBuffer(meta, pending.length === 1 ? pending[0] : Buffer.concat(pending));
+    if (state.pending.length) {
+      applySessionLineBuffer(meta, state.pending.length === 1 ? state.pending[0] : Buffer.concat(state.pending));
     }
   } finally {
     if (fh) await fh.close();
@@ -329,8 +333,8 @@ async function readZstdSessionMetaAsync(file, meta) {
     sliceStart = await maybeYield(sliceStart);
     try {
       const raw = await zstdDecompressAsync(buffer.subarray(frame.start, frame.end));
-      const tail = consumeJsonlSlice(meta, raw, []);
-      if (tail.length) applySessionLineBuffer(meta, tail[0]);
+      const state = consumeJsonlSlice(meta, raw, { pending: [], pendingBytes: 0, skipUntilNewline: false });
+      if (state.pending.length) applySessionLineBuffer(meta, state.pending[0]);
     } catch {
       // skip one bad frame; keep prior meta
     }
@@ -341,8 +345,9 @@ async function readZstdSessionMetaAsync(file, meta) {
  * Read display metadata asynchronously using chunked streaming for plaintext
  * logs and off-thread libuv decompression for `.jsonl.zstd` logs.
  * @param {{ abs: string, rel: string, logs: string[], unsupported: boolean }} row
+ * @param {Buffer} [chunk]
  */
-async function readSessionDisplayMetaAsync(row) {
+async function readSessionDisplayMetaAsync(row, chunk) {
   if (!row || row.unsupported) return readSessionDisplayMeta(row);
   const logs = Array.isArray(row.logs) ? row.logs : [];
   const plain = logs.find((name) => SESSION_PLAIN.test(name));
@@ -350,7 +355,7 @@ async function readSessionDisplayMetaAsync(row) {
   const meta = emptySessionMeta();
   if (plain) {
     try {
-      await readPlainSessionMetaAsync(path.join(row.abs, plain), meta);
+      await readPlainSessionMetaAsync(path.join(row.abs, plain), meta, chunk);
     } catch {
       // Keep the same fail-soft metadata as the synchronous import API.
     }
@@ -400,8 +405,8 @@ async function walkSessionDirsConcurrentAsync(sessionsRoot) {
   const found = [];
   const queue = [sessionsRoot];
   let active = 0;
-  /** @type {((value?: unknown) => void) | undefined} */
-  let notifyIdle;
+  /** @type {Array<(value?: any) => void>} */
+  const waiters = [];
   /** @param {string} dir @param {number} sliceStart */
   const processDir = async (dir, sliceStart) => {
     sliceStart = await maybeYield(sliceStart);
@@ -442,25 +447,30 @@ async function walkSessionDirsConcurrentAsync(sessionsRoot) {
     }
     return sliceStart;
   };
+  const wakeWaiters = () => {
+    const count = active === 0 && !queue.length ? waiters.length : Math.min(waiters.length, queue.length);
+    for (let i = 0; i < count; i++) waiters.pop()?.();
+  };
   const worker = async () => {
-    active++;
     let sliceStart = Date.now();
-    try {
-      while (queue.length) {
-        const dir = queue.pop();
-        if (dir) sliceStart = await processDir(dir, sliceStart);
-        notifyIdle?.();
+    for (;;) {
+      const dir = queue.pop();
+      if (!dir) {
+        if (active === 0) return;
+        await new Promise((resolve) => { waiters.push(resolve); });
+        continue;
       }
-    } finally {
-      active--;
-      notifyIdle?.();
+      active++;
+      try {
+        sliceStart = await processDir(dir, sliceStart);
+      } finally {
+        active--;
+        wakeWaiters();
+      }
     }
   };
-  while (queue.length || active > 0) {
-    while (queue.length && active < 16) void worker();
-    if (queue.length || active > 0) await new Promise((resolve) => { notifyIdle = resolve; });
-  }
-  return found.sort((a, b) => a.rel.localeCompare(b.rel));
+  await Promise.all(Array.from({ length: 16 }, worker));
+  return found.sort((a, b) => LOCALE_COLLATOR.compare(a.rel, b.rel));
 }
 
 /** @param {string} sessionsRoot */
@@ -551,7 +561,7 @@ async function listSkillPackagesAsync(root, prefix) {
   /** @type {Array<{ id: string, name: string, displayName: string, destName: string, abs: string, source: string }>} */
   const list = [];
   for (const row of rows) if (row) list.push(row);
-  return list.sort((a, b) => a.id.localeCompare(b.id));
+  return list.sort((a, b) => LOCALE_COLLATOR.compare(a.id, b.id));
 }
 
 /**
@@ -675,40 +685,59 @@ async function presetCandidatesAsync(sourceHome, destTarget) {
   /** @type {Array<{ id: string, abs: string, broken: boolean, conflict: boolean }>} */
   const list = [];
   for (const row of rows) if (row) list.push(row);
-  return list.sort((a, b) => a.id.localeCompare(b.id));
+  return list.sort((a, b) => LOCALE_COLLATOR.compare(a.id, b.id));
+}
+
+/** @param {string} destSessions */
+async function readDestTopLevelAsync(destSessions) {
+  /** @type {Set<string>} */
+  const names = new Set();
+  try {
+    const foldCase = process.platform === 'win32' || process.platform === 'darwin';
+    for (const name of await fs.promises.readdir(destSessions)) {
+      names.add(foldCase ? name.toLowerCase() : name);
+    }
+  } catch {
+    // A missing destination sessions root has no top-level directories to conflict with.
+  }
+  return names;
 }
 
 /** @param {string} sourceSessions @param {string} destSessions @param {(rel: string) => boolean} isHarnessPresetSessionRel */
 async function scanSessionsAsync(sourceSessions, destSessions, isHarnessPresetSessionRel) {
-  const rows = (await walkSessionDirsConcurrentAsync(sourceSessions))
-    .filter((row) => !isHarnessPresetSessionRel(row.rel));
+  const [walked, destTopLevel] = await Promise.all([
+    walkSessionDirsConcurrentAsync(sourceSessions),
+    readDestTopLevelAsync(destSessions),
+  ]);
+  const rows = walked.filter((row) => !isHarnessPresetSessionRel(row.rel));
   const sessions = new Array(rows.length);
+  const foldCase = process.platform === 'win32' || process.platform === 'darwin';
   let nextRow = 0;
-  const workerCount = Math.min(8, rows.length);
+  const workerCount = Math.min(16, rows.length);
   await Promise.all(Array.from({ length: workerCount }, async () => {
+    const chunk = Buffer.allocUnsafe(CHUNK_SIZE);
     let sliceStart = Date.now();
     while (nextRow < rows.length) {
       const index = nextRow++;
       const row = rows[index];
       sliceStart = await maybeYield(sliceStart);
-      const meta = await readSessionDisplayMetaAsync(row);
+      const meta = await readSessionDisplayMetaAsync(row, chunk);
       let conflict = false;
-      if (!row.unsupported) {
-        try {
-          const entries = await fs.promises.readdir(path.join(destSessions, ...row.rel.split('/')));
-          conflict = entries.some((name) => SESSION_LOG.test(name));
-        } catch {
-          // A missing destination directory has no existing session to conflict with.
+      if (!row.unsupported && destTopLevel.size > 0) {
+        const slash = row.rel.indexOf('/');
+        const firstSeg = slash === -1 ? row.rel : row.rel.slice(0, slash);
+        if (!firstSeg || destTopLevel.has(foldCase ? firstSeg.toLowerCase() : firstSeg)) {
+          try {
+            const entries = await fs.promises.readdir(path.join(destSessions, ...row.rel.split('/')));
+            conflict = entries.some((name) => SESSION_LOG.test(name));
+          } catch {
+            // A missing destination directory has no existing session to conflict with.
+          }
         }
       }
       sessions[index] = {
-        ...row,
-        id: meta.id,
-        cwd: meta.cwd,
-        title: meta.title,
-        createdAt: meta.createdAt,
-        compressedLog: Boolean(meta.compressedLog),
-        conflict,
+        ...row, id: meta.id, cwd: meta.cwd, title: meta.title, createdAt: meta.createdAt,
+        compressedLog: Boolean(meta.compressedLog), conflict,
       };
     }
   }));
@@ -762,4 +791,4 @@ async function scanImportPipelineAsync(params) {
   };
 }
 
-module.exports = { readSessionDisplayMeta, scanImportPipelineAsync };
+module.exports = { consumeJsonlSlice, readSessionDisplayMeta, scanImportPipelineAsync };

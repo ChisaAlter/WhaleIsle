@@ -21,7 +21,7 @@ const {
   setRenderHintsSource,
 } = require('./window');
 const { migrateLegacyNotificationShortcut } = require('./legacy-notification-shortcut');
-const { loadConfig, saveConfig, publicConfig } = require('./config');
+const { loadConfig, saveConfig, publicConfig, hasStoredWorkspace } = require('./config');
 const {
   DESKTOP_PET_FEATURE,
   configureDesktopPet,
@@ -62,6 +62,11 @@ const yieldTurn = () => {
   if (Date.now() - lastYieldAt < YIELD_BUDGET_MS) return Promise.resolve();
   return new Promise((resolve) => setTimeout(() => { lastYieldAt = Date.now(); resolve(undefined); }, 0));
 };
+
+/** @param {string} workspace */
+function persistInitialWorkspace(workspace) {
+  if (!hasStoredWorkspace(workspace)) saveConfig({ workspace });
+}
 const listInstalledPlugins = () => require('./plugins').listInstalledPlugins();
 /** @param {any} spec @param {any} options */
 const installPlugin = (spec, options) => require('./marketplace-install').installPlugin(spec, options);
@@ -350,7 +355,7 @@ async function runAppReady({
   }
   await yieldTurn();
   fs.mkdirSync(config.workspace, { recursive: true });
-  saveConfig({ workspace: config.workspace });
+  persistInitialWorkspace(config.workspace);
   app.setLoginItemSettings({ openAtLogin: Boolean(config.openAtLogin) });
   setGithubTokenProvider(() => loadConfig().githubToken);
   setUpdateRouteProvider(() => loadConfig().downloadRoute);

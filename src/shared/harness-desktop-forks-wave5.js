@@ -235,6 +235,53 @@ const WAVE5_FORK_FILE_MARKERS = [
       'restarts workspace/follow and applies the replacement baseline on new Connection generation',
     ],
   },
+  {
+    file: 'packages/boot/app-boot/src/profile-resolution/resolver.ts',
+    includes: [
+      "import { realModuleDirectory } from './legacy-links.ts'",
+      'function prefixesFrom(path: string, canonical: string)',
+      'hasMovedDirectories(): boolean',
+      "if (!router.hasMovedDirectories() || !result.url.startsWith('file:')) return result",
+      'if (!router.hasMovedDirectories() || !isAbsolute(filename)) return filename',
+    ],
+  },
+  {
+    file: 'packages/boot/app-boot/src/profile.ts',
+    includes: [
+      'interface ResolutionTraversalCache',
+      'function createResolutionTraversalCache()',
+      'function cachedRealModuleDirectory(',
+      'function searchPathsForAnchor(',
+    ],
+  },
+  {
+    file: 'packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx',
+    includes: [
+      'function isChatFlowBoundary(el: Element): boolean',
+      'function observeNonFlowTree(observer: MutationObserver, el: Element, seat: HTMLElement): void',
+      'const ComposerInputDock = memo(function ComposerInputDock',
+      'const hasMultilineOrAttachment = useInput(',
+      'const hasEditSession = useInput(s => s.edit != null) === true',
+      '<ComposerInputDock session={session} useInput={useInput} renderSlot={renderSlot} />',
+    ],
+  },
+  {
+    file: 'packages/client/ui-chat/src/client/chat/MessageItem.tsx',
+    includes: [
+      'const latestUserRowKeyCache = new WeakMap<ChatSnapshot, string | null>()',
+      'function latestUserRowKey(snapshot: ChatSnapshot): string | null',
+      'const latestKey = latestUserRowKey(snapshot)',
+    ],
+  },
+  {
+    file: 'packages/client/ui-theme/src/cursor-fx.ts',
+    includes: [
+      'const markGeometryDirty = (): void => {',
+      'function syncGeometry(): void',
+      'const cols = Math.max(1, Math.ceil(cssWidth / cellPx))',
+      'resizeObserver?.disconnect()',
+    ],
+  },
 ];
 
 module.exports = { WAVE5_FORK_FILE_MARKERS };

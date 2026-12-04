@@ -451,10 +451,13 @@ const CREDENTIALS_ENVELOPE_VERSION = 'safeStorage-v1';
 let safeStorageImpl = safeStorage;
 /** @type {any} */
 let credentialsCache = null;
+/** @type {any} */
+let canEncryptVerifiedImpl = null;
 
 function setSafeStorageForTests(impl) {
   safeStorageImpl = impl === undefined ? safeStorage : impl;
   credentialsCache = null;
+  canEncryptVerifiedImpl = null;
 }
 
 function getCachedCredentials(file, canEncrypt, fresh) {
@@ -477,12 +480,15 @@ function cacheCredentialsResult(file, key, canEncrypt, creds) {
 }
 
 function canEncryptCredentials() {
+  if (safeStorageImpl && canEncryptVerifiedImpl === safeStorageImpl) return true;
   try {
-    return Boolean(safeStorageImpl
+    const ok = Boolean(safeStorageImpl
       && typeof safeStorageImpl.isEncryptionAvailable === 'function'
       && safeStorageImpl.isEncryptionAvailable()
       && typeof safeStorageImpl.encryptString === 'function'
       && typeof safeStorageImpl.decryptString === 'function');
+    if (ok) canEncryptVerifiedImpl = safeStorageImpl;
+    return ok;
   } catch {
     return false;
   }
@@ -509,9 +515,7 @@ function readCredentials(fresh = false) {
   const file = credentialsPath();
   const canEncrypt = canEncryptCredentials();
   const { key, hit } = getCachedCredentials(file, canEncrypt, fresh);
-  if (hit) {
-    return { creds: hit, needsWrite: false };
-  }
+  if (hit) return { creds: hit, needsWrite: false };
   credentialsCache = null;
   let raw;
   try {
@@ -520,9 +524,7 @@ function readCredentials(fresh = false) {
     return error.code === 'ENOENT' ? { creds: {}, needsWrite: true } : { creds: {}, needsWrite: false, unreadable: true };
   }
   if (isEncryptedCredentialsFile(raw)) {
-    if (!canEncrypt) {
-      return { creds: {}, needsWrite: false, unreadable: true };
-    }
+    if (!canEncrypt) return { creds: {}, needsWrite: false, unreadable: true };
     try {
       const json = safeStorageImpl.decryptString(Buffer.from(raw.payload, 'base64'));
       const parsed = JSON.parse(json);
@@ -569,9 +571,7 @@ function writeCredentials(data) {
 }
 
 function isUnsafeWorkspace(dir) {
-  if (!app.isPackaged || !dir) {
-    return false;
-  }
+  if (!app.isPackaged || !dir) return false;
   const resources = path.normalize(process.resourcesPath);
   const resolved = path.normalize(dir);
   return resolved === resources || resolved.startsWith(`${resources}${path.sep}`);
@@ -582,18 +582,21 @@ function defaultWorkspace() {
     const documents = app.getPath('documents');
     for (const legacyName of LEGACY_PRODUCT_NAMES) {
       const legacy = path.join(documents, legacyName);
-      if (fs.existsSync(legacy)) {
-        return legacy;
-      }
+      if (fs.existsSync(legacy)) return legacy;
     }
     return path.join(documents, PRODUCT_NAME);
   }
   return projectRoot();
 }
 
+/** @param {string} workspace */
+function hasStoredWorkspace(workspace) {
+  return Boolean(workspace && settingsCache?.stored?.workspace === workspace && settingsCache.key === settingsFileKey(configPath()));
+}
+
 // The pet ledger can contain tens of thousands of entries. Reuse only the
 // normalized settings of an unchanged file; credentials remain a live read.
-let settingsCache = null;
+let settingsCache = /** @type {any} */ (null);
 
 function settingsFileKey(file) {
   try {
@@ -695,12 +698,8 @@ function saveConfig(next) {
       normalizePetStateInConfig(normalizeLive2dPetStateInConfig(normalizeRemoteConfig(normalizePluginRecovery(normalizeHarnessRecovery({ ...current, ...next }))))),
     ),
   );
-  if (merged.githubToken === '********') {
-    merged.githubToken = current.githubToken;
-  }
-  if (merged.apiKey === '********') {
-    merged.apiKey = current.apiKey;
-  }
+  if (merged.githubToken === '********') merged.githubToken = current.githubToken;
+  if (merged.apiKey === '********') merged.apiKey = current.apiKey;
   merged.locale = merged.locale === 'en' ? 'en' : 'zh';
   delete merged.pluginSubagent;
   delete merged.pluginGenUi;
@@ -783,6 +782,7 @@ module.exports = {
   publicConfig,
   parkRemoteSnapshot,
   defaultWorkspace,
+  hasStoredWorkspace,
   configPath,
   credentialsPath,
   credentialStorageMode,

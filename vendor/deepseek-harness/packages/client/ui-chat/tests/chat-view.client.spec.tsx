@@ -5372,6 +5372,99 @@ describe('ChatView', () => {
       .map(element => element.closest<HTMLElement>('[data-chat-node-key]')?.dataset.chatNodeKey)
     expect(rows).toEqual(['fixture:steering:3'])
   })
+
+  it('keeps data-actions-reveal exact across streaming frames and new user rows while caching latest-row lookup per snapshot', () => {
+    const baseNodes = [
+      userInTurn(1, 'first question', 1),
+      assistant(2, 'first answer', 1, 1),
+      userInTurn(3, 'second question', 2),
+      assistant(4, 'working', 2, 1),
+      steering(5, 'steer direction', 2),
+    ]
+    const h = makeHarness({
+      nodes: baseNodes,
+      turnTimings: new Map([[1, { startTime: 0 }], [2, { startTime: 3_000 }]]),
+      turnEnds: new Map([[1, 2]]),
+    }, { running: true })
+    const view = render(<h.ChatView {...h.props} />)
+    const reveals = () => [...view.container.querySelectorAll<HTMLElement>('[data-dsh-message-role="user"]')]
+      .map(el => el.dataset.actionsReveal)
+    expect(reveals()).toEqual(['hover', 'hover', 'always'])
+
+    act(() => {
+      h.setChat({
+        partial: { turn: 2, step: 2, blocks: [{ kind: 'text', text: 'stream token 1' }] },
+      })
+    })
+    expect(reveals()).toEqual(['hover', 'hover', 'always'])
+
+    act(() => {
+      h.setChat({
+        nodes: [...baseNodes, assistant(6, 'second answer', 2, 2), userInTurn(7, 'third question', 3)],
+        partial: null,
+        turnTimings: new Map([[1, { startTime: 0 }], [2, { startTime: 3_000 }], [3, { startTime: 7_000 }]]),
+        turnEnds: new Map([[1, 2], [2, 6]]),
+      })
+    })
+    expect(reveals()).toEqual(['hover', 'hover', 'hover', 'always'])
+
+    const firstSnap = chatSnapshotFixture({
+      nodes: [
+        userInTurn(1, 'u1', 1),
+        userInTurn(2, 'u2', 2),
+        userInTurn(3, 'u3', 3),
+        steering(4, 's4', 3),
+        assistant(5, 'a5', 3, 1),
+        toolResult(6, 'c1'),
+        toolResult(7, 'c2'),
+        toolResult(8, 'c3'),
+      ],
+      turnTimings: new Map([[1, { startTime: 0 }], [2, { startTime: 2_000 }], [3, { startTime: 3_000 }]]),
+    })
+    const getSpy = vi.spyOn(firstSnap.nodes, 'get')
+    const isolatedSource = makeChatSource({}, firstSnap)
+    const useIsolatedChat = bindSnapshotSelector(isolatedSource.source)
+    const rowNodes = firstSnap.order
+      .map(key => firstSnap.nodes.get(key))
+      .filter((n): n is ChatNode<'user'> | ChatNode<'steering'> => n?.kind === 'user' || n?.kind === 'steering')
+    getSpy.mockClear()
+
+    const { renderSlot: _rootRenderSlot, __renders: _rootRenders, ...sharedProps } = h.props
+    const renderIsolated = () => (
+      <>
+        {rowNodes.map(row => row.kind === 'user'
+          ? (
+            <UserMessageNodeView
+              key={row.key}
+              {...sharedProps}
+              useChat={useIsolatedChat}
+              node={row}
+              useTurnData={(() => []) as never}
+              useDisclosure={(() => ({ open: false, setOpen: () => {} })) as never}
+              useGroupAction={(() => () => {}) as never}
+              renderSlot={() => null}
+              renderSlotChain={(_k, _o, opts) => opts?.fallback ?? null}
+            />
+          )
+          : (
+            <SteeringMessageNodeView
+              key={row.key}
+              {...sharedProps}
+              useChat={useIsolatedChat}
+              node={row}
+              useTurnData={(() => []) as never}
+              useDisclosure={(() => ({ open: false, setOpen: () => {} })) as never}
+              useGroupAction={(() => () => {}) as never}
+            />
+          ))}
+      </>
+    )
+    const isolatedView = render(renderIsolated())
+    const trailingFromLastUser = firstSnap.order.length - firstSnap.order.indexOf('fixture:steering:4')
+    expect(getSpy).toHaveBeenCalledTimes(trailingFromLastUser)
+    expect([...isolatedView.container.querySelectorAll<HTMLElement>('[data-dsh-message-role="user"]')]
+      .map(el => el.dataset.actionsReveal)).toEqual(['hover', 'hover', 'hover', 'always'])
+  })
 })
 
 const fileDrag = { prepare: vi.fn(async () => ({ start: () => true, release: () => {} })), reportFailure: vi.fn() }

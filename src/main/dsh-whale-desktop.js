@@ -3,6 +3,8 @@
 const fs = require('fs');
 const path = require('path');
 const {
+  canonicalHarnessRoot,
+  isHarnessRootReady,
   resolveHarnessPeerDirectories,
   stageDesktopPluginRuntime,
   stageDesktopPluginRuntimeAsync,
@@ -104,13 +106,6 @@ function whalePeerDirectories(harnessRoot, manifest) {
   return resolveHarnessPeerDirectories(harnessRoot, manifest, { label: 'Whale' });
 }
 
-/** @param {string | undefined | null} root */
-function canonicalHarnessRoot(root) {
-  if (!root) return null;
-  try { return fs.realpathSync.native(path.resolve(root)); }
-  catch { return path.resolve(root); }
-}
-
 function whaleOverlayContents() {
   return [
     '# Desktop-managed overlay passed to EVERY start (full and skip) via',
@@ -189,12 +184,7 @@ function prepareWhaleInstall(options = {}) {
 
   const explicitHarness = options.harnessRoot;
   const resolvedHarness = explicitHarness || defaultHarnessRoot();
-  const harnessReady = Boolean(
-    explicitHarness
-    || (resolvedHarness
-      && (fs.existsSync(path.join(resolvedHarness, 'apps', 'cli', 'package.json'))
-        || fs.existsSync(path.join(resolvedHarness, 'package.json')))),
-  );
+  const harnessReady = Boolean(explicitHarness || isHarnessRootReady(resolvedHarness));
 
   removeLegacyDesktopArtifacts(destDir);
   return {

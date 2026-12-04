@@ -354,7 +354,14 @@
     // A page rebuild between navigations can drop the injected nodes; grow
     // them back instead of staying chromeless until the next re-assert.
     if (typeof MutationObserver === 'function') {
+      /** @type {Element | null} */
+      let observedHead = null;
+      /** @type {Element | null} */
+      let observedBody = null;
       const healer = new MutationObserver(() => {
+        if ((document.head || null) !== observedHead || (document.body || null) !== observedBody) {
+          rebindHealer();
+        }
         if (
           !document.getElementById(STYLE_ID)
           || !document.getElementById(CONTROLS_ID)
@@ -364,7 +371,17 @@
           schedule();
         }
       });
-      healer.observe(document.documentElement, { childList: true, subtree: true });
+      const rebindHealer = () => {
+        healer.disconnect();
+        observedHead = document.head || null;
+        observedBody = document.body || null;
+        for (const target of new Set([document.documentElement, observedHead, observedBody])) {
+          if (target) {
+            healer.observe(target, { childList: true });
+          }
+        }
+      };
+      rebindHealer();
     }
     if (window.shell && typeof window.shell.onWindowState === 'function') {
       window.shell.onWindowState((state) => {

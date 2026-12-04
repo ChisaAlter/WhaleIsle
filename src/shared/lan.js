@@ -243,6 +243,7 @@ module.exports = {
   LEGACY_DEFAULT_PUBLIC_APP_BASE_URL,
   DEFAULT_PUBLIC_APP_BASE_URL,
   DEFAULT_RELAY_USE_TLS,
+  listLanCandidates,
   listLanAddresses,
   preferredLanIp,
   isVirtualOrLinkLocalIpv4,
