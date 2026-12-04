@@ -190,6 +190,44 @@ data class CloudBillingSummary(
     val spaceId: String = "",
 )
 
+@Serializable
+data class CloudLinkedServer(
+    val id: String,
+    val name: String,
+    val serverOrigin: String,
+    val serverId: String? = null,
+    val oidcProviderId: String = "wisle",
+    val oidcClientId: String = "",
+    val redirectUri: String = "",
+    val allowAnyWisleUser: Boolean = false,
+    val createdAtMs: Long = 0L,
+    val updatedAtMs: Long = 0L,
+    val lastUsedAtMs: Long? = null,
+)
+
+@Serializable
+data class CloudLinkedServersList(
+    val enabled: Boolean = false,
+    val issuer: String? = null,
+    val servers: List<CloudLinkedServer> = emptyList(),
+)
+
+@Serializable
+data class CloudLinkedServerSecretResult(
+    val server: CloudLinkedServer,
+    val oidcClientSecret: String,
+    val oidcEnvSnippet: String,
+    val oidcIssuer: String? = null,
+)
+
+@Serializable
+data class CloudLinkedServersCachePayload(
+    val officialOrigin: String = "",
+    val officialUserId: String = "",
+    val updatedAtMs: Long = 0L,
+    val servers: List<CloudLinkedServer> = emptyList(),
+)
+
 class CloudGatewayAuthException(
     message: String,
     val code: String = "UNAUTHORIZED",
@@ -270,6 +308,42 @@ interface CloudGatewayApi {
         return CloudRefreshedTokens(accessToken = access, refreshToken = nextRefresh, expiresAtMs = null)
     }
     suspend fun logout(serverUrl: String, accessToken: String, refreshToken: String = "")
+
+    suspend fun fetchLinkedServers(
+        serverUrl: String,
+        accessToken: String,
+    ): CloudLinkedServersList
+
+    suspend fun createLinkedServer(
+        serverUrl: String,
+        accessToken: String,
+        name: String,
+        serverOrigin: String,
+        oidcProviderId: String = "wisle",
+        allowAnyWisleUser: Boolean = false,
+    ): CloudLinkedServerSecretResult
+
+    suspend fun updateLinkedServer(
+        serverUrl: String,
+        accessToken: String,
+        id: String,
+        name: String? = null,
+        serverOrigin: String? = null,
+        oidcProviderId: String? = null,
+        allowAnyWisleUser: Boolean? = null,
+    ): CloudLinkedServer
+
+    suspend fun rotateLinkedServerSecret(
+        serverUrl: String,
+        accessToken: String,
+        id: String,
+    ): CloudLinkedServerSecretResult
+
+    suspend fun deleteLinkedServer(
+        serverUrl: String,
+        accessToken: String,
+        id: String,
+    )
 }
 
 class OkHttpCloudGatewayApi(
@@ -303,6 +377,7 @@ class OkHttpCloudGatewayApi(
         when (method.uppercase()) {
             "POST" -> reqBuilder.post((body ?: obj()).toString().toRequestBody(jsonMedia))
             "PATCH" -> reqBuilder.patch((body ?: obj()).toString().toRequestBody(jsonMedia))
+            "DELETE" -> reqBuilder.delete()
             else -> reqBuilder.get()
         }
         val call = http.newCall(reqBuilder.build())
@@ -715,6 +790,196 @@ class OkHttpCloudGatewayApi(
             body = if (refreshToken.isNotBlank()) obj("refreshToken" to refreshToken) else obj(),
         )
     }
+
+    private fun parseLinkedServer(raw: JsonObject): CloudLinkedServer {
+        val decoded = jsonCodec.decodeFromJsonElement(CloudLinkedServer.serializer(), raw)
+        if (decoded.id.isBlank() || decoded.name.isBlank()) {
+            throw CloudApiException("服务器返回的联邦节点缺少必要标识", "INVALID_RESPONSE", 500, false)
+        }
+        val cleanOrigin = runCatching { CloudGatewayClient.validateLinkedServerOrigin(decoded.serverOrigin) }
+            .getOrElse { err ->
+                throw CloudApiException(err.message ?: "联邦节点地址格式无效", "INVALID_RESPONSE", 500, false)
+            }
+        return decoded.copy(
+            id = decoded.id.trim(),
+            name = decoded.name.trim(),
+            serverOrigin = cleanOrigin,
+            oidcProviderId = decoded.oidcProviderId.trim().ifBlank { "wisle" },
+        )
+    }
+
+    private fun parseLinkedSecretResult(data: JsonObject, fallbackIssuer: String): CloudLinkedServerSecretResult {
+        val serverObj = data["server"] as? JsonObject
+            ?: throw CloudApiException("服务器未返回联邦节点信息", "INVALID_RESPONSE", 500, false)
+        val server = parseLinkedServer(serverObj)
+        val secret = data.strictString("oidcClientSecret")?.trim().orEmpty()
+        val snippet = data.strictString("oidcEnvSnippet")?.trim().orEmpty()
+        if (secret.isBlank() || snippet.isBlank() || secret.contains('\u0000') || snippet.contains('\u0000')) {
+            throw CloudApiException("服务器未返回完整的 OIDC 密钥凭据", "INVALID_RESPONSE", 500, false)
+        }
+        val rawIssuer = data.strictString("oidcIssuer")?.trim().orEmpty()
+        val issuer = if (rawIssuer.isNotEmpty()) {
+            runCatching { CloudGatewayClient.validateLinkedServerOrigin(rawIssuer) }.getOrDefault(fallbackIssuer)
+        } else {
+            fallbackIssuer
+        }
+        return CloudLinkedServerSecretResult(
+            server = server,
+            oidcClientSecret = secret,
+            oidcEnvSnippet = snippet,
+            oidcIssuer = issuer,
+        )
+    }
+
+    override suspend fun fetchLinkedServers(
+        serverUrl: String,
+        accessToken: String,
+    ): CloudLinkedServersList {
+        val token = accessToken.trim()
+        if (token.isEmpty()) throw CloudApiException("缺少 Wisle 登录凭据", "UNAUTHORIZED", 401, false)
+        val data = try {
+            executeJson(serverUrl, "/api/v1/linked-servers", accessToken = token)
+        } catch (err: CloudApiException) {
+            if (err.status == 404) return CloudLinkedServersList(enabled = false)
+            throw err
+        }
+        val enabled = data["enabled"].flag()
+        val rawIssuer = data.strictString("oidcIssuer")?.trim().orEmpty()
+        val issuer = if (rawIssuer.isNotEmpty()) {
+            runCatching { CloudGatewayClient.validateLinkedServerOrigin(rawIssuer) }.getOrNull()
+        } else {
+            null
+        }
+        val servers = data.objects("servers").map(::parseLinkedServer)
+        return CloudLinkedServersList(enabled = enabled, issuer = issuer, servers = servers)
+    }
+
+    override suspend fun createLinkedServer(
+        serverUrl: String,
+        accessToken: String,
+        name: String,
+        serverOrigin: String,
+        oidcProviderId: String,
+        allowAnyWisleUser: Boolean,
+    ): CloudLinkedServerSecretResult {
+        val token = accessToken.trim()
+        if (token.isEmpty()) throw CloudApiException("缺少 Wisle 登录凭据", "UNAUTHORIZED", 401, false)
+        val cleanName = name.trim()
+        if (cleanName.isEmpty()) throw CloudApiException("请输入自建节点名称", "VALIDATION_ERROR", 400, false)
+        val cleanOrigin = try {
+            CloudGatewayClient.validateLinkedServerOrigin(serverOrigin)
+        } catch (err: IllegalArgumentException) {
+            throw CloudApiException(err.message ?: "服务器地址格式无效", "VALIDATION_ERROR", 400, false)
+        }
+        val cleanProvider = oidcProviderId.trim().ifBlank { "wisle" }
+        val data = executeJson(
+            serverUrl = serverUrl,
+            path = "/api/v1/linked-servers",
+            method = "POST",
+            accessToken = token,
+            body = obj(
+                "name" to cleanName,
+                "serverOrigin" to cleanOrigin,
+                "oidcProviderId" to cleanProvider,
+                "allowAnyWisleUser" to allowAnyWisleUser,
+            ),
+        )
+        return parseLinkedSecretResult(data, CloudGatewayClient.normalizeServerUrl(serverUrl))
+    }
+
+    override suspend fun updateLinkedServer(
+        serverUrl: String,
+        accessToken: String,
+        id: String,
+        name: String?,
+        serverOrigin: String?,
+        oidcProviderId: String?,
+        allowAnyWisleUser: Boolean?,
+    ): CloudLinkedServer {
+        val token = accessToken.trim()
+        if (token.isEmpty()) throw CloudApiException("缺少 Wisle 登录凭据", "UNAUTHORIZED", 401, false)
+        val cleanId = id.trim()
+        if (cleanId.isEmpty()) throw CloudApiException("缺少目标节点 ID", "VALIDATION_ERROR", 400, false)
+        val fields = linkedMapOf<String, JsonElement>()
+        if (name != null) {
+            val cleanName = name.trim()
+            if (cleanName.isEmpty()) throw CloudApiException("节点名称不能为空", "VALIDATION_ERROR", 400, false)
+            fields["name"] = jsonValue(cleanName)
+        }
+        if (serverOrigin != null) {
+            val cleanOrigin = try {
+                CloudGatewayClient.validateLinkedServerOrigin(serverOrigin)
+            } catch (err: IllegalArgumentException) {
+                throw CloudApiException(err.message ?: "服务器地址格式无效", "VALIDATION_ERROR", 400, false)
+            }
+            fields["serverOrigin"] = jsonValue(cleanOrigin)
+        }
+        if (oidcProviderId != null) {
+            fields["oidcProviderId"] = jsonValue(oidcProviderId.trim().ifBlank { "wisle" })
+        }
+        if (allowAnyWisleUser != null) {
+            fields["allowAnyWisleUser"] = jsonValue(allowAnyWisleUser)
+        }
+        if (fields.isEmpty()) throw CloudApiException("缺少要更新的节点字段", "VALIDATION_ERROR", 400, false)
+        val built = CloudGatewayClient.normalizeServerUrl(serverUrl).toHttpUrl().newBuilder()
+            .addPathSegments("api/v1/linked-servers")
+            .addPathSegment(cleanId)
+            .build()
+        val data = executeJson(
+            serverUrl = serverUrl,
+            path = built.encodedPath,
+            method = "PATCH",
+            accessToken = token,
+            body = JsonObject(fields),
+        )
+        val serverObj = (data["server"] as? JsonObject) ?: data
+        return parseLinkedServer(serverObj)
+    }
+
+    override suspend fun rotateLinkedServerSecret(
+        serverUrl: String,
+        accessToken: String,
+        id: String,
+    ): CloudLinkedServerSecretResult {
+        val token = accessToken.trim()
+        if (token.isEmpty()) throw CloudApiException("缺少 Wisle 登录凭据", "UNAUTHORIZED", 401, false)
+        val cleanId = id.trim()
+        if (cleanId.isEmpty()) throw CloudApiException("缺少目标节点 ID", "VALIDATION_ERROR", 400, false)
+        val built = CloudGatewayClient.normalizeServerUrl(serverUrl).toHttpUrl().newBuilder()
+            .addPathSegments("api/v1/linked-servers")
+            .addPathSegment(cleanId)
+            .addPathSegment("rotate-secret")
+            .build()
+        val data = executeJson(
+            serverUrl = serverUrl,
+            path = built.encodedPath,
+            method = "POST",
+            accessToken = token,
+            body = obj(),
+        )
+        return parseLinkedSecretResult(data, CloudGatewayClient.normalizeServerUrl(serverUrl))
+    }
+
+    override suspend fun deleteLinkedServer(
+        serverUrl: String,
+        accessToken: String,
+        id: String,
+    ) {
+        val token = accessToken.trim()
+        if (token.isEmpty()) throw CloudApiException("缺少 Wisle 登录凭据", "UNAUTHORIZED", 401, false)
+        val cleanId = id.trim()
+        if (cleanId.isEmpty()) throw CloudApiException("缺少目标节点 ID", "VALIDATION_ERROR", 400, false)
+        val built = CloudGatewayClient.normalizeServerUrl(serverUrl).toHttpUrl().newBuilder()
+            .addPathSegments("api/v1/linked-servers")
+            .addPathSegment(cleanId)
+            .build()
+        executeJson(
+            serverUrl = serverUrl,
+            path = built.encodedPath,
+            method = "DELETE",
+            accessToken = token,
+        )
+    }
 }
 
 /**
@@ -1087,6 +1352,22 @@ open class CloudGatewayClient(
                 throw CloudApiException("外部链接格式不安全或包含内嵌凭据", "UNSAFE_EXTERNAL_URL", 400, false)
             }
             return parsed.toString()
+        }
+
+        fun validateLinkedServerOrigin(rawOrigin: String): String {
+            val trimmed = rawOrigin.trim()
+            require(trimmed.isNotEmpty()) { "请输入联邦服务器地址" }
+            require(!trimmed.contains('?') && !trimmed.contains('#')) { "联邦服务器地址不可包含查询参数或锚点" }
+            val normalized = normalizeServerUrl(trimmed)
+            val parsed = normalized.toHttpUrl()
+            require(parsed.encodedPath.isEmpty() || parsed.encodedPath == "/") {
+                "联邦服务器地址必须是纯源地址，不可包含子路径"
+            }
+            val host = parsed.host.lowercase()
+            require(host !in setOf("0.0.0.0", "::", "[::]")) {
+                "联邦服务器地址不可使用未指定绑定地址"
+            }
+            return normalized
         }
     }
 }

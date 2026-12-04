@@ -305,6 +305,18 @@ button { cursor: pointer; }
   padding: 8px 10px; border-radius: 8px; border: 1px solid var(--dsw-alias-border-l2);
   background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary);
 }
+.cloud-linked-item, .cloud-linked-secret {
+  display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 10px;
+  border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-1);
+}
+.cloud-linked-snippet {
+  margin: 0; padding: 8px 10px; border-radius: 8px; overflow-x: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; line-height: 16px;
+  white-space: pre-wrap; word-break: break-all; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary);
+}
+.cloud-linked-check {
+  display: flex; align-items: center; gap: 8px; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary);
+}
 .permission-layout { justify-content: flex-end; }
 .permission-layout .connect-brand { flex-basis: 340px; }
 .permission-dock { text-align: left; }

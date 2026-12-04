@@ -6,6 +6,7 @@
 
 export const OFFICIAL_CLOUD_URL = 'https://cloud.wisle.ai';
 const CLOUD_SESSION_KEY = 'dsh-wisle-cloud-session';
+export const CLOUD_LINKED_SERVERS_KEY = 'dsh-wisle-linked-servers';
 
 /**
  * @typedef {{ id: string, username: string, email: string, displayName: string, authProvider: string }} CloudUserSummary
@@ -370,6 +371,9 @@ export function updateStoredCloudSpace(space, storage = globalThis.localStorage)
  */
 export function clearCloudSession(storage = globalThis.localStorage, { keepServer = false } = {}) {
   if (!storage) return null;
+  if (typeof storage.removeItem === 'function') {
+    storage.removeItem(CLOUD_LINKED_SERVERS_KEY);
+  }
   if (!keepServer) {
     if (typeof storage.removeItem === 'function') {
       storage.removeItem(CLOUD_SESSION_KEY);
