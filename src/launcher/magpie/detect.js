@@ -2,7 +2,23 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { readProcessStartTimeSync, sameProcessStartTime } = require('../../shared/process-tree');
 const { DEFAULT_GATEWAY_PORT } = require('./platform');
+
+const GATEWAY_PROBE_TIMEOUT_MS = 4000;
+const HTTP_PROBE_TIMEOUT_MS = 4000;
+const CONCURRENCY_PROBE_TIMEOUT_MS = 2500;
+
+/** @param {number} pid */
+function defaultIsPidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return /** @type {NodeJS.ErrnoException} */ (error).code === 'EPERM';
+  }
+}
 
 /**
  * @param {string} file
@@ -78,10 +94,11 @@ function readWebPageAccess(configDir) {
 function resolveGatewayCandidates(configDir, options = {}) {
   /** @type {Array<{ addr: string, gatewayFilePid: number | null }>} */
   const raw = [];
+  const checkAlive = typeof options.isPidAlive === 'function' ? options.isPidAlive : defaultIsPidAlive;
   const gw = readJsonSafe(path.join(configDir, 'gateway.json'));
   if (gw && typeof gw.addr === 'string' && gw.addr.trim()) {
     const pid = Number.isInteger(gw.pid) ? gw.pid : null;
-    const pidAlive = pid === null || typeof options.isPidAlive !== 'function' || options.isPidAlive(pid);
+    const pidAlive = pid === null || checkAlive(pid);
     if (pidAlive) {
       raw.push({ addr: gw.addr.trim(), gatewayFilePid: pid });
     }
@@ -159,13 +176,34 @@ function toLoopbackHostPort(addr) {
 /**
  * @param {string} url
  * @param {(url: string, init?: RequestInit) => Promise<Response>} fetchImpl
+ * @param {number} [timeoutMs]
  */
-async function defaultFetchJson(url, fetchImpl) {
-  const response = await fetchImpl(url, { signal: AbortSignal.timeout(2500) });
+async function defaultFetchJson(url, fetchImpl, timeoutMs = GATEWAY_PROBE_TIMEOUT_MS) {
+  const response = await fetchImpl(url, { signal: AbortSignal.timeout(timeoutMs) });
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}`);
   }
   return response.json();
+}
+
+/**
+ * Race a promise against a hard ceiling so hung custom `fetchJson` doubles cannot stall forever.
+ * @template T
+ * @param {Promise<T>} promise
+ * @param {number} timeoutMs
+ * @returns {Promise<T>}
+ */
+function withTimeoutLimit(promise, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`Probe timed out after ${timeoutMs}ms`));
+    }, timeoutMs);
+    timer.unref?.();
+    Promise.resolve(promise).then(
+      (value) => { clearTimeout(timer); resolve(value); },
+      (error) => { clearTimeout(timer); reject(error); },
+    );
+  });
 }
 
 /**
@@ -176,9 +214,12 @@ async function defaultFetchJson(url, fetchImpl) {
 async function probeGateway(addr, options = {}) {
   try {
     const target = toLoopbackHostPort(addr);
-    const data = options.fetchJson
-      ? await options.fetchJson(`http://${target}/`, { signal: AbortSignal.timeout(2500) })
-      : await defaultFetchJson(`http://${target}/`, options.fetchImpl || fetch);
+    const data = await withTimeoutLimit(
+      options.fetchJson
+        ? options.fetchJson(`http://${target}/`, { signal: AbortSignal.timeout(GATEWAY_PROBE_TIMEOUT_MS) })
+        : defaultFetchJson(`http://${target}/`, options.fetchImpl || fetch, GATEWAY_PROBE_TIMEOUT_MS),
+      GATEWAY_PROBE_TIMEOUT_MS,
+    );
     if (data?.name !== 'magpie') return null;
     return {
       addr: target,
@@ -199,17 +240,21 @@ function isFiniteNonNegativeNumber(value) {
 
 /**
  * Probe `GET http://<addr>/v1/magpie/concurrency` for active streams / waiting tool calls.
- * Fails closed (`null`) if the payload is an array or lacks finite non-negative counters.
+ * Bounded to 2.5s max; returns `null` when unreachable or invalid.
  * @param {string} addr
- * @param {{ fetchJson?: (url: string, init?: RequestInit) => Promise<any>, fetchImpl?: (url: string, init?: RequestInit) => Promise<Response> }} [options]
+ * @param {{ fetchJson?: (url: string, init?: RequestInit) => Promise<any>, fetchImpl?: (url: string, init?: RequestInit) => Promise<Response>, timeoutMs?: number }} [options]
  * @returns {Promise<{ requests: number, waiting: number, tools: number } | null>}
  */
 async function probeConcurrency(addr, options = {}) {
+  const timeoutMs = Math.min(options.timeoutMs ?? CONCURRENCY_PROBE_TIMEOUT_MS, CONCURRENCY_PROBE_TIMEOUT_MS);
   try {
     const target = toLoopbackHostPort(addr);
-    const data = options.fetchJson
-      ? await options.fetchJson(`http://${target}/v1/magpie/concurrency`, { signal: AbortSignal.timeout(2500) })
-      : await defaultFetchJson(`http://${target}/v1/magpie/concurrency`, options.fetchImpl || fetch);
+    const data = await withTimeoutLimit(
+      options.fetchJson
+        ? options.fetchJson(`http://${target}/v1/magpie/concurrency`, { signal: AbortSignal.timeout(timeoutMs) })
+        : defaultFetchJson(`http://${target}/v1/magpie/concurrency`, options.fetchImpl || fetch, timeoutMs),
+      timeoutMs,
+    );
     if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
     const { requests, waiting, tools } = data;
     if (!isFiniteNonNegativeNumber(requests) || !isFiniteNonNegativeNumber(waiting) || !isFiniteNonNegativeNumber(tools)) {
@@ -231,7 +276,7 @@ async function probeConcurrency(addr, options = {}) {
 async function probeHttpReachable(url, options = {}) {
   const doFetch = options.fetchImpl || fetch;
   try {
-    const response = await doFetch(url, { signal: AbortSignal.timeout(2000) });
+    const response = await doFetch(url, { signal: AbortSignal.timeout(HTTP_PROBE_TIMEOUT_MS) });
     let pathname = '';
     try {
       pathname = new URL(url).pathname;
@@ -252,14 +297,33 @@ async function probeHttpReachable(url, options = {}) {
 }
 
 /**
+ * Verify a recorded local process (`managedState` or `companionState`) PID and optional startTime.
+ * @param {any} record
+ * @param {{ isPidAlive?: (pid: number) => boolean, readProcessStartTime?: (pid: number) => string }} [options]
+ */
+function isLiveProcessRecord(record, options = {}) {
+  if (!record || !Number.isInteger(record.pid) || record.pid <= 0 || !record.webUrl) return false;
+  const checkAlive = typeof options.isPidAlive === 'function' ? options.isPidAlive : defaultIsPidAlive;
+  if (!checkAlive(record.pid)) return false;
+  if (record.startTime) {
+    const readStart = typeof options.readProcessStartTime === 'function'
+      ? options.readProcessStartTime
+      : readProcessStartTimeSync;
+    const currentStart = readStart(record.pid);
+    if (currentStart && !sameProcessStartTime(currentStart, record.startTime)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
  * Validate a recorded local process (`managedState` or `companionState`) against OS liveness and `/boot.js`.
  * @param {any} record
- * @param {{ isPidAlive?: (pid: number) => boolean, probeReachable?: (url: string) => Promise<boolean> }} options
+ * @param {{ isPidAlive?: (pid: number) => boolean, readProcessStartTime?: (pid: number) => string, probeReachable?: (url: string) => Promise<boolean> }} options
  */
 async function verifyWebProcessRecord(record, options) {
-  if (!record || !Number.isInteger(record.pid) || !record.webUrl) return null;
-  const alive = options.isPidAlive ? options.isPidAlive(record.pid) : true;
-  if (!alive) return null;
+  if (!isLiveProcessRecord(record, options)) return null;
   let parsed;
   try {
     parsed = new URL(record.webUrl);
@@ -304,6 +368,26 @@ async function classifyExternalGateway(configDir, gateway, liveCompanion, probeR
 }
 
 /**
+ * Probe candidates sequentially and return the first non-draining live Magpie gateway.
+ * @param {Array<{ addr: string }>} candidates
+ * @param {any} options
+ */
+async function probeFirstActiveGateway(candidates, options) {
+  for (const candidate of candidates) {
+    const probed = await probeGateway(candidate.addr, {
+      fetchJson: options.fetchJson,
+      fetchImpl: options.fetchImpl,
+    });
+    if (!probed || probed.draining) continue;
+    if (probed.pid && typeof options.isPidAlive === 'function' && !options.isPidAlive(probed.pid)) {
+      continue;
+    }
+    return probed;
+  }
+  return null;
+}
+
+/**
  * Detect which of the four ownership modes currently applies:
  * 1. `external`: another Magpie gateway is running AND its web UI is already reachable.
  * 2. `external-ui-companion`: another Magpie gateway is running without web UI; launcher may run a UI-only companion.
@@ -317,55 +401,50 @@ async function classifyExternalGateway(configDir, gateway, liveCompanion, probeR
  *   fetchJson?: (url: string, init?: RequestInit) => Promise<any>,
  *   fetchImpl?: (url: string, init?: RequestInit) => Promise<Response>,
  *   isPidAlive?: (pid: number) => boolean,
+ *   readProcessStartTime?: (pid: number) => string,
  *   probeReachable?: (url: string) => Promise<boolean>,
  * }} options
  */
 async function detectMagpieState(options) {
   const { configDir, managedState, companionState, installed } = options;
   const sharedConfig = hasSharedUserConfig(configDir);
+  const ownership = sharedConfig && !installed?.managedOnly ? 'managed-shared-config' : 'managed';
   const probeReachable = options.probeReachable
     || ((url) => probeHttpReachable(url, { fetchImpl: options.fetchImpl }));
 
+  const managedAlive = isLiveProcessRecord(managedState, options);
   const liveManaged = await verifyWebProcessRecord(managedState, {
     isPidAlive: options.isPidAlive,
+    readProcessStartTime: options.readProcessStartTime,
     probeReachable,
   });
   const liveCompanion = await verifyWebProcessRecord(companionState, {
     isPidAlive: options.isPidAlive,
+    readProcessStartTime: options.readProcessStartTime,
     probeReachable,
   });
 
   const candidates = resolveGatewayCandidates(configDir, { isPidAlive: options.isPidAlive });
-  let gateway = null;
-  for (const candidate of candidates) {
-    const probed = await probeGateway(candidate.addr, {
-      fetchJson: options.fetchJson,
-      fetchImpl: options.fetchImpl,
-    });
-    if (probed && !probed.draining) {
-      gateway = probed;
-      break;
-    }
-  }
-
+  const gateway = await probeFirstActiveGateway(candidates, options);
   if (gateway) {
-    const ownedByManaged = Boolean(liveManaged && gateway.pid && gateway.pid === liveManaged.pid);
+    // Never flip a live managed process to `external` just because `/boot.js` was slow or mismatched.
+    const ownedByManaged = Boolean(managedAlive && managedState && gateway.pid && gateway.pid === managedState.pid);
     if (!ownedByManaged) {
       return classifyExternalGateway(configDir, gateway, liveCompanion, probeReachable);
     }
     return {
-      ownership: sharedConfig && !installed?.managedOnly ? 'managed-shared-config' : 'managed',
+      ownership,
       running: true,
       sharedConfig,
       gateway,
-      webUrl: liveManaged.webUrl,
-      managedPid: liveManaged.pid,
+      webUrl: (liveManaged || managedState).webUrl,
+      managedPid: managedState.pid,
       companionPid: null,
     };
   }
 
   return {
-    ownership: sharedConfig && !installed?.managedOnly ? 'managed-shared-config' : 'managed',
+    ownership,
     running: false,
     sharedConfig,
     gateway: null,
@@ -376,7 +455,6 @@ async function detectMagpieState(options) {
 }
 
 module.exports = {
-  EPHEMERAL_RUNTIME_ENTRIES,
   hasSharedUserConfig,
   toLoopbackHostPort,
   resolveGatewayCandidate,

@@ -30,6 +30,7 @@ const bootOnly = process.env.DSHD_FEEDBACK_BOOT_ONLY === '1';
 const importCalls = [], importCancelCalls = [];
 const handlers = {
   'shell:get-config': () => ({ themeTokens: { scheme: 'light' } }),
+  'shell:get-render-mode': () => false,
   'shell:window-state': () => ({ maximized: false }),
   'shell:launcher-status': () => { if (statusReadFails) throw new Error('fixture status read failed'); return desktopStatus; },
   'shell:disable-suspects-and-start': (_event, names) => { recoveryCalls++; recoveryNames = names; return new Promise(resolve => { recoveryResolve = resolve; }); },
@@ -171,13 +172,26 @@ app.whenReady().then(async () => {
       while (!checkResolve) await delay(10);
       await delay(20);
       checkResolve(payload);
-      await waitFor(payload?.status === 'available' ? "document.getElementById('home-update').checkVisibility()"
+      await waitFor(payload?.status === 'available'
+        ? "document.getElementById('btn-check-update-versions').getAttribute('aria-busy') !== 'true' && document.getElementById('home-update-text').textContent.includes('0.3.4')"
         : payload?.status === 'none' ? "(document.getElementById('btn-check-update-versions').querySelector('.shell-button-label')?.textContent ?? document.getElementById('btn-check-update-versions').textContent) === '暂无更新'"
           : "[...document.querySelectorAll('[data-update-fail]')].some(node => !node.hidden && node.checkVisibility() && node.textContent)");
-      result.outcomes.push({ status: payload?.status || 'invalid', ...await read() });
+      let tabIsolation = null;
+      if (payload?.status === 'available') {
+        const hiddenOnVersions = await js("!document.getElementById('home-update').checkVisibility()");
+        await js("document.querySelector('[data-tab=import]').click()");
+        await delay(20);
+        const hiddenOnImport = await js("!document.getElementById('home-update').checkVisibility()");
+        await js("document.querySelector('[data-tab=home]').click()");
+        await waitFor("document.getElementById('home-update').checkVisibility()");
+        tabIsolation = { hiddenOnVersions, hiddenOnImport };
+      }
+      result.outcomes.push({ status: payload?.status || 'invalid', ...await read(), ...(tabIsolation || {}) });
       if (payload?.status === 'error') await capture('update-check-failed');
       await clearNotices();
     }
+    await js("document.querySelector('[data-tab=home]').click()");
+    await waitFor("document.getElementById('home-update').checkVisibility()");
     // Parallel results remain interactive without replacing a destructive confirmation.
     await js("document.getElementById('home-update').querySelector('.shell-feedback-close').click(); window.confirmAnswer = null; void window.appConfirm({title:'确认删除',body:'fixture',danger:true}).then(value => {window.confirmAnswer=value}); void window.shellFeedback.notice({title:'后台结果',body:'fixture',tone:'error',actions:[{label:'重试',onClick:()=>{window.retryCalls=(window.retryCalls||0)+1}}]})");
     // Wait for the confirmation and its initial focus before pressing keys.

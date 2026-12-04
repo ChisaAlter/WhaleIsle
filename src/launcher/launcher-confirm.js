@@ -10,6 +10,47 @@
 const CONFIRM_EVENT = 'shell:app-confirm';
 const RESPONSE_CHANNEL = 'shell:app-confirm:response';
 
+/** @param {any} win */
+function confirmTarget(win) {
+  const contents = win && !win.isDestroyed?.() ? win.webContents : null;
+  const blocked = !contents
+    || contents.isDestroyed?.()
+    || (typeof contents.isCrashed === 'function' && contents.isCrashed())
+    || (typeof win.isMinimized === 'function' && win.isMinimized())
+    || (typeof win.isVisible === 'function' && !win.isVisible());
+  return blocked ? null : contents;
+}
+
+/** @param {any} win @param {any} contents @param {() => void} onCancel */
+function watchConfirmTarget(win, contents, onCancel) {
+  const onNavigate = (/** @type {any} */ event, /** @type {any} */ _url, /** @type {any} */ inPlace, /** @type {any} */ isMainFrame) => {
+    const mainFrame = event?.isMainFrame ?? isMainFrame;
+    const sameDoc = event?.isSameDocument ?? event?.isInPlace ?? inPlace;
+    if (mainFrame !== false && sameDoc !== true) {
+      onCancel();
+    }
+  };
+  const hasWinEvents = typeof win.once === 'function' && typeof win.removeListener === 'function';
+  contents.once('destroyed', onCancel);
+  contents.once('render-process-gone', onCancel);
+  contents.on('did-start-navigation', onNavigate);
+  if (hasWinEvents) {
+    win.once('closed', onCancel);
+    win.once('hide', onCancel);
+    win.once('minimize', onCancel);
+  }
+  return () => {
+    contents.removeListener('destroyed', onCancel);
+    contents.removeListener('render-process-gone', onCancel);
+    contents.removeListener('did-start-navigation', onNavigate);
+    if (hasWinEvents) {
+      win.removeListener('closed', onCancel);
+      win.removeListener('hide', onCancel);
+      win.removeListener('minimize', onCancel);
+    }
+  };
+}
+
 /** @param {{ getWindow?: () => any }} [deps] */
 function createLauncherConfirm({ getWindow } = {}) {
   let seq = 0;
@@ -47,18 +88,14 @@ function createLauncherConfirm({ getWindow } = {}) {
   function ask(options = {}) {
     const run = () => new Promise((resolve) => {
       const win = typeof getWindow === 'function' ? getWindow() : null;
-      const contents = win && !win.isDestroyed() ? win.webContents : null;
-      if (!contents || contents.isDestroyed()) {
+      const contents = confirmTarget(win);
+      if (!contents) {
         resolve(null);
         return;
       }
       const id = `lc${++seq}`;
-      const onGone = () => settle(id, null);
-      pending.set(id, {
-        resolve,
-        cleanup: () => contents.removeListener('destroyed', onGone),
-      });
-      contents.once('destroyed', onGone);
+      const cleanup = watchConfirmTarget(win, contents, () => settle(id, null));
+      pending.set(id, { resolve, cleanup });
       try {
         contents.send(CONFIRM_EVENT, {
           id,

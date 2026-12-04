@@ -5,26 +5,41 @@ const fs = require('node:fs');
 const net = require('node:net');
 const path = require('node:path');
 const { atomicWriteFileSync, renameWithRetrySync, safeRemoveSync } = require('../../shared/fs-safe');
-const { spawnTreeOptions } = require('../../shared/process-tree');
+const { readProcessStartTimeSync, sameProcessStartTime, spawnTreeOptions } = require('../../shared/process-tree');
 const {
   DEFAULT_WEB_PORT,
+  MAGPIE_ID,
   MAX_BINARY_BYTES,
   assertNoPortableMarkers,
   setBinaryReadOnly,
   setDirWritable,
 } = require('./platform');
-const { probeGateway, resolveGatewayCandidate } = require('./detect');
+const { compareVersions } = require('../components/registry');
+const { probeGateway, probeHttpReachable, resolveGatewayCandidate } = require('./detect');
 const { ensureDshWebProfileExists } = require('./dsh-sync');
 
 const LOG_MAX_BYTES = 1024 * 1024;
 const delay = (/** @type {number} */ ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const MAGPIE_OWNED_CONFIG_FILES = new Set([
+  'gateway.json', 'web-page.json', 'gateway.key', 'state.json', 'component.log',
+  'settings.json', 'providers.json', 'logins.json', 'plugin-auth.json', 'plugins.json',
+  'plugins.yml', 'migrations.json', 'usage.jsonl', 'agents.json', 'sync.json',
+  'redact.key', 'qoder.json', 'stepfun-auth.json', 'kiro-auth-token.json',
+  'usage-computer.json', 'applied.json', 'stash.json', 'aside-account.json', 'cursor-local.env',
+]);
+const MAGPIE_OWNED_CONFIG_DIRS = new Set([
+  'cache', 'plugins', 'claude-accounts', 'grok', 'devin', 'kiro', 'grok-homes', 'logs', 'data',
+]);
 
 /** @param {string} file */
 function readJsonSafe(file) {
   try {
     return JSON.parse(fs.readFileSync(file, 'utf8'));
   } catch (error) {
-    if (/** @type {NodeJS.ErrnoException} */ (error).code === 'ENOENT') return null;
+    if (/** @type {NodeJS.ErrnoException} */ (error).code === 'ENOENT' || error instanceof SyntaxError) {
+      return null;
+    }
     throw error;
   }
 }
@@ -76,14 +91,7 @@ function logTail(logFile, from) {
  * @param {(url: string, init?: RequestInit) => Promise<Response>} fetchImpl
  */
 async function waitHttpReady(url, fetchImpl) {
-  try {
-    const response = await fetchImpl(url, { signal: AbortSignal.timeout(1500) });
-    return (response.status >= 200 && response.status < 400)
-      || response.status === 401
-      || response.status === 403;
-  } catch {
-    return false;
-  }
+  return probeHttpReachable(url, { fetchImpl });
 }
 
 /** @param {string} file */
@@ -154,8 +162,9 @@ async function waitForMagpieReady(child, ctx) {
       const httpReady = await waitHttpReady(bootUrl, fetchImpl);
       assertAlive();
       if (httpReady) {
+        const startTime = typeof child.pid === 'number' ? readProcessStartTimeSync(child.pid) : '';
         if (!expectGateway) {
-          const record = { pid: child.pid, version, webPort, webKey, webUrl };
+          const record = { pid: child.pid, version, webPort, webKey, webUrl, ...(startTime ? { startTime } : {}) };
           writeJsonSafe(companionStateFile, record);
           return record;
         }
@@ -166,7 +175,15 @@ async function waitForMagpieReady(child, ctx) {
           if (gw.pid && child.pid && gw.pid !== child.pid) {
             throw new Error(`Magpie 网关端口已被其他进程（PID ${gw.pid}）占用`);
           }
-          const record = { pid: child.pid, version, webPort, webKey, webUrl, gatewayAddr: gw.addr };
+          const record = {
+            pid: child.pid,
+            version,
+            webPort,
+            webKey,
+            webUrl,
+            gatewayAddr: gw.addr,
+            ...(startTime ? { startTime } : {}),
+          };
           writeJsonSafe(managedStateFile, record);
           return record;
         }
@@ -195,7 +212,7 @@ async function spawnMagpieWeb(ctx) {
   const bin = path.join(versionDir, assetName);
   assertNoPortableMarkers(versionDir);
   if (!fs.existsSync(bin)) throw new Error(`Magpie 程序不存在（${version}），请重新安装`);
-  ensureDshWebProfileExists(dshHome);
+  await ensureDshWebProfileExists(dshHome);
 
   const webPort = await ctx.selectPort(DEFAULT_WEB_PORT);
   const webKey = randomBytes(16).toString('hex');
@@ -221,12 +238,15 @@ async function spawnMagpieWeb(ctx) {
     fs.closeSync(logFd);
   }
   if (expectGateway) child.unref?.();
+  ctx.trackChild?.(child);
 
   try {
     return await waitForMagpieReady(child, { ...ctx, logStart, webPort, webKey, webUrl });
   } catch (error) {
     if (child.pid && alive(child.pid)) kill(child.pid, { force: true });
     throw error;
+  } finally {
+    ctx.untrackChild?.(child);
   }
 }
 
@@ -365,9 +385,232 @@ function pruneVersions(root, keep) {
   }
 }
 
+/** @param {string} prefsFile */
+function readPrefsSafe(prefsFile) {
+  const data = readJsonSafe(prefsFile);
+  return { enabled: data?.enabled !== false };
+}
+
+/** @param {string} prefsFile @param {boolean} enabled */
+function writePrefsSafe(prefsFile, enabled) {
+  writeJsonSafe(prefsFile, { enabled: Boolean(enabled), updatedAt: new Date().toISOString() });
+}
+
+/** @param {any} owner @param {(pid: number) => boolean} alive */
+function isLockOwnerAlive(owner, alive) {
+  if (!owner?.pid || !alive(owner.pid)) return false;
+  if (owner.startTime) {
+    const currentStartTime = readProcessStartTimeSync(owner.pid);
+    if (currentStartTime && !sameProcessStartTime(currentStartTime, owner.startTime)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Acquire `<root>/operation.lock`, throwing an error with `code = 'EEXIST'` only for lock contention.
+ * @param {string} root
+ * @param {(pid: number) => boolean} alive
+ */
+function acquireOperationLockSync(root, alive) {
+  const lock = path.join(root, 'operation.lock');
+  fs.mkdirSync(root, { recursive: true });
+  if (fs.existsSync(lock)) {
+    const owner = readJsonSafe(lock);
+    let stat = null;
+    try { stat = fs.statSync(lock); } catch { /* removed concurrently */ }
+    if (stat) {
+      if (isLockOwnerAlive(owner, alive)) {
+        throw Object.assign(new Error('lock held by live process'), { code: 'EEXIST', isLockAcquireError: true });
+      }
+      if (!owner?.pid && Date.now() - stat.mtimeMs < 10_000) {
+        throw Object.assign(new Error('lock being initialized'), { code: 'EEXIST', isLockAcquireError: true });
+      }
+      const staleLock = path.join(root, `lock.stale.${process.pid}.${randomBytes(4).toString('hex')}`);
+      try {
+        fs.renameSync(lock, staleLock);
+        safeRemoveSync(staleLock);
+      } catch (renameErr) {
+        if (/** @type {NodeJS.ErrnoException} */ (renameErr)?.code !== 'ENOENT') {
+          throw Object.assign(new Error('stale lock contested'), { code: 'EEXIST', isLockAcquireError: true });
+        }
+      }
+    }
+  }
+  try {
+    fs.writeFileSync(lock, JSON.stringify({
+      pid: process.pid,
+      startTime: readProcessStartTimeSync(process.pid),
+      createdAt: new Date().toISOString(),
+    }), { flag: 'wx' });
+  } catch (error) {
+    const err = /** @type {NodeJS.ErrnoException & { isLockAcquireError?: boolean }} */ (error);
+    if (err.code === 'EEXIST') err.isLockAcquireError = true;
+    throw err;
+  }
+  return lock;
+}
+
+/**
+ * Remove known Magpie config/auth/usage/runtime files from a managed `configDir` while preserving
+ * any unrecognized user-owned files (rmdir only succeeds once empty).
+ * @param {string} configDir
+ */
+function cleanupManagedConfigDir(configDir) {
+  if (!configDir || !fs.existsSync(configDir)) return;
+  let entries = [];
+  try {
+    entries = fs.readdirSync(configDir);
+  } catch {
+    return;
+  }
+  for (const name of entries) {
+    const full = path.join(configDir, name);
+    if (MAGPIE_OWNED_CONFIG_DIRS.has(name)) {
+      removeDirWithRetry(full);
+    } else if (MAGPIE_OWNED_CONFIG_FILES.has(name) || name.endsWith('.lock') || name.endsWith('.tmp')) {
+      safeRemoveSync(full);
+    }
+  }
+  try {
+    fs.rmdirSync(configDir);
+  } catch {
+    // Non-empty (unrecognized user files remain) or already absent.
+  }
+}
+
+/** @returns {string} */
+function resolveDownloadRoute() {
+  try {
+    const source = require('../release-source');
+    const saved = require('../../main/config').loadConfig().downloadRoute;
+    return source.normalizeRoute(saved) || source.defaultRoute();
+  } catch {
+    return 'github';
+  }
+}
+
+/** @param {any} opts */
+function buildCapabilities({ rec, detected, supported, isExternal, enabled = true, updateAvailable = false }) {
+  const hasRec = Boolean(rec);
+  const running = Boolean(detected.running);
+  if (isExternal) {
+    const integrationEnabled = enabled !== false;
+    return {
+      canInstall: false,
+      canStart: !integrationEnabled,
+      canStop: integrationEnabled,
+      canOpen: integrationEnabled,
+      canUpdate: supported && Boolean(detected.gateway?.version),
+      canRollback: false,
+      canUninstall: false,
+      canDeleteData: false,
+    };
+  }
+  return {
+    canInstall: !hasRec && supported,
+    canStart: hasRec && !running,
+    canStop: hasRec && running,
+    canOpen: hasRec,
+    canUpdate: hasRec && updateAvailable,
+    canRollback: Boolean(rec?.previous),
+    canUninstall: hasRec,
+    canDeleteData: hasRec && (!detected.sharedConfig || Boolean(rec?.managedOnly)),
+  };
+}
+
+/**
+ * @param {NodeJS.Platform} platform
+ * @param {string} arch
+ */
+function buildUnsupportedRow(platform, arch) {
+  return {
+    id: MAGPIE_ID,
+    name: 'Magpie',
+    description: '复用或托管官方 Magpie 网关，统一管理多供应商、订阅账号、路由与 DSH 接入。',
+    version: '', installedVersion: '', latest: '', previousVersion: '',
+    state: 'unsupported', ownership: 'managed', source: 'official', kind: 'service',
+    enabled: false,
+    pid: null, url: '', updateAvailable: false, configurable: false,
+    message: `Magpie 暂不支持当前平台（${platform}-${arch}）。`,
+    actionLabels: { start: '开启', stop: '关闭' },
+    capabilities: buildCapabilities({ detected: {}, supported: false }),
+  };
+}
+
+/** @param {any} rec @param {any} detected @param {any} rel @param {boolean} isExternal */
+function resolveRowVersions(rec, detected, rel, isExternal) {
+  const gwVer = detected.gateway ? detected.gateway.version : '';
+  const recVer = rec ? rec.version : '';
+  const currentVersion = (isExternal ? gwVer : '') || recVer || '';
+  const latestVersion = rel ? (rel.version || '') : '';
+  const updateAvailable = Boolean(currentVersion && latestVersion && compareVersions(latestVersion, currentVersion) > 0);
+  return { currentVersion, latestVersion, updateAvailable };
+}
+
+/** @param {boolean} isExternal @param {boolean} integrationEnabled @param {any} detected @param {boolean} hasRec */
+function resolveRowState(isExternal, integrationEnabled, detected, hasRec) {
+  if (isExternal) return integrationEnabled ? 'running' : 'stopped';
+  if (detected.running) return 'running';
+  return hasRec ? 'stopped' : 'available';
+}
+
+/** @param {any} ctx @param {boolean} isExternal @param {boolean} integrationEnabled */
+function resolveRowPresentation(ctx, isExternal, integrationEnabled) {
+  const { rec, detected, catalogError, lastNotice, legacyHint } = ctx;
+  const hasRec = Boolean(rec);
+  const state = resolveRowState(isExternal, integrationEnabled, detected, hasRec);
+  const url = isExternal && !integrationEnabled ? '' : (detected.webUrl || '');
+  const message = (isExternal ? '' : catalogError) || lastNotice || legacyHint || '';
+  return {
+    state,
+    enabled: (hasRec || isExternal) ? integrationEnabled : false,
+    previousVersion: isExternal || !hasRec ? '' : (rec.previous || ''),
+    pid: detected.gateway?.pid ?? detected.managedPid ?? null,
+    companionPid: detected.companionPid ?? null,
+    url,
+    message,
+    actionLabels: isExternal ? { start: '开启接入', stop: '停用接入' } : { start: '开启', stop: '关闭' },
+  };
+}
+
+/** @param {any} ctx */
+function buildComponentRow(ctx) {
+  const { rec, detected, rel, platform, arch, supported, enabled = true } = ctx;
+  const isExternal = detected.ownership === 'external' || detected.ownership === 'external-ui-companion';
+  if (!rec && !isExternal && !supported) return buildUnsupportedRow(platform, arch);
+
+  const integrationEnabled = enabled !== false;
+  const { currentVersion, latestVersion, updateAvailable } = resolveRowVersions(rec, detected, rel, isExternal);
+  const capabilities = buildCapabilities({ rec, detected, supported, isExternal, enabled: integrationEnabled, updateAvailable });
+  const presentation = resolveRowPresentation(ctx, isExternal, integrationEnabled);
+  return {
+    id: MAGPIE_ID,
+    name: 'Magpie',
+    description: '复用或托管官方 Magpie 网关，统一管理多供应商、订阅账号、路由与 DSH 接入。',
+    version: currentVersion || latestVersion || '0.0.0',
+    installedVersion: currentVersion,
+    latest: latestVersion,
+    ownership: detected.ownership,
+    source: 'official',
+    kind: 'service',
+    updateAvailable,
+    configurable: capabilities.canOpen,
+    capabilities,
+    ...presentation,
+  };
+}
+
 module.exports = {
   readJsonSafe,
   writeJsonSafe,
+  readPrefsSafe,
+  writePrefsSafe,
+  acquireOperationLockSync,
+  cleanupManagedConfigDir,
+  resolveDownloadRoute,
+  buildComponentRow,
   pickWebPort,
   removeDirWithRetry,
   spawnMagpieWeb,

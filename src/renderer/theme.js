@@ -58,17 +58,71 @@ function applyTheme(theme) {
   document.body?.style.setProperty('background', theme.bg || '');
 }
 
+/**
+ * @param {string | null | undefined} raw
+ * @returns {boolean | null}
+ */
+function parseDarkHint(raw) {
+  if (raw === '1' || raw === 'true' || raw === 'dark') {
+    return true;
+  }
+  if (raw === '0' || raw === 'false' || raw === 'light') {
+    return false;
+  }
+  return null;
+}
+
+function resolveInitialThemeHint() {
+  try {
+    if (typeof location !== 'undefined' && typeof URLSearchParams === 'function' && location.search) {
+      const params = new URLSearchParams(location.search);
+      const queryHint = parseDarkHint(params.get('dark') ?? params.get('scheme') ?? params.get('theme'));
+      if (queryHint !== null) {
+        return queryHint;
+      }
+    }
+  } catch {
+    // Ignore invalid search strings in synthetic or sandboxed environments.
+  }
+  const root = typeof document !== 'undefined' ? document.documentElement : null;
+  const dataset = root?.dataset;
+  if (dataset) {
+    const dataHint = parseDarkHint(dataset.dark ?? dataset.themeScheme ?? dataset.scheme);
+    if (dataHint !== null) {
+      return dataHint;
+    }
+  }
+  if (root?.hasAttribute?.('data-ds-dark-theme')) {
+    return true;
+  }
+  return null;
+}
+
+function applyInitialThemeHint() {
+  const dark = resolveInitialThemeHint();
+  if (dark === null) {
+    return;
+  }
+  applyTheme({ scheme: dark ? 'dark' : 'light' });
+}
+
 function watchTheme() {
+  // Sync body attribute in case the initial hint ran in <head> before <body> existed.
+  if (document.documentElement?.hasAttribute?.('data-ds-dark-theme')) {
+    applyDarkAttribute(true);
+  }
   const api = window.shell;
   if (api && typeof api.onTheme === 'function') {
     api.onTheme(applyTheme);
   }
   if (api && typeof api.getConfig === 'function') {
     Promise.resolve(api.getConfig())
-      .then((config) => applyTheme(config.themeTokens))
+      .then((config) => applyTheme(config?.themeTokens))
       .catch((error) => { console.warn('[src/renderer/theme.js] background operation failed', error); });
   }
 }
+
+applyInitialThemeHint();
 
 window.applyShellTheme = applyTheme;
 window.watchShellTheme = watchTheme;

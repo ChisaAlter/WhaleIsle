@@ -35,6 +35,8 @@
   --dsw-alias-bg-base: rgb(255, 255, 255);
   --dsw-alias-bg-layer-1: rgb(255, 255, 255);
   --dsw-alias-bg-layer-2: rgb(255, 255, 255);
+  --dsw-alias-bg-layer-3: rgb(255, 255, 255);
+  --dsw-alias-settings-card-fill: var(--dsw-alias-bg-layer-2);
   --dsw-alias-bg-panel-solid: rgb(255, 255, 255);
   --dsw-alias-bg-mask-1: rgba(0, 0, 0, 0.24);
   --dsw-alias-bg-module-platform: rgb(245, 246, 247);
@@ -112,6 +114,8 @@ body[data-ds-dark-theme] {
   --dsw-alias-bg-base: rgb(21, 21, 23);
   --dsw-alias-bg-layer-1: rgb(35, 35, 36);
   --dsw-alias-bg-layer-2: rgb(44, 44, 46);
+  --dsw-alias-bg-layer-3: rgb(53, 54, 56);
+  --dsw-alias-settings-card-fill: var(--dsw-alias-bg-layer-2);
   --dsw-alias-bg-panel-solid: rgb(44, 44, 46);
   --dsw-alias-bg-mask-1: rgba(0, 0, 0, 0.5);
   --dsw-alias-bg-module-platform: rgb(53, 54, 56);
@@ -169,6 +173,7 @@ body[data-ds-dark-theme] {
 
 /* Shared scrollbar skin mirroring vendor ui-theme scrollbar.css. */
 body {
+  --dsw-alias-settings-card-fill: var(--dsw-alias-bg-layer-2);
   --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l1);
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l1);
   --dsh-scrollbar-thumb-border: 0px;

@@ -1705,3 +1705,41 @@ test('cancellation during runYieldedPrepBatch drains in-flight project and whale
   assert.equal(startError?.code, 'HARNESS_OPERATION_CANCELLED');
   await f.controller.shutdown();
 });
+
+test('stopDesktop breaks reverse deadlock by calling dsh.stop and remote.stopDaemon immediately with bounded drain', async () => {
+  const order = [];
+  let releaseStall;
+  const f = fixture({
+    ensureDesktopMarket: () => new Promise((resolve) => {
+      releaseStall = resolve;
+    }),
+  });
+  f.dsh.stop = async () => {
+    order.push('dsh.stop');
+    f.dsh.setState('idle');
+  };
+  f.controller.remote = {
+    sync: async () => {},
+    stopDaemon: async () => { order.push('remote.stopDaemon'); },
+  };
+  try {
+    const started = f.controller.start();
+    const startRejected = assert.rejects(started, { code: 'HARNESS_OPERATION_CANCELLED' });
+    await settle();
+    assert.ok(f.controller.operation, 'start operation is stalled in flight');
+
+    const t0 = Date.now();
+    const stopPromise = f.controller.stopDesktop();
+    // Both daemon stops fire on the immediate turn before the stalled operation finishes.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.deepEqual(order, ['dsh.stop', 'remote.stopDaemon']);
+    releaseStall();
+    await Promise.all([stopPromise, startRejected]);
+    assert.ok(Date.now() - t0 < 2000);
+    assert.equal(f.controller.operation, null);
+    assert.equal(f.controller.restartOperation, null);
+  } finally {
+    releaseStall?.();
+    await f.controller.shutdown();
+  }
+});

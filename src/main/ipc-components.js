@@ -11,6 +11,8 @@ let serviceDeps = null;
 let quitHooked = false;
 let bridgeListed = false;
 let bridgeService = null;
+/** @type {Promise<any> | null} */
+let catalogRefreshInFlight = null;
 
 function ensureService() {
   if (!service) {
@@ -26,6 +28,7 @@ function _configureForTest(deps) {
   quitHooked = false;
   bridgeListed = false;
   bridgeService = null;
+  catalogRefreshInFlight = null;
 }
 
 function register({ handle, send, onQuitCommit }) {
@@ -36,12 +39,51 @@ function register({ handle, send, onQuitCommit }) {
   const progress = (/** @type {any} */ event, /** @type {any} */ id) => (/** @type {any} */ payload) => send(event, 'shell:components-progress', { id, ...payload });
   const isBridge = (/** @type {any} */ id) => Boolean(bridge && id === bridgeId);
 
-  handle('shell:components-list', async (_event, options) => {
+  const notifyBridgeRefresh = (/** @type {any} */ event) => {
+    try {
+      if (!event?.sender?.isDestroyed?.()) {
+        send(event, 'shell:components-progress', { id: bridgeId, phase: 'done', percent: 100 });
+      }
+    } catch {
+      // Launcher window may already be closed when background work finishes.
+    }
+  };
+
+  const triggerBackgroundCatalogRefresh = (/** @type {any} */ event) => {
+    if (catalogRefreshInFlight || typeof bridge?.refreshCatalog !== 'function') {
+      return catalogRefreshInFlight;
+    }
+    const before = typeof bridge.row === 'function' ? JSON.stringify(bridge.row()) : '';
+    catalogRefreshInFlight = Promise.resolve()
+      .then(() => bridge.refreshCatalog())
+      .then((updatedRow) => {
+        if (updatedRow && JSON.stringify(updatedRow) !== before) {
+          notifyBridgeRefresh(event);
+        }
+        return updatedRow;
+      })
+      .catch(() => {
+        // Background catalog failure is exposed via bridge.row().message on next refresh/poll.
+      })
+      .finally(() => {
+        catalogRefreshInFlight = null;
+      });
+    return catalogRefreshInFlight;
+  };
+
+  handle('shell:components-list', async (/** @type {any} */ event, options) => {
     const list = svc.list();
     if (!bridge) return list;
-    if (!bridgeListed || options?.refresh === true) {
+    if (options?.refresh === true) {
+      if (catalogRefreshInFlight) {
+        await catalogRefreshInFlight;
+      }
       await bridge.refreshCatalog();
       bridgeListed = true;
+    } else if (!bridgeListed) {
+      await bridge.reconcile?.();
+      bridgeListed = true;
+      void triggerBackgroundCatalogRefresh(event);
     } else {
       await bridge.reconcile?.();
     }
@@ -90,14 +132,25 @@ function register({ handle, send, onQuitCommit }) {
   handle('shell:components-uninstall-info', (_event, id) => (isBridge(id) ? bridge.uninstallInfo() : {}));
   handle('shell:components-open', async (event, id) => {
     if (!isBridge(id)) return { ok: false, error: 'unknown-component' };
-    const result = await bridge.start(progress(event, id));
+    const result = await bridge.start(progress(event, id), { open: true });
     if (!result.ok) return result;
     const row = typeof bridge.row === 'function' ? bridge.row() : null;
     require('./magpie-window').openMagpieWindow({
       url: result.url,
       ownership: result.ownership || row?.ownership,
       version: result.version || row?.installedVersion,
-      onClose: typeof bridge.stopCompanion === 'function' ? () => { void bridge.stopCompanion(); } : null,
+      onClose: () => {
+        const cleanup = typeof bridge.stopCompanion === 'function'
+          ? Promise.resolve(bridge.stopCompanion())
+          : Promise.resolve();
+        void cleanup
+          .catch(() => {
+            // Best-effort companion stop when Magpie window closes.
+          })
+          .finally(() => {
+            notifyBridgeRefresh(event);
+          });
+      },
     });
     return { ok: true };
   });
@@ -109,24 +162,26 @@ function register({ handle, send, onQuitCommit }) {
   // quit, so a plain listener would shut services down on a cancelled quit.
   if (!quitHooked) {
     quitHooked = true;
+    const stopBridge = () => (typeof bridge?.shutdown === 'function' ? bridge.shutdown() : bridge?.stopCompanion?.());
     const shutdownAll = () => {
       svc.shutdown();
-      return bridge?.stopCompanion?.();
+      return stopBridge();
     };
     if (typeof onQuitCommit === 'function') {
       onQuitCommit(shutdownAll);
     } else {
       try {
         const { app } = require('electron');
-        let companionStopped = false;
+        let bridgeStopped = false;
         app.on('before-quit', (/** @type {Electron.Event} */ event) => {
           svc.shutdown();
-          if (companionStopped || typeof bridge?.stopCompanion !== 'function') return;
-          companionStopped = true;
+          const hasBridgeStop = typeof bridge?.shutdown === 'function' || typeof bridge?.stopCompanion === 'function';
+          if (bridgeStopped || !hasBridgeStop) return;
+          bridgeStopped = true;
           event.preventDefault();
-          Promise.resolve(bridge.stopCompanion())
+          Promise.resolve(stopBridge())
             .catch((error) => {
-              console.warn('[src/main/ipc-components.js] stopCompanion failed during before-quit', error);
+              console.warn('[src/main/ipc-components.js] bridge shutdown failed during before-quit', error);
             })
             .finally(() => { app.quit(); });
         });

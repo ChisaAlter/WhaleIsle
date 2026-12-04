@@ -183,5 +183,20 @@ test('detectMagpieState falls back across gateway candidates, requires matching 
     });
     assert.equal(draining.running, false);
     assert.equal(draining.gateway, null);
+
+    // 4. Live managed instance matching gateway.pid stays managed even if /boot.js probe fails or mismatches content-type
+    const slowBootManaged = await detectMagpieState({
+      configDir,
+      managedState: { pid: 4321, webUrl: 'http://127.0.0.1:3431/?k=mkey', port: 3431, key: 'mkey' },
+      isPidAlive: (pid) => pid === 4321,
+      fetchJson: async (url) => {
+        if (url === 'http://127.0.0.1:3425/') return { name: 'magpie', version: '0.1.4800', pid: 4321 };
+        throw new Error('ECONNREFUSED');
+      },
+      probeReachable: async () => false,
+    });
+    assert.equal(slowBootManaged.ownership, 'managed-shared-config');
+    assert.equal(slowBootManaged.running, true);
+    assert.equal(slowBootManaged.managedPid, 4321);
   });
 });

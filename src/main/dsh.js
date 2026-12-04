@@ -23,7 +23,7 @@ const { applyPreparedPluginOverlays, createPackageDirFinder } = require('./deskt
 const { attachLineStream } = require('./dsh-output-buffer');
 const {
   resolveKillArgs, pidFileShellContext, trackManagedShell,
-  managedShellStopContext, windowsProcessStartTime, isSafeWindowsShell,
+  managedShellStopContext, windowsProcessImageName, windowsProcessStartTime, isSafeWindowsShell,
 } = require('./dsh-win-process');
 
 const PORT_SCAN_RANGE = 50;
@@ -233,6 +233,7 @@ function isSelfPid(pid) {
 async function isSafeToKill(pid, runOrContext = execFile, maybeContext = {}) {
   if (!pid || isSelfPid(pid)) return false;
   const { run, context } = resolveKillArgs(runOrContext, maybeContext, execFile);
+  if (/** @type {any} */ (context)?.directChild === true) return true;
   const name = (await processImageName(pid, run)).toLowerCase();
   if (!name || name.includes('electron')) return false;
   if (/^(node|dsh)(\.exe)?$/.test(name)) return true;
@@ -349,12 +350,10 @@ function processAlive(pid) {
 }
 
 async function processImageName(pid, run = execFile) {
+  if (process.platform === 'win32') {
+    return windowsProcessImageName(pid, run, execFile, execTimed);
+  }
   try {
-    if (process.platform === 'win32') {
-      const out = (await execTimed('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], 2000, run)).trim();
-      const match = out.match(/^"([^"]+)"/);
-      return match ? match[1] : '';
-    }
     return (await execTimed('ps', ['-p', String(pid), '-o', 'comm='], 2000, run)).trim();
   } catch {
     return '';
@@ -674,6 +673,25 @@ function cancelledError(message = '启动已取消') {
   return error;
 }
 
+/** @param {Promise<unknown>} promise @param {AbortSignal} signal @param {() => boolean} isCurrent @param {() => Error} makeCancelled */
+async function awaitWithAbort(promise, signal, isCurrent, makeCancelled) {
+  if (!isCurrent() || signal.aborted) throw makeCancelled();
+  /** @type {(() => void) | null} */
+  let onAbort = null;
+  try {
+    await Promise.race([
+      promise,
+      new Promise((_, reject) => {
+        onAbort = () => reject(makeCancelled());
+        signal.addEventListener('abort', onAbort, { once: true });
+      }),
+    ]);
+  } finally {
+    if (onAbort) signal.removeEventListener('abort', onAbort);
+  }
+  if (!isCurrent()) throw makeCancelled();
+}
+
 function defaultReadPin() {
   const roots = [path.join(__dirname, '..', '..')];
   try {
@@ -703,58 +721,36 @@ function failureRecord(phase, message, code, signal) {
   };
 }
 
+/** @param {DshManager} manager @param {Record<string, any>} options */
+function resolveDshDeps(manager, options) {
+  const defaults = {
+    loadConfig, ensurePackagedHarness, spawnHarness, probeHarnessReady, sleep,
+    readPidFile, writePidFile, clearPidFile, killTree, processAlive, processStartTime,
+    sourceHarnessStatus, resolveDshBin, resolveNpx, resolveNodeBin,
+    missingDesktopForkPackages, readPin: defaultReadPin,
+    isReachable: (/** @type {string} */ url, /** @type {any} */ guard) => manager.isReachable(url, guard),
+    buildLaunch: manager._defaultBuildLaunch,
+    ensureGhosttyAssetsInHarness: (/** @type {string} */ root) => require('../shared/ghostty-assets').ensureGhosttyAssetsInHarness(root),
+  };
+  /** @type {Record<string, any>} */
+  const resolved = {};
+  for (const [key, fallback] of Object.entries(defaults)) resolved[key] = options[key] || fallback;
+  return resolved;
+}
+
 class DshManager extends EventEmitter {
   /**
-   * @param {object} [options] 窄依赖注入；不传任何选项时全部使用生产默认实现。
-   *   可注入：loadConfig、ensurePackagedHarness、spawnHarness、isReachable、
-   *   probeHarnessReady、
-   *   sleep、readPidFile、writePidFile、clearPidFile、killTree、processStartTime、
-   *   buildLaunch（测试需要绕过 electron 依赖时按需注入）、ensureGhosttyAssetsInHarness。
+   * @param {Record<string, any>} [options] 窄依赖注入；不传任何选项时全部使用生产默认实现。
    */
   constructor(options = {}) {
     super();
-    this.child = null;
-    this.state = 'idle';
-    this.logs = [];
-    this.startLogIndex = null;
-    this.error = '';
-    this.failure = null;
-    this.baseUrl = '';
-    this.sessionCookie = '';
-    this.webReady = false;
-    this.attached = false;
-    this.host = '127.0.0.1';
-    this.port = 3080;
-    this.generation = 0;
-    this.inFlight = null;
-    this._stopPromise = null;
-    this._shellPids = new Map();
-    this._ensureMagpieRuntime = (/** @type {any} */ (options)).ensureMagpieRuntime;
+    this.child = null; this.state = 'idle'; this.logs = []; this.startLogIndex = null;
+    this.error = ''; this.failure = null; this.baseUrl = ''; this.sessionCookie = '';
+    this.webReady = false; this.attached = false; this.host = '127.0.0.1'; this.port = 3080;
+    this.generation = 0; this.inFlight = null; this._stopPromise = null; this._shellPids = new Map();
+    this._ensureMagpieRuntime = options.ensureMagpieRuntime;
     this._defaultBuildLaunch = (/** @type {any} */ config) => this.buildLaunch(config);
-    this._deps = {
-      loadConfig: options.loadConfig || loadConfig,
-      ensurePackagedHarness: options.ensurePackagedHarness || ensurePackagedHarness,
-      spawnHarness: options.spawnHarness || spawnHarness,
-      isReachable: options.isReachable || ((url, guard) => this.isReachable(url, guard)),
-      probeHarnessReady: options.probeHarnessReady || probeHarnessReady,
-      sleep: options.sleep || sleep,
-      readPidFile: options.readPidFile || readPidFile,
-      writePidFile: options.writePidFile || writePidFile,
-      clearPidFile: options.clearPidFile || clearPidFile,
-      killTree: options.killTree || killTree,
-      processStartTime: options.processStartTime || processStartTime,
-      buildLaunch: options.buildLaunch || this._defaultBuildLaunch,
-      sourceHarnessStatus: options.sourceHarnessStatus || sourceHarnessStatus,
-      resolveDshBin: options.resolveDshBin || resolveDshBin,
-      resolveNpx: options.resolveNpx || resolveNpx,
-      resolveNodeBin: options.resolveNodeBin || resolveNodeBin,
-      missingDesktopForkPackages: options.missingDesktopForkPackages || missingDesktopForkPackages,
-      readPin: options.readPin || defaultReadPin,
-      ensureGhosttyAssetsInHarness: options.ensureGhosttyAssetsInHarness || ((root) => {
-        const { ensureGhosttyAssetsInHarness } = require('../shared/ghostty-assets');
-        return ensureGhosttyAssetsInHarness(root);
-      }),
-    };
+    this._deps = resolveDshDeps(this, options);
   }
 
   snapshot() {
@@ -1004,7 +1000,7 @@ class DshManager extends EventEmitter {
       const leftoverChild = this.child;
       const leftover = leftoverChild.pid;
       this.log(`清理残留 dsh 进程（pid ${leftover}）`);
-      await this._stopOwnedProcess(leftover);
+      await this._stopOwnedProcess(leftover, { directChild: true });
       if (this.child === leftoverChild) this.child = null;
       this._clearPidFile();
       await this._sleep(300);
@@ -1021,39 +1017,7 @@ class DshManager extends EventEmitter {
       throw new Error(`工作区不存在：${config.workspace || '(空)'}`);
     }
 
-    // An installed channel must work when the desktop is started directly,
-    // without requiring the launcher or component settings window to be open.
-    // A component failure is reported without preventing other channels.
-    // Start Magpie concurrently with packaged harness preparation.
-    const magpieReady = (async () => {
-      try {
-        await (this._ensureMagpieRuntime || ensureMagpieRuntime)();
-      } catch (error) {
-        if (isCurrent()) this.log(`Magpie 不可用：${error.message}`, 'app');
-      }
-    })();
-
-    const preparationAbort = new AbortController();
-    this.preparationAbort = preparationAbort;
-    let preparedHarnessRoot;
-    try {
-      preparedHarnessRoot = await this._ensurePackagedHarness((/** @type {string} */ line) => { if (isCurrent()) this.log(line); }, { signal: preparationAbort.signal });
-      if (!isCurrent()) {
-        throw cancelledError();
-      }
-    } catch (error) {
-      if (!isCurrent()) {
-        throw cancelledError();
-      }
-      if (error?.code === 'DSH_CANCELLED') {
-        throw error;
-      }
-      throw new Error(`准备运行时失败：${error.message}`);
-    } finally {
-      if (this.preparationAbort === preparationAbort) this.preparationAbort = null;
-    }
-    await magpieReady;
-    if (!isCurrent()) throw cancelledError();
+    const preparedHarnessRoot = await this._prepareStartRuntime(isCurrent);
 
     options = await applyPreparedPluginOverlays(options, { harnessRoot: preparedHarnessRoot, isCurrent, cancelledError });
     const launchPrepStart = Date.now();
@@ -1156,7 +1120,7 @@ class DshManager extends EventEmitter {
         });
       }
       if (pid) {
-        await this._stopOwnedProcess(pid);
+        await this._stopOwnedProcess(pid, child && pid === child.pid ? { directChild: true } : undefined);
       }
       if (this.child === child) this.child = null;
       this._clearPidFile();
@@ -1270,32 +1234,60 @@ class DshManager extends EventEmitter {
     if (processAlive(pid)) this.log(`跳过停止残留 pid ${pid}：进程启动时间无法确认一致`);
     return null;
   }
+  /** @param {() => boolean} isCurrent */
+  async _prepareStartRuntime(isCurrent) {
+    const magpieReady = (async () => {
+      try { await (this._ensureMagpieRuntime || ensureMagpieRuntime)(); }
+      catch (error) { if (isCurrent()) this.log(`Magpie 不可用：${error.message}`, 'app'); }
+    })();
+    if (!isCurrent()) throw cancelledError();
+    const preparationAbort = new AbortController();
+    this.preparationAbort = preparationAbort;
+    try {
+      const root = await this._ensurePackagedHarness((/** @type {string} */ line) => { if (isCurrent()) this.log(line); }, { signal: preparationAbort.signal });
+      await awaitWithAbort(magpieReady, preparationAbort.signal, isCurrent, cancelledError);
+      return root;
+    } catch (error) {
+      if (!isCurrent() || error?.code === 'DSH_CANCELLED') throw isCurrent() ? error : cancelledError();
+      throw new Error(`准备运行时失败：${error.message}`);
+    } finally {
+      if (this.preparationAbort === preparationAbort) this.preparationAbort = null;
+    }
+  }
+
   async _doStop() {
     this.attached = false;
     const child = this.child;
-    const target = child?.pid ? { pid: child.pid, context: undefined } : await this._resolvePidFileTarget();
+    const target = child?.pid ? { pid: child.pid, context: { directChild: true } } : await this._resolvePidFileTarget();
     try {
       if (target) {
         this.setState('stopping', { error: '' });
         this.log(`停止 dsh（pid ${target.pid}）`);
         let stopContext = /** @type {any} */ (target.context);
         if (child && process.platform !== 'win32') {
-          const safeBeforeTerm = await isSafeToKill(target.pid);
+          const safeBeforeTerm = await isSafeToKill(target.pid, undefined, stopContext);
           const exited = new Promise((r) => { child.once?.('exit', r); });
           try { child.kill('SIGTERM'); } catch { /* Tree cleanup below owns the stop result. */ }
           await Promise.race([exited, this._sleep(800)]);
-          if (safeBeforeTerm && !stopContext) stopContext = { preverifiedGroup: true };
+          if (safeBeforeTerm) stopContext = { ...(stopContext || {}), preverifiedGroup: true };
         }
         await this._stopOwnedProcess(target.pid, stopContext);
       }
     } catch (error) {
       const message = error?.message || String(error);
       this.log(message, 'error');
-      this.setState('stopping', { error: message });
+      if (target && !this._processAlive(target.pid)) return this._finishIdleStop(child);
+      this.setState('error', { error: message, failure: failureRecord('stop', message, null, null) });
       throw error;
     }
+    this._finishIdleStop(child);
+  }
+  _finishIdleStop(/** @type {any} */ child) {
     if (this.child === child) this.child = null;
     this._clearPidFile();
+    this.baseUrl = '';
+    this.webReady = false;
+    this.sessionCookie = '';
     if (this.state !== 'idle') this.setState('idle', { error: '', failure: null });
   }
   async restart() { await this.stop(); await this._sleep(50); return this.start(); }
@@ -1307,12 +1299,16 @@ class DshManager extends EventEmitter {
   _sleep(ms) { return this._deps.sleep(ms); }
   _readPidFile() { return this._deps.readPidFile(); }
   _writePidFile(pid, port, startTime, shell) { return this._deps.writePidFile(pid, port, startTime, shell); }
+  /** @param {number} pid */
+  _processAlive(pid) { return this._deps.processAlive(pid); }
   _processStartTime(pid) { return this._deps.processStartTime(pid); }
   _clearPidFile() { return this._deps.clearPidFile(); }
   _killTree(pid, context) { return this._deps.killTree(pid, context); }
   async _stopOwnedProcess(pid, contextOverride) {
-    const stopped = await this._killTree(pid, contextOverride || managedShellStopContext(this._shellPids, pid));
-    if (stopped === false && processAlive(pid)) {
+    const baseContext = managedShellStopContext(this._shellPids, pid);
+    const context = contextOverride ? { ...(baseContext || {}), ...contextOverride } : baseContext;
+    const stopped = await this._killTree(pid, context);
+    if (stopped === false && this._processAlive(pid)) {
       const error = new Error(`无法安全停止 dsh 进程（pid ${pid}），进程身份未通过检查`);
       error.code = 'DSH_STOP_FAILED';
       throw error;
@@ -1336,6 +1332,8 @@ class DshManager extends EventEmitter {
 }
 
 module.exports = {
+  isSafeToKill,
+  processImageName,
   killTree,
   DshManager,
   parsePidFile,

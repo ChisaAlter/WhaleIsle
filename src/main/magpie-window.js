@@ -18,6 +18,23 @@ let activeMeta = {};
 let activeOnClose = null;
 
 /**
+ * Normalize Magpie target URL ignoring `?theme=` so theme toggles preserve the mounted view.
+ * @param {string} rawUrl
+ * @returns {string}
+ */
+function canonicalMagpieAuthUrl(rawUrl) {
+  if (!rawUrl) return '';
+  try {
+    const parsed = new URL(rawUrl);
+    parsed.searchParams.delete('theme');
+    parsed.searchParams.sort();
+    return parsed.href;
+  } catch {
+    return String(rawUrl);
+  }
+}
+
+/**
  * Append initial `theme=dark|light` to loopback Magpie Web URL without losing `?k=...`.
  * @param {string} rawUrl
  * @param {{ scheme?: string } | null | undefined} theme
@@ -35,9 +52,9 @@ function buildMagpieTargetUrl(rawUrl, theme) {
 }
 
 /**
- * Keep the embedded WebContentsView inside the 1px outer shell hairline and
- * 20px transparent corner radius when windowed on Windows/Linux, expanding to
- * full edge-to-edge bounds when maximized, fullscreen, or on macOS.
+ * Keep the embedded WebContentsView inside the 1px outer shell hairline below the topbar.
+ * Never apply uniform border-radius here because Electron rounds the view's top corners
+ * at `y=38` right under the topbar; the outer transparent frame clips the shell corners.
  * @param {Electron.BrowserWindow} win
  * @param {Electron.WebContentsView} view
  * @param {any} nativeMotion
@@ -58,11 +75,11 @@ function applyViewBounds(win, view, nativeMotion) {
     width: Math.max(0, w - 2),
     height: Math.max(0, h - TOPBAR_HEIGHT - 1),
   });
-  view.setBorderRadius?.(19);
+  view.setBorderRadius?.(0);
 }
 
 /**
- * Reuse existing Magpie shell window and reload its view if origin changed.
+ * Reuse existing Magpie shell window and reload its view only if origin/token changed.
  * @param {any} state
  * @param {any} deps
  */
@@ -72,14 +89,15 @@ function reuseActiveWindow(state, deps) {
   if (!state.activeWindow.webContents.isDestroyed()) {
     state.activeWindow.webContents.send('magpie:shell-meta', state.activeMeta);
   }
-  if (state.activeTargetUrl !== deps.targetUrl && state.activeView) {
+  const authChanged = canonicalMagpieAuthUrl(state.activeTargetUrl) !== canonicalMagpieAuthUrl(deps.targetUrl);
+  state.activeTargetUrl = deps.targetUrl;
+  if (authChanged && state.activeView) {
     try {
       state.activeWindow.contentView.removeChildView(state.activeView);
       state.activeView.webContents.close?.();
     } catch {
       // Ignore teardown errors when replacing the embedded view.
     }
-    state.activeTargetUrl = deps.targetUrl;
     state.activeView = deps.remount();
   }
   if (deps.activate !== false) {
@@ -197,7 +215,11 @@ function openMagpieWindow(options) {
   const chrome = require('./chrome');
   const nativeMotion = require('./native-window-motion');
 
-  const theme = options.theme || chrome.currentTheme?.() || { scheme: 'light' };
+  const existingOpen = Boolean(activeWindow && !activeWindow.isDestroyed());
+  const theme = options.theme
+    || (existingOpen ? activeMeta?.theme : null)
+    || chrome.currentTheme?.()
+    || { scheme: 'light' };
   const targetUrl = buildMagpieTargetUrl(options.url, theme);
   const origin = new URL(targetUrl).origin;
   const meta = {
@@ -206,7 +228,7 @@ function openMagpieWindow(options) {
     theme,
   };
 
-  if (activeWindow && !activeWindow.isDestroyed()) {
+  if (existingOpen && activeWindow) {
     const updated = reuseActiveWindow(
       { activeWindow, activeView, activeTargetUrl, activeMeta, activeOnClose },
       {
@@ -290,7 +312,11 @@ function openMagpieWindow(options) {
       activeOnClose = null;
     }
     try {
-      onClose?.();
+      if (typeof onClose === 'function') {
+        Promise.resolve(onClose()).catch(() => {
+          // Closing callback rejections must not surface after window disposal.
+        });
+      }
     } catch {
       // Closing callback errors must not surface after window disposal.
     }

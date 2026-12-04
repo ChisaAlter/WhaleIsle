@@ -4,12 +4,6 @@
 
 html {
   --caption-h: 38px;
-  /* Match the Magpie Web canvas under the native view and around its clipped corners. */
-  --magpie-web-canvas: #f4f4f6;
-}
-
-html[data-ds-dark-theme] {
-  --magpie-web-canvas: #1a1a1e;
 }
 
 html, body {
@@ -25,7 +19,7 @@ body {
   position: relative;
   border-radius: 20px;
   corner-shape: round;
-  background: var(--magpie-web-canvas);
+  background: var(--dsw-alias-bg-base);
 }
 
 body::after {
@@ -55,7 +49,7 @@ html[data-window-maximized] body::after {
   gap: 12px;
   height: var(--caption-h);
   padding-inline: 18px 8px;
-  background: var(--dsw-specific-sidebar-fill);
+  background: var(--dsw-alias-bg-panel-solid);
   border-bottom: var(--dsh-window-hairline, 1px) solid var(--dsw-alias-border-l2);
   -webkit-app-region: drag;
   user-select: none;

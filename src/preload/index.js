@@ -357,6 +357,7 @@ function launcherApi(renderer) {
     onPluginProgress: subscribe(renderer, 'shell:plugin-progress'),
     onDesktopFailed: subscribe(renderer, 'shell:desktop-failed'),
     onDesktopReady: subscribe(renderer, 'shell:desktop-ready'),
+    onDesktopStopped: subscribe(renderer, 'shell:desktop-stopped'),
     onShowTab: subscribe(renderer, 'shell:show-tab'),
     onLauncherHint: subscribe(renderer, 'shell:launcher-hint'),
     onAppConfirm: subscribe(renderer, 'shell:app-confirm'),
@@ -647,7 +648,7 @@ if (isMainFrame && typeof document !== 'undefined' && role !== null && ['boot', 
     // Minimal rendering CSS is loaded via external static stylesheets (render-policy.css / ui-theme minimal.css)
     // so pages enforcing `style-src 'self'` never hit inline <style> CSP violations.
     // Harness receives the authoritative profile mode in its boot theme payload.
-    if (role !== 'harness') applyRendering((await ipcRenderer.invoke('shell:get-render-mode')) === true);
+    if (role !== 'harness') applyRendering((await ipcRenderer.invoke('shell:get-render-mode').catch(() => false)) === true);
   };
   ipcRenderer.on('shell:render-mode', (_event, value) => applyRendering(value === true));
   ipcRenderer.on('shell:render-resume', () => document.dispatchEvent(new Event('dsh:render-resume')));

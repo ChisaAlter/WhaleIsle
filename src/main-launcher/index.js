@@ -227,8 +227,30 @@ function launcherVisible() {
   return Boolean(win && !win.isDestroyed() && win.isVisible());
 }
 
+const boundLauncherWindows = new WeakSet();
+
+/**
+ * Attach close-to-tray and show listeners once per created launcher BrowserWindow.
+ * @param {import('electron').BrowserWindow | null | undefined} win
+ */
+function attachLauncherWindowListeners(win) {
+  if (!win || win.isDestroyed() || boundLauncherWindows.has(win)) {
+    return;
+  }
+  boundLauncherWindows.add(win);
+  bindLauncherClose(win);
+  // A visible launcher is the only surface allowed to consume a parked
+  // late update check.
+  win.on('show', () => {
+    void drainParkedUpdateCheck.drain({ generation: win });
+  });
+}
+
 async function openLauncher() {
+  const prepared = await prepareLauncher();
+  attachLauncherWindowListeners(prepared);
   const win = await showLauncher();
+  attachLauncherWindowListeners(win);
   void drainParkedUpdateCheck.drain({ generation: win });
   return win;
 }
@@ -305,12 +327,7 @@ if (!gotLock) {
     } catch (error) {
       trace(`tray create failed: ${error instanceof Error && error.stack ? error.stack : String(error)}`);
     }
-    bindLauncherClose(win);
-    // A visible launcher is the only surface allowed to consume a parked
-    // late update check.
-    win.on('show', () => {
-      void drainParkedUpdateCheck.drain({ generation: win });
-    });
+    attachLauncherWindowListeners(win);
 
     try {
       const installed = runtimeInstall.installedInfo({ fresh: true });

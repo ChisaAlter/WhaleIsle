@@ -20,73 +20,43 @@
     homeList: /** @type {HTMLElement | null} */ (null),
     refreshing: /** @type {Promise<void> | null} */ (null),
     queuedRefresh: /** @type {any} */ (null),
-    // A failed action stays on its component row until the next action.
+    // A failed action stays on its component row until the next action or explicit refresh.
     failures: new Map(),
     dismissBound: false,
+    hasLoadedList: false,
   };
 
-  function badge(text, variant) {
-    return h('span', { class: `badge${variant ? ` ${variant}` : ''}` }, text);
-  }
-
-  const STATE_LABELS = {
-    available: '可安装',
-    installed: '已安装',
-    stopped: '已停止',
-    running: '运行中',
-    error: '异常',
-    unsupported: '暂不支持',
-  };
-
-  const STATE_VARIANTS = {
-    running: 'green',
-    error: 'warn',
-  };
-
-  const KIND_LABELS = {
-    service: ['服务', 'amber'],
-    tool: ['工具', ''],
-  };
-
+  const badge = (text, variant) => h('span', { class: `badge${variant ? ` ${variant}` : ''}` }, text);
+  const STATE_LABELS = { available: '可安装', installed: '已安装', stopped: '已停止', running: '运行中', error: '异常', unsupported: '暂不支持' };
+  const STATE_VARIANTS = /** @type {Record<string, string>} */ ({ running: 'green', error: 'red', unsupported: 'warn', stopped: 'neutral', available: 'neutral', installed: 'neutral' });
+  const OWNERSHIP_LABELS = /** @type {Record<string, string>} */ ({ external: '复用本机', 'external-ui-companion': '伴生界面', 'managed-shared-config': '托管 · 共享配置', managed: '托管' });
+  const KIND_LABELS = { service: ['服务', 'amber'], tool: ['工具', ''] };
   /** @type {Record<string, string>} */
   const PHASE_LABELS = {
-    check: '正在检查更新',
-    download: '正在下载组件',
-    copy: '正在拷贝组件文件',
-    verify: '正在校验组件',
-    switch: '正在切换版本',
-    spawn: '正在启动进程',
-    wait: '正在等待组件就绪',
-    stop: '正在停止进程',
-    remove: '正在移除组件',
-    retry: '进程退出，准备重启',
-    done: '完成',
-    error: '失败',
+    check: '正在检查更新', download: '正在下载组件', copy: '正在拷贝组件文件', verify: '正在校验组件',
+    switch: '正在切换版本', spawn: '正在启动进程', wait: '正在等待组件就绪', stop: '正在停止进程',
+    remove: '正在移除组件', retry: '进程退出，准备重启', done: '完成', error: '失败',
   };
-
+  const isExternalOwnership = (/** @type {any} */ row) => row?.ownership === 'external' || row?.ownership === 'external-ui-companion';
+  const stateLabel = (/** @type {any} */ row) => (row?.state === 'stopped' && (isExternalOwnership(row) || row?.enabled === false) ? '已停用' : (STATE_LABELS[row?.state] || row?.state || '未知'));
+  const ownershipBadge = (/** @type {any} */ row) => (OWNERSHIP_LABELS[row?.ownership] ? h('span', { class: 'comp-ownership' }, OWNERSHIP_LABELS[row.ownership]) : null);
   function stateBadge(row) {
-    const label = STATE_LABELS[row.state] || row.state || '未知';
-    if (row.message) {
-      return h('button', {
-        type: 'button',
-        class: `badge comp-state-details${STATE_VARIANTS[row.state] ? ` ${STATE_VARIANTS[row.state]}` : ''}`,
-        dataset: { compInfo: row.id },
-        'aria-label': `${row.name || row.id}${label}，查看状态详情`,
-        title: '查看状态详情',
-      }, label);
-    }
-    return badge(label, STATE_VARIANTS[row.state] || '');
+    const label = stateLabel(row);
+    const variant = STATE_VARIANTS[row.state] || '';
+    if (!row.message) return badge(label, variant);
+    return h('button', {
+      type: 'button',
+      class: `badge comp-state-details${variant ? ` ${variant}` : ''}`,
+      dataset: { compInfo: row.id },
+      'aria-label': `${row.name || row.id}${label}，查看状态详情`,
+      title: '查看状态详情',
+    }, label);
   }
-
-  function kindBadge(row) {
+  const kindBadge = (row) => {
     const kind = KIND_LABELS[row.kind] || (row.kind ? [row.kind, ''] : null);
     return kind ? badge(kind[0], kind[1]) : null;
-  }
-
-  function iconGlyph(row) {
-    const name = String(row.name || row.id || '?').trim();
-    return (name[0] || '?').toUpperCase();
-  }
+  };
+  const iconGlyph = (row) => (String(row.name || row.id || '?').trim()[0] || '?').toUpperCase();
 
   function rowMeta(row) {
     const bits = [];
@@ -109,7 +79,8 @@
   }
 
   function failureLine(row) {
-    const failure = state.failures.get(row.id);
+    const failure = state.failures.get(row.id)
+      || (row.state === 'error' && row.message ? row.message : '');
     return failure
       ? h('p', { class: 'comp-failure', dataset: { compFailure: '' }, role: 'status' }, `操作未完成：${failure}`)
       : null;
@@ -133,11 +104,55 @@
     };
   }
 
+  /** @param {any} row @param {'list' | 'home'} surface */
+  function startButtonLabel(row, surface) {
+    if (row?.actionLabels?.start) return row.actionLabels.start;
+    if (row?.state === 'error') return '重试启动';
+    return surface === 'home' ? '开启' : '启动';
+  }
+
+  /** @param {any} row @param {'list' | 'home'} surface */
+  function stopButtonLabel(row, surface) {
+    if (row?.actionLabels?.stop) return row.actionLabels.stop;
+    return surface === 'home' ? '关闭' : '停止';
+  }
+
+  /** @param {any} row @param {any[]} items */
+  function buildManagePopover(row, items) {
+    const menuId = `comp-manage-menu-${String(row.id).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+    const btnId = `${menuId}-btn`;
+    return h('div', { class: 'comp-manage-wrap', dataset: { compManage: row.id } },
+      h('button', {
+        type: 'button',
+        id: btnId,
+        class: 'ghost small comp-manage-trigger',
+        dataset: { compManageBtn: row.id },
+        'aria-haspopup': 'menu',
+        'aria-expanded': 'false',
+        'aria-controls': menuId,
+        'aria-label': `管理${row.name || row.id}`,
+      },
+      '管理',
+      h('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' },
+        h('path', { d: 'm4 6 4 4 4-4', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.3' }))),
+      h('div', { id: menuId, class: 'comp-manage-menu', role: 'menu', 'aria-labelledby': btnId, hidden: true },
+        h('span', { class: 'row-meta' }, `当前 v${row.installedVersion || row.version}`),
+        ...items));
+  }
+
   function rowActions(row) {
     const buttons = [];
-    const btn = (action, label, cls) => h('button', {
+    const btn = (action, label, cls, extra = {}) => h('button', {
       type: 'button',
-      class: `${cls} small`,
+      class: cls ? `${cls} small` : 'small',
+      dataset: { compAction: action, compId: row.id },
+      ...extra,
+    }, label);
+    const menuItem = (/** @type {string} */ action, /** @type {string} */ label, cls = '') => h('button', {
+      type: 'button',
+      class: cls ? `${cls} comp-manage-item` : 'comp-manage-item',
+      role: 'menuitem',
+      tabIndex: -1,
       dataset: { compAction: action, compId: row.id },
     }, label);
     if (row.state === 'unsupported') return buttons;
@@ -146,49 +161,57 @@
       buttons.push(btn('install', '安装', 'primary'));
       return buttons;
     }
-    if (row.state === 'running') {
-      if (caps.canOpen) buttons.push(btn('open', '打开设置', 'primary'));
-      if (caps.canStop) buttons.push(btn('stop', '停止', 'ghost'));
-    } else if (caps.canStart) {
-      buttons.push(btn('start', row.state === 'error' ? '重试启动' : '启动', 'primary'));
+    const running = row.state === 'running';
+    if (running && caps.canOpen) {
+      buttons.push(btn('open', '打开设置', 'primary'));
+    }
+    if (running && caps.canStop) {
+      buttons.push(btn('stop', stopButtonLabel(row, 'list'), 'ghost'));
+    } else if (!running && caps.canStart) {
+      buttons.push(btn('start', startButtonLabel(row, 'list'), 'primary'));
     }
     if (caps.canUpdate) {
-      const reused = row.ownership === 'external' || row.ownership === 'external-ui-companion';
-      buttons.push(btn('update', reused ? '在线更新' : `更新至 v${row.latest || row.version}`, 'ghost'));
+      buttons.push(btn('update', isExternalOwnership(row) ? '在线更新' : `更新至 v${row.latest || row.version}`, 'ghost'));
     }
     const management = [];
     if (caps.canRollback && row.previousVersion) {
-      management.push(btn('rollback', `回滚至 v${row.previousVersion}`, 'ghost'));
+      management.push(menuItem('rollback', `回滚至 v${row.previousVersion}`));
     }
     if (caps.canUninstall) {
-      management.push(btn('uninstall', '卸载', 'danger'));
+      management.push(menuItem('uninstall', '卸载', 'danger'));
     }
     if (management.length) {
-      buttons.push(h('details', { class: 'comp-manage' },
-        h('summary', { 'aria-label': `管理${row.name || row.id}` },
-          '管理',
-          h('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' },
-            h('path', { d: 'm4 6 4 4 4-4', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.3' }))),
-        h('div', { class: 'comp-manage-menu' },
-          h('span', { class: 'row-meta' }, `当前 v${row.installedVersion || row.version}`),
-          ...management)));
+      buttons.push(buildManagePopover(row, management));
     }
     return buttons;
   }
 
+  /** @param {any[]} rows */
+  function pruneResolvedFailures(rows) {
+    const byId = new Set(rows.map((r) => r.id));
+    for (const id of [...state.failures.keys()]) {
+      if (!byId.has(id)) state.failures.delete(id);
+    }
+  }
+
   function renderRows(payload) {
-    const rows = payload && Array.isArray(payload.components) ? payload.components : [];
+    const validPayload = Boolean(payload && Array.isArray(payload.components));
+    const rows = validPayload ? payload.components : [];
+    if (validPayload) {
+      state.hasLoadedList = true;
+      pruneResolvedFailures(rows);
+    }
     const changed = rows.filter(row => state.rows.has(row.id)
       && state.rows.get(row.id).state !== row.state
       && !state.failures.has(row.id));
     if (changed.length) {
       const status = document.getElementById('component-status');
-      if (status) status.textContent = changed.map(row => `${row.name || row.id}：${STATE_LABELS[row.state] || row.state}`).join('；');
+      if (status) status.textContent = changed.map(row => `${row.name || row.id}：${stateLabel(row)}`).join('；');
     }
     state.rows = new Map(rows.map((row) => [row.id, row]));
     renderHomeRows(rows);
     const badgeNode = document.getElementById('tab-badge-components');
-    if (badgeNode) {
+    if (badgeNode && state.hasLoadedList) {
       const count = rows.filter(row => row.updateAvailable || row.state === 'error').length;
       badgeNode.hidden = count === 0;
       badgeNode.textContent = count ? String(count) : '';
@@ -202,13 +225,10 @@
       return;
     }
     mountNodes(host, ...rows.map((row) => {
-      const ownershipBadge = row.ownership === 'external' || row.ownership === 'external-ui-companion'
-        ? badge('复用本机', 'blue')
-        : (row.ownership === 'managed-shared-config' ? badge('共享配置', 'blue') : null);
       const marks = [
         kindBadge(row),
         row.source === 'official' ? badge('官方组件', 'blue') : (row.source === 'bundled' ? badge('内置', 'blue') : null),
-        ownershipBadge,
+        ownershipBadge(row),
         row.updateAvailable ? badge('可更新') : null,
         row.orphan ? badge('目录外组件', 'warn') : null,
       ];
@@ -231,84 +251,117 @@
 
   function componentIcon(row) {
     return row.source === 'official'
-      ? h('img', { class: 'comp-icon comp-brand', src: '../../assets/whale-head.png', alt: 'Wisle', width: '36', height: '36' })
+      ? h('img', { class: 'comp-icon comp-brand', src: '../../assets/whale-head.png', alt: row.name || 'Magpie', width: '36', height: '36' })
       : h('span', { class: 'comp-icon', 'aria-hidden': 'true' }, iconGlyph(row));
   }
 
-  /** @param {any} target */
-  function closestManageMenu(target) {
+  function closestManageWrap(/** @type {any} */ target) {
     const el = target && typeof target.closest === 'function' ? target : target?.parentElement;
-    return el && typeof el.closest === 'function' ? el.closest('details.comp-manage') : null;
+    return el && typeof el.closest === 'function' ? el.closest('.comp-manage-wrap') : null;
   }
-
-  /** @param {any} [except] */
-  function closeManageMenus(except = null) {
+  const manageTrigger = (/** @type {any} */ wrap) => wrap?.querySelector?.('[data-comp-manage-btn]') || null;
+  const manageMenu = (/** @type {any} */ wrap) => wrap?.querySelector?.('.comp-manage-menu') || null;
+  function isManageMenuOpen(/** @type {any} */ wrap) {
+    const trigger = manageTrigger(wrap);
+    const menu = manageMenu(wrap);
+    return Boolean(trigger && menu && !menu.hidden && trigger.getAttribute('aria-expanded') === 'true');
+  }
+  function shouldFlipMenuUp(/** @type {any} */ wrap, /** @type {any} */ menu) {
+    const menuRect = menu.getBoundingClientRect?.();
+    const wrapRect = wrap.getBoundingClientRect?.();
+    const vh = window.innerHeight || document.documentElement?.clientHeight || 0;
+    return Boolean(menuRect && wrapRect && vh > 0 && menuRect.height > 0 && menuRect.bottom > vh - 12 && wrapRect.top > menuRect.height + 12);
+  }
+  function setManageMenuOpen(/** @type {any} */ wrap, /** @type {boolean} */ open) {
+    const trigger = manageTrigger(wrap);
+    const menu = manageMenu(wrap);
+    if (!trigger || !menu) return;
+    if (!open) {
+      menu.hidden = true;
+      menu.classList?.remove?.('is-up');
+      trigger.setAttribute('aria-expanded', 'false');
+      return;
+    }
+    closeManageMenus(wrap);
+    menu.classList?.remove?.('is-up');
+    menu.hidden = false;
+    trigger.setAttribute('aria-expanded', 'true');
+    if (shouldFlipMenuUp(wrap, menu)) menu.classList?.add?.('is-up');
+  }
+  function closeManageMenus(/** @type {any} */ except = null) {
     const list = /** @type {any} */ (state.list);
     if (!list) return;
-    list.querySelectorAll('details.comp-manage').forEach((/** @type {any} */ details) => {
-      if (details !== except && details.open) {
-        details.open = false;
-      }
+    list.querySelectorAll('.comp-manage-wrap').forEach((/** @type {any} */ wrap) => {
+      if (wrap !== except && isManageMenuOpen(wrap)) setManageMenuOpen(wrap, false);
     });
   }
-
+  function focusMenuItem(/** @type {any} */ wrap, /** @type {number} */ step) {
+    const menu = manageMenu(wrap);
+    if (!menu) return;
+    const items = [...menu.querySelectorAll('[role="menuitem"]')].filter((/** @type {any} */ item) => !item.disabled);
+    if (!items.length) return;
+    const idx = items.indexOf(document.activeElement);
+    const nextIdx = idx < 0 ? (step < 0 ? items.length - 1 : 0) : (idx + step + items.length) % items.length;
+    items[nextIdx]?.focus?.();
+  }
+  function handleManageKeydown(/** @type {any} */ event) {
+    const activeWrap = closestManageWrap(document.activeElement);
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      if (!activeWrap || !isManageMenuOpen(activeWrap)) return;
+      event.preventDefault();
+      focusMenuItem(activeWrap, event.key === 'ArrowDown' ? 1 : -1);
+      return;
+    }
+    if (event.key !== 'Escape') return;
+    const confirm = document.getElementById('app-confirm');
+    if (confirm && !confirm.hidden) return;
+    const list = /** @type {any} */ (state.list);
+    const openWraps = list ? [...list.querySelectorAll('.comp-manage-wrap')].filter(isManageMenuOpen) : [];
+    if (!openWraps.length) return;
+    const visible = !(/** @type {any} */ (state.el))?.hidden;
+    closeManageMenus();
+    if (visible) {
+      event.preventDefault();
+      if (activeWrap && openWraps.includes(activeWrap)) manageTrigger(activeWrap)?.focus?.();
+    }
+  }
   function bindManageMenuDismiss() {
     if (state.dismissBound) return;
     state.dismissBound = true;
-    /** @param {Event} event */
-    const onOutside = (event) => {
-      closeManageMenus(closestManageMenu(event.target));
-    };
+    const onOutside = (/** @type {Event} */ event) => closeManageMenus(closestManageWrap(event.target));
     document.addEventListener('pointerdown', onOutside);
     document.addEventListener('click', onOutside);
-    document.addEventListener('keydown', (event) => {
-      if (event.key !== 'Escape') return;
-      const confirm = document.getElementById('app-confirm');
-      if (confirm && !confirm.hidden) return;
-      const list = /** @type {any} */ (state.list);
-      const openMenus = list
-        ? [...list.querySelectorAll('details.comp-manage')].filter((/** @type {any} */ details) => details.open)
-        : [];
-      if (!openMenus.length) return;
-      const activeMenu = closestManageMenu(document.activeElement);
-      const hostEl = /** @type {any} */ (state.el);
-      const visible = !hostEl?.hidden;
-      closeManageMenus();
-      if (visible) {
-        event.preventDefault();
-        if (activeMenu && openMenus.includes(activeMenu)) {
-          activeMenu.querySelector('summary')?.focus?.();
-        }
-      }
-    });
+    document.addEventListener('keydown', handleManageKeydown);
   }
-
   function bindActions(host) {
     host.querySelectorAll('[data-comp-action]').forEach((button) => {
       button.addEventListener('click', () => {
+        if (button.closest?.('.comp-manage-menu')) closeManageMenus();
         void runAction(button.dataset.compAction, button.dataset.compId, button);
       });
     });
     host.querySelectorAll('[data-comp-info]').forEach((button) => {
       button.addEventListener('click', () => {
         const row = state.rows.get(button.dataset.compInfo);
-        if (row?.message) {
-          void window.appNotice({ title: `${row.name || row.id}状态`, body: errorText(row.message, '无法读取组件状态'), holdMs: null });
-        }
+        if (row?.message) void window.appNotice({ title: `${row.name || row.id}状态`, body: errorText(row.message, '无法读取组件状态'), holdMs: 0 });
       });
     });
-    host.querySelectorAll('details.comp-manage').forEach((/** @type {any} */ details) => {
-      details.addEventListener('toggle', () => {
-        if (details.open) {
-          closeManageMenus(details);
-        }
+    host.querySelectorAll('.comp-manage-wrap').forEach((/** @type {any} */ wrap) => {
+      const trigger = manageTrigger(wrap);
+      trigger?.addEventListener('click', () => setManageMenuOpen(wrap, !isManageMenuOpen(wrap)));
+      trigger?.addEventListener('keydown', (/** @type {KeyboardEvent} */ event) => {
+        if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (!isManageMenuOpen(wrap)) setManageMenuOpen(wrap, true);
+        focusMenuItem(wrap, event.key === 'ArrowDown' ? 1 : -1);
       });
     });
   }
 
   function renderHomeRows(rows) {
     if (!state.homeEl || !state.homeList) return;
-    const installed = rows.filter((row) => row.installedVersion || row.ownership === 'external' || row.ownership === 'external-ui-companion');
+    const installed = rows.filter((row) => row.installedVersion || isExternalOwnership(row));
     state.homeEl.hidden = installed.length === 0;
     mountNodes(state.homeList, ...installed.map(row => {
       const caps = rowCapabilities(row);
@@ -319,7 +372,8 @@
           type: 'button',
           class: `${running ? 'ghost' : 'primary'} small`,
           dataset: { compAction: running ? 'stop' : 'start', compId: row.id },
-        }, `${running ? '关闭' : '开启'}${name}`)
+          'aria-label': `${running ? stopButtonLabel(row, 'home') : startButtonLabel(row, 'home')} ${name}`,
+        }, row.actionLabels ? (running ? stopButtonLabel(row, 'home') : startButtonLabel(row, 'home')) : `${running ? '关闭' : '开启'}${name}`)
         : null;
       const settings = caps.canOpen && running
         ? h('button', { type: 'button', class: `${control ? 'ghost' : 'primary'} small`, dataset: { compAction: 'open', compId: row.id } }, '打开设置')
@@ -330,6 +384,7 @@
           h('div', { class: 'comp-copy' },
             h('h4', {}, name),
             h('span', { class: 'row-meta' }, row.installedVersion ? `v${row.installedVersion}` : '外部运行中')),
+          ownershipBadge(row),
           stateBadge(row)),
         h('p', { class: 'home-component-description' }, row.description || 'Wisle 扩展组件'),
         failureLine(row),
@@ -343,6 +398,21 @@
     return window.dshdErrText(error, fallback);
   }
 
+  /** @param {any} control @param {boolean} isActive @param {any} pending */
+  function applyPendingControl(control, isActive, pending) {
+    const restore = pending.restoreButtons.get(control);
+    if (isActive) {
+      if (restore) restore.update(pending.label, buttonLabel(pending.label));
+      else pending.restoreButtons.set(control, window.launcherButtonBusy(control, pending.label, buttonLabel(pending.label)));
+      return;
+    }
+    if (!restore) {
+      const disabled = control.disabled;
+      control.disabled = true;
+      pending.restoreButtons.set(control, () => { control.disabled = disabled; });
+    }
+  }
+
   function syncPendingButtons() {
     for (const [id, pending] of state.pending) {
       for (const [button, restore] of pending.restoreButtons) {
@@ -351,18 +421,15 @@
           pending.restoreButtons.delete(button);
         }
       }
+      const escId = CSS.escape(id);
+      const isMenuAction = pending.action === 'uninstall' || pending.action === 'rollback';
       for (const host of [state.el, state.homeEl]) {
         if (!host) continue;
-        host.querySelectorAll(`[data-comp-id="${CSS.escape(id)}"]`).forEach((/** @type {any} */ button) => {
-          const restore = pending.restoreButtons.get(button);
-          if (button.dataset.compAction === pending.action) {
-            if (restore) restore.update(pending.label, buttonLabel(pending.label));
-            else pending.restoreButtons.set(button, window.launcherButtonBusy(button, pending.label, buttonLabel(pending.label)));
-          } else if (!restore) {
-            const disabled = button.disabled;
-            button.disabled = true;
-            pending.restoreButtons.set(button, () => { button.disabled = disabled; });
-          }
+        host.querySelectorAll(`[data-comp-id="${escId}"]`).forEach((/** @type {any} */ button) => {
+          applyPendingControl(button, button.dataset.compAction === pending.action, pending);
+        });
+        host.querySelectorAll(`[data-comp-manage-btn="${escId}"]`).forEach((/** @type {any} */ trigger) => {
+          applyPendingControl(trigger, isMenuAction, pending);
         });
       }
     }
@@ -472,6 +539,7 @@
         try {
           const payload = await state.shell.componentsList(current.checkUpdates ? { refresh: true } : undefined);
           runRefreshCallbacks(current.beforeRender);
+          if (current.checkUpdates) state.failures.clear();
           renderRows(payload);
           runRefreshCallbacks(current.afterRender);
         } catch (error) {
@@ -501,38 +569,19 @@
   }
 
   const ACTION_METHODS = {
-    open: 'componentsOpen',
-    install: 'componentsInstall',
-    start: 'componentsStart',
-    stop: 'componentsStop',
-    update: 'componentsUpdate',
-    rollback: 'componentsRollback',
-    uninstall: 'componentsUninstall',
+    open: 'componentsOpen', install: 'componentsInstall', start: 'componentsStart', stop: 'componentsStop',
+    update: 'componentsUpdate', rollback: 'componentsRollback', uninstall: 'componentsUninstall',
   };
-
   const ACTION_ERRORS = {
-    'invalid-id': '组件 id 无效。',
-    'unknown-component': '组件目录中没有这个组件。',
-    'unknown-version': '没有该版本可供安装。',
-    'already-installed': '组件已安装，请使用更新。',
-    'not-installed': '组件未安装。',
-    'spawn-failed': '组件进程启动失败。',
-    'early-exit': '组件启动后立即退出，详见组件日志。',
-    'payload-missing': '组件负载缺失，请重新安装。',
-    'no-newer-version': '已是最新版本。',
-    'nothing-to-rollback': '没有可回滚的版本。',
-    'rollback-payload-missing': '回滚版本已被清理，无法回滚。',
-    busy: '该组件有操作进行中。',
+    'invalid-id': '组件 id 无效。', 'unknown-component': '组件目录中没有这个组件。', 'unknown-version': '没有该版本可供安装。',
+    'already-installed': '组件已安装，请使用更新。', 'not-installed': '组件未安装。', 'spawn-failed': '组件进程启动失败。',
+    'early-exit': '组件启动后立即退出，详见组件日志。', 'payload-missing': '组件负载缺失，请重新安装。',
+    'no-newer-version': '已是最新版本。', 'nothing-to-rollback': '没有可回滚的版本。',
+    'rollback-payload-missing': '回滚版本已被清理，无法回滚。', busy: '该组件有操作进行中。',
   };
-
   const ACTION_LOADING = {
-    open: '正在打开组件设置…',
-    install: '正在安装组件…',
-    start: '正在启动组件…',
-    stop: '正在停止组件…',
-    update: '正在更新组件…',
-    rollback: '正在回滚组件…',
-    uninstall: '正在卸载组件…',
+    open: '正在打开组件设置…', install: '正在安装组件…', start: '正在启动组件…', stop: '正在停止组件…',
+    update: '正在更新组件…', rollback: '正在回滚组件…', uninstall: '正在卸载组件…',
   };
 
   function canRestoreActionFocus(button, host) {
@@ -546,7 +595,7 @@
     if (!canRestoreActionFocus(button, host)) return;
     const isVisibleControl = (/** @type {any} */ control) => Boolean(
       control && !control.disabled && control.checkVisibility()
-      && (!control.closest('details') || control.closest('details').open),
+      && (!control.closest('.comp-manage-menu') || !control.closest('.comp-manage-menu').hidden),
     );
     const buttons = /** @type {any[]} */ ([...host.querySelectorAll(`[data-comp-id="${CSS.escape(id)}"]`)]
       .filter(isVisibleControl));
@@ -556,9 +605,9 @@
       return;
     }
     if (action === 'rollback' || action === 'uninstall') {
-      const summary = host.querySelector(`[data-comp-row="${CSS.escape(id)}"] details.comp-manage > summary`);
-      if (summary && summary.checkVisibility()) {
-        summary.focus();
+      const trigger = host.querySelector(`[data-comp-row="${CSS.escape(id)}"] [data-comp-manage-btn]`);
+      if (trigger && trigger.checkVisibility()) {
+        trigger.focus();
         return;
       }
     }
@@ -622,23 +671,17 @@
     return { cancelled: false, argument: id };
   }
 
-  /** @param {string} text */
-  function setComponentStatusText(text) {
+  const setComponentStatusText = (/** @type {string} */ text) => {
     const status = document.getElementById('component-status');
     if (status) status.textContent = text;
-  }
-
-  /**
-   * @param {any} shell
-   * @param {string} method
-   * @param {any} argument
-   * @param {any} action
-   */
-  async function invokeComponentAction(shell, method, argument, action) {
+  };
+  async function invokeComponentAction(/** @type {any} */ shell, /** @type {string} */ method, /** @type {any} */ argument, /** @type {string} */ action) {
     try {
       const result = await shell[method](argument);
       if (result && result.ok === false) {
-        return { failure: ACTION_ERRORS[result.error] || errorText(result, '操作失败'), completionMessage: '' };
+        const detail = typeof result.message === 'string' ? result.message.trim() : '';
+        const generic = ACTION_ERRORS[result.error] || '';
+        return { failure: detail && detail !== result.error ? detail : (generic || errorText(result, '操作失败')), completionMessage: '' };
       }
       return { failure: '', completionMessage: result?.message || '' };
     } catch (error) {
@@ -710,59 +753,48 @@
   }
 
   function onProgress(payload) {
-    if (!payload || !payload.id) {
-      return;
-    }
+    if (!payload?.id) return;
     const pending = state.pending.get(payload.id);
     if (pending) {
       const text = progressText(payload);
-      const status = document.getElementById('component-status');
-      if (status) status.textContent = `${state.rows.get(payload.id)?.name || payload.id}：${text}`;
+      setComponentStatusText(`${state.rows.get(payload.id)?.name || payload.id}：${text}`);
       pending.label = text;
       syncPendingButtons();
     } else if (payload.phase === 'done' || payload.phase === 'error') {
       void refresh();
     }
   }
-
   function mount(el, shell) {
-    if (!el) {
-      return;
-    }
-    if (state.el === el && state.shell === shell) {
-      // Double-mount: keep the existing DOM/subscription, refresh data only.
-      void refresh();
-      return;
-    }
+    if (!el) return;
+    if (state.el === el && state.shell === shell) { void refresh(); return; }
     state.el = el;
     connect(shell);
     mountNodes(el,
       h('header', { class: 'page-head' },
         h('h2', {}, '组件'),
-        h('span', { class: 'head-line row-meta', dataset: { compRoute: '' }, hidden: true },
-          '当前线路 ', h('b', { class: 'cur-line' }))),
+        h('span', { class: 'head-line row-meta', dataset: { compRoute: '' }, hidden: true }, '当前线路 ', h('b', { class: 'cur-line' }))),
       h('p', { class: 'lede lede-block' }, '按需安装独立工具与服务。Magpie 可复用本机实例或由启动器托管更新，并自动接入桌面端的模型渠道。'),
-      h('div', { class: 'actions' },
-        h('button', { type: 'button', class: 'ghost', dataset: { compRefresh: '' } }, '刷新')),
+      h('div', { class: 'actions' }, h('button', { type: 'button', class: 'ghost', dataset: { compRefresh: '' } }, '刷新')),
       h('ul', { class: 'list', dataset: { compList: '' } }));
     state.list = el.querySelector('[data-comp-list]');
     bindManageMenuDismiss();
     el.querySelector('[data-comp-refresh]').addEventListener('click', () => void refresh(true));
     void refresh();
   }
-
   function connect(shell) {
     if (state.shell === shell) return;
     state.unsubscribe?.();
     state.shell = shell || null;
     state.unsubscribe = state.shell?.onComponentsProgress?.(onProgress) || null;
   }
-
   function mountHome(el, shell) {
     state.homeEl = el;
     state.homeList = el?.querySelector('#home-components-list') || null;
     connect(shell);
   }
-
-  window.__launcherComponents = { mount, mountHome, refresh };
+  function badgeCount() {
+    if (!state.hasLoadedList) return null;
+    return [...state.rows.values()].filter((row) => row && (row.updateAvailable || row.state === 'error')).length;
+  }
+  window.__launcherComponents = { mount, mountHome, refresh, badgeCount };
 })();

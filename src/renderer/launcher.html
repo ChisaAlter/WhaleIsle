@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="window-controls.css" />
   <link rel="stylesheet" href="launcher.css" />
   <link rel="stylesheet" href="feedback.css" />
+  <script src="theme.js"></script>
   <script src="launcher-components.js" defer></script>
 </head>
 <body>
@@ -27,37 +28,37 @@
       </div>
       <nav class="tabs" role="tablist" aria-label="启动器分区" aria-orientation="vertical">
         <button type="button" class="tab is-active" data-tab="home" role="tab" aria-selected="true" id="tab-home" aria-controls="panel-home">
-          <svg class="tab-icon" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8.06 1.72a.9.9 0 0 0-.92 0L1.7 5.4A.9.9 0 0 0 1.3 6.2v7.4c0 .7.57 1.28 1.28 1.28h3.4V9.6h3.84v5.28h3.4c.7 0 1.28-.57 1.28-1.28V6.2a.9.9 0 0 0-.4-.8L8.06 1.72Z"/></svg>
+          <svg class="tab-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.75 7.25 7.45 2.4a.85.85 0 0 1 1.1 0l5.7 4.85" /><path d="M3.25 6v6.75c0 .69.56 1.25 1.25 1.25h7c.69 0 1.25-.56 1.25-1.25V6" /><path d="M6.25 14V9.75c0-.41.34-.75.75-.75h2c.41 0 .75.34.75.75V14" /></svg>
           首页
         </button>
         <button type="button" class="tab" data-tab="components" role="tab" aria-selected="false" id="tab-components-btn" aria-controls="tab-components" tabindex="-1">
-          <svg class="tab-icon" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 1.5 2.8 4.4v7.2L8 14.5l5.2-2.9V4.4L8 1.5Zm0 1.7 3.4 1.9L8 7 4.6 5.1 8 3.2ZM4.2 6.5l3.2 1.8v4.3l-3.2-1.8V6.5Zm7.6 0v4.3L8.6 12.6V8.3l3.2-1.8Z"/></svg>
+          <svg class="tab-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.25" y="2.25" width="4" height="4" rx="1" /><rect x="2.25" y="9.75" width="4" height="4" rx="1" /><rect x="9.75" y="9.75" width="4" height="4" rx="1" /><path d="M11.75 1.75v5M9.25 4.25h5" /></svg>
           组件
           <span class="tab-badge" id="tab-badge-components" hidden></span>
         </button>
         <button type="button" class="tab" data-tab="versions" role="tab" aria-selected="false" id="tab-versions" aria-controls="panel-versions" tabindex="-1">
-          <svg class="tab-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.48 2.3a1.16 1.16 0 0 0-.96 0L2.55 4.57a.58.58 0 0 0 0 1.06l4.98 2.27a1.16 1.16 0 0 0 .96 0l4.98-2.26a.58.58 0 0 0 0-1.06Z"/><path d="M2.2 8a.58.58 0 0 0 .34.53l4.99 2.27a1.16 1.16 0 0 0 .95 0l4.98-2.26a.58.58 0 0 0 .34-.54"/><path d="M2.2 10.9a.58.58 0 0 0 .34.53l4.99 2.27a1.16 1.16 0 0 0 .95 0l4.98-2.26a.58.58 0 0 0 .34-.54"/></svg>
+          <svg class="tab-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.481371 2.304371 a1.159971 1.159971 0 0 0-.962742 0 L2.547971 4.566371 a.580029 .580029 0 0 0 0 1.0614 l4.9764 2.267829 a1.159971 1.159971 0 0 0 .962829 0 l4.9764-2.262 a.580029 .580029 0 0 0 0-1.0614Z" /><path d="M2.199971 8 a.580029 .580029 0 0 0 .336429 .527829 l4.987971 2.267742 a1.159971 1.159971 0 0 0 .957 0 l4.9764-2.262 A.580029 .580029 0 0 0 13.800029 8" /><path d="M2.199971 10.899971 a.580029 .580029 0 0 0 .336429 .527829 l4.987971 2.267829 a1.159971 1.159971 0 0 0 .957 0 l4.9764-2.262 A.580029 .580029 0 0 0 13.800029 10.899971" /></svg>
           版本
         </button>
         <button type="button" class="tab" data-tab="import" role="tab" aria-selected="false" id="tab-import" aria-controls="panel-import" tabindex="-1">
-          <svg class="tab-icon" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8.72 9V1.3H7.28v7.7L4.1 6.26 3.08 7.28 7.28 11.5c.2.2.38.37.54.5.2.16.4.28.64.32.16.03.32.03.48 0 .24-.04.44-.16.64-.32.16-.13.34-.3.54-.5l3.58-4.22-1.02-1.02L8.72 9Zm6.65 2.41-.25 1.48A2.1 2.1 0 0 1 12.22 15H3.78a2.1 2.1 0 0 1-2.1-1.71l-.25-1.48 1.42-.24.25 1.48c.12.72.74 1.25 1.48 1.25h8.44c.74 0 1.36-.53 1.48-1.25l.24-1.48 1.43.24Z"/></svg>
+          <svg class="tab-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.95317V10.0469" /><path d="M4.25 6.29688L8 10.0469L11.75 6.29688" /><path d="M1.5 10.0469V13.158C1.5 13.3937 1.60536 13.6198 1.79289 13.7865C1.98043 13.9532 2.23478 14.0469 2.5 14.0469H13.5C13.7652 14.0469 14.0196 13.9532 14.2071 13.7865C14.3946 13.6198 14.5 13.3937 14.5 13.158V10.0469" /></svg>
           导入
         </button>
         <button type="button" class="tab" data-tab="plugins" role="tab" aria-selected="false" id="tab-plugins" aria-controls="panel-plugins" tabindex="-1">
-          <svg class="tab-icon" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M6.2 1.4h3.6v2.2h2.6c.6 0 1.1.5 1.1 1.1v2.6H16v3.6h-2.5v2.6c0 .6-.5 1.1-1.1 1.1H9.8V16H6.2v-2.5H3.6c-.6 0-1.1-.5-1.1-1.1V9.8H0V6.2h2.5V3.6c0-.6.5-1.1 1.1-1.1h2.6V1.4Zm1.4 1.4v2.2H4.7v3.6H2.5v.8h2.2v3.6h3.6V14h.8v-2.2h3.6V8.2H14v-.8h-2.2V3.8H8.4V2.8H7.6Z"/></svg>
+          <svg class="tab-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.84457 5.06199C11.6605 4.93876 14.7962 6.14848 14.8484 7.76397C14.8875 8.97461 13.1838 10.0696 10.7215 10.5942" /><path d="M5.12742 8.07731C5.00419 4.26138 6.21391 1.12568 7.8294 1.07351C9.04004 1.03441 10.135 2.73808 10.6596 5.20037" /><path d="M8.02457 10.6802C4.20865 10.8034 1.07294 9.5937 1.02077 7.97821C0.981678 6.76758 2.68535 5.67262 5.14763 5.14798" /><path d="M10.7476 7.89535C10.8708 11.7113 9.66109 14.847 8.0456 14.8991C6.83496 14.9382 5.74 13.2346 5.21536 10.7723" /></svg>
           插件排查
         </button>
         <button type="button" class="tab" data-tab="settings" role="tab" aria-selected="false" id="tab-settings" aria-controls="panel-settings" tabindex="-1">
-          <svg class="tab-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="1.85"/><path d="M13.01 7.79c-.06.1-.09.15-.09.21 0 .05.03.1.09.21l.97 1.62c.06.1.09.15.09.21 0 .05-.03.1-.09.2l-.98 1.64c-.06.1-.09.14-.13.17-.05.02-.1.02-.21.02h-1.99c-.11 0-.17 0-.21.03-.05.02-.08.07-.13.17l-.99 1.65c-.06.09-.09.14-.13.17-.05.02-.1.02-.21.02H7c-.11 0-.17 0-.21-.02-.05-.03-.08-.08-.13-.17l-.99-1.65c-.06-.1-.09-.15-.13-.17-.05-.03-.1-.03-.21-.03H3.34c-.11 0-.17 0-.21-.02-.05-.03-.08-.07-.13-.17l-.98-1.64c-.06-.1-.09-.15-.09-.2 0-.06.03-.11.09-.21l.97-1.62c.06-.1.09-.16.09-.21s-.03-.11-.09-.21l-.97-1.62c-.06-.1-.09-.15-.09-.21 0-.05.03-.1.09-.2l.98-1.64c.06-.1.09-.14.13-.17.05-.02.1-.02.21-.02h1.99c.11 0 .17 0 .21-.03.05-.02.08-.07.13-.17l.99-1.65c.06-.09.09-.14.13-.17.05-.02.1-.02.21-.02H9c.11 0 .17 0 .21.02.05.03.08.08.13.17l.99 1.65c.06.1.09.15.13.17.05.03.1.03.21.03h1.99c.11 0 .17 0 .21.02.05.03.08.07.13.17l.98 1.64c.06.1.09.15.09.2 0 .06-.03.11-.09.21l-.97 1.62Z"/></svg>
+          <svg class="tab-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9.75012C8.9665 9.75012 9.75 8.96662 9.75 8.00012C9.75 7.03362 8.9665 6.25012 8 6.25012C7.0335 6.25012 6.25 7.03362 6.25 8.00012C6.25 8.96662 7.0335 9.75012 8 9.75012Z" /><path d="M13.0107 7.79377C12.9505 7.89401 12.9205 7.94413 12.9205 7.99951C12.9205 8.0549 12.9505 8.10502 13.0106 8.20528L13.9849 9.83006C14.045 9.93029 14.0751 9.9804 14.0751 10.0358C14.0751 10.0911 14.045 10.1413 13.9849 10.2415L13.0037 11.8777C12.9468 11.9726 12.9184 12.0201 12.8725 12.0461C12.8267 12.072 12.7713 12.072 12.6607 12.072H10.6704C10.5598 12.072 10.5045 12.072 10.4586 12.098C10.4128 12.1239 10.3843 12.1714 10.3274 12.2662L9.33825 13.9142C9.28133 14.009 9.25287 14.0564 9.20703 14.0823C9.16118 14.1083 9.10588 14.1083 8.99529 14.1083H7.00486C6.89426 14.1083 6.83896 14.1083 6.79312 14.0823C6.74727 14.0564 6.71881 14.009 6.6619 13.9142L5.67273 12.2662C5.61581 12.1714 5.58735 12.1239 5.54151 12.098C5.49566 12.072 5.44036 12.072 5.32977 12.072H3.33945C3.2288 12.072 3.17347 12.072 3.12761 12.0461C3.08176 12.0201 3.0533 11.9726 2.9964 11.8777L2.0152 10.2415C1.9551 10.1413 1.92505 10.0911 1.92505 10.0358C1.92505 9.9804 1.9551 9.93029 2.0152 9.83006L2.98951 8.20528C3.04963 8.10502 3.07969 8.0549 3.07969 7.99951C3.07968 7.94413 3.04961 7.89401 2.98946 7.79377L2.01529 6.17011C1.95514 6.06987 1.92507 6.01975 1.92507 5.96437C1.92506 5.90899 1.95512 5.85886 2.01524 5.7586L2.9964 4.1224C3.0533 4.0275 3.08176 3.98005 3.12761 3.95408C3.17347 3.92811 3.2288 3.92811 3.33945 3.92811H5.32977C5.44036 3.92811 5.49566 3.92811 5.54151 3.90216C5.58735 3.87621 5.61581 3.82879 5.67273 3.73397L6.6619 2.08599C6.71881 1.99116 6.74727 1.94375 6.79312 1.9178C6.83896 1.89185 6.89426 1.89185 7.00486 1.89185H8.99529C9.10588 1.89185 9.16118 1.89185 9.20703 1.9178C9.25287 1.94375 9.28133 1.99116 9.33825 2.08599L10.3274 3.73397C10.3843 3.82879 10.4128 3.87621 10.4586 3.90216C10.5045 3.92811 10.5598 3.92811 10.6704 3.92811H12.6607C12.7713 3.92811 12.8267 3.92811 12.8725 3.95408C12.9184 3.98005 12.9468 4.0275 13.0037 4.1224L13.9849 5.7586C14.045 5.85886 14.0751 5.90899 14.0751 5.96437C14.0751 6.01975 14.045 6.06987 13.9849 6.17011L13.0107 7.79377Z" stroke-miterlimit="10" /></svg>
           设置
         </button>
       </nav>
       <div class="rail-foot">
         <span class="route-pop-wrap rail-route-wrap">
           <button type="button" class="line-chip line-chip-btn" id="rail-route-btn" aria-haspopup="listbox" aria-expanded="false" title="切换下载线路">
-            <svg class="route-chip-icon" width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1Zm5.2 6h-2.1a11.6 11.6 0 0 0-1.2-3.6A5.6 5.6 0 0 1 13.2 7ZM8 2.6c.7.8 1.5 2.3 1.7 4.4H6.3c.2-2.1 1-3.6 1.7-4.4ZM6.1 3.4A11.6 11.6 0 0 0 4.9 7H2.8a5.6 5.6 0 0 1 3.3-3.6ZM2.8 9h2.1c.1 1.4.5 2.6 1.2 3.6A5.6 5.6 0 0 1 2.8 9ZM8 13.4c-.7-.8-1.5-2.3-1.7-4.4h3.4c-.2 2.1-1 3.6-1.7 4.4Zm1.9-.8A11.6 11.6 0 0 0 11.1 9h2.1a5.6 5.6 0 0 1-3.3 3.6Z"/></svg>
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.99986 14.0887C11.3626 14.0887 14.0886 11.3627 14.0886 7.99998C14.0886 4.63727 11.3626 1.91125 7.99986 1.91125C4.63715 1.91125 1.91113 4.63727 1.91113 7.99998C1.91113 11.3627 4.63715 14.0887 7.99986 14.0887Z" /><path d="M2.34619 8H13.6538" /><path d="M7.99976 14.0889C9.23509 14.0889 10.1743 11.3629 10.1743 8.00006C10.1743 4.63739 9.23509 1.91138 7.99976 1.91138" /><path d="M7.99973 14.0889C6.76445 14.0889 5.8252 11.3629 5.8252 8.00006C5.8252 4.63739 6.76445 1.91138 7.99973 1.91138" /></svg>
             <span class="route-chip-label">线路</span> <b class="cur-line" id="rail-route"></b>
-            <svg class="route-chip-chev" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 10.6 3.7 6.3l1.1-1.1L8 8.4l3.2-3.2 1.1 1.1z"/></svg>
+            <svg class="route-chip-chev" viewBox="1 1 14 14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6L7.29289 9.29289C7.68342 9.68342 8.31658 9.68342 8.70711 9.29289L12 6" /></svg>
           </button>
           <div class="route-pop route-pop-up" id="rail-route-pop" role="listbox" aria-label="下载线路" hidden></div>
         </span>
@@ -137,7 +138,7 @@
               <span class="route-pop-wrap">
                 <button type="button" class="route-chip" id="versions-route-btn" aria-haspopup="listbox" aria-expanded="false">
                   <b class="cur-line" id="versions-route"></b>
-                  <svg class="route-chip-chev" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 10.6 3.7 6.3l1.1-1.1L8 8.4l3.2-3.2 1.1 1.1z"/></svg>
+                  <svg class="route-chip-chev" viewBox="1 1 14 14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6L7.29289 9.29289C7.68342 9.68342 8.31658 9.68342 8.70711 9.29289L12 6" /></svg>
                 </button>
                 <div class="route-pop" id="versions-route-pop" role="listbox" aria-label="下载线路" hidden></div>
               </span>
@@ -170,6 +171,7 @@
             <div class="bar"><i id="update-progress-bar"></i></div>
             <div class="phases" id="update-progress-phases"></div>
             <p class="progress" id="update-progress"></p>
+            <button type="button" class="ghost" id="btn-version-install-cancel" hidden>取消</button>
           </div>
           <div class="ver-list-head">
             <span class="ver-list-title">全部版本<span class="row-meta ver-list-note"> · 点击版本行查看详情</span></span>
@@ -192,6 +194,7 @@
           </div>
           <header class="import-head">
             <p class="lede">只读扫描官方 home。勾选后写入桌面 home，不修改官方目录，也不复制工程工作区。</p>
+            <p id="import-slim-note" class="import-scope-note" hidden></p>
             <div class="import-scope-note">将迁移：会话、附件、技能、插件、MCP 与个性化设置；工作区文件不迁移。
               <details class="import-scope-detail">
                 <summary>查看完整迁移清单</summary>
@@ -200,6 +203,7 @@
             </div>
             <p class="import-source-line" id="import-source"></p>
             <p class="import-source-line" id="import-skill-roots" hidden></p>
+            <ul id="import-extra-skill-dirs" class="import-extra-dirs" hidden></ul>
             <div class="import-toolbar">
               <button type="button" class="ghost" id="btn-pick-source">选择目录</button>
               <button type="button" class="ghost" id="btn-pick-skill">添加技能目录</button>
@@ -371,7 +375,6 @@
   <script src="../shared/dom.js"></script>
   <script src="../shared/launcher-recovery.js"></script>
   <script src="../shared/release-notes.js"></script>
-  <script src="theme.js"></script>
   <script src="window-controls.js"></script>
   <script src="feedback.js"></script>
   <script src="launcher-core.js"></script>

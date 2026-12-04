@@ -8,7 +8,11 @@ const kit = require('./launcher-test-kit.cjs');
 const rendererDir = __dirname;
 const html = fs.readFileSync(path.join(rendererDir, 'launcher.html'), 'utf8');
 const css = fs.readFileSync(path.join(rendererDir, 'launcher.css'), 'utf8');
+const tokensCss = fs.readFileSync(path.join(rendererDir, '../shared/dsh-webui-tokens.css'), 'utf8');
 const themeSrc = fs.readFileSync(path.join(rendererDir, 'theme.js'), 'utf8');
+const windowControlsSrc = fs.readFileSync(path.join(rendererDir, 'window-controls.js'), 'utf8');
+const domSrc = fs.readFileSync(path.join(rendererDir, '../shared/dom.js'), 'utf8');
+const feedbackSrc = fs.readFileSync(path.join(rendererDir, 'feedback.js'), 'utf8');
 
 // The launcher page ships as several classic scripts sharing one scope; the
 // source-contract checks below scan the concatenated page scripts so the
@@ -170,6 +174,7 @@ test('launcher versions panel: current version on top, expandable release rows, 
 
 test('launcher.css uses shared tokens for radii/shadows, focus-visible on route-opt, and scaleX progress', () => {
   assert.doesNotMatch(css, /border-radius:\s*6px/);
+  assert.doesNotMatch(css, /border-radius:\s*10px/);
   assert.doesNotMatch(css, /--dsw-font-family-mono/);
   assert.doesNotMatch(css, /--dsw-alias-layer-fill-0/);
   assert.doesNotMatch(css, /html\[data-ds-dark-theme\]\s*\.badge\.warn/);
@@ -181,4 +186,148 @@ test('launcher.css uses shared tokens for radii/shadows, focus-visible on route-
   assert.match(css, /box-shadow:\s*var\(--dsw-shadow-lv3\)/);
   assert.match(css, /\.bar > i[\s\S]*?transform:\s*scaleX\(0\)/);
   assert.match(css, /prefers-reduced-motion:\s*reduce[\s\S]*?\.bar > i/);
+});
+
+test('dsh-webui-tokens.css defines layer-3 and settings-card-fill tokens', () => {
+  assert.match(tokensCss, /--dsw-alias-bg-layer-3:\s*rgb\(255,\s*255,\s*255\)/);
+  assert.match(tokensCss, /--dsw-alias-bg-layer-3:\s*rgb\(53,\s*54,\s*56\)/);
+  assert.match(tokensCss, /--dsw-alias-settings-card-fill:\s*var\(--dsw-alias-bg-layer-2\)/);
+});
+
+test('launcher.css fixes switches, import scroll containment, overlays, and component popovers', () => {
+  assert.match(css, /\.switch input:checked \+ \.switch-ui\s*\{\s*background:\s*var\(--dsw-alias-label-primary\);/);
+  assert.match(css, /\.switch input\[aria-busy='true'\]:checked \+ \.switch-ui::before\s*\{\s*border-color:\s*var\(--dsw-alias-label-primary-foreground\);/);
+  assert.match(css, /\.import-pane\.is-active\s*\{[^}]*min-height:\s*0;/);
+  assert.match(css, /\.import-board\s*\{[^}]*min-height:\s*168px;/);
+  assert.doesNotMatch(css, /min-height:\s*min-content/);
+  assert.match(css, /\.shell::after\s*\{[^}]*z-index:\s*200;/);
+  assert.match(css, /\.comp-manage-wrap/);
+  assert.match(css, /\.comp-manage-trigger/);
+  assert.match(css, /\.comp-manage-menu\.is-up/);
+  assert.match(css, /\.comp-ownership/);
+  assert.match(css, /\.badge\.neutral/);
+  assert.match(css, /\.badge\.red/);
+  assert.match(css, /\.import-extra-dirs/);
+});
+
+test('launcher.html loads theme hint early, renders 16px outline rail icons, and exposes Wave 3 DOM slots', () => {
+  const head = html.split('</head>')[0];
+  assert.match(head, /<script src="theme\.js"><\/script>/);
+  const tabIcons = html.match(/<svg class="tab-icon"[^>]*>/g) || [];
+  assert.equal(tabIcons.length, 6);
+  for (const tag of tabIcons) {
+    assert.match(tag, /viewBox="0 0 16 16"/);
+    assert.match(tag, /fill="none"/);
+    assert.match(tag, /stroke="currentColor"/);
+    assert.match(tag, /stroke-width="1\.3"/);
+  }
+  assert.match(html, /id="btn-version-install-cancel"[^>]*hidden/);
+  assert.match(html, /id="import-slim-note"[^>]*hidden/);
+  assert.match(html, /id="import-extra-skill-dirs"[^>]*hidden/);
+});
+
+test('theme.js synchronously applies initial dark/light hint before first paint', () => {
+  for (const [search, dataset, expectedDark] of [
+    ['?dark=1', {}, true],
+    ['?dark=0', { dark: '1' }, false],
+    ['', { scheme: 'dark' }, true],
+  ]) {
+    const attrs = { 'data-shell-theme': 'official' };
+    const rootStyle = { setProperty() {}, removeProperty() {}, colorScheme: '' };
+    const document = {
+      documentElement: {
+        dataset,
+        getAttribute: (name) => (Object.prototype.hasOwnProperty.call(attrs, name) ? attrs[name] : null),
+        hasAttribute: (name) => Object.prototype.hasOwnProperty.call(attrs, name),
+        toggleAttribute: (name, on) => { if (on) attrs[name] = ''; else delete attrs[name]; },
+        style: rootStyle,
+      },
+      body: null,
+    };
+    vm.runInNewContext(themeSrc, { document, window: {}, console, location: { search }, URLSearchParams });
+    assert.equal(Object.prototype.hasOwnProperty.call(attrs, 'data-ds-dark-theme'), expectedDark);
+    assert.equal(rootStyle.colorScheme, expectedDark ? 'dark' : 'light');
+  }
+});
+
+test('window-controls.js mountWindowControls is idempotent across repeated mounts', () => {
+  const doc = kit.createLauncherDocument();
+  const host = doc.querySelector('.window-controls');
+  const listeners = new Map();
+  const rawAdd = host.addEventListener.bind(host);
+  host.addEventListener = (type, fn, opts) => {
+    listeners.set(type, (listeners.get(type) || 0) + 1);
+    return rawAdd(type, fn, opts);
+  };
+  const actionCalls = [];
+  let stateListeners = 0;
+  const win = {
+    devicePixelRatio: 1,
+    addEventListener() {},
+    setTimeout(fn) { fn(); return 1; },
+    shell: {
+      platform: 'win32',
+      windowAction(act) { actionCalls.push(act); },
+      getWindowState() { return Promise.resolve({ maximized: false, fullscreen: false }); },
+      onWindowState() { stateListeners += 1; },
+    },
+  };
+  const sandbox = {
+    document: doc,
+    window: win,
+    console,
+    setTimeout: win.setTimeout,
+    module: undefined,
+  };
+  sandbox.globalThis = sandbox;
+  vm.runInNewContext(`${domSrc}\n${windowControlsSrc}`, sandbox);
+  // Second call simulates DOMContentLoaded re-invoking mountWindowControls on the same host.
+  win.mountWindowControls(host);
+  assert.equal(stateListeners, 1);
+  assert.equal(listeners.get('pointerdown'), 1);
+  assert.equal(listeners.get('click'), 1);
+  const maxBtn = host.querySelector('[data-act="maximize"]');
+  kit.dispatch(maxBtn, { type: 'pointerdown', button: 0, preventDefault() {}, stopPropagation() {} });
+  assert.deepEqual(actionCalls, ['maximize']);
+});
+
+test('feedback.js preserves holdMs: null/0 notices and avoids observing document.body subtree', () => {
+  const doc = kit.createLauncherDocument();
+  const scheduledTimers = [];
+  const observedTargets = [];
+  let nextTimerId = 1;
+  const FakeMutationObserver = class {
+    observe(target) { observedTargets.push(target); }
+    disconnect() {}
+  };
+  const win = {
+    innerWidth: 1000,
+    innerHeight: 700,
+    addEventListener() {},
+  };
+  const sandbox = {
+    document: doc,
+    window: win,
+    MutationObserver: FakeMutationObserver,
+    ResizeObserver: class { observe() {} },
+    requestAnimationFrame: () => 1,
+    setTimeout: (fn, ms) => { const id = nextTimerId++; scheduledTimers.push({ id, fn, ms }); return id; },
+    clearTimeout: () => {},
+    innerWidth: 1000,
+    innerHeight: 700,
+    module: undefined,
+  };
+  sandbox.globalThis = sandbox;
+  vm.runInNewContext(`${domSrc}\n${feedbackSrc}`, sandbox);
+  const persistNull = win.shellFeedback.notice({ body: '持久提示 null', holdMs: null });
+  const persistZero = win.shellFeedback.notice({ body: '持久提示 zero', holdMs: 0 });
+  assert.equal(scheduledTimers.length, 0);
+  assert.equal(doc.querySelectorAll('.shell-feedback-toast').length, 2);
+  assert.equal(doc.querySelectorAll('.shell-feedback-toast .shell-feedback-close').length, 2);
+  assert.equal(observedTargets.includes(doc.body), false);
+  persistNull.close();
+  persistZero.close();
+  win.shellFeedback.notice({ body: '自动消失' });
+  assert.equal(scheduledTimers.length, 1);
+  assert.equal(scheduledTimers[0].ms, 4000);
 });

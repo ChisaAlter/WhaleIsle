@@ -42,8 +42,9 @@ test('real Electron: error diagnostics and launcher controls survive zoom and lo
     assert.equal(surface.position, 'fixed', surface.id + ' leaves document flow');
   }
   for (const item of result.cases) {
-    assert.ok(item.items >= 6, 'fixture renders real import choices');
+    assert.ok(item.items >= 24, 'fixture renders 20+ import choices without scroll trap');
     assert.ok(item.bodyHeight >= 119, `usable list height: ${JSON.stringify(item)}`);
+    assert.ok(item.scrollHeight > item.bodyHeight, `20+ sessions overflow inside .import-board-body: ${JSON.stringify(item)}`);
     assert.ok(item.reachable.every(Boolean), `all controls reachable: ${JSON.stringify(item)}`);
   }
   assert.deepEqual(result.heading, ['16px', '24px']);

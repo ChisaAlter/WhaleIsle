@@ -481,7 +481,7 @@ async function disconnectLegacyBridge({ legacyRoot, legacyInstalled, legacyDataD
     await runTool(exe, ['whalebridge-disconnect'], { env, windowsHide: true, timeout: 15_000 });
     ranBinary = true;
   }
-  detachWhaleBridgeDshChannel(dshHome);
+  await detachWhaleBridgeDshChannel(dshHome);
   return { ranBinary };
 }
 

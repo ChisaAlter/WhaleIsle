@@ -8,6 +8,22 @@
 
   let stack;
   let placementFrame = 0;
+  /** @type {MutationObserver | undefined} */
+  let cardObserver;
+  const observedNodes = new WeakSet();
+
+  /**
+   * @param {Element | null | undefined} el
+   * @param {MutationObserverInit} options
+   */
+  function observeMutation(el, options) {
+    if (!el || typeof MutationObserver !== 'function' || observedNodes.has(el)) return;
+    if (!cardObserver) {
+      cardObserver = new MutationObserver(schedulePlacement);
+    }
+    observedNodes.add(el);
+    cardObserver.observe(el, options);
+  }
 
   function schedulePlacement() {
     if (placementFrame) return;
@@ -38,10 +54,16 @@
       stack.className = 'shell-feedback-stack';
       document.body.append(stack);
       new ResizeObserver(schedulePlacement).observe(stack);
-      new MutationObserver(schedulePlacement).observe(document.body, {
-        subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'hidden', 'open'],
+      // Observe only the stack, modal mask, and top-level panel switches — never
+      // the full document.body subtree (avoids re-layout work on long lists).
+      observeMutation(stack, { childList: true });
+      const confirmEl = document.getElementById('app-confirm');
+      if (confirmEl) observeMutation(confirmEl, { attributes: true, attributeFilter: ['hidden'] });
+      document.querySelectorAll('.panel').forEach((panel) => {
+        observeMutation(panel, { attributes: true, attributeFilter: ['hidden', 'class'] });
       });
       window.addEventListener('resize', schedulePlacement);
+      document.addEventListener('toggle', schedulePlacement, true);
     }
     return stack;
   }
@@ -57,39 +79,67 @@
     return button;
   }
 
-  // Every notice fades on its own; failures and notices with actions hold longer.
-  function notice({ title = '', body, tone = 'info', holdMs, actions = [] }) {
-    const hold = holdMs ?? (tone === 'error' || actions.length ? 6000 : 3000);
-    if (!body) return { close() {} };
-    const node = document.createElement('div');
-    node.className = 'shell-feedback-toast';
-    node.dataset.tone = tone;
-    node.setAttribute('role', tone === 'error' ? 'alert' : 'status');
+  /**
+   * @param {string} tone
+   * @returns {HTMLSpanElement | null}
+   */
+  function createNoticeIcon(tone) {
     if (tone === 'success') {
       const icon = document.createElement('span');
       icon.className = 'shell-feedback-icon shell-feedback-success';
       mount(icon, h('svg', { viewBox: '0 0 16 16', width: '14', height: '14', 'aria-hidden': 'true' },
         h('circle', { cx: '8', cy: '8', r: '6', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.5' }),
         h('path', { d: 'm5 8 2 2 4-4', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.5', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })));
-      node.append(icon);
-    } else if (tone === 'error' || tone === 'warning') {
+      return icon;
+    }
+    if (tone === 'error' || tone === 'warning') {
       const icon = document.createElement('span');
       icon.className = `shell-feedback-icon ${tone === 'error' ? 'shell-feedback-error' : 'shell-feedback-warning'}`;
       mount(icon, h('svg', { viewBox: '0 0 16 16', width: '14', height: '14', 'aria-hidden': 'true' },
         h('circle', { cx: '8', cy: '8', r: '6', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.5' }),
         h('path', { d: 'M8 5v3.5M8 10.9h.01', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.5', 'stroke-linecap': 'round' })));
-      node.append(icon);
-    } else {
-      const icon = document.createElement('span');
-      icon.className = 'shell-feedback-icon shell-feedback-info';
-      mount(icon, h('svg', { viewBox: '0 0 16 16', width: '14', height: '14', 'aria-hidden': 'true' },
-        h('circle', { cx: '8', cy: '8', r: '6', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.5' }),
-        h('path', { d: 'M8 7.5v3.5M8 5.1h.01', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.5', 'stroke-linecap': 'round' })));
-      node.append(icon);
+      return icon;
     }
+    const icon = document.createElement('span');
+    icon.className = 'shell-feedback-icon shell-feedback-info';
+    mount(icon, h('svg', { viewBox: '0 0 16 16', width: '14', height: '14', 'aria-hidden': 'true' },
+      h('circle', { cx: '8', cy: '8', r: '6', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.5' }),
+      h('path', { d: 'M8 7.5v3.5M8 5.1h.01', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.5', 'stroke-linecap': 'round' })));
+    return icon;
+  }
+
+  /**
+   * @param {number | null | undefined} holdMs
+   * @param {string} tone
+   * @param {Array<unknown>} actions
+   * @returns {number}
+   */
+  function resolveNoticeHold(holdMs, tone, actions) {
+    if (holdMs === null || holdMs === 0) return 0;
+    if (typeof holdMs === 'number' && Number.isFinite(holdMs) && holdMs > 0) return holdMs;
+    return tone === 'error' || actions.length ? 6000 : 3000;
+  }
+
+  // Every notice fades on its own unless the caller explicitly requests a
+  // persistent notice (`holdMs: null` or `holdMs: 0`); failures and notices
+  // with actions hold longer.
+  /**
+   * @param {{ title?: string, body: string, tone?: string, holdMs?: number | null, actions?: Array<{ label: string, onClick: () => void }> }} options
+   */
+  function notice({ title = '', body, tone = 'info', holdMs, actions = [] }) {
+    if (!body) return { close() {} };
+    const hold = resolveNoticeHold(holdMs, tone, actions);
+    const persistent = hold === 0;
+    const node = document.createElement('div');
+    node.className = 'shell-feedback-toast';
+    node.dataset.tone = tone;
+    node.setAttribute('role', tone === 'error' ? 'alert' : 'status');
+    const icon = createNoticeIcon(tone);
+    if (icon) node.append(icon);
     const text = document.createElement('span');
     text.className = 'shell-feedback-text';
     text.textContent = title && title !== '提示' ? title + '：' + body : body;
+    /** @type {ReturnType<typeof setTimeout> | undefined} */
     let timer;
     const close = () => { clearTimeout(timer); node.remove(); };
     node.addEventListener('keydown', (event) => {
@@ -109,15 +159,29 @@
       }
       node.append(actionGroup);
     }
+    if (persistent) node.append(closeButton('关闭提示', close));
     host().append(node);
-    node.style.setProperty('--dsh-toast-hold', hold + 'ms');
-    node.classList.add('shell-feedback-transient');
-    timer = setTimeout(close, hold + 1000);
+    if (!persistent) {
+      node.style.setProperty('--dsh-toast-hold', hold + 'ms');
+      node.classList.add('shell-feedback-transient');
+      timer = setTimeout(close, hold + 1000);
+    }
+    schedulePlacement();
     return { close };
   }
 
   // Closing a live progress panel keeps a floating entry to its state and cancel action.
-  function mountProgress(node, { title = '操作进度' } = {}) {
+  /**
+   * @param {HTMLElement} node
+   * @param {{ title?: string, panel?: string | HTMLElement | null }} [options]
+   */
+  function mountProgress(node, { title = '操作进度', panel = undefined } = {}) {
+    const resolvedPanel = panel === undefined
+      ? (node.id === 'home-update'
+        ? node.closest('.panel')
+        : (node.dataset?.feedbackPanel ? document.getElementById(node.dataset.feedbackPanel) : null))
+      : (typeof panel === 'string' ? document.getElementById(panel) : panel);
+    const ownerPanel = /** @type {HTMLElement | null} */ (resolvedPanel);
     const wrapper = document.createElement('section');
     wrapper.className = 'shell-feedback-task';
     wrapper.hidden = true;
@@ -127,15 +191,22 @@
     summary.type = 'button';
     summary.className = 'shell-feedback-task-summary';
     summary.hidden = true;
+    let shown = false;
     let pending = false;
     let dismissed = false;
     let dismissedAfterCompletion = false;
+    const isPanelVisible = () => !ownerPanel || (!ownerPanel.hidden && ownerPanel.classList.contains('is-active'));
+    const syncVisibility = () => {
+      const visible = shown && !dismissedAfterCompletion && isPanelVisible();
+      wrapper.hidden = !visible;
+      node.hidden = !visible || dismissed;
+      summary.hidden = !visible || !dismissed;
+    };
     const dismiss = () => {
       dismissed = true;
       dismissedAfterCompletion = !pending;
-      node.hidden = true;
-      summary.hidden = !pending;
-      wrapper.hidden = !pending;
+      syncVisibility();
+      schedulePlacement();
     };
     const close = closeButton('关闭进度提示', dismiss);
     wrapper.addEventListener('keydown', (event) => {
@@ -146,13 +217,26 @@
     summary.addEventListener('click', () => {
       dismissed = false;
       dismissedAfterCompletion = false;
-      summary.hidden = true;
-      node.hidden = false;
+      syncVisibility();
+      schedulePlacement();
     });
     wrapper.append(node, summary);
     host().append(wrapper);
+    observeMutation(wrapper, { attributes: true, attributeFilter: ['hidden'] });
+    observeMutation(node, { attributes: true, attributeFilter: ['hidden'] });
+    observeMutation(summary, { attributes: true, attributeFilter: ['hidden'] });
+    let panelObserver = null;
+    if (ownerPanel && typeof MutationObserver === 'function') {
+      observeMutation(ownerPanel, { attributes: true, attributeFilter: ['hidden', 'class'] });
+      panelObserver = new MutationObserver(() => {
+        syncVisibility();
+        schedulePlacement();
+      });
+      panelObserver.observe(ownerPanel, { attributes: true, attributeFilter: ['hidden', 'class'] });
+    }
     return {
       show({ reset = false, active = true, label = title } = {}) {
+        shown = true;
         pending = active;
         node.setAttribute('aria-busy', active ? 'true' : 'false');
         if (reset) {
@@ -161,12 +245,20 @@
         }
         summary.textContent = '查看' + label;
         summary.setAttribute('aria-busy', active ? 'true' : 'false');
-        wrapper.hidden = dismissedAfterCompletion;
-        node.hidden = dismissed;
-        summary.hidden = !dismissed || dismissedAfterCompletion;
+        syncVisibility();
+        schedulePlacement();
       },
-      hide() { wrapper.hidden = true; },
-      dispose() { wrapper.remove(); },
+      hide() {
+        shown = false;
+        syncVisibility();
+        schedulePlacement();
+      },
+      sync: syncVisibility,
+      dispose() {
+        panelObserver?.disconnect();
+        wrapper.remove();
+        schedulePlacement();
+      },
     };
   }
 

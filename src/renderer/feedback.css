@@ -308,3 +308,10 @@ button.danger > .shell-button-overlay { color: var(--dsw-alias-state-error-prima
   .shell-button-label.is-scrolling { overflow-x: auto; scrollbar-width: none; pointer-events: auto; }
   .shell-button-label.is-scrolling .shell-button-label-text { animation: none; }
 }
+
+html[data-dsh-minimal] .shell-feedback-toast,
+html[data-dsh-minimal] .shell-feedback-pane,
+html[data-dsh-minimal] .shell-feedback-task-summary {
+  backdrop-filter: none;
+  box-shadow: var(--dsw-elevation-stroke);
+}
