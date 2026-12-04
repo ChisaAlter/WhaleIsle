@@ -1012,7 +1012,7 @@ test('slim main-launcher openLauncher re-attaches close and show listeners on re
   assert.equal(second.hidden, true);
 });
 
-test('slim ipc registers shell:get-render-mode and window factory honors minimalRender + launcher theme', () => {
+test('slim ipc registers shell:get-render-mode and window factory honors minimalRender + launcher theme', async () => {
   const registered = new Map();
   const slimIpcPath = path.join(__dirname, '..', 'main-launcher', 'ipc.js');
   const Module = require('node:module');
@@ -1052,15 +1052,20 @@ test('slim ipc registers shell:get-render-mode and window factory honors minimal
     else delete require.cache[slimIpcPath];
   }
 
-  // Verify createLauncherWindow passes --dshd-minimal=1 and pre-sets dark/light backgroundColor.
+  // Verify createLauncherWindow preserves transparent shellWindowChrome (20px alpha corners),
+  // passes --dshd-minimal=1, deduplicates desktop-stopped, and showLauncher passes dark/light query hints.
   const winSrc = require('node:fs').readFileSync(path.join(__dirname, '..', 'main', 'window.js'), 'utf8');
   const EventEmitter = require('node:events');
   const vm = require('node:vm');
   class FakeWin extends EventEmitter {
-    constructor(opts) { super(); this.options = opts; this.webContents = { isDestroyed: () => false, send() {}, getURL: () => '' }; }
+    constructor(opts) { super(); this.options = opts; this.loaded = null; this.webContents = { isDestroyed: () => false, send() {}, getURL: () => '' }; }
     isDestroyed() { return false; }
+    isMinimized() { return false; }
+    restore() {}
     loadFile(file, opts) { this.loaded = { file, opts }; return Promise.resolve(); }
     show() {}
+    showInactive() {}
+    focus() {}
   }
   const factorySrc = winSrc.slice(winSrc.indexOf('function createLauncherWindow'), winSrc.indexOf('/** Create or reuse the launcher'));
   const showSrc = winSrc.slice(winSrc.indexOf('function showLauncher'), winSrc.indexOf('/** Create or reuse the launcher'));
@@ -1069,7 +1074,7 @@ test('slim ipc registers shell:get-render-mode and window factory honors minimal
   let bg = '#151517';
   const api = vm.runInNewContext(`let launcherWindow = null;\nfunction getLauncherWindow() { return launcherWindow; }\n${factorySrc}\n${showSrc}\n${sendSrc}\n({ createLauncherWindow, showLauncher, sendToLauncher, reset: () => { launcherWindow = null; } })`, {
     BrowserWindow: FakeWin,
-    shellWindowChrome: (o) => o,
+    shellWindowChrome: (o) => ({ ...o, transparent: true, backgroundColor: '#00000000' }),
     iconImage: () => null,
     preloadFile: () => 'preload.js',
     rendererFile: (f) => f,
@@ -1085,15 +1090,22 @@ test('slim ipc registers shell:get-render-mode and window factory honors minimal
     getMinimalMode: () => true,
   });
   const darkWin = api.createLauncherWindow();
-  assert.equal(darkWin.options.backgroundColor, '#151517');
+  assert.equal(darkWin.options.transparent, true);
+  assert.equal(darkWin.options.backgroundColor, '#00000000');
   assert.ok(darkWin.options.webPreferences.additionalArguments.includes('--dshd-minimal=1'));
   api.sendToLauncher('shell:desktop-stopped', { state: 'idle' });
   api.sendToLauncher('shell:desktop-stopped', { state: 'ready' });
   assert.equal(darkWin._dshPendingMessages.filter((m) => m.channel === 'shell:desktop-stopped').length, 1);
+  await api.showLauncher({ activate: false });
+  assert.equal(darkWin.loaded?.file, 'launcher.html');
+  assert.equal(darkWin.loaded?.opts?.query?.dark, '1');
 
   api.reset();
   scheme = 'light';
   bg = '#ffffff';
-  const lightWin = api.createLauncherWindow();
-  assert.equal(lightWin.options.backgroundColor, '#ffffff');
+  const lightWin = await api.showLauncher({ activate: false });
+  assert.equal(lightWin.options.transparent, true);
+  assert.equal(lightWin.options.backgroundColor, '#00000000');
+  assert.equal(lightWin.loaded?.file, 'launcher.html');
+  assert.equal(lightWin.loaded?.opts?.query?.dark, '0');
 });
