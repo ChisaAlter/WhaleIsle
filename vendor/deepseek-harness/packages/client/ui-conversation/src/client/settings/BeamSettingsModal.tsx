@@ -1,7 +1,7 @@
 /** Settings modal for the running composer beam's bounded visual tuning. */
-import { useEffect, useState, type ChangeEvent } from 'react'
+import { useEffect, useState, type ChangeEvent, type CSSProperties } from 'react'
 import {
-  Button, IconCloseOutline16, Input, Modal, SettingsSelect, Toast, writeClipboard,
+  Button, Checkbox, IconCloseOutline16, Input, Modal, SettingsSelect, Toast, writeClipboard,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
 import {
@@ -228,6 +228,13 @@ interface SliderProps {
   onChange: (value: number) => void
 }
 
+/** Compute linear-track fill CSS variable matching AppearanceSection sliders. */
+export const sliderFillStyle = (value: number, min: number, max: number): CSSProperties => {
+  const span = max - min
+  const percent = span > 0 ? ((value - min) / span) * 100 : 0
+  return { '--dsh-slider-fill': `${Math.max(0, Math.min(100, percent))}%` } as CSSProperties
+}
+
 function Slider({ label, value, valueText, min, max, step, onChange }: SliderProps) {
   return (
     <label className={css.controlRow}>
@@ -240,6 +247,7 @@ function Slider({ label, value, valueText, min, max, step, onChange }: SliderPro
         min={min}
         max={max}
         step={step}
+        style={sliderFillStyle(value, min, max)}
         onChange={(event: ChangeEvent<HTMLInputElement>) => { onChange(Number(event.target.value)) }}
       />
       <span className={css.value}>{valueText}</span>
@@ -385,7 +393,7 @@ export function BeamSettingsModal({ open, value, presets, onClose, onSave, t }: 
       contentClassName={css.contentScroll}
       footer={(
         <div className={css.footer}>
-          <Button variant="outline" disabled={saving} onClick={() => {
+          <Button variant="outline" shape="pill" disabled={saving} onClick={() => {
             setDraft(normalizeComposerBeamStyle(DEFAULT_COMPOSER_BEAM_STYLE))
             setSelectedPreset('')
             setError(undefined)
@@ -393,14 +401,14 @@ export function BeamSettingsModal({ open, value, presets, onClose, onSave, t }: 
             {t('settings.beam.panel.reset')}
           </Button>
           <span className={css.footerSpacer} />
-          <Button variant="outline" disabled={saving} onClick={onClose}>{t('settings.beam.panel.cancel')}</Button>
-          <Button variant="primary" disabled={saving} loading={saving} onClick={() => { void save() }}>
+          <Button variant="outline" shape="pill" disabled={saving} onClick={onClose}>{t('settings.beam.panel.cancel')}</Button>
+          <Button variant="primary" shape="pill" disabled={saving} loading={saving} onClick={() => { void save() }}>
             {t('settings.beam.panel.save')}
           </Button>
         </div>
       )}
     >
-      {error !== undefined && <Toast text={error} holdMs={null} dismissLabel={t('settings.beam.panel.close')} onDone={() => { setError(undefined) }} />}
+      {error !== undefined && <Toast tone="error" text={error} holdMs={null} dismissLabel={t('settings.beam.panel.close')} onDone={() => { setError(undefined) }} />}
       <div className={css.body}>
         <div className={css.previewStage} aria-label={t('settings.beam.panel.preview')}>
           <div className={css.previewCard}>
@@ -574,16 +582,13 @@ export function BeamSettingsModal({ open, value, presets, onClose, onSave, t }: 
 
         <section className={css.section}>
           <h3 className={css.sectionTitle}>{t('settings.beam.panel.effects')}</h3>
-          <label className={css.checkboxRow}>
-            <input
-              type="checkbox"
-              checked={draft.breathing.enabled}
-              onChange={(event: ChangeEvent<HTMLInputElement>) => {
-                setDraft(current => ({ ...current, mode: 'custom', breathing: { ...current.breathing, enabled: event.target.checked } }))
-              }}
-            />
-            <span>{t('settings.beam.panel.breathing')}</span>
-          </label>
+          <Checkbox
+            checked={draft.breathing.enabled}
+            label={t('settings.beam.panel.breathing')}
+            onChange={(checked) => {
+              setDraft(current => ({ ...current, mode: 'custom', breathing: { ...current.breathing, enabled: checked } }))
+            }}
+          />
           <Slider
             label={t('settings.beam.panel.breathingAmplitude')}
             value={draft.breathing.amplitude}
@@ -602,16 +607,13 @@ export function BeamSettingsModal({ open, value, presets, onClose, onSave, t }: 
             step={0.5}
             onChange={(value) => { setDraft(current => ({ ...current, mode: 'custom', breathing: { ...current.breathing, period: value } })) }}
           />
-          <label className={css.checkboxRow}>
-            <input
-              type="checkbox"
-              checked={draft.hueCycle.enabled}
-              onChange={(event: ChangeEvent<HTMLInputElement>) => {
-                setDraft(current => ({ ...current, mode: 'custom', hueCycle: { ...current.hueCycle, enabled: event.target.checked } }))
-              }}
-            />
-            <span>{t('settings.beam.panel.hueCycle')}</span>
-          </label>
+          <Checkbox
+            checked={draft.hueCycle.enabled}
+            label={t('settings.beam.panel.hueCycle')}
+            onChange={(checked) => {
+              setDraft(current => ({ ...current, mode: 'custom', hueCycle: { ...current.hueCycle, enabled: checked } }))
+            }}
+          />
           <Slider
             label={t('settings.beam.panel.hueCycleRange')}
             value={draft.hueCycle.range}
@@ -634,16 +636,13 @@ export function BeamSettingsModal({ open, value, presets, onClose, onSave, t }: 
 
         <section className={css.section}>
           <h3 className={css.sectionTitle}>{t('settings.beam.panel.night')}</h3>
-          <label className={css.checkboxRow}>
-            <input
-              type="checkbox"
-              checked={draft.night.enabled}
-              onChange={(event: ChangeEvent<HTMLInputElement>) => {
-                setDraft(current => ({ ...current, mode: 'custom', night: { ...current.night, enabled: event.target.checked } }))
-              }}
-            />
-            <span>{t('settings.beam.panel.nightEnabled')}</span>
-          </label>
+          <Checkbox
+            checked={draft.night.enabled}
+            label={t('settings.beam.panel.nightEnabled')}
+            onChange={(checked) => {
+              setDraft(current => ({ ...current, mode: 'custom', night: { ...current.night, enabled: checked } }))
+            }}
+          />
           <div className={css.timeRow}>
             <label className={css.timeField}>
               <span className={css.controlLabel}>{t('settings.beam.panel.nightFrom')}</span>

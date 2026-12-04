@@ -250,17 +250,27 @@
     container.replaceChildren(...actions.map(createActionButton));
   }
 
-  // A rejected proxy is an input problem, not a failed check: report it beside
-  // the field, keep what the user typed, and leave the update state alone.
+  // A rejected proxy is an input problem, not a failed check: mark the field
+  // invalid and surface it via the shared bottom-right Toast without shifting
+  // dialog layout, while keeping what the user typed.
   const proxyInput = /** @type {HTMLInputElement} */ (document.getElementById('proxy'));
-  const proxyError = /** @type {HTMLElement} */ (document.getElementById('proxy-error'));
+  /** @type {{ close: () => void } | null} */
+  let proxyToast = null;
   let proxyRejected = false;
   /** @param {string} message */
   function showProxyError(message) {
     proxyRejected = Boolean(message);
-    proxyError.textContent = message;
-    proxyError.hidden = !message;
     proxyInput.setAttribute('aria-invalid', String(proxyRejected));
+    if (proxyToast) {
+      proxyToast.close();
+      proxyToast = null;
+    }
+    if (message) {
+      const feedback = /** @type {any} */ (window).shellFeedback;
+      if (feedback && typeof feedback.notice === 'function') {
+        proxyToast = feedback.notice({ title: '代理设置无效', body: message, tone: 'error' });
+      }
+    }
   }
 
   /** @param {string} value */

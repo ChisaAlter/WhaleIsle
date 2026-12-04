@@ -5,7 +5,13 @@
 // switch ON.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { EMPTY_BUFFER, seedPriceBuffer } from '../src/client/billing-buffer.ts'
+import {
+  EMPTY_BUFFER,
+  isPriceBufferModified,
+  isPriceBufferValid,
+  seedPriceBuffer,
+  validPriceInput,
+} from '../src/client/billing-buffer.ts'
 import type { ResolvedModelPrice, SessionCostModelPrice } from '../src/shared/pricing.ts'
 
 /** The official deepseek-v4-flash column, in the shape the resolver returns. */
@@ -116,4 +122,52 @@ test('seeding never mutates the saved record', () => {
   const snapshot = structuredClone(flat)
   seedPriceBuffer(flat, OFFICIAL)
   assert.deepEqual(flat, snapshot)
+})
+
+test('validPriceInput and isPriceBufferValid gate empty, negative, non-numeric, and over-limit prices', () => {
+  assert.equal(validPriceInput('0'), true)
+  assert.equal(validPriceInput(' 1.5 '), true)
+  assert.equal(validPriceInput(''), false)
+  assert.equal(validPriceInput('-0.1'), false)
+  assert.equal(validPriceInput('abc'), false)
+  assert.equal(validPriceInput('1000001'), false)
+
+  assert.equal(isPriceBufferValid(EMPTY_BUFFER), false)
+  assert.equal(
+    isPriceBufferValid({ ...EMPTY_BUFFER, idleHit: '1', idleMiss: '2', idleOut: '3', idleChecked: false }),
+    true,
+  )
+  assert.equal(
+    isPriceBufferValid({ ...EMPTY_BUFFER, idleHit: '1', idleMiss: '2', idleOut: '3', idleChecked: true }),
+    false,
+  )
+  assert.equal(
+    isPriceBufferValid(seedPriceBuffer(undefined, OFFICIAL)),
+    true,
+  )
+})
+
+test('isPriceBufferModified disables save when no model is selected or form is unmodified', () => {
+  const officialBaseline = seedPriceBuffer(undefined, OFFICIAL)
+  assert.equal(isPriceBufferModified(EMPTY_BUFFER, null), false)
+  assert.equal(isPriceBufferModified(officialBaseline, officialBaseline), false)
+  assert.equal(
+    isPriceBufferModified({ ...officialBaseline, hit: '0.10' }, officialBaseline),
+    false,
+  )
+  assert.equal(
+    isPriceBufferModified({ ...officialBaseline, hit: '0.2' }, officialBaseline),
+    true,
+  )
+  assert.equal(
+    isPriceBufferModified({ ...officialBaseline, idleChecked: false }, officialBaseline),
+    true,
+  )
+
+  const flatBaseline = seedPriceBuffer({ inputCacheHit: 2, inputCacheMiss: 0.12, output: 12, flat: true }, null)
+  // Toggling peak/valley ON (populating hit/miss/out) and back OFF leaves active fields unchanged.
+  assert.equal(
+    isPriceBufferModified({ ...flatBaseline, hit: '4', miss: '0.24', out: '24', idleChecked: false }, flatBaseline),
+    false,
+  )
 })

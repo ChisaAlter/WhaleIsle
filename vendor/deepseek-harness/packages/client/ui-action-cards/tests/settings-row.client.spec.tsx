@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { bindSnapshotSelector, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import type { ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-settings/client'
 import { SettingsRow, type CardSettings } from '../src/client/SettingsRow.tsx'
-import { en } from '../src/client/locales.ts'
+import { en, zh } from '../src/client/locales.ts'
 
 afterEach(cleanup)
 type Props = Parameters<typeof SettingsRow>[0]
@@ -33,6 +33,10 @@ it('shows the accepted value with its copy and writes a toggle', async () => {
   render(<SettingsRow {...props} />)
   expect(screen.getByText(en['settings.title'])).toBeTruthy()
   expect(screen.getByText(en['settings.description'])).toBeTruthy()
+  expect(en['settings.description']).toContain('Wisle')
+  expect(en['settings.description']).not.toContain('DSH')
+  expect(zh['settings.description']).toContain('Wisle')
+  expect(zh['settings.description']).not.toContain('DSH')
   expect(screen.queryByText(en['settings.details'])).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: en['settings.detailsLabel'] }))
   expect(screen.getByRole('tooltip').textContent).toBe(en['settings.details'])

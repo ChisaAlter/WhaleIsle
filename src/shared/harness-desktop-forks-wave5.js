@@ -282,6 +282,270 @@ const WAVE5_FORK_FILE_MARKERS = [
       'resizeObserver?.disconnect()',
     ],
   },
+  // Settings UI overhaul & desktop polish markers.
+  {
+    file: 'packages/client/ui-primitives/src/Switch.module.css',
+    includes: [
+      ".switch[aria-checked='true'] {\n  background: var(--dsw-alias-label-primary);\n}",
+      '.input:checked + .track {\n  background: var(--dsw-alias-label-primary);\n}',
+    ],
+    excludes: [
+      ".switch[aria-checked='true'] {\n  background: var(--dsw-alias-state-business-primary);",
+      '.input:checked + .track {\n  background: var(--dsw-alias-state-business-primary);',
+      ".switch[aria-checked='true'] {\n  background: var(--dsw-alias-brand-primary);",
+      '.input:checked + .track {\n  background: var(--dsw-alias-brand-primary);',
+    ],
+  },
+  {
+    file: 'packages/client/ui-primitives/tests/switch.client.spec.tsx',
+    includes: [
+      'uses monochrome label-primary track and foreground/switch-thumb colors across both switch forms',
+      'dsw-alias-label-primary',
+      'dsw-alias-label-primary-foreground',
+      '--(dsw-alias-state-business-primary|dsw-alias-brand-primary)',
+    ],
+  },
+  {
+    file: 'packages/client/ui-theme/src/derive.ts',
+    includes: [
+      "'--dsw-alias-label-primary-foreground': onPrimary",
+      "'--dsw-alias-button-primary-fill': seeds.foreground",
+      "'--dsw-alias-button-primary-hover': primaryHover",
+    ],
+    excludes: [
+      "'--dsw-alias-button-primary-fill': seeds.accent",
+      "'--dsw-alias-button-primary-hover': accentHover",
+    ],
+  },
+  {
+    file: 'packages/client/ui-theme/src/client/ThemeLibrary.tsx',
+    includes: ['BUILTIN_FAMILY_NAME_KEYS', 'formatThemeFamilyName'],
+  },
+  {
+    file: 'packages/client/ui-theme/src/client/ThemeEditor.tsx',
+    includes: ['foregroundModalSurfaces', 'observeComposition', "event.key !== 'Escape'", 'event.stopImmediatePropagation?.()'],
+  },
+  {
+    file: 'packages/client/ui-theme/src/client/WallpaperSources.tsx',
+    includes: ['const showKind = kind.trim().toLowerCase() !== source.name.trim().toLowerCase()', '{showKind ? <span className={css.sourceKind}>{kind}</span> : null}'],
+  },
+  {
+    file: 'packages/client/ui-theme/tests/derive.client.spec.ts',
+    includes: [
+      "expect(tokens['--dsw-alias-button-primary-fill']).toBe('#0f1115')",
+      "expect(tokens['--dsw-alias-label-primary-foreground']).toBe('#ffffff')",
+    ],
+  },
+  {
+    file: 'packages/client/ui-theme/tests/appearance-section.client.spec.tsx',
+    includes: [
+      'closes ThemeEditor on Escape without closing the enclosing Modal and clears preview',
+      'localizes built-in theme names in English while keeping Chinese defaults',
+    ],
+    excludes: ["'高级 token'"],
+  },
+  {
+    file: 'packages/client/ui-plugin-manager/src/client/locales.ts',
+    includes: ['将关闭当前设置并切换到插件页面', 'closes Settings and switches to the Plugins page'],
+    excludes: ['不会再自动关闭当前设置窗口', 'without closing Settings automatically'],
+  },
+  {
+    file: 'packages/client/ui-plugin-manager/tests/settings-link.client.spec.tsx',
+    includes: ['closes Settings'],
+  },
+  {
+    file: 'packages/client/ui-settings-market/src/client/MarketSection.tsx',
+    includes: ['catalogReady', 'loadingCard', 'errorCard'],
+  },
+  {
+    file: 'packages/client/ui-settings-market/src/client/MarketSection.module.css',
+    includes: ['.loadingCard', '.errorCard'],
+  },
+  {
+    file: 'packages/client/ui-settings-market/tests/market-section.client.spec.tsx',
+    includes: ['shows a loading card initially and a retry-able error card when the catalog cannot load', 'expect(within(alert).getByText(en.loadError)).toBeTruthy()'],
+  },
+  {
+    file: 'packages/client/ui-settings-skills/src/client/locales.ts',
+    includes: ['Wisle 技能目录', 'Wisle skills directory'],
+    excludes: ['DSH 技能目录', 'DSH skills directory'],
+  },
+  {
+    file: 'packages/client/ui-settings-skills/src/client/SkillsSection.module.css',
+    includes: ['.actionSpacer'],
+  },
+  {
+    file: 'packages/client/ui-settings-skills/tests/skills-section.client.spec.tsx',
+    includes: [
+      'shows the error card without a duplicate toast on a failed first load and retries from it',
+      "expect(readOnlyRow.lastElementChild?.lastElementChild?.getAttribute('aria-hidden')).toBe('true')",
+    ],
+  },
+  {
+    file: 'packages/client/ui-settings-mcp/src/client/locales.ts',
+    includes: ['errorSeparator', '内置 MCP', 'Built-in MCP'],
+    excludes: ['$DSH_HOME/mcp-servers.yaml', '组成配置条目只读', '受管文档', 'mcp-client'],
+  },
+  {
+    file: 'packages/client/ui-settings-mcp/src/client/McpSection.module.css',
+    includes: ['.dangerAction', '.editorModal'],
+  },
+  {
+    file: 'packages/client/ui-settings-mcp/tests/mcp-section.client.spec.tsx',
+    includes: ['shows a loading status row while initial load is pending', "expect(document.querySelector('[data-dsh-toast]')).toBeNull()"],
+  },
+  {
+    file: 'packages/client/ui-agent-preset/src/client/locales.ts',
+    includes: ['capabilities to Wisle', 'Wisle plugin'],
+    excludes: ['capabilities to DSH', 'DSH plugin'],
+  },
+  {
+    file: 'packages/client/ui-agent-preset/src/client/guide-locales.ts',
+    includes: ['about Wisle', 'built-in documentation guidance'],
+    excludes: ['dsh-doc', '定制 DSH'],
+  },
+  {
+    file: 'packages/experimental/auto-review/locale/zh.json',
+    includes: ['「自动审查」'],
+    excludes: ['“自动审查”'],
+  },
+  {
+    file: 'packages/experimental/badge-skill-bundle/locale/es.json',
+    includes: ['«con tecnología de dsh»'],
+    excludes: ['"con tecnología de dsh"'],
+  },
+  {
+    file: 'packages/experimental/hooks-claude-code/locale/ru.json',
+    includes: ['hooks.json в Claude Code'],
+    excludes: ['Claude Codeooks.json'],
+  },
+  {
+    file: 'packages/experimental/hooks-codex/locale/ru.json',
+    includes: ['Codex hooks.json'],
+    excludes: ['Codexooks.json'],
+  },
+  {
+    file: 'packages/client/ui-action-cards/src/client/locales.ts',
+    includes: ['Wisle'],
+    excludes: ['DSH'],
+  },
+  {
+    file: 'packages/client/ui-action-cards/tests/settings-row.client.spec.tsx',
+    includes: ['Wisle'],
+  },
+  {
+    file: 'packages/client/ui-settings-session-log/src/client/locales.ts',
+    includes: ['上传会话日志'],
+    excludes: ['Session Log'],
+  },
+  {
+    file: 'packages/client/ui-settings-session-log/tests/expected/upload-row.zh.txt',
+    includes: ['上传会话日志'],
+    excludes: ['Session Log'],
+  },
+  {
+    file: 'packages/client/ui-shortcuts/src/client/Reference.module.css',
+    includes: ['height: min(628px, 100%);', 'scroll-padding-bottom: 16px;'],
+    excludes: ['translateY(30px)', 'max-height: calc(100dvh - 108px)'],
+  },
+  {
+    file: 'packages/client/ui-settings-general/src/client/PetSection.tsx',
+    includes: ['pet.assistantDisabledTitle'],
+    excludes: ['pet.whaleAssistant'],
+  },
+  {
+    file: 'packages/client/ui-settings-general/src/client/PetSection.module.css',
+    includes: ['.tabs > button', 'white-space: nowrap;'],
+  },
+  {
+    file: 'packages/client/ui-settings-general/tests/project-row.client.spec.tsx',
+    includes: ['without repeating a restart hint'],
+  },
+  {
+    file: 'packages/client/ui-settings-general/tests/remote-workspace-row.client.spec.tsx',
+    includes: ['without a per-row restart hint'],
+  },
+  {
+    file: 'packages/client/ui-settings-general/tests/dsh-im-row.client.spec.tsx',
+    includes: ['without dsh-im jargon or per-row restart hints'],
+  },
+  {
+    file: 'packages/client/ui-settings-general/tests/acp-agents-row.client.spec.tsx',
+    includes: ['without a per-row restart hint'],
+  },
+  {
+    file: 'packages/client/ui-settings-general/tests/pet-section.client.spec.tsx',
+    includes: ['without duplicating the bots toggle'],
+  },
+  {
+    file: 'packages/client/ui-settings-general/tests/whale-assistant-row.client.spec.tsx',
+    includes: ["expect(en['pet.whaleAssistantDesc']).toContain('under Whale')"],
+  },
+  {
+    file: 'packages/client/ui-settings-general/tests/components.client.spec.tsx',
+    includes: ['aligns autoStartDesktop and features copy with dropdown options and Wisle naming'],
+  },
+  {
+    file: 'packages/client/ui-settings-remote/src/client/locales.ts',
+    includes: ['Wisle 后台服务', 'Wisle remote pairing'],
+    excludes: ['本机 daemon', 'dshd pairing'],
+  },
+  {
+    file: 'packages/client/ui-primitives/src/Toast.module.css',
+    includes: ['right: 20px;', 'bottom: 20px;', 'flex-direction: column-reverse;'],
+  },
+  {
+    file: 'packages/client/ui-primitives/src/index.ts',
+    includes: [
+      'SettingsPage',
+      'SettingsPageHeader',
+      'SettingsGroup',
+      'SettingsRow',
+      'SettingsFieldRow',
+      'SettingsTextarea',
+      'SettingsDirtyBar',
+    ],
+  },
+  {
+    file: 'packages/host/skill-inventory/src/index.ts',
+    includes: [
+      'detail = await view.registry.get(summary.name, view.options)',
+      "this.ctx.logger('skill-inventory').warn(`failed to read skill",
+    ],
+  },
+  {
+    file: 'packages/client/ui-settings-models/src/client/store.ts',
+    includes: [
+      'accountManaged: accountHasModels || accountHasOverrides',
+      "this.schema.hasPath(namespace.user, [...entry.settingsPath, 'models'])",
+      "this.schema.getPath(namespace.user, [...entry.settingsPath, 'modelOverrides'])",
+    ],
+    excludes: [
+      "hasPath(namespace.base, [...entry.settingsPath, 'models'])",
+      "getPath(namespace.base, [...entry.settingsPath, 'modelOverrides'])",
+      "hasPath(namespace.value, [...entry.settingsPath, 'models'])",
+    ],
+  },
+  {
+    file: 'packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx',
+    includes: ['onOpenWorkspacePicker: () => { setPickerOpen(true) }'],
+  },
+  {
+    file: 'packages/client/ui-settings-general/src/client/SettingsRoot.tsx',
+    includes: ['data-dsh-modal-header=""'],
+  },
+  {
+    file: 'packages/client/ui-settings-general/src/client/AboutSection.tsx',
+    includes: ['https://github.com/ChisaAlter/Wisle'],
+  },
+  {
+    file: 'packages/client/ui-settings-remote/src/client/GatewaySettingsTab.tsx',
+    includes: ['SettingsDirtyBar', '<SettingsDirtyBar'],
+  },
+  {
+    file: 'packages/client/ui-theme/src/client/AppearanceSection.tsx',
+    includes: ["<SettingsPageHeader title={t('nav')} />", 'terminalFontSize', "t('type.sizeTerminal')"],
+  },
 ];
 
 module.exports = { WAVE5_FORK_FILE_MARKERS };

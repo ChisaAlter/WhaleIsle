@@ -1615,7 +1615,7 @@ export async function apply(ctx, config) {
   if (commands !== undefined) {
     commands.register({
       name: 'remote',
-      description: 'Show the current remote workspace / connection status, active forwards, and how to use remote tools.',
+      description: '查看当前远程工作区、连接状态与端口转发',
       handler: (invocation) => {
         const s = status()
         const fwd = s.forwards.filter((f) => f.active)
@@ -1634,7 +1634,7 @@ export async function apply(ctx, config) {
     })
     commands.register({
       name: 'remote-forget-key',
-      description: 'Drop the trusted host-key record for the current machine so the next connect re-records it.',
+      description: '清除当前主机的受信任指纹记录',
       handler: () => {
         createHostKeyGuard(config, knownHostsFile()).forgetHost()
         return { kind: 'success', text: `forgot host key for ${config.host || '<none>'}:${config.port} — the next connect will re-record it.` }
@@ -1642,7 +1642,7 @@ export async function apply(ctx, config) {
     })
     commands.register({
       name: 'remote-ignore',
-      description: 'Show the mirror ignore rules file location and the current default patterns (gitignore syntax).',
+      description: '查看远程镜像同步的忽略规则位置与默认规则',
       handler: () => {
         return {
           kind: 'success',

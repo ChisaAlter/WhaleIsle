@@ -6,6 +6,7 @@ import {
   IconCloseFillRegular,
   IconCheckOutlineRegular,
   IconSettingsOutline16,
+  StarIcon,
 } from './primitives.js';
 import { MEASURE_STYLE, isMacPlatform, parseModelDisplay, shortEffortLabel, shouldShowModelSubId } from './utils.js';
 
@@ -154,7 +155,9 @@ function renderPickerModelRow({
       h(
         'span',
         { className: 'dsh-acp-ms-option-copy' },
-        model.favorite ? h('span', { className: 'dsh-acp-ms-fav-star', 'aria-hidden': true }, '★') : null,
+        model.favorite
+          ? h('span', { className: 'dsh-acp-ms-fav-star', 'aria-hidden': true }, h(StarIcon, { filled: true, size: 12 }))
+          : null,
         h('span', { className: 'dsh-acp-ms-option-name' }, parsed.title),
         routeBadge,
       ),

@@ -156,7 +156,7 @@ it('shows manual DMG instructions and releases busy controls after opening the i
 describe('AboutSection data folder', () => {
   it('hides the open-home control without a desktop opener', () => {
     mount()
-    expect(screen.queryByRole('button', { name: 'Open data folder' })).toBeNull()
+    expect(screen.queryByRole('button', { name: en['about.openHome'] })).toBeNull()
   })
 
   it('shows the bound home path and opens it without a renderer path', async () => {
@@ -167,13 +167,26 @@ describe('AboutSection data folder', () => {
     }
     mount()
     await waitFor(() => {
-      expect(screen.getByText('Data folder C:\\Users\\me\\dsh-home')).toBeTruthy()
+      expect(screen.getByTitle('C:\\Users\\me\\dsh-home').textContent).toBe('C:\\Users\\me\\dsh-home')
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Open data folder' }))
+    fireEvent.click(screen.getByRole('button', { name: en['about.openHome'] }))
     await waitFor(() => {
       expect(openDshHome).toHaveBeenCalledTimes(1)
     })
     expect(openDshHome.mock.calls[0]).toEqual([])
+  })
+
+  it('middle-truncates long home paths without clipping the leading prefix', async () => {
+    const longPath = 'C:\\Users\\48818\\AppData\\Local\\Temp\\wisle-verify-123456\\dsh-home'
+    ;(window as Window & { shell?: unknown }).shell = {
+      getConfig: async () => ({ dshHome: longPath, appVersion: '0.2.7' }),
+      openDshHome: vi.fn(async () => ({ ok: true as const, path: longPath })),
+    }
+    mount()
+    const node = await screen.findByTitle(longPath)
+    expect(node.textContent?.startsWith('C:\\Users\\48818\\')).toBe(true)
+    expect(node.textContent).toContain('…')
+    expect(node.textContent?.endsWith('dsh-home')).toBe(true)
   })
 })
 
@@ -186,7 +199,7 @@ describe('AboutSection credential storage', () => {
     await waitFor(() => {
       expect(screen.getByText(en['about.credEncrypted'])).toBeTruthy()
     })
-    expect(screen.getByText(en['about.credEncrypted']).getAttribute('data-dsh-credential-storage')).toBe('encrypted')
+    expect(screen.getByText(en['about.credEncrypted']).closest('[data-dsh-credential-storage]')?.getAttribute('data-dsh-credential-storage')).toBe('encrypted')
   })
 
   it('surfaces the plaintext fallback as a visible status line', async () => {
@@ -197,9 +210,9 @@ describe('AboutSection credential storage', () => {
     await waitFor(() => {
       expect(screen.getByText(en['about.credPlaintext'])).toBeTruthy()
     })
-    const line = screen.getByText(en['about.credPlaintext'])
-    expect(line.getAttribute('data-dsh-credential-storage')).toBe('plaintext')
-    expect(line.getAttribute('role')).toBe('status')
+    const line = screen.getByText(en['about.credPlaintext']).closest('[data-dsh-credential-storage]')
+    expect(line?.getAttribute('data-dsh-credential-storage')).toBe('plaintext')
+    expect(line?.getAttribute('role')).toBe('status')
   })
 
   it('renders no credential line when the shell does not report a mode', async () => {
@@ -208,9 +221,10 @@ describe('AboutSection credential storage', () => {
     }
     mount()
     await waitFor(() => {
-      expect(screen.getByText('Desktop version 0.2.7')).toBeTruthy()
+      expect(screen.getByText('v0.2.7')).toBeTruthy()
     })
     expect(screen.queryByText(en['about.credEncrypted'])).toBeNull()
     expect(screen.queryByText(en['about.credPlaintext'])).toBeNull()
+    expect(screen.getByRole('link', { name: en['about.releases'] }).getAttribute('href')).toBe('https://github.com/ChisaAlter/Wisle/releases')
   })
 })

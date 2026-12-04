@@ -24,11 +24,11 @@ const tokens = readdirSync(fileURLToPath(new URL('../../ui-theme/src/styles/', i
 
 const rules = parseRules(css)
 
-/** Declarations for an exact selector, including a comma-separated selector group. */
+/** Declarations for an exact selector, merged across matching rules in source order. */
 function block(selector: string): Record<string, string> {
-  const rule = rules.find(candidate => candidate.selectors.includes(selector))
-  if (rule === undefined) throw new Error(`ModelsSection.module.css has no \`${selector}\` rule`)
-  return Object.fromEntries(rule.declarations)
+  const matching = rules.filter(candidate => candidate.selectors.includes(selector))
+  if (matching.length === 0) throw new Error(`ModelsSection.module.css has no \`${selector}\` rule`)
+  return Object.assign({}, ...matching.map(rule => Object.fromEntries(rule.declarations)))
 }
 
 describe('ModelsSection theme styles', () => {
@@ -56,17 +56,20 @@ describe('ModelsSection theme styles', () => {
   })
 
   it('uses the shared settings card material around the nested editor', () => {
-    expect(block('.rowCard')).toMatchObject({
-      border: '0.5px solid var(--dsw-alias-settings-card-stroke)',
-      background: 'var(--dsw-alias-settings-card-fill)',
-    })
-    for (const selector of ['.editor', '.addCard', '.setupCard']) {
+    for (const selector of ['.rowCard', '.addCard']) {
+      expect(block(selector)).toMatchObject({
+        border: '0.5px solid var(--dsw-alias-border-l2)',
+        background: 'var(--dsw-alias-settings-card-fill)',
+      })
+    }
+    for (const selector of ['.editor', '.setupCard']) {
       expect(block(selector)).toMatchObject({ background: 'var(--dsw-alias-bg-module-platform)' })
     }
     for (const selector of ['.addCard .editor', '.setupCard .editor']) {
       expect(block(selector)).toMatchObject({ background: 'none', padding: '0' })
     }
     expect(block('.rowCard .editor')).toMatchObject({ background: 'none', padding: '14px 0 0' })
+    expect(css).not.toContain('.providerSelect')
   })
 
   it('ships no native select controls in the settings models UI', () => {

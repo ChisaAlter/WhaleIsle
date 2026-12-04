@@ -121,20 +121,14 @@ function updateToastStack(document: Document, stack: ToastStack, settleOwners = 
     item.element.inert = !visible || (foreground !== undefined && item.modal !== foreground)
     item.visibility(visible)
   }
-  // Measure the visible stack before placing it above the dialog. Two notices
-  // need more room than one; keep the titlebar and dialog controls clear.
-  const header = foreground?.querySelector<HTMLElement>('[data-dsh-modal-header]')
-  const footer = foreground?.querySelector<HTMLElement>('[data-dsh-modal-footer]')
-  const headerRect = header?.getBoundingClientRect()
-  const height = stack.element.scrollHeight
-  const aboveHeader = headerRect !== undefined && headerRect.top - 56 >= Math.max(48, height)
-  const top = aboveHeader ? Math.max(48, Math.min(120, headerRect.top - 8 - height))
-    : Math.max(120, (headerRect?.bottom ?? 0) + 8)
-  const viewportBottom = (document.defaultView?.innerHeight ?? 0) - 24
-  const bottom = Math.min(viewportBottom, aboveHeader ? headerRect.top - 8
-    : footer === null || footer === undefined ? Infinity : footer.getBoundingClientRect().top - 8)
-  stack.element.style.top = `${String(top)}px`
-  stack.element.style.maxHeight = `${String(Math.max(0, bottom - top))}px`
+  // Keep stack height bounded inside the viewport without overriding bottom-right CSS docking.
+  const viewportHeight = document.defaultView?.innerHeight ?? 0
+  if (viewportHeight > 0) {
+    const guard = Math.max(0, Math.min(Math.round(viewportHeight * 0.42), viewportHeight - 96))
+    stack.element.style.maxHeight = `${String(guard)}px`
+  } else {
+    stack.element.style.removeProperty('max-height')
+  }
 }
 
 function scheduleToastStack(document: Document): void {

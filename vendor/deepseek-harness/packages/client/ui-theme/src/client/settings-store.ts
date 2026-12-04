@@ -96,6 +96,10 @@ export interface AppearanceSyncSnapshot {
   fontFamilyComposer: string
   /** Terminal font preference. */
   fontFamilyTerminal: string
+  /** Terminal font size in px. */
+  terminalFontSize?: number
+  /** Current font sizes by role (for terminalFontSize sync). */
+  fontSizes?: FontSizes
 }
 
 /** Store state mirrored from the theme snapshot. */
@@ -183,6 +187,8 @@ export interface AppearanceRowState {
   fontFamilyComposer: string
   /** Terminal font preference. */
   fontFamilyTerminal: string
+  /** Terminal font size in px. */
+  terminalFontSize: number
   /** Service revision; -1 until first sync so revision 0 lands as a change. */
   revision: number
 }
@@ -235,6 +241,7 @@ const EMPTY: Omit<AppearanceRowState, 'revision'> = {
   fontSizeCode: DEFAULT_THEME_SETTINGS.fontSizeCode,
   fontFamilyComposer: '',
   fontFamilyTerminal: '',
+  terminalFontSize: DEFAULT_THEME_SETTINGS.terminalFontSize,
 }
 
 /**
@@ -289,6 +296,7 @@ export function createAppearanceRowStore(): EngineStoreHandle<AppearanceRowState
         d.fontSizeCode = snapshot.fontSizeCode
         d.fontFamilyComposer = snapshot.fontFamilyComposer
         d.fontFamilyTerminal = snapshot.fontFamilyTerminal
+        d.terminalFontSize = snapshot.terminalFontSize ?? snapshot.fontSizes?.terminal ?? DEFAULT_THEME_SETTINGS.terminalFontSize
         d.revision = revision
       },
     },

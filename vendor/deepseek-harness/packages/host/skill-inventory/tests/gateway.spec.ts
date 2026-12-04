@@ -492,4 +492,78 @@ describe('SkillInventoryGateway', () => {
     await expect(gateway.get({ name: 'Not Valid' })).rejects.toThrow(/kebab-case/)
     await expect(gateway.get({ name: 'missing-skill' })).rejects.toThrow(/was not found/)
   })
+
+  it('keeps healthy skills and logs a warning when reading one skill fails with ENOENT', async () => {
+    const ctx = new Context()
+    contexts.push(ctx)
+    provideAgents(ctx)
+    const broken = summary({
+      name: 'broken-skill',
+      description: 'Missing SKILL.md on disk',
+      whenToUse: 'Fallback metadata only',
+      source: 'bundled',
+      provider: 'filesystem',
+    })
+    const healthy = summary({
+      name: 'healthy-skill',
+      description: 'Readable skill',
+      source: 'user-dsh',
+      provider: 'filesystem',
+    })
+    const healthyDetail: SkillDefinition = {
+      ...healthy,
+      path: '/home/me/.dsh/skills/healthy-skill/SKILL.md',
+      metadata: { group: ['core'] },
+      content: 'Healthy instructions.',
+    }
+    const enoent = Object.assign(new Error("ENOENT: no such file or directory, open '/app/skills/broken-skill/SKILL.md'"), {
+      code: 'ENOENT',
+    })
+    ctx.provide('skills', {
+      list: async () => [broken, healthy],
+      get: async (name: string) => {
+        if (name === broken.name) throw enoent
+        return name === healthy.name ? healthyDetail : undefined
+      },
+      invalidate: () => {},
+    } as never)
+    const warnings: Array<{ name: string; type: string; args: unknown[] }> = []
+    ctx.logger.exporter({
+      export: (message) => {
+        if (message.type === 'warn') warnings.push(message)
+      },
+    })
+    await ctx.plugin(SkillInventoryGateway)
+    const gateway = ctx.get('skillInventory') as SkillInventoryGateway
+
+    const snapshot = await gateway.list({})
+    expect(snapshot.skills).toEqual([
+      {
+        name: 'broken-skill',
+        description: 'Missing SKILL.md on disk',
+        whenToUse: 'Fallback metadata only',
+        source: 'bundled',
+        provider: 'filesystem',
+        writable: false,
+        modelInvocable: true,
+        userInvocable: true,
+      },
+      {
+        name: 'healthy-skill',
+        description: 'Readable skill',
+        groups: ['core'],
+        source: 'user-dsh',
+        provider: 'filesystem',
+        path: '/home/me/.dsh/skills/healthy-skill/SKILL.md',
+        directory: '/home/me/.dsh/skills/healthy-skill',
+        writable: true,
+        modelInvocable: true,
+        userInvocable: true,
+      },
+    ])
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]?.name).toBe('skill-inventory')
+    expect(warnings[0]?.args[0]).toEqual(expect.stringContaining('broken-skill'))
+    expect(warnings[0]?.args[0]).toEqual(expect.stringContaining('ENOENT'))
+  })
 })

@@ -1,13 +1,9 @@
 /** Write-only credential input with the same reveal behavior as masked conversation text. */
 import { forwardRef, useState } from 'react'
 import type { InputHTMLAttributes, ReactNode } from 'react'
-import { Button, Input } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconEyeOffOutlineRegular, IconEyeOutlineRegular, Input } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { en } from './locales.ts'
 import styles from './ModelsSection.module.css'
-
-const EYE_CONTOUR = 'M1.5 8C2.9 5.25 5.25 3.5 8 3.5C10.75 3.5 13.1 5.25 14.5 8C13.1 10.75 10.75 12.5 8 12.5C5.25 12.5 2.9 10.75 1.5 8Z'
-const EYE_PATH = `${EYE_CONTOUR}M10 8C10 9.1 9.1 10 8 10C6.9 10 6 9.1 6 8C6 6.9 6.9 6 8 6C9.1 6 10 6.9 10 8Z`
-const EYE_OFF_PATH = `${EYE_CONTOUR}M2.5 2.5L13.5 13.5`
 
 /** Input attributes and section copy for the current credential draft. */
 interface ApiKeyInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'type' | 'className' | 'autoComplete'> {
@@ -56,15 +52,13 @@ export const ApiKeyInput = forwardRef<HTMLInputElement, ApiKeyInputProps>(functi
       />
       {!canReveal ? null : <Button
         size="sm"
+        variant="ghost"
         className={styles['keyToggle']}
+        icon={revealed ? <IconEyeOffOutlineRegular size={16} /> : <IconEyeOutlineRegular size={16} />}
         aria-label={t(revealed ? 'keyHide' : 'keyReveal')}
         aria-pressed={revealed}
         onClick={() => { setRevealedValue(revealed ? undefined : value) }}
-      >
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.3} strokeLinecap="round" aria-hidden="true">
-          <path d={revealed ? EYE_OFF_PATH : EYE_PATH} />
-        </svg>
-      </Button>}
+      />}
     </div>
   )
 })

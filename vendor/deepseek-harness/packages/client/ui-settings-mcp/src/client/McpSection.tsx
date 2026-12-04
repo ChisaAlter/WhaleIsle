@@ -17,12 +17,17 @@ import {
   IconRefreshOutline16,
   IconSearchOutline16,
   IconTrashOutline16,
+  IconWarningOutline16,
   Input,
   Modal,
-  Pill,
+  SettingsGroup,
+  SettingsPage,
+  SettingsPageHeader,
   SettingsSelect,
+  SettingsTextarea,
   StateDot,
   Switch,
+  Tag,
   Toast,
   Tooltip,
   type StateDotState,
@@ -134,9 +139,8 @@ export function McpSection(props: McpSectionProps) {
     if (refreshFailure) notify(t('refreshFailed'))
   }, [refreshFailure, notify, t])
   useEffect(() => {
-    if (view.status === 'error') notify(t('error'))
-    else if (view.status === 'loading') setNoticeDismissed(true)
-  }, [view.status, notify, t])
+    if (view.status === 'loading') setNoticeDismissed(true)
+  }, [view.status])
   useEffect(() => {
     if (!refreshFailure && notice?.text === t('refreshFailed')) setNoticeDismissed(true)
   }, [refreshFailure, notice, t])
@@ -349,176 +353,212 @@ export function McpSection(props: McpSectionProps) {
   ] as const
 
   return (
-    <div className={styles.section} aria-busy={view.status === 'loading'}>
-      {notice === undefined || noticeDismissed ? null : <Toast key={noticeSequence} text={notice.text}
-        holdMs={9000} onDone={() => { setNoticeDismissed(true) }} />}
-      <div className={styles.heading}>
-        <div>
-          <h2 className={styles.title}>{t('title')}</h2>
-          <p className={styles.intro}>{t('intro')}</p>
-        </div>
-        <div className={styles.headingActions}>
-          <Button
-            size="sm"
-            variant="outline"
-            className={styles.iconAction}
-            icon={<IconPlusOutline16 />}
-            aria-label={t('add')}
-            onClick={() => { setEditor({ creating: true, draft: emptyDraft() }) }}
-          />
-          <Button
-            size="sm"
-            variant="outline"
-            className={styles.iconAction}
-            icon={<IconRefreshOutline16 />}
-            aria-label={view.status === 'loading' ? t('loading') : t('refresh')}
-            title={view.status === 'error' ? t('error') : t('refresh')}
-            loading={refreshPending || view.status === 'loading'}
-            disabled={refreshPending || view.status === 'loading'}
-            onClick={refresh}
-          />
-        </div>
-      </div>
+    <SettingsPage className={styles.page}>
+      <div className={styles.section} aria-busy={view.status === 'loading'}>
+        {notice === undefined || noticeDismissed ? null : <Toast key={noticeSequence} tone="error" text={notice.text}
+          holdMs={9000} onDone={() => { setNoticeDismissed(true) }} />}
+        <SettingsPageHeader
+          title={t('title')}
+          description={t('intro')}
+          actions={(
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                shape="pill"
+                icon={<IconPlusOutline16 />}
+                onClick={() => { setEditor({ creating: true, draft: emptyDraft() }) }}
+              >
+                {t('add')}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className={styles.iconAction}
+                icon={<IconRefreshOutline16 />}
+                aria-label={view.status === 'loading' ? t('loading') : t('refresh')}
+                title={view.status === 'error' ? t('error') : t('refresh')}
+                loading={refreshPending || view.status === 'loading'}
+                disabled={refreshPending || view.status === 'loading'}
+                onClick={refresh}
+              />
+            </>
+          )}
+        />
 
-
-      {view.status === 'ready' ? (
-        <>
-          <div className={styles.searchRow}>
-            <Input
-              {...styles.search === undefined ? {} : { className: styles.search }}
-              type="search"
-              icon={<IconSearchOutline16 />}
-              value={query}
-              placeholder={t('search')}
-              aria-label={t('search')}
-              onChange={(event) => { setQuery(event.currentTarget.value) }}
-            />
-            <SettingsSelect
-              align="end"
-              aria-label={t('filterEnabled')}
-              value={enabledFilter}
-              options={filterOptions.map(([id, copy]) => ({ id, label: copy }))}
-              onChange={(id) => { setEnabledFilter(id as EnabledFilter) }}
-            />
-          </div>
-          {servers.length === 0 ? <p className={styles.empty}>{t('empty')}</p> : null}
-          {servers.length > 0 && filtered.length === 0 ? (
-            <div className={styles.emptySearch}>
-              <p>{t('emptySearch')}</p>
-              <Button size="sm" variant="outline" onClick={clearFilters}>{t('clearFilters')}</Button>
+        {view.status === 'loading' ? (
+          <SettingsGroup>
+            <div className={styles.loadingCard} role="status" aria-live="polite" aria-busy="true">
+              <StateDot state="ongoing" size={16} />
+              <span className={styles.loadingText}>{t('loading')}</span>
             </div>
-          ) : null}
-          {managed.length > 0 ? (
-            <section className={styles.groupSection} aria-labelledby="mcp-configured">
-              <h3 id="mcp-configured" className={styles.groupTitle}>
-                {format(t('configuredCount'), { count: String(managed.length) })}
-              </h3>
-              <ul className={styles.rows}>
-                {managed.map(entry => (
-                  <ServerRow
-                    key={entry.id}
-                    entry={entry}
-                    pending={togglePending.has(entry.id)}
-                    testing={testPending.has(entry.id)}
-                    testResult={testResults[entry.id]}
-                    failure={rowFailures[entry.id]}
-                    t={t}
-                    onToggleEnabled={(enabled) => { toggle(entry, enabled) }}
-                    onTest={() => { test(entry) }}
-                    onEdit={() => { setEditor({ creating: false, draft: entry.spec }) }}
-                    onDelete={() => {
-                      setDeleting(entry)
-                      setDeleteFailure(undefined)
-                      setDeletePending(false)
-                    }}
-                    signingIn={signInPending.has(entry.id)}
-                    onSignIn={() => { signIn(entry) }}
-                  />
-                ))}
-              </ul>
-            </section>
-          ) : null}
-          {composition.length > 0 ? (
-            <section className={styles.groupSection} aria-labelledby="mcp-composition">
-              <h3 id="mcp-composition" className={styles.groupTitle}>{t('compositionSection')}</h3>
-              <p className={styles.groupNote}>{t('compositionNote')}</p>
-              <ul className={styles.rows}>
-                {composition.map(entry => (
-                  <ServerRow
-                    key={entry.id}
-                    entry={entry}
-                    pending={false}
-                    testing={testPending.has(entry.id)}
-                    testResult={testResults[entry.id]}
-                    failure={rowFailures[entry.id]}
-                    t={t}
-                    onToggleEnabled={() => {}}
-                    onTest={() => { test(entry) }}
-                    onEdit={() => {}}
-                    onDelete={() => {}}
-                  />
-                ))}
-              </ul>
-            </section>
-          ) : null}
-        </>
-      ) : null}
+          </SettingsGroup>
+        ) : null}
 
-      <EditorModal
-        open={editor !== undefined}
-        draft={editor?.draft ?? emptyDraft()}
-        creating={editor?.creating === true}
-        t={t}
-        onClose={() => { setEditor(undefined) }}
-        onSave={async (spec) => {
-          await props.upsert(spec)
-          setEditor(undefined)
-          void reloadReady().catch(() => {})
-        }}
-      />
-      <Modal
-        open={deleting !== undefined}
-        onClose={() => { if (!deletePending) setDeleting(undefined) }}
-        title={format(t('deleteTitle'), { name: deleting?.spec.serverName ?? '' })}
-        closeLabel={t('close')}
-        description={format(t('deleteBody'), { name: deleting?.spec.serverName ?? '' })}
-        footer={(
+        {view.status === 'error' ? (
+          <SettingsGroup>
+            <div className={styles.errorCard} role="alert">
+              <span className={styles.errorIcon} aria-hidden="true">
+                <IconWarningOutline16 />
+              </span>
+              <p className={styles.errorMessage}>{t('error')}</p>
+              <Button variant="outline" size="sm" shape="pill" onClick={retry}>
+                {t('retry')}
+              </Button>
+            </div>
+          </SettingsGroup>
+        ) : null}
+
+        {view.status === 'ready' ? (
           <>
-            <Button disabled={deletePending} onClick={() => { setDeleting(undefined) }}>{t('cancel')}</Button>
-            <Button
-              variant="primary"
-              disabled={deletePending}
-              loading={deletePending}
-              feedback={deletePending ? t('deleting') : undefined}
-              aria-describedby={deleteFailure === undefined ? undefined : 'mcp-delete-error'}
-              onClick={() => {
-                if (deleting === undefined || deletePending) return
-                const target = deleting
-                setDeletePending(true)
-                setDeleteFailure(undefined)
-                void props.remove(target.id)
-                  .then(() => {
-                    if (!mountedRef.current) return
-                    setDeletePending(false)
-                    setDeleting(undefined)
-                    void reloadReady().catch(() => {})
-                  })
-                  .catch((error: unknown) => {
-                    if (!mountedRef.current) return
-                    setDeleteFailure(messageOf(error, t('deleteFailed')))
-                    notify(messageOf(error, t('deleteFailed')))
-                    setDeletePending(false)
-                  })
-              }}
-            >
-              {t('deleteConfirm')}
-            </Button>
+            <div className={styles.searchRow}>
+              <Input
+                className={styles.search}
+                type="search"
+                icon={<IconSearchOutline16 />}
+                value={query}
+                placeholder={t('search')}
+                aria-label={t('search')}
+                onChange={(event) => { setQuery(event.currentTarget.value) }}
+              />
+              <SettingsSelect
+                align="end"
+                aria-label={t('filterEnabled')}
+                value={enabledFilter}
+                options={filterOptions.map(([id, copy]) => ({ id, label: copy }))}
+                onChange={(id) => { setEnabledFilter(id as EnabledFilter) }}
+              />
+            </div>
+            {servers.length === 0 ? (
+              <SettingsGroup>
+                <div className={styles.emptyCard}>
+                  <p className={styles.emptyText}>{t('empty')}</p>
+                </div>
+              </SettingsGroup>
+            ) : null}
+            {servers.length > 0 && filtered.length === 0 ? (
+              <SettingsGroup>
+                <div className={styles.emptyCard}>
+                  <IconSearchOutline16 />
+                  <p className={styles.emptyText}>{t('emptySearch')}</p>
+                  <Button size="sm" variant="outline" shape="pill" onClick={clearFilters}>{t('clearFilters')}</Button>
+                </div>
+              </SettingsGroup>
+            ) : null}
+            {managed.length > 0 ? (
+              <SettingsGroup
+                title={<h3 id="mcp-configured" className={styles.groupHeading}>{format(t('configuredCount'), { count: String(managed.length) })}</h3>}
+              >
+                <ul className={styles.rows}>
+                  {managed.map(entry => (
+                    <ServerRow
+                      key={entry.id}
+                      entry={entry}
+                      pending={togglePending.has(entry.id)}
+                      testing={testPending.has(entry.id)}
+                      testResult={testResults[entry.id]}
+                      failure={rowFailures[entry.id]}
+                      t={t}
+                      onToggleEnabled={(enabled) => { toggle(entry, enabled) }}
+                      onTest={() => { test(entry) }}
+                      onEdit={() => { setEditor({ creating: false, draft: entry.spec }) }}
+                      onDelete={() => {
+                        setDeleting(entry)
+                        setDeleteFailure(undefined)
+                        setDeletePending(false)
+                      }}
+                      signingIn={signInPending.has(entry.id)}
+                      onSignIn={() => { signIn(entry) }}
+                    />
+                  ))}
+                </ul>
+              </SettingsGroup>
+            ) : null}
+            {composition.length > 0 ? (
+              <SettingsGroup
+                title={<h3 id="mcp-composition" className={styles.groupHeading}>{t('compositionSection')}</h3>}
+                description={t('compositionNote')}
+              >
+                <ul className={styles.rows}>
+                  {composition.map(entry => (
+                    <ServerRow
+                      key={entry.id}
+                      entry={entry}
+                      pending={false}
+                      testing={testPending.has(entry.id)}
+                      testResult={testResults[entry.id]}
+                      failure={rowFailures[entry.id]}
+                      t={t}
+                      onToggleEnabled={() => {}}
+                      onTest={() => { test(entry) }}
+                      onEdit={() => {}}
+                      onDelete={() => {}}
+                    />
+                  ))}
+                </ul>
+              </SettingsGroup>
+            ) : null}
           </>
-        )}
-      >
-        {deleteFailure === undefined ? null : <span className={styles.visuallyHidden} id="mcp-delete-error">{deleteFailure}</span>}
-      </Modal>
-    </div>
+        ) : null}
+
+        <EditorModal
+          open={editor !== undefined}
+          draft={editor?.draft ?? emptyDraft()}
+          creating={editor?.creating === true}
+          t={t}
+          onClose={() => { setEditor(undefined) }}
+          onSave={async (spec) => {
+            await props.upsert(spec)
+            setEditor(undefined)
+            void reloadReady().catch(() => {})
+          }}
+        />
+        <Modal
+          open={deleting !== undefined}
+          onClose={() => { if (!deletePending) setDeleting(undefined) }}
+          title={format(t('deleteTitle'), { name: deleting?.spec.serverName ?? '' })}
+          closeLabel={t('close')}
+          description={format(t('deleteBody'), { name: deleting?.spec.serverName ?? '' })}
+          footer={(
+            <>
+              <Button disabled={deletePending} onClick={() => { setDeleting(undefined) }}>{t('cancel')}</Button>
+              <Button
+                variant="outline"
+                shape="pill"
+                className={styles.dangerAction}
+                disabled={deletePending}
+                loading={deletePending}
+                feedback={deletePending ? t('deleting') : undefined}
+                aria-describedby={deleteFailure === undefined ? undefined : 'mcp-delete-error'}
+                onClick={() => {
+                  if (deleting === undefined || deletePending) return
+                  const target = deleting
+                  setDeletePending(true)
+                  setDeleteFailure(undefined)
+                  void props.remove(target.id)
+                    .then(() => {
+                      if (!mountedRef.current) return
+                      setDeletePending(false)
+                      setDeleting(undefined)
+                      void reloadReady().catch(() => {})
+                    })
+                    .catch((error: unknown) => {
+                      if (!mountedRef.current) return
+                      setDeleteFailure(messageOf(error, t('deleteFailed')))
+                      notify(messageOf(error, t('deleteFailed')))
+                      setDeletePending(false)
+                    })
+                }}
+              >
+                {t('deleteConfirm')}
+              </Button>
+            </>
+          )}
+        >
+          {deleteFailure === undefined ? null : <span className={styles.visuallyHidden} id="mcp-delete-error">{deleteFailure}</span>}
+        </Modal>
+      </div>
+    </SettingsPage>
   )
 }
 
@@ -548,9 +588,14 @@ function ToolsDialog({
     >
       <div className={styles.toolsDialogHeader} data-dsh-modal-header="">
         <h2 className={styles.toolsDialogTitle}>{format(t('toolsTitle'), { name })}</h2>
-        <button type="button" className={styles.toolsDialogClose} aria-label={t('close')} onClick={onClose}>
-          <IconCloseOutline16 size={14} />
-        </button>
+        <Button
+          variant="ghost"
+          size="sm"
+          className={styles.toolsDialogClose}
+          icon={<IconCloseOutline16 size={14} />}
+          aria-label={t('close')}
+          onClick={onClose}
+        />
       </div>
       <ul className={styles.toolsDialogList}>
         {tools.map((tool) => (
@@ -584,8 +629,9 @@ function ServerRow({
   const state = connection !== undefined
     ? HEALTH_DOT[connection.health]
     : entry.fiberPhase === null ? undefined : PHASE_DOT[entry.fiberPhase]
-  const detail = connection?.lastError !== undefined
-    ? `${status}: ${connection.lastError}`
+  const cleanLastError = connection?.lastError === undefined ? undefined : cleanErrorText(connection.lastError)
+  const detail = cleanLastError !== undefined
+    ? `${status}: ${cleanLastError}`
     : status
   const name = entry.spec.serverName
   const [toolsOpen, setToolsOpen] = useState(false)
@@ -596,20 +642,20 @@ function ServerRow({
     <li className={styles.row}>
       <div className={styles.rowMain}>
         <span className={styles.runtime} title={detail}>
-          {state === undefined ? null : <StateDot state={state} />}
+          <StateDot state={state ?? 'idle'} />
           <span>{status}</span>
         </span>
         <span className={styles.identity}>
           <strong className={styles.name}>{name}</strong>
           <span className={styles.summary}>{summaryLine(entry, t)}</span>
-          {connection?.lastError === undefined ? null : (
-            <span className={styles.lastError}>{connection.lastError}</span>
+          {cleanLastError === undefined ? null : (
+            <span className={styles.lastError}>{cleanLastError}</span>
           )}
           {connection?.tools === undefined || connection.tools.length === 0 ? null : (
             <>
-              <button type="button" className={styles.tools} onClick={() => { setToolsOpen(true) }}>
+              <Button variant="ghost" size="sm" className={styles.tools} onClick={() => { setToolsOpen(true) }}>
                 {format(t('toolCount'), { count: String(connection.tools.length) })}
-              </button>
+              </Button>
               <ToolsDialog
                 open={toolsOpen}
                 name={name}
@@ -620,12 +666,15 @@ function ServerRow({
             </>
           )}
         </span>
-        <Pill>{entry.origin === 'managed' ? t('managed') : t('composition')}</Pill>
+        <Tag tone={entry.origin === 'managed' ? 'neutral' : 'outline'}>
+          {entry.origin === 'managed' ? t('managed') : t('composition')}
+        </Tag>
       </div>
       <div className={styles.rowActions}>
         <Button
           size="sm"
           variant="outline"
+          shape="pill"
           disabled={testing || pending}
           aria-label={format(t('testFor'), { name })}
           title={testMessage}
@@ -646,13 +695,14 @@ function ServerRow({
             aria-label={format(t('enableAria'), { name })}
             onChange={(event: ChangeEvent<HTMLInputElement>) => { onToggleEnabled(event.currentTarget.checked) }}
           />
-        ) : <span className={styles.readOnly}>{t('readOnly')}</span>}
+        ) : <Tag tone="quiet">{t('readOnly')}</Tag>}
         {entry.writable ? (
           <>
             {needsSignIn(entry) && onSignIn !== undefined ? (
               <Button
                 size="sm"
                 variant="outline"
+                shape="pill"
                 disabled={signingIn === true || pending}
                 aria-label={format(t('signInFor'), { name })}
                 loading={signingIn === true}
@@ -662,22 +712,24 @@ function ServerRow({
                 {t('signIn')}
               </Button>
             ) : null}
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               className={styles.iconButton}
+              icon={<IconEditOutline16 />}
               aria-label={format(t('editFor'), { name })}
+              title={format(t('editFor'), { name })}
               onClick={onEdit}
-            >
-              <IconEditOutline16 />
-            </button>
-            <button
-              type="button"
+            />
+            <Button
+              variant="ghost"
+              size="sm"
               className={styles.iconButton}
+              icon={<IconTrashOutline16 />}
               aria-label={format(t('removeFor'), { name })}
+              title={format(t('removeFor'), { name })}
               onClick={onDelete}
-            >
-              <IconTrashOutline16 />
-            </button>
+            />
           </>
         ) : null}
       </div>
@@ -763,6 +815,12 @@ function EditorModal({ open, draft, creating, t, onClose, onSave }: {
     return parsed.record
   }
 
+  const missingRequired = mode === 'json'
+    ? jsonText.trim().length === 0
+    : form.id.trim().length === 0
+      || form.serverName.trim().length === 0
+      || (form.transport === 'stdio' ? form.stdio.command.trim().length === 0 : form.http.url.trim().length === 0)
+
   return (
     <Modal
       open={open}
@@ -770,17 +828,18 @@ function EditorModal({ open, draft, creating, t, onClose, onSave }: {
       title={creating ? t('editorTitleAdd') : t('editorTitleEdit')}
       closeLabel={t('close')}
       description={t('editorDescription')}
+      {...styles.editorModal === undefined ? {} : { className: styles.editorModal }}
       {...styles.modalContent === undefined ? {} : { contentClassName: styles.modalContent }}
       footer={(
         <>
           <Button disabled={pending} onClick={onClose}>{t('cancel')}</Button>
           <Button
             variant="primary"
-            disabled={pending}
+            disabled={pending || missingRequired}
             loading={pending}
             feedback={pending ? t('saving') : undefined}
             onClick={() => {
-              if (pending) return
+              if (pending || missingRequired) return
               setRemoteErrorDismissed(false)
               setRemoteErrorSequence(sequence => sequence + 1)
               setSubmitted(true)
@@ -793,7 +852,7 @@ function EditorModal({ open, draft, creating, t, onClose, onSave }: {
                 if (Object.keys(nextErrors).length > 0) {
                   setForm(nextForm)
                   setMode('form')
-                  setRemoteError(Object.values(nextErrors).join('; '))
+                  setRemoteError(joinValidationErrors(Object.values(nextErrors), t('errorSeparator')))
                   return
                 }
                 setPending(true)
@@ -804,7 +863,7 @@ function EditorModal({ open, draft, creating, t, onClose, onSave }: {
               }
               const nextErrors = validate(form, t)
               if (Object.keys(nextErrors).length > 0) {
-                setRemoteError(Object.values(nextErrors).join('; '))
+                setRemoteError(joinValidationErrors(Object.values(nextErrors), t('errorSeparator')))
                 return
               }
               setPending(true)
@@ -854,7 +913,8 @@ function EditorModal({ open, draft, creating, t, onClose, onSave }: {
         {mode === 'json' ? (
           <label className={styles.field}>
             <span className={styles.label}>{t('jsonLabel')}</span>
-            <textarea
+            <SettingsTextarea
+              mono
               className={styles.jsonEditor}
               aria-label={t('jsonLabel')}
               aria-invalid={remoteError !== undefined}
@@ -862,7 +922,7 @@ function EditorModal({ open, draft, creating, t, onClose, onSave }: {
               spellCheck={false}
               value={jsonText}
               disabled={pending}
-              onChange={(event) => {
+              onChange={(event: ChangeEvent<HTMLTextAreaElement>) => {
                 setJsonText(event.currentTarget.value)
                 setRemoteError(undefined)
               }}
@@ -874,6 +934,7 @@ function EditorModal({ open, draft, creating, t, onClose, onSave }: {
               <legend>{t('generalGroup')}</legend>
               <Field label={t('id')} hint={t('idHint')} error={errors.id} id={`${fieldId}-id`}>
                 <Input
+                  variant="form"
                   id={`${fieldId}-id`}
                   value={form.id}
                   disabled={!creating || pending}
@@ -887,6 +948,7 @@ function EditorModal({ open, draft, creating, t, onClose, onSave }: {
               </Field>
               <Field label={t('serverName')} hint={t('serverNameHint')} error={errors.serverName} id={`${fieldId}-serverName`}>
                 <Input
+                  variant="form"
                   id={`${fieldId}-serverName`}
                   value={form.serverName}
                   disabled={pending}
@@ -915,6 +977,7 @@ function EditorModal({ open, draft, creating, t, onClose, onSave }: {
               </label>
               <Field label={t('timeout')} hint={t('timeoutHint')} error={errors.timeout} id={`${fieldId}-timeout`}>
                 <Input
+                  variant="form"
                   id={`${fieldId}-timeout`}
                   inputMode="numeric"
                   value={form.timeout}
@@ -940,6 +1003,7 @@ function EditorModal({ open, draft, creating, t, onClose, onSave }: {
                   </div>
                   <Field label={t('command')} error={errors.command} id={`${fieldId}-command`}>
                     <Input
+                      variant="form"
                       id={`${fieldId}-command`}
                       value={form.stdio.command}
                       disabled={pending}
@@ -954,6 +1018,7 @@ function EditorModal({ open, draft, creating, t, onClose, onSave }: {
                   </Field>
                   <Field label={t('args')} id={`${fieldId}-args`}>
                     <Input
+                      variant="form"
                       id={`${fieldId}-args`}
                       value={form.stdio.args}
                       disabled={pending}
@@ -965,6 +1030,7 @@ function EditorModal({ open, draft, creating, t, onClose, onSave }: {
                   </Field>
                   <Field label={t('cwd')} id={`${fieldId}-cwd`}>
                     <Input
+                      variant="form"
                       id={`${fieldId}-cwd`}
                       value={form.stdio.cwd}
                       disabled={pending}
@@ -976,6 +1042,7 @@ function EditorModal({ open, draft, creating, t, onClose, onSave }: {
                   </Field>
                   <Button
                     size="sm"
+                    variant="outline"
                     aria-expanded={envOpen}
                     onClick={() => { setEnvOpen(current => !current) }}
                   >
@@ -983,14 +1050,15 @@ function EditorModal({ open, draft, creating, t, onClose, onSave }: {
                   </Button>
                   {envOpen ? (
                     <Field label={t('env')} error={errors.env} id={`${fieldId}-env`}>
-                      <textarea
+                      <SettingsTextarea
+                        mono
                         id={`${fieldId}-env`}
                         className={styles.textarea}
                         value={form.stdio.env}
                         disabled={pending}
                         aria-invalid={errors.env !== undefined}
                         aria-describedby={describedBy('env')}
-                        onChange={(event) => {
+                        onChange={(event: ChangeEvent<HTMLTextAreaElement>) => {
                           const value = event.currentTarget.value
                           setForm(current => ({ ...current, stdio: { ...current.stdio, env: value } }))
                           setRemoteError(undefined)
@@ -1003,6 +1071,7 @@ function EditorModal({ open, draft, creating, t, onClose, onSave }: {
                 <>
                   <Field label={t('url')} error={errors.url} id={`${fieldId}-url`}>
                     <Input
+                      variant="form"
                       id={`${fieldId}-url`}
                       type="url"
                       value={form.http.url}
@@ -1017,14 +1086,15 @@ function EditorModal({ open, draft, creating, t, onClose, onSave }: {
                     />
                   </Field>
                   <Field label={t('headers')} error={errors.headers} id={`${fieldId}-headers`}>
-                    <textarea
+                    <SettingsTextarea
+                      mono
                       id={`${fieldId}-headers`}
                       className={styles.textarea}
                       value={form.http.headers}
                       disabled={pending}
                       aria-invalid={errors.headers !== undefined}
                       aria-describedby={describedBy('headers')}
-                      onChange={(event) => {
+                      onChange={(event: ChangeEvent<HTMLTextAreaElement>) => {
                         const value = event.currentTarget.value
                         setForm(current => ({ ...current, http: { ...current.http, headers: value } }))
                         setRemoteError(undefined)
@@ -1037,7 +1107,9 @@ function EditorModal({ open, draft, creating, t, onClose, onSave }: {
           </>
         )}
         {remoteError === undefined ? null : <span className={styles.visuallyHidden} id={`${fieldId}-remote-error`}>{remoteError}</span>}
-        {remoteError === undefined || remoteErrorDismissed ? null : <Toast key={remoteErrorSequence} text={remoteError} holdMs={9000} onDone={() => { setRemoteErrorDismissed(true) }} />}
+        {remoteError === undefined || remoteErrorDismissed ? null : (
+          <Toast key={remoteErrorSequence} tone="error" text={remoteError} holdMs={9000} onDone={() => { setRemoteErrorDismissed(true) }} />
+        )}
       </div>
     </Modal>
   )
@@ -1353,6 +1425,20 @@ function format(template: string, vars: Record<string, string>): string {
   return template.replace(/\{(\w+)\}/g, (_, key: string) => vars[key] ?? '')
 }
 
+function cleanErrorText(text: string): string {
+  return text.replace(/(?:^|:\s*)(?:SdkError|McpError):\s*/g, (_match, offset: number) => (offset === 0 ? '' : ': ')).trim()
+}
+
+function joinValidationErrors(messages: readonly (string | undefined)[], separator: string): string {
+  const items = messages.filter((item): item is string => item !== undefined && item.length > 0)
+  if (items.length <= 1) return items[0] ?? ''
+  const stripped = items.map(item => item.replace(/[。.]+$/u, ''))
+  const suffix = separator.includes('；') ? '。' : '.'
+  return `${stripped.join(separator)}${suffix}`
+}
+
 function messageOf(error: unknown, fallback: string): string {
-  return error instanceof Error && error.message.length > 0 ? error.message : fallback
+  const text = error instanceof Error && error.message.length > 0 ? error.message : fallback
+  const cleaned = cleanErrorText(text)
+  return cleaned.length > 0 ? cleaned : fallback
 }

@@ -13,7 +13,7 @@ export type WebSearchSettingsLocaleKey =
   | 'baseUrl' | 'baseUrlHint'
   | 'count' | 'countHint'
   | 'overridden' | 'reset' | 'readOnly' | 'unavailable'
-  | 'save' | 'saving' | 'saveFailed' | 'invalidNumber' | 'invalidCount'
+  | 'save' | 'saving' | 'saveFailed' | 'dirty' | 'discard' | 'invalidNumber' | 'invalidCount'
   | 'billing' | 'billingAuto' | 'billingAutoHint' | 'billingAccount' | 'billingAccountHint' | 'billingApiKey' | 'billingApiKeyHint'
   | 'billingAdvancedOverride'
 
@@ -53,6 +53,8 @@ export const en: Record<WebSearchSettingsLocaleKey, string> = {
   save: 'Save',
   saving: 'Saving…',
   saveFailed: 'The deployment did not accept these values; they were left for you to correct.',
+  dirty: 'You have unsaved changes',
+  discard: 'Discard',
   invalidNumber: 'Enter a number, or leave blank to use the default.',
   invalidCount: 'Enter an integer from 1 to 50, or leave blank to use the default.',
   billing: 'Billing',
@@ -101,6 +103,8 @@ export const zh: Record<WebSearchSettingsLocaleKey, string> = {
   save: '保存',
   saving: '保存中…',
   saveFailed: '本部署没有接受这些值，已保留供你修改。',
+  dirty: '有未保存的更改',
+  discard: '放弃',
   invalidNumber: '请填数字；留空表示使用默认值。',
   invalidCount: '请填 1–50 的整数；留空表示使用默认值。',
   billing: '计费方式',
@@ -119,7 +123,15 @@ export const zh: Record<WebSearchSettingsLocaleKey, string> = {
  * @returns the labels the shared settings form renders.
  */
 export function formLabels(t: (key: WebSearchSettingsLocaleKey) => string): SettingsFormLabels {
-  return { unavailable: t('unavailable'), readOnly: t('readOnly'), saveFailed: t('saveFailed'), save: t('save'), saving: t('saving') }
+  return {
+    unavailable: t('unavailable'),
+    readOnly: t('readOnly'),
+    saveFailed: t('saveFailed'),
+    save: t('save'),
+    saving: t('saving'),
+    dirty: t('dirty'),
+    discard: t('discard'),
+  }
 }
 
 /** Japanese copy, checked against the English keys. */
@@ -158,6 +170,8 @@ export const ja = {
   'save': '保存',
   'saving': '保存中…',
   'saveFailed': 'デプロイがこれらの値を受け入れませんでした。修正用に残されています。',
+  'dirty': '未保存の変更があります',
+  'discard': '破棄',
   'invalidNumber': '数値を入力するか、デフォルトを使用するには空欄にしてください。',
   'invalidCount': '1〜50 の整数を入力するか、デフォルトを使用するには空欄にしてください。',
   'billing': '課金方法',
@@ -206,6 +220,8 @@ export const es = {
   save: 'Guardar',
   saving: 'Guardando…',
   saveFailed: 'El despliegue no aceptó estos valores; quedaron para que usted los corrigiera.',
+  dirty: 'Tienes cambios sin guardar',
+  discard: 'Descartar',
   invalidNumber: 'Ingrese un número o déjelo en blanco para usar el valor predeterminado.',
   invalidCount: 'Ingrese un número entero del 1 al 50 o déjelo en blanco para usar el valor predeterminado.',
   billing: 'Facturación',
@@ -254,6 +270,8 @@ export const fr = {
   save: 'Enregistrer',
   saving: 'Sauvegarde…',
   saveFailed: "Le déploiement n'a pas accepté ces valeurs ; ils vous ont été laissés à corriger.",
+  dirty: 'Vous avez des modifications non enregistrées',
+  discard: 'Ignorer',
   invalidNumber: 'Entrez un numéro ou laissez ce champ vide pour utiliser la valeur par défaut.',
   invalidCount: 'Entrez un nombre entier compris entre 1 et 50 ou laissez vide pour utiliser la valeur par défaut.',
   billing: 'Facturation',
@@ -302,6 +320,8 @@ export const de = {
   save: 'Speichern',
   saving: 'Speichern…',
   saveFailed: 'Die Bereitstellung hat diese Werte nicht akzeptiert. Sie mussten sie korrigieren.',
+  dirty: 'Es gibt ungespeicherte Änderungen',
+  discard: 'Verwerfen',
   invalidNumber: 'Geben Sie eine Zahl ein oder lassen Sie das Feld leer, um den Standardwert zu verwenden.',
   invalidCount: 'Geben Sie eine Ganzzahl zwischen 1 und 50 ein oder lassen Sie das Feld leer, um den Standardwert zu verwenden.',
   billing: 'Abrechnung',
@@ -350,6 +370,8 @@ export const ru = {
   save: 'Сохранить',
   saving: 'Сохранение…',
   saveFailed: 'Развертывание не приняло эти значения; их оставили вам на исправление.',
+  dirty: 'Есть несохранённые изменения',
+  discard: 'Отменить',
   invalidNumber: 'Введите число или оставьте поле пустым, чтобы использовать значение по умолчанию.',
   invalidCount: 'Введите целое число от 1 до 50 или оставьте поле пустым, чтобы использовать значение по умолчанию.',
   billing: 'Оплата',
@@ -398,6 +420,8 @@ export const pt = {
   save: 'Salvar',
   saving: 'Salvando…',
   saveFailed: 'A implantação não aceitou esses valores; eles foram deixados para você corrigir.',
+  dirty: 'Há alterações não salvas',
+  discard: 'Descartar',
   invalidNumber: 'Insira um número ou deixe em branco para usar o padrão.',
   invalidCount: 'Insira um número inteiro de 1 a 50 ou deixe em branco para usar o padrão.',
   billing: 'Cobrança',

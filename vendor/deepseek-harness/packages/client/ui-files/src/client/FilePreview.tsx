@@ -3,7 +3,6 @@ import clsx from 'clsx'
 import {
   Button,
   IconChevronRightOutline14,
-  IconWarningOutline16,
   MarkdownText,
   Toast,
   Tooltip,
@@ -715,6 +714,7 @@ export function FilePreview({
           <Button
             variant="primary"
             size="sm"
+            shape="pill"
             disabled={!canSave}
             loading={saving}
             {...(saved ? { feedback: t('preview.saved') } : {})}
@@ -794,7 +794,7 @@ export function FilePreview({
       {notification !== null && <Toast
         key={notification.id}
         text={notification.text}
-        icon={<IconWarningOutline16 />}
+        tone="error"
         holdMs={null}
         dismissLabel={t('unsaved.close')}
         actions={[{

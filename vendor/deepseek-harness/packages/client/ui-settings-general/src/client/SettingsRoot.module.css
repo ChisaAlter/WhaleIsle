@@ -172,7 +172,7 @@
   z-index: 1;
   isolation: isolate;
   display: flex;
-  width: 800px;
+  width: min(920px, calc(100vw - 48px));
   height: min(800px, calc(100vh - 2 * max(24px, var(--dsh-frame-overlay-top, 24px))));
   max-width: calc(100vw - 48px);
   border-radius: var(--dsw-radius-panel);
@@ -210,8 +210,9 @@
   display: flex;
   flex-direction: column;
   gap: 18px;
-  width: 188px;
+  width: 204px;
   padding: 22px 12px 0;
+  border-right: 0.5px solid var(--dsw-alias-border-l1);
   box-sizing: border-box;
 }
 
@@ -383,11 +384,11 @@
 .header {
   flex: none;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
-  height: 54px;
-  padding: 20px 14px 8px 10px;
+  height: 48px;
+  padding: 12px 16px 8px 28px;
   box-sizing: border-box;
 }
 
@@ -425,7 +426,7 @@
 .options {
   flex: 1;
   min-height: 0;
-  padding: 0 24px 24px;
+  padding: 4px 28px 28px;
   overflow-y: auto;
 }
 
@@ -436,7 +437,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 0 24px 24px;
+  padding: 4px 28px 28px;
   overflow-y: auto;
 }
 
@@ -509,6 +510,13 @@
     animation: none;
     background: var(--dsw-specific-sidebar-nav-item-active-accent);
   }
+}
+
+/* Hide the floating dsh-pad ball cleanly whenever a modal dialog is open. */
+:global(:root:has([role="dialog"][aria-modal="true"]) .dshpad-root:has(#dshpad-ball)),
+:global(:root:has([role="dialog"][aria-modal="true"]) .dshpad-root:has(#dshpad-ball) #dshpad-ball) {
+  opacity: 0 !important;
+  pointer-events: none !important;
 }
 
 /* Visually-hidden text seat (close button accessible name from slot content). */

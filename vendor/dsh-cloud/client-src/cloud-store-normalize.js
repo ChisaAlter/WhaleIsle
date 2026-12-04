@@ -363,6 +363,7 @@ export function createEmptyCloudState() {
     billingSummary: null,
     lastBundleMigration: null,
     executionTarget: 'local',
+    targetDeviceId: '',
     sessionTargets: {},
     busy: false,
     error: '',
@@ -546,6 +547,7 @@ function resetContextSwitchCaches(next) {
 function resetSignedOutFields(next) {
   resetContextSwitchCaches(next);
   next.executionTarget = 'local';
+  next.targetDeviceId = '';
 }
 
 /**

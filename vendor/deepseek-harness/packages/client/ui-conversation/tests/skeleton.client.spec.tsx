@@ -1348,11 +1348,19 @@ describe('ConversationRoot resident composer', () => {
     expect(b.slotCalls).toContain('conversation.hero.options')
   })
 
-  it('seats the New Session options after the agent-preset chip, and only for a Session', () => {
+  it('seats the New Session options between the workspace selector and agent-preset chip, and only for a Session', () => {
     const b = mount(sessionSnapshotOf({ blank: true }))
+    const chip = within(b.view.container).getByRole('button', { name: '选择工作区' })
     const preset = within(b.view.container).getByTestId('view-conversation.hero.agentPreset')
     const options = within(b.view.container).getByTestId('view-conversation.hero.options')
-    expect(options.parentElement?.previousElementSibling).toBe(preset)
+    expect(options.parentElement?.previousElementSibling).toBe(chip)
+    expect(options.parentElement?.nextElementSibling).toBe(preset)
+
+    const optionsCall = b.heroOptionsOwner() as { onOpenWorkspacePicker?: () => void } | undefined
+    expect(typeof optionsCall?.onOpenWorkspacePicker).toBe('function')
+    expect((b.pickerOwner() as { open?: boolean }).open).toBe(false)
+    act(() => { optionsCall?.onOpenWorkspacePicker?.() })
+    expect((b.pickerOwner() as { open?: boolean }).open).toBe(true)
 
     const cold = mount(sessionSnapshotOf(), [], undefined, { sessionId: undefined })
     expect(cold.slotCalls).toContain('conversation.hero.agentPreset')

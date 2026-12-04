@@ -897,6 +897,7 @@ describe('PreviewPanel', () => {
     openMore()
     fireEvent.click(screen.getByRole('menuitem', { name: 'Screenshot' }))
     await waitFor(() => {
+      expect(screen.getByRole('alert').getAttribute('data-tone')).toBe('error')
       expect(screen.getByRole('alert').textContent).toContain('The browser action failed. Please try again.')
     })
   })
@@ -1154,6 +1155,7 @@ describe('PreviewPanel', () => {
     await waitFor(() => {
       expect(screen.getByText('#save')).toBeTruthy()
     })
+    expect(screen.getByText('#save').closest('[role="alert"]')?.getAttribute('data-tone')).toBe('success')
     expect(screen.queryByRole('button', { name: /confirm/i })).toBeNull()
   })
 
@@ -1246,6 +1248,7 @@ describe('PreviewPanel', () => {
     act(() => {
       send({ ok: false, id: 'pv-1' })
     })
+    expect(screen.getByRole('alert').getAttribute('data-tone')).toBe('error')
     expect(screen.getByRole('alert').textContent).toContain('The browser action failed. Please try again.')
     act(() => {
       send({ ok: false, id: 'pv-1', message: 'blocked' })

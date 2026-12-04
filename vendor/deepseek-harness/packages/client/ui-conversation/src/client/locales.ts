@@ -214,7 +214,7 @@ export const zh = {
   'settings.resize.description': '允许拖动输入区上、左、右边框改变高度和宽度。关闭后高度仍按草稿自动增高，宽度回到栏宽。',
   'settings.statsLine.title': '会话统计',
   'settings.statsLine.description': '在输入框上方显示轮次、耗时、缓存与 token。关闭后隐藏数字，保留这一行间隔。',
-  'settings.peakValley.title': '官方峰谷时',
+  'settings.peakValley.title': '官方峰谷时段',
   'settings.peakValley.description': '会话累计费用开启时，在会话统计下方显示官方峰谷时段状态条。开启后始终显示；关闭时仅在检测到 DeepSeek API 路线时显示。',
   'settings.sessionCost.title': '会话累计费用',
   'settings.sessionCost.description': '在输入框下方显示峰谷状态条与当前会话累计费用。',

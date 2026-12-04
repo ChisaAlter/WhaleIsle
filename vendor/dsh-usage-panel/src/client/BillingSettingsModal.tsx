@@ -16,7 +16,7 @@
 // no `idle` column exists, so a flat record without `idle` bills half in
 // off-peak hours.
 import * as React from 'react'
-import { Button, Modal, Switch, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Input, Modal, SettingsSelect, Switch, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { I18n } from './locales.ts'
 import type { RpcLike } from './ctx.ts'
 import { type BillingModelOption, type BillingModelOptions, type BillingSettings } from '../shared/contract.ts'
@@ -26,7 +26,14 @@ import {
   resolveModelPrice,
 } from '../shared/pricing.ts'
 import { callBillingGet, callBillingModels, callBillingSet } from './api.ts'
-import { EMPTY_BUFFER, seedPriceBuffer, type PriceBuffer } from './billing-buffer.ts'
+import {
+  EMPTY_BUFFER,
+  isPriceBufferModified,
+  isPriceBufferValid,
+  seedPriceBuffer,
+  validPriceInput,
+  type PriceBuffer,
+} from './billing-buffer.ts'
 import { currentBilling, publishBilling } from './billing-bus.ts'
 
 export interface BillingSettingsModalProps {
@@ -38,12 +45,6 @@ export interface BillingSettingsModalProps {
 
 function rowKey(provider: string, model: string): string {
   return compositePriceKey(provider, model)
-}
-
-function validPrice(value: string): boolean {
-  if (value.trim() === '') return false
-  const n = Number(value)
-  return Number.isFinite(n) && n >= 0
 }
 
 /** The default price of a model: the official column when known, else null. */
@@ -92,6 +93,7 @@ export function BillingSettingsModal({ rpc, i18n, open, onClose }: BillingSettin
   const [loadError, setLoadError] = React.useState<string | null>(null)
   const [loadNonce, setLoadNonce] = React.useState(0)
   const [savingAction, setSavingAction] = React.useState<'save' | 'commit' | null>(null)
+  const userEditedRef = React.useRef(false)
   const saving = savingAction !== null
 
   const showFeedback = (text: string, success = false): void => {
@@ -107,6 +109,7 @@ export function BillingSettingsModal({ rpc, i18n, open, onClose }: BillingSettin
     if (!open) return
     let disposed = false
     const snapshot = currentBilling()
+    userEditedRef.current = false
     setLoadError(null)
     setFeedback(null)
     setValidationAttempted(false)
@@ -173,12 +176,19 @@ export function BillingSettingsModal({ rpc, i18n, open, onClose }: BillingSettin
     return option ? option.models : []
   }, [providerOptions, providerId])
 
+  const baselineBuffer = React.useMemo(() => {
+    if (settings === null || modelName === '') return null
+    const custom = settings.prices[rowKey(providerId, modelName)] ?? settings.prices[modelName]
+    return seedPriceBuffer(custom, defaultPrice(providerId, modelName))
+  }, [settings, providerId, modelName])
+
   /** Load the selected model into the buffer. The switch state and every
    *  prefilled row come from the saved record — a model the user saved with
    *  峰谷计价 OFF reopens OFF — falling back to the official peak + idle
    *  columns (both shown, switch on) and then to empty (unknown model, one
    *  price to enter). See `billing-buffer.ts` for the seeding rules. */
   const selectModel = (provider: string, model: string): void => {
+    userEditedRef.current = false
     setProviderId(provider)
     setModelName(model)
     setFeedback(null)
@@ -187,25 +197,25 @@ export function BillingSettingsModal({ rpc, i18n, open, onClose }: BillingSettin
     setBuffer(seedPriceBuffer(custom, defaultPrice(provider, model)))
   }
 
-  // The model dropdown has no placeholder, so the form must never sit on an
-  // empty selection: once the provider directory (or the selected provider)
-  // arrives, land on that provider's first model THROUGH selectModel — setting
-  // modelName alone would fill the dropdown and leave every price input blank.
-  // Idempotent (it only ever fires while modelName is empty) and guarded: a
-  // provider with NO models — the synthesized `(unknown)` provider built from
-  // stored custom prices, or a failed/timed-out `listModels` — leaves the form
-  // empty, which is the reachable case `commitModel` still handles.
+  // Re-seed buffer if billing.get settles after initial render before user edits.
   React.useEffect(() => {
-    if (!open || modelName !== '' || providerId === '') return
+    if (!open || baselineBuffer === null || userEditedRef.current) return
+    setBuffer(baselineBuffer)
+  }, [open, baselineBuffer])
+
+  // Wait for both `settings` and `providerModels` before auto-selecting the first model.
+  React.useEffect(() => {
+    if (!open || settings === null || modelName !== '' || providerId === '') return
     const first = providerModels[0]
     if (first === undefined) return
     selectModel(providerId, first)
-  }, [open, modelName, providerId, providerModels])
+  }, [open, settings, modelName, providerId, providerModels])
 
   /** Toggle per-model 峰谷计价: ON shows the 高峰价格 row, OFF bills both
    *  periods at the entered single (价格) row. Opening prefills the peak row as
    *  twice the idle values when the peak fields are empty. */
   const toggleIdle = (checked: boolean): void => {
+    userEditedRef.current = true
     setFeedback(null)
     if (!checked) {
       setBuffer({ ...buffer, idleChecked: false })
@@ -224,9 +234,10 @@ export function BillingSettingsModal({ rpc, i18n, open, onClose }: BillingSettin
   /** Switch provider and land on its first model (the dropdown has no
    *  placeholder). A provider with no models — `(unknown)`, an empty adapter
    *  directory — keeps the form empty instead of forcing a model that does not
-   *  exist, which is what leaves `commitModel`'s no-model branch reachable. */
+   *  exist. */
   const switchProvider = (provider: string): void => {
     const first = providerOptions.find((p) => p.provider === provider)?.models[0]
+    userEditedRef.current = false
     setFeedback(null)
     setValidationAttempted(false)
     if (first === undefined) {
@@ -239,35 +250,18 @@ export function BillingSettingsModal({ rpc, i18n, open, onClose }: BillingSettin
   }
 
   /** Commit the selected model; values equal to the default revert it to
-   *  the official column (no custom record), edited values override. With no
-   *  model selected — the only remaining cause is a provider that has none — 保存
-   *  simply persists the switch settings (no forced pick).
-   *  @param close - true = also close the modal (footer 保存); false = stay open (添加/更新). */
+   *  the official column (no custom record), edited values override.
+   *  @param close - true = also close the modal (footer 保存); false = stay open (应用当前模型). */
   const commitModel = (close: boolean): void => {
-    if (settings === null || saving) return
+    if (settings === null || saving || modelName === '') return
     setFeedback(null)
-    if (modelName === '') {
-      if (!close) return // 添加/更新 is disabled without a model anyway
-      setSavingAction('save')
-      callBillingSet(rpc, settings)
-        .then((saved) => {
-          publishBilling(saved)
-          setSettings(saved)
-          onClose()
-        })
-        .catch((err) => {
-          showFeedback(t('billing.saveError', { msg: String((err as Error)?.message ?? err) }))
-        })
-        .finally(() => setSavingAction(null))
-      return
-    }
     const key = rowKey(providerId, modelName)
     setValidationAttempted(true)
-    if (buffer.idleChecked && (!validPrice(buffer.hit) || !validPrice(buffer.miss) || !validPrice(buffer.out))) {
+    if (buffer.idleChecked && (!validPriceInput(buffer.hit) || !validPriceInput(buffer.miss) || !validPriceInput(buffer.out))) {
       showFeedback(t('billing.err.invalidPrice', { key: modelName }))
       return
     }
-    if (!validPrice(buffer.idleHit) || !validPrice(buffer.idleMiss) || !validPrice(buffer.idleOut)) {
+    if (!validPriceInput(buffer.idleHit) || !validPriceInput(buffer.idleMiss) || !validPriceInput(buffer.idleOut)) {
       showFeedback(t(buffer.idleChecked ? 'billing.err.invalidIdle' : 'billing.err.invalidSingle', { key: modelName }))
       return
     }
@@ -313,6 +307,7 @@ export function BillingSettingsModal({ rpc, i18n, open, onClose }: BillingSettin
     setSavingAction(close ? 'save' : 'commit')
     callBillingSet(rpc, { ...settings, prices })
       .then((saved) => {
+        userEditedRef.current = false
         publishBilling(saved)
         setSettings(saved)
         if (close) onClose()
@@ -330,7 +325,10 @@ export function BillingSettingsModal({ rpc, i18n, open, onClose }: BillingSettin
   const peakValley = settings?.peakValleyEnabled !== false
   const idleInvalidReason = t(buffer.idleChecked ? 'billing.err.invalidIdle' : 'billing.err.invalidSingle', { key: modelName })
   const peakInvalidReason = t('billing.err.invalidPrice', { key: modelName })
+  const canCommit = !saving && !loading && settings !== null && modelName !== ''
+    && isPriceBufferValid(buffer) && isPriceBufferModified(buffer, baselineBuffer)
   const editPrice = (field: Exclude<keyof PriceBuffer, 'idleChecked'>, value: string): void => {
+    userEditedRef.current = true
     setFeedback(null)
     setBuffer({ ...buffer, [field]: value })
   }
@@ -338,9 +336,9 @@ export function BillingSettingsModal({ rpc, i18n, open, onClose }: BillingSettin
   const body = loadError !== null ? (
     <div className="dsw-ust-bill-loading">
       <div>{t('billing.loadError', { msg: loadError })}</div>
-      <button type="button" onClick={bumpLoad} className="dsw-ust-bill-cancel">
+      <Button variant="outline" size="sm" onClick={bumpLoad}>
         {t('billing.retry')}
-      </button>
+      </Button>
     </div>
   ) : loading || settings === null ? (
     <div className="dsw-ust-bill-loading">{t('billing.loading')}</div>
@@ -351,67 +349,88 @@ export function BillingSettingsModal({ rpc, i18n, open, onClose }: BillingSettin
           <h4>{t('billing.modelsTitle')}</h4>
         </div>
         <div className="dsw-ust-bill-pick">
-          <label className="dsw-ust-bill-select">
+          <div className="dsw-ust-bill-select">
             <span>{t('billing.providerLabel')}</span>
-            <select
+            <SettingsSelect
+              variant="block"
+              size="sm"
+              aria-label={t('billing.providerLabel')}
               value={providerId}
               disabled={saving}
-              onChange={(e) => switchProvider(e.target.value)}
-            >
-              {providerOptions.map((option) => (
-                <option key={option.provider} value={option.provider}>
-                  {option.providerName}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="dsw-ust-bill-select">
+              options={providerOptions.map((option) => ({ id: option.provider, label: option.providerName }))}
+              onChange={(id) => switchProvider(id)}
+            />
+          </div>
+          <div className="dsw-ust-bill-select">
             <span>{t('billing.modelLabel')}</span>
-            <select
+            <SettingsSelect
+              variant="block"
+              size="sm"
+              aria-label={t('billing.modelLabel')}
               value={modelName}
               disabled={saving}
-              onChange={(e) => selectModel(providerId, e.target.value)}
-            >
-              {providerModels.map((model) => (
-                <option key={model} value={model}>
-                  {model}
-                </option>
-              ))}
-            </select>
-          </label>
+              options={providerModels.map((model) => ({ id: model, label: model }))}
+              onChange={(id) => selectModel(providerId, id)}
+            />
+          </div>
           {peakValley && (
-            <label className="dsw-ust-bill-switch-inline">
+            <div
+              className="dsw-ust-bill-switch-inline"
+              onClick={() => { if (!saving) toggleIdle(!buffer.idleChecked) }}
+            >
               <span>{t('billing.idleToggle')}</span>
-              <Switch
-                checked={buffer.idleChecked}
-                disabled={saving}
-                onChange={(e) => toggleIdle(e.target.checked)}
-              />
-            </label>
+              <span onClick={(e) => e.stopPropagation()}>
+                <Switch
+                  label={t('billing.idleToggle')}
+                  checked={buffer.idleChecked}
+                  disabled={saving}
+                  onChange={(checked) => toggleIdle(checked)}
+                />
+              </span>
+            </div>
           )}
         </div>
-        <div className="dsw-ust-bill-prices" data-period="idle">
+        <div className="dsw-ust-bill-period-block">
           {/* The main row is the OFF-PEAK column only while the switch is on;
               with it off this is the one price that bills both periods, so it
               is labelled 价格 and drops the green `is-idle` colour — green
               claims "off-peak", a period this row does not name. */}
-          <span className={buffer.idleChecked ? 'dsw-ust-bill-period is-idle' : 'dsw-ust-bill-period'}>
-            {buffer.idleChecked ? t('billing.periodIdle') : t('billing.periodSingle')}
-          </span>
-          <PriceInput label={t('billing.hit')} value={buffer.idleHit} onChange={(v) => editPrice('idleHit', v)} validationAttempted={validationAttempted} invalidReason={idleInvalidReason} disabled={saving} />
-          <PriceInput label={t('billing.miss')} value={buffer.idleMiss} onChange={(v) => editPrice('idleMiss', v)} validationAttempted={validationAttempted} invalidReason={idleInvalidReason} disabled={saving} />
-          <PriceInput label={t('billing.out')} value={buffer.idleOut} onChange={(v) => editPrice('idleOut', v)} validationAttempted={validationAttempted} invalidReason={idleInvalidReason} disabled={saving} />
+          <div className="dsw-ust-bill-period-head">
+            <span className={buffer.idleChecked ? 'dsw-ust-bill-period is-idle' : 'dsw-ust-bill-period'}>
+              {buffer.idleChecked ? t('billing.periodIdle') : t('billing.periodSingle')}
+            </span>
+            <span className="dsw-ust-bill-unit">{t('billing.priceUnit')}</span>
+          </div>
+          <div className="dsw-ust-bill-prices" data-period="idle">
+            <PriceInput label={t('billing.hit')} value={buffer.idleHit} onChange={(v) => editPrice('idleHit', v)} validationAttempted={validationAttempted} invalidReason={idleInvalidReason} disabled={saving} />
+            <PriceInput label={t('billing.miss')} value={buffer.idleMiss} onChange={(v) => editPrice('idleMiss', v)} validationAttempted={validationAttempted} invalidReason={idleInvalidReason} disabled={saving} />
+            <PriceInput label={t('billing.out')} value={buffer.idleOut} onChange={(v) => editPrice('idleOut', v)} validationAttempted={validationAttempted} invalidReason={idleInvalidReason} disabled={saving} />
+          </div>
         </div>
         {buffer.idleChecked && (
-          <div className="dsw-ust-bill-prices">
-            <span className="dsw-ust-bill-period is-peak">{t('billing.periodPeak')}</span>
-            <PriceInput label={t('billing.hit')} value={buffer.hit} onChange={(v) => editPrice('hit', v)} validationAttempted={validationAttempted} invalidReason={peakInvalidReason} disabled={saving} />
-            <PriceInput label={t('billing.miss')} value={buffer.miss} onChange={(v) => editPrice('miss', v)} validationAttempted={validationAttempted} invalidReason={peakInvalidReason} disabled={saving} />
-            <PriceInput label={t('billing.out')} value={buffer.out} onChange={(v) => editPrice('out', v)} validationAttempted={validationAttempted} invalidReason={peakInvalidReason} disabled={saving} />
+          <div className="dsw-ust-bill-period-block is-peak">
+            <div className="dsw-ust-bill-period-head">
+              <span className="dsw-ust-bill-period is-peak">{t('billing.periodPeak')}</span>
+              <span className="dsw-ust-bill-unit">{t('billing.priceUnit')}</span>
+            </div>
+            <div className="dsw-ust-bill-prices" data-period="peak">
+              <PriceInput label={t('billing.hit')} value={buffer.hit} onChange={(v) => editPrice('hit', v)} validationAttempted={validationAttempted} invalidReason={peakInvalidReason} disabled={saving} />
+              <PriceInput label={t('billing.miss')} value={buffer.miss} onChange={(v) => editPrice('miss', v)} validationAttempted={validationAttempted} invalidReason={peakInvalidReason} disabled={saving} />
+              <PriceInput label={t('billing.out')} value={buffer.out} onChange={(v) => editPrice('out', v)} validationAttempted={validationAttempted} invalidReason={peakInvalidReason} disabled={saving} />
+            </div>
           </div>
         )}
         <div className="dsw-ust-bill-commit-row">
-          <Button size="sm" className="dsw-ust-bill-commit" onClick={addUpdate} disabled={saving || modelName === ''} loading={savingAction === 'commit'}>
+          <Button
+            variant="outline"
+            size="sm"
+            shape="pill"
+            className="dsw-ust-bill-commit"
+            onClick={addUpdate}
+            disabled={!canCommit}
+            loading={savingAction === 'commit'}
+            feedback={savingAction === 'commit' ? t('billing.saving') : undefined}
+          >
             {t('billing.commit')}
           </Button>
         </div>
@@ -430,10 +449,18 @@ export function BillingSettingsModal({ rpc, i18n, open, onClose }: BillingSettin
         contentClassName="dsw-ust-modal-content"
         footer={
           <div className="dsw-ust-bill-footer">
-            <button type="button" className="dsw-ust-bill-cancel" onClick={onClose} disabled={saving}>
+            <Button variant="ghost" size="sm" shape="pill" onClick={onClose} disabled={saving}>
               {t('billing.close')}
-            </button>
-            <Button size="sm" className="dsw-ust-bill-save" onClick={save} disabled={saving || loading} loading={savingAction === 'save'}>
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              shape="pill"
+              onClick={save}
+              disabled={!canCommit}
+              loading={savingAction === 'save'}
+              feedback={savingAction === 'save' ? t('billing.saving') : undefined}
+            >
               {t('billing.save')}
             </Button>
           </div>
@@ -445,7 +472,7 @@ export function BillingSettingsModal({ rpc, i18n, open, onClose }: BillingSettin
         <Toast
           key={feedback.id}
           text={feedback.text}
-          tone={feedback.success ? 'success' : undefined}
+          tone={feedback.success ? 'success' : 'error'}
           holdMs={feedback.success ? undefined : null}
           dismissLabel={t('billing.close')}
           onDone={() => setDismissedFeedbackId(feedback.id)}
@@ -463,17 +490,18 @@ function PriceInput({ label, value, onChange, validationAttempted, invalidReason
   invalidReason: string
   disabled: boolean
 }): JSX.Element {
-  const invalid = (validationAttempted || value !== '') && !validPrice(value)
+  const invalid = (validationAttempted || value !== '') && !validPriceInput(value)
   return (
     <label className="dsw-ust-bill-input">
-      <span>{label}</span>
-      <input
+      <span className="dsw-ust-bill-input-label">{label}</span>
+      <Input
+        variant="form"
         value={value}
         disabled={disabled}
         inputMode="decimal"
         placeholder="0.00"
         onChange={(e) => onChange(e.target.value)}
-        className={invalid ? 'is-bad' : value === '' ? '' : 'is-ok'}
+        className="dsw-ust-bill-input-field"
         aria-invalid={invalid}
         title={invalid ? invalidReason : undefined}
       />

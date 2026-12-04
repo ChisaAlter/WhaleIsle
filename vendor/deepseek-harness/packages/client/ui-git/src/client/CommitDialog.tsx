@@ -81,13 +81,13 @@ export function CommitDialog({
       className={css.dialog}
       footer={(
         <>
-          <Button variant="outline" size="sm" onClick={onClose}>
+          <Button variant="outline" shape="pill" size="sm" onClick={onClose}>
             {t('commit.cancel')}
           </Button>
-          <Button variant="outline" size="sm" disabled={noneSelected} onClick={onCommitNewRef}>
+          <Button variant="outline" shape="pill" size="sm" disabled={noneSelected} onClick={onCommitNewRef}>
             {t('commit.onNewRef')}
           </Button>
-          <Button variant="primary" size="sm" disabled={noneSelected} onClick={onCommit}>
+          <Button variant="primary" shape="pill" size="sm" disabled={noneSelected} onClick={onCommit}>
             {t('commit.submit')}
           </Button>
         </>

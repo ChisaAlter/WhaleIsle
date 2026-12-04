@@ -142,6 +142,34 @@ export const BOT_IM_CHANNELS = Object.freeze([
   'whatsapp',
 ]);
 
+export const BOT_SOURCE_LABELS = Object.freeze({
+  feishu: Object.freeze({ zh: '飞书', en: 'Feishu' }),
+  wecom: Object.freeze({ zh: '企微', en: 'WeCom' }),
+  dingtalk: Object.freeze({ zh: '钉钉', en: 'DingTalk' }),
+  telegram: Object.freeze({ zh: 'Telegram', en: 'Telegram' }),
+  discord: Object.freeze({ zh: 'Discord', en: 'Discord' }),
+  slack: Object.freeze({ zh: 'Slack', en: 'Slack' }),
+  qq: Object.freeze({ zh: 'QQ', en: 'QQ' }),
+  weixin: Object.freeze({ zh: '微信', en: 'Weixin' }),
+  whatsapp: Object.freeze({ zh: 'WhatsApp', en: 'WhatsApp' }),
+  github: Object.freeze({ zh: 'GitHub', en: 'GitHub' }),
+  linear: Object.freeze({ zh: 'Linear', en: 'Linear' }),
+});
+
+/**
+ * Returns the human-readable display label for an IM channel or integration source.
+ * @param {string | null | undefined} source
+ * @param {boolean} [zh=true]
+ * @returns {string}
+ */
+export function botSourceLabel(source, zh = true) {
+  const clean = typeof source === 'string' ? source.trim() : '';
+  if (!clean) return '';
+  const entry = /** @type {Record<string, { zh: string; en: string }>} */ (BOT_SOURCE_LABELS)[clean.toLowerCase()];
+  if (!entry) return clean;
+  return zh ? entry.zh : entry.en;
+}
+
 export const BOT_MEMORY_SCOPES = Object.freeze(['bot', 'team', 'project']);
 
 export const DEFAULT_BOT_BUDGET = Object.freeze({

@@ -170,6 +170,13 @@ test('launcher versions panel: current version on top, expandable release rows, 
 
 test('launcher.css uses shared tokens for radii/shadows, focus-visible on route-opt, and scaleX progress', () => {
   assert.doesNotMatch(css, /border-radius:\s*6px/);
+  assert.doesNotMatch(css, /--dsw-font-family-mono/);
+  assert.doesNotMatch(css, /--dsw-alias-layer-fill-0/);
+  assert.doesNotMatch(css, /html\[data-ds-dark-theme\]\s*\.badge\.warn/);
+  assert.match(css, /\.shell\s*\{[^}]*corner-shape:\s*round/s);
+  assert.match(css, /\.route-pop\s*\{[^}]*background:\s*var\(--dsw-specific-menu\);[^}]*backdrop-filter:\s*var\(--dsw-menu-backdrop-filter\)/s);
+  assert.match(css, /\.comp-manage-menu\s*\{[^}]*background:\s*var\(--dsw-specific-menu\);[^}]*backdrop-filter:\s*var\(--dsw-menu-backdrop-filter\)/s);
+  assert.match(css, /\.route-chip-label\s*\{[^}]*white-space:\s*nowrap/s);
   assert.match(css, /\.route-opt:focus-visible/);
   assert.match(css, /box-shadow:\s*var\(--dsw-shadow-lv3\)/);
   assert.match(css, /\.bar > i[\s\S]*?transform:\s*scaleX\(0\)/);

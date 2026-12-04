@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { PetSection } from '../src/client/PetSection.tsx'
 import type { PetSectionProps } from '../src/client/PetSection.tsx'
-import { en } from '../src/client/locales.ts'
+import { en, zh } from '../src/client/locales.ts'
 
 afterEach(() => {
   cleanup()
@@ -236,21 +236,24 @@ describe('PetSection', () => {
     })
   })
 
-  it('mounts pet-adjacent feature blocks through the settings.pet.item seat', async () => {
+  it('mounts pet-adjacent feature blocks through the settings.pet.item seat without duplicating the bots toggle', async () => {
     shellWith()
     const renderSlot = vi.fn(() => null)
     mount({ renderSlot })
-    await screen.findByRole('switch', { name: en['pet.whaleAssistant'] })
+    await screen.findByText(en['pet.assistantDisabledTitle'])
+    expect(screen.queryByRole('switch', { name: en['pet.whaleAssistant'] })).toBeNull()
     expect(renderSlot).toHaveBeenCalledWith('settings.pet.item', {})
   })
 
-  it('toggles the whale assistant through saveConfig so Harness restarts', async () => {
-    const { saveConfig, saveLive2dPetSettings } = shellWith({ live2dPet: CONFIG.live2dPet })
+  it('omits the disabled notice when whale assistant is enabled and uses concise tab copy', async () => {
+    shellWith({ live2dPet: CONFIG.live2dPet })
     mount()
-    const whale = await screen.findByRole('switch', { name: en['pet.whaleAssistant'] })
-    expect(whale.getAttribute('aria-checked')).toBe('true')
-    fireEvent.click(whale)
-    expect(saveConfig).toHaveBeenCalledWith({ whaleAssistantEnabled: false })
-    expect(saveLive2dPetSettings).not.toHaveBeenCalled()
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: en['pet.tab.desktop'] })).toBeTruthy()
+    })
+    expect(screen.queryByText(en['pet.assistantDisabledTitle'])).toBeNull()
+    expect(en['pet.tab.desktop']).toBe('Appearance & behavior')
+    expect(en['pet.lookModelDesc']).not.toContain('DSH')
+    expect(zh['pet.lookModelDesc']).not.toContain('DSH')
   })
 })

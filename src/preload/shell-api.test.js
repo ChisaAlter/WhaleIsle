@@ -151,7 +151,8 @@ test('sandbox preload entry is self-contained and exposes the selected role', ()
   assert.equal(exposed?.api.writeFile, undefined);
 });
 
-test('desktop roles expose their native platform before the document exists', (t) => {
+test('desktop roles expose their native platform, arch, and hostname before the document exists', (t) => {
+  const os = require('node:os');
   withMainFrame(t, true);
   const previousDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
   delete globalThis.document;
@@ -159,9 +160,47 @@ test('desktop roles expose their native platform before the document exists', (t
     for (const role of ['boot', 'harness', 'launcher']) {
       const { exposures } = loadPreload(['electron', `--dshd-shell-role=${role}`]);
       assert.equal(exposures.shell.platform, process.platform);
+      assert.equal(exposures.shell.arch, process.arch);
+      assert.equal(exposures.shell.hostname, os.hostname());
     }
+    const { exposures: petExposures } = loadPreload(['electron', '--dshd-shell-role=pet']);
+    assert.equal(petExposures.shell.platform, undefined);
+    assert.equal(petExposures.shell.arch, undefined);
+    assert.equal(petExposures.shell.hostname, undefined);
   } finally {
     if (previousDocument) Object.defineProperty(globalThis, 'document', previousDocument);
+  }
+});
+
+test('sandboxed preload falls back to process.arch and host env when os module is unavailable', (t) => {
+  const Module = require('node:module');
+  withMainFrame(t, true);
+  const originalLoad = Module._load;
+  const previousEnv = {
+    COMPUTERNAME: process.env.COMPUTERNAME,
+    HOSTNAME: process.env.HOSTNAME,
+    HOST: process.env.HOST,
+  };
+  process.env.COMPUTERNAME = 'SANDBOX-HOST';
+  delete process.env.HOSTNAME;
+  delete process.env.HOST;
+  Module._load = function patchedLoad(request, parent, isMain) {
+    if (request === 'os') {
+      throw new Error('module not found: os');
+    }
+    return originalLoad.call(this, request, parent, isMain);
+  };
+  try {
+    const { exposures } = loadPreload(['electron', '--dshd-shell-role=harness']);
+    assert.equal(exposures.shell.platform, process.platform);
+    assert.equal(exposures.shell.arch, process.arch);
+    assert.equal(exposures.shell.hostname, 'SANDBOX-HOST');
+  } finally {
+    Module._load = originalLoad;
+    for (const [key, val] of Object.entries(previousEnv)) {
+      if (val === undefined) delete process.env[key];
+      else process.env[key] = val;
+    }
   }
 });
 

@@ -166,7 +166,7 @@ export function DeepSeekAccountModelsHeader({
     t,
   })
   const failureNotice = failed && failureVisible
-    ? <Toast text={t('failed')} holdMs={null} dismissLabel={t('close')} onDone={() => { setFailureVisible(false) }} />
+    ? <Toast tone="error" text={t('failed')} holdMs={null} dismissLabel={t('close')} onDone={() => { setFailureVisible(false) }} />
     : null
 
   if (signedInState === undefined && activeAttempt === undefined) {
@@ -185,6 +185,7 @@ export function DeepSeekAccountModelsHeader({
             <Button
               variant="outline"
               size="sm"
+              shape="pill"
               icon={<IconPaperPlaneOutlineRegular size={14} />}
               onClick={contactUs}
             >
@@ -192,7 +193,8 @@ export function DeepSeekAccountModelsHeader({
             </Button>
             <Button
               variant="primary"
-              size="md"
+              size="sm"
+              shape="pill"
               disabled={busy || state === undefined}
               loading={busy}
               onClick={() => { void run(start) }}
@@ -226,6 +228,7 @@ export function DeepSeekAccountModelsHeader({
           <Button
             variant="outline"
             size="sm"
+            shape="pill"
             icon={<IconPaperPlaneOutlineRegular size={14} />}
             onClick={contactUs}
           >
@@ -246,6 +249,7 @@ export function DeepSeekAccountModelsHeader({
               <Button
                 variant="outline"
                 size="sm"
+                shape="pill"
                 disabled={busy || activeAttempt.phase === 'committing'}
                 loading={busy}
                 onClick={() => { void run(() => cancel(activeAttempt.id)) }}
@@ -268,6 +272,7 @@ export function DeepSeekAccountModelsHeader({
               <Button
                 variant="outline"
                 size="sm"
+                shape="pill"
                 className={css.dangerButton}
                 disabled={signOutChecking}
                 loading={signOutChecking}

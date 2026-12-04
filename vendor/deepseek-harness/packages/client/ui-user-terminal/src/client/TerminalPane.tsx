@@ -220,7 +220,7 @@ export function TerminalPane({
   return (
     <div className={css.paneTerminalWrap}>
       {initializing && <div className={css.panePending} role="status" aria-label={t('loading')}><StateDot state="ongoing" size={28} /></div>}
-      {active && failure !== undefined && <Toast key={failure} text={t('error.initialize', { message: failure })} holdMs={null} dismissLabel={t('dismissFeedback')} onDone={() => { setFailure(undefined) }} />}
+      {active && failure !== undefined && <Toast key={failure} tone="error" text={t('error.initialize', { message: failure })} holdMs={null} dismissLabel={t('dismissFeedback')} onDone={() => { setFailure(undefined) }} />}
       <div
         ref={hostRef}
         // The `xterm` class declares the terminal input region to the shortcut

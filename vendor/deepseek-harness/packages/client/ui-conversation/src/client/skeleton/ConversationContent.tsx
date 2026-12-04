@@ -481,8 +481,15 @@ export function ConversationContent(props: ConversationContentProps) {
         },
         onClose: () => { setPickerOpen(false) },
       })}
+      {sessionId === undefined ? null : (
+        <div className={css.heroOptions}>
+          {renderSlot('conversation.hero.options', {
+            openWithDraft,
+            onOpenWorkspacePicker: () => { setPickerOpen(true) },
+          })}
+        </div>
+      )}
       {renderSlot('conversation.hero.agentPreset', {})}
-      {sessionId === undefined ? null : <div className={css.heroOptions}>{renderSlot('conversation.hero.options', { openWithDraft })}</div>}
     </div>
   )
 

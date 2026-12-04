@@ -67,7 +67,7 @@ describe('Toast', () => {
     }
   })
 
-  it('centers over its anchor and re-measures on window resize', async () => {
+  it('accepts anchor for backwards compatibility without setting inline left placement', async () => {
     vi.useFakeTimers()
     try {
       const anchor = document.createElement('div')
@@ -75,17 +75,17 @@ describe('Toast', () => {
       anchor.getBoundingClientRect = () => ({ left: 100, width: 400 }) as DOMRect
       const view = render(<Toast text="anchored" anchor={anchor} onDone={vi.fn()} />)
       await settle()
-      expect(view.getByRole('alert').style.left).toBe('300px')
+      expect(view.getByRole('alert').style.left).toBe('')
       anchor.getBoundingClientRect = () => ({ left: 200, width: 400 }) as DOMRect
       fireEvent(window, new Event('resize'))
-      expect(view.getByRole('alert').style.left).toBe('400px')
+      expect(view.getByRole('alert').style.left).toBe('')
       anchor.remove()
     } finally {
       vi.useRealTimers()
     }
   })
 
-  it('flows prefixed actions inline as one sentence and hands each press to the owner', async () => {
+  it('renders action chip buttons alongside text and hands each press to the owner', async () => {
     vi.useFakeTimers()
     try {
       const undo = vi.fn()
@@ -103,10 +103,12 @@ describe('Toast', () => {
       )
       await settle()
       // The success tone brings the circled green check itself; no icon prop.
-      const glyph = view.getByRole('alert').querySelector('[aria-hidden]')
+      const banner = view.getByRole('alert')
+      const glyph = banner.querySelector('[aria-hidden]')
       expect(glyph?.className).toContain('success')
       expect(glyph?.querySelector('svg')).toBeTruthy()
-      expect(view.getByRole('alert').textContent).toBe('会话已归档，可撤销或筛选已归档会话')
+      expect(banner.textContent).toBe('会话已归档，可撤销或筛选已归档会话')
+      expect(banner.querySelector('[class*="actions"]')).toBeTruthy()
       fireEvent.click(view.getByRole('button', { name: '撤销' }))
       expect(undo).toHaveBeenCalledTimes(1)
       fireEvent.click(view.getByRole('button', { name: '筛选已归档会话' }))
@@ -116,13 +118,15 @@ describe('Toast', () => {
     }
   })
 
-  it('renders without an icon and cancels its timer on unmount', async () => {
+  it('renders the default neutral info badge when no tone or icon is passed and cancels timer on unmount', async () => {
     vi.useFakeTimers()
     try {
       const onDone = vi.fn()
       const view = render(<Toast text="plain" onDone={onDone} />)
       await settle()
-      expect(view.getByRole('alert').querySelector('[aria-hidden]')).toBeNull()
+      const glyph = view.getByRole('alert').querySelector('[aria-hidden]')
+      expect(glyph?.className).toContain('info')
+      expect(glyph?.querySelector('svg')).toBeTruthy()
       view.unmount()
       vi.advanceTimersByTime(10_000)
       expect(onDone).not.toHaveBeenCalled()
@@ -251,67 +255,35 @@ describe('Toast', () => {
     if (background !== null) expect(background.inert).toBe(false)
   })
 
-  it('keeps a tall dialog header and footer clear, and uses the space above a compact dialog', async () => {
-    let headerTop = 96
-    const measured = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      if (this.hasAttribute('data-dsh-modal-header')) return new DOMRect(290, headerTop, 380, 62)
-      if (this.hasAttribute('data-dsh-modal-footer')) return new DOMRect(290, 752, 380, 36)
-      return new DOMRect()
-    })
-    try {
-      render(<section><Modal open title="Add connection" closeLabel="Close connection" onClose={() => {}}
-        footer={<button>Cancel connection</button>}><input aria-label="Connection name" /></Modal>
-      <Toast text="A connection name is required" holdMs={null} onDone={() => {}} actions={[{ label: 'Dismiss validation', onClick: () => {} }]} /></section>)
-      await settle()
-      const notice = screen.getByRole('alert')
-      const stack = notice.parentElement!
-      const top = Number.parseFloat(stack.style.top)
-      const limit = Number.parseFloat(stack.style.maxHeight)
-      expect(top).toBeGreaterThan(158)
-      expect(top + limit).toBeLessThan(752)
-      expect(screen.getByRole('button', { name: 'Close connection' })).toHaveProperty('disabled', false)
-      expect(screen.getByRole('button', { name: 'Cancel connection' })).toHaveProperty('disabled', false)
-      headerTop = 360
-      fireEvent(window, new Event('resize'))
-      await settle()
-      const resizedTop = Number.parseFloat(stack.style.top)
-      const resizedLimit = Number.parseFloat(stack.style.maxHeight)
-      expect(resizedTop).toBeLessThan(headerTop)
-      expect(resizedTop + resizedLimit).toBeLessThan(headerTop)
-    } finally { measured.mockRestore() }
+  it('docks bottom-right without inline top override while keeping modal controls unblocked and maxHeight bounded', async () => {
+    render(<section><Modal open title="Add connection" closeLabel="Close connection" onClose={() => {}}
+      footer={<button>Cancel connection</button>}><input aria-label="Connection name" /></Modal>
+    <Toast text="A connection name is required" holdMs={null} onDone={() => {}} actions={[{ label: 'Dismiss validation', onClick: () => {} }]} /></section>)
+    await settle()
+    const notice = screen.getByRole('alert')
+    const stack = notice.parentElement!
+    expect(stack.style.top).toBe('')
+    expect(Number.parseFloat(stack.style.maxHeight)).toBeLessThanOrEqual(Math.max(0, window.innerHeight - 96))
+    expect(screen.getByRole('button', { name: 'Close connection' })).toHaveProperty('disabled', false)
+    expect(screen.getByRole('button', { name: 'Cancel connection' })).toHaveProperty('disabled', false)
+    fireEvent(window, new Event('resize'))
+    await settle()
+    expect(stack.style.top).toBe('')
   })
 
-  it('keeps simultaneous result and conflict notices above a custom dialog header and search', async () => {
-    let contentHeight = 100
-    const measured = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      if (this.hasAttribute('data-dsh-modal-header')) return new DOMRect(480, 156, 480, 106)
-      return new DOMRect()
-    })
-    const height = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {
-      return this.hasAttribute('data-dsh-toast-stack') ? contentHeight : 0
-    })
-    try {
-      render(<section><Modal open headless title="Shortcuts" onClose={() => {}}>
-        <header data-dsh-modal-header=""><button>Close shortcuts</button></header>
-        <input aria-label="Search shortcuts" />
-      </Modal>
-      <Toast text="Saved" tone="success" onDone={() => {}} actions={[{ label: 'Dismiss result', onClick: () => {} }]} />
-      <Toast text="Conflict" holdMs={null} onDone={() => {}} actions={[{ label: 'Dismiss conflict', onClick: () => {} }]} /></section>)
-      await settle()
-      const notices = screen.getAllByRole('alert')
-      const stack = notices[0]!.parentElement!
-      const top = Number.parseFloat(stack.style.top)
-      expect(top).toBeGreaterThanOrEqual(48)
-      expect(top + stack.scrollHeight).toBeLessThan(156)
-      expect(Number.parseFloat(stack.style.maxHeight)).toBeGreaterThanOrEqual(stack.scrollHeight)
-      expect(notices.every(notice => !notice.inert)).toBe(true)
-      expect(screen.getByRole('textbox', { name: 'Search shortcuts' })).toBeTruthy()
-      contentHeight = 180
-      fireEvent(window, new Event('resize'))
-      await settle()
-      expect(Number.parseFloat(stack.style.top)).toBeGreaterThan(262)
-      expect(Number.parseFloat(stack.style.maxHeight)).toBeGreaterThanOrEqual(contentHeight)
-    } finally { measured.mockRestore(); height.mockRestore() }
+  it('keeps simultaneous notices stacked without top override over a custom dialog header', async () => {
+    render(<section><Modal open headless title="Shortcuts" onClose={() => {}}>
+      <header data-dsh-modal-header=""><button>Close shortcuts</button></header>
+      <input aria-label="Search shortcuts" />
+    </Modal>
+    <Toast text="Saved" tone="success" onDone={() => {}} actions={[{ label: 'Dismiss result', onClick: () => {} }]} />
+    <Toast text="Conflict" holdMs={null} onDone={() => {}} actions={[{ label: 'Dismiss conflict', onClick: () => {} }]} /></section>)
+    await settle()
+    const notices = screen.getAllByRole('alert')
+    const stack = notices[0]!.parentElement!
+    expect(stack.style.top).toBe('')
+    expect(notices.every(notice => !notice.inert)).toBe(true)
+    expect(screen.getByRole('textbox', { name: 'Search shortcuts' })).toBeTruthy()
   })
 
   it('gives an editor sibling notice ownership before its enclosing settings dialog', async () => {

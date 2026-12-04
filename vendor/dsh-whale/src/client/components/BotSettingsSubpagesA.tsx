@@ -24,13 +24,13 @@ import {
 } from '../store/rpc';
 import {
   IconAlertTriangle,
-  IconCheck,
   IconCopy,
   IconEdit,
   IconEye,
   IconRefresh,
   IconUndo,
 } from './Icons';
+import { Button, SettingsDirtyBar, SettingsGroup, SettingsRow, SettingsSelect, SettingsTextarea, Switch } from './Primitives';
 
 export type BotSettingsLeaveGuard = () => Promise<boolean> | boolean;
 
@@ -147,41 +147,54 @@ export function BotAgentSubpage({ bot }: SubpageProps) {
         <div className="dsh-bots-muted">{runtimeName}</div>
       </div>
 
-      <div className="dsh-bots-pcard" style={{ gap: 8 }}>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-          <span style={{ fontWeight: 500 }}>{zh ? '默认模型' : 'Default model'}</span>
-          <select
-            className="dsh-bots-pselect"
-            value={currentModelValue}
-            onChange={(e) => void saveLaunch(e.target.value, currentEffort)}
-          >
-            <option value="">{zh ? '跟随会话默认模型' : 'Follow session default'}</option>
-            {models.map((m) => {
-              const val = m.provider && !m.id.includes('/') ? `${m.provider}/${m.id}` : m.id;
-              return <option key={val} value={val}>{m.label || val}</option>;
-            })}
-          </select>
-        </label>
+      <SettingsGroup>
+        <SettingsRow
+          title={zh ? '默认模型' : 'Default model'}
+          control={(
+            <SettingsSelect
+              aria-label={zh ? '默认模型' : 'Default model'}
+              variant="inline"
+              size="sm"
+              align="end"
+              fallbackClassName="dsh-bots-pselect"
+              value={currentModelValue}
+              options={[
+                { id: '', label: zh ? '跟随会话默认模型' : 'Follow session default' },
+                ...models.map((m) => {
+                  const val = m.provider && !m.id.includes('/') ? `${m.provider}/${m.id}` : m.id;
+                  return { id: val, label: m.label || val };
+                }),
+              ]}
+              onChange={(next) => void saveLaunch(next, currentEffort)}
+            />
+          )}
+        />
+        <SettingsRow
+          title={zh ? '推理强度' : 'Reasoning effort'}
+          control={(
+            <SettingsSelect
+              aria-label={zh ? '推理强度' : 'Reasoning effort'}
+              variant="inline"
+              size="sm"
+              align="end"
+              fallbackClassName="dsh-bots-pselect"
+              value={currentEffort}
+              options={[
+                { id: '', label: zh ? '默认' : 'Default' },
+                { id: 'low', label: zh ? '低' : 'Low' },
+                { id: 'medium', label: zh ? '中' : 'Medium' },
+                { id: 'high', label: zh ? '高' : 'High' },
+              ]}
+              onChange={(next) => void saveLaunch(currentModelValue, next)}
+            />
+          )}
+        />
+      </SettingsGroup>
 
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-          <span style={{ fontWeight: 500 }}>{zh ? '推理强度' : 'Reasoning effort'}</span>
-          <select
-            className="dsh-bots-pselect"
-            value={currentEffort}
-            onChange={(e) => void saveLaunch(currentModelValue, e.target.value)}
-          >
-            <option value="">{zh ? '默认' : 'Default'}</option>
-            <option value="low">{zh ? '低 (low)' : 'Low'}</option>
-            <option value="medium">{zh ? '中 (medium)' : 'Medium'}</option>
-            <option value="high">{zh ? '高 (high)' : 'High'}</option>
-          </select>
-        </label>
-
-        <div className="dsh-bots-muted">
-          {zh
-            ? '切换模型将立即同步到该队友的主对话与后续新建的支线聊天。'
-            : 'Model changes apply to this bot’s Home Chat and new side chats.'}
-        </div>
+      <div className="dsh-bots-muted">
+        {zh
+          ? '切换模型将立即同步到该队友的主对话与后续新建的支线聊天。'
+          : 'Model changes apply to this bot’s Home Chat and new side chats.'}
       </div>
     </div>
   );
@@ -207,7 +220,7 @@ export function BotPermissionsSubpage({ bot }: SubpageProps) {
             data-selected={active ? 'true' : 'false'}
             onClick={() => void botsStore.updateBot(bot.id, { permissionMode: opt.id || null } as Partial<BotRecord>)}
           >
-            <input type="radio" readOnly checked={active} style={{ marginTop: 2 }} />
+            <input type="radio" className="dsh-bots-radio" readOnly checked={active} style={{ marginTop: 3 }} />
             <div style={{ flex: 1 }}>
               <div style={{ fontWeight: 600 }}>{zh ? opt.zhTitle : opt.enTitle}</div>
               <div className="dsh-bots-muted">{zh ? opt.zhDesc : opt.enDesc}</div>
@@ -235,10 +248,11 @@ export function BotComputerSubpage({ bot }: SubpageProps) {
 
       <div className="dsh-bots-pcard" style={{ gap: 8 }}>
         <div className="dsh-bots-row">
-          <span style={{ fontWeight: 500 }}>{zh ? '队友 Home 目录' : 'Bot home folder'}</span>
-          <button
-            type="button"
-            className="dsh-bots-pbtn dsh-bots-pbtn-xs"
+          <span style={{ fontWeight: 500 }}>{zh ? '队友数据目录' : 'Bot home folder'}</span>
+          <Button
+            variant="outline"
+            size="sm"
+            shape="pill"
             disabled={!homePath}
             onClick={() => {
               void botsStore.copyToClipboard(homePath).then((ok) => {
@@ -251,7 +265,7 @@ export function BotComputerSubpage({ bot }: SubpageProps) {
           >
             <IconCopy size={11} />
             <span>{tr('bots.row.copyPath', 'Copy Path')}</span>
-          </button>
+          </Button>
         </div>
         <div
           className="dsh-bots-muted"
@@ -261,8 +275,8 @@ export function BotComputerSubpage({ bot }: SubpageProps) {
         </div>
         <div className="dsh-bots-muted">
           {zh
-            ? 'SOUL.md、MEMORY.md、memory/ 主题文件、skills/ 与 bot.json 均存储在此目录中；移除队友时默认保留此目录。'
-            : 'Stores SOUL.md, MEMORY.md, memory/ topic files, skills/, and bot.json. Preserved when deleting the bot.'}
+            ? '队友的人设设定、长期记忆、主题笔记、技能和配置文件均存储在此目录中；移除队友时默认保留此目录。'
+            : 'Stores instructions, memory, topic notes, skills, and configuration. Preserved when removing the teammate.'}
         </div>
       </div>
     </div>
@@ -376,65 +390,60 @@ export function BotLookAroundSubpage({ bot }: SubpageProps) {
 
   return (
     <div className="dsh-bots-psection">
-      <div className="dsh-bots-settings-row">
-        <div>
-          <div style={{ fontWeight: 500 }}>{zh ? '启用定期巡视' : 'Enable Look around'}</div>
-          <div className="dsh-bots-muted">
-            {zh ? '定期只读扫描上下文并提出 Up Next 行动建议。' : 'Periodically scan context and surface Up Next suggestions.'}
-          </div>
-        </div>
-        <button
-          type="button"
-          role="switch"
-          className="dsh-bots-switch"
-          aria-checked={cfg.on}
-          onClick={() => void patchLook({ on: !cfg.on })}
-        >
-          <span className="dsh-bots-switch-thumb" />
-        </button>
-      </div>
+      <SettingsGroup>
+        <SettingsRow
+          title={zh ? '启用定期巡视' : 'Enable periodic sweep'}
+          description={zh ? '定期只读查看相关上下文，并为你整理后续建议。' : 'Periodically review context and surface suggested next actions.'}
+          control={(
+            <Switch
+              checked={cfg.on}
+              label={zh ? '启用定期巡视' : 'Enable periodic sweep'}
+              onChange={(next) => void patchLook({ on: next })}
+            />
+          )}
+        />
+        <SettingsRow
+          title={zh ? '巡视周期' : 'Cadence'}
+          control={(
+            <SettingsSelect
+              aria-label={zh ? '巡视周期' : 'Cadence'}
+              variant="inline"
+              size="sm"
+              align="end"
+              fallbackClassName="dsh-bots-pselect"
+              disabled={!cfg.on}
+              value={cfg.every}
+              options={LOOK_AROUND_EVERY_CHOICES.map((choice) => ({
+                id: choice,
+                label: zh ? (LOOK_LABELS_ZH[choice] ?? choice) : (LOOK_AROUND_EVERY_LABELS[choice as keyof typeof LOOK_AROUND_EVERY_LABELS] ?? choice),
+              }))}
+              onChange={(next) => void patchLook({ every: next })}
+            />
+          )}
+        />
+        <SettingsRow
+          title={zh ? '仅工作日巡视（周一至周五）' : 'Weekdays only'}
+          control={(
+            <Switch
+              checked={cfg.weekdaysOnly}
+              label={zh ? '仅工作日巡视（周一至周五）' : 'Weekdays only'}
+              disabled={!cfg.on}
+              onChange={(next) => void patchLook({ weekdaysOnly: next })}
+            />
+          )}
+        />
+      </SettingsGroup>
 
       <div className="dsh-bots-pcard" style={{ gap: 8 }}>
         <label style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-          <span style={{ fontWeight: 500 }}>{zh ? '巡视周期' : 'Cadence'}</span>
-          <select
-            className="dsh-bots-pselect"
-            disabled={!cfg.on}
-            value={cfg.every}
-            onChange={(e) => void patchLook({ every: e.target.value })}
-          >
-            {LOOK_AROUND_EVERY_CHOICES.map((choice) => (
-              <option key={choice} value={choice}>
-                {zh ? (LOOK_LABELS_ZH[choice] ?? choice) : (LOOK_AROUND_EVERY_LABELS[choice as keyof typeof LOOK_AROUND_EVERY_LABELS] ?? choice)}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <div className="dsh-bots-row">
-          <span style={{ fontWeight: 500 }}>{zh ? '仅工作日巡视（周一至周五）' : 'Weekdays only'}</span>
-          <button
-            type="button"
-            role="switch"
-            className="dsh-bots-switch"
-            aria-checked={cfg.weekdaysOnly}
-            disabled={!cfg.on}
-            onClick={() => void patchLook({ weekdaysOnly: !cfg.weekdaysOnly })}
-          >
-            <span className="dsh-bots-switch-thumb" />
-          </button>
-        </div>
-
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
           <div className="dsh-bots-row">
-            <span style={{ fontWeight: 500 }}>{zh ? '关注重点 (Focus)' : 'Focus instructions'}</span>
+            <span style={{ fontWeight: 500 }}>{zh ? '关注重点' : 'Focus instructions'}</span>
             <span className="dsh-bots-muted">{focusDraft.length}/{LOOK_AROUND_FOCUS_MAX_LENGTH}</span>
           </div>
-          <textarea
-            className="dsh-bots-ptextarea"
+          <SettingsTextarea
             rows={3}
             maxLength={LOOK_AROUND_FOCUS_MAX_LENGTH}
-            placeholder={zh ? '告诉机器人巡视时重点检查哪些 PR、任务或风险…' : 'Tell the bot what to watch for…'}
+            placeholder={zh ? '告诉队友巡视时重点关注哪些进展、任务或风险…' : 'Tell the bot what to watch for…'}
             value={focusDraft}
             onChange={(e) => setFocusDraft(e.target.value)}
             onBlur={() => {
@@ -450,15 +459,16 @@ export function BotLookAroundSubpage({ bot }: SubpageProps) {
             {zh ? '下次巡视：' : 'Next run: '}
             {nextTs ? new Date(nextTs).toLocaleString(locale) : '—'}
           </span>
-          <button
-            type="button"
-            className="dsh-bots-pbtn dsh-bots-pbtn-xs dsh-bots-pbtn-primary"
+          <Button
+            variant="primary"
+            size="sm"
+            shape="pill"
             disabled={running || bot.paused}
             onClick={() => void handleLookNow()}
           >
             <IconRefresh size={11} />
             <span>{running ? tr('settings.bots.lookAround.looking', 'Looking…') : tr('bots.upNext.lookNow', 'Look now')}</span>
-          </button>
+          </Button>
         </div>
       </div>
     </div>
@@ -523,38 +533,40 @@ export function BotTidyUpSubpage({ bot }: SubpageProps) {
 
   return (
     <div className="dsh-bots-psection">
-      <div className="dsh-bots-settings-row">
-        <div>
-          <div style={{ fontWeight: 500 }}>{zh ? '自动记忆维护 (Tidy up)' : 'Automatic memory tidy-up'}</div>
-          <div className="dsh-bots-muted">
-            {zh ? '定期精简 MEMORY.md 并归档陈旧事实至 memory/archive.md，绝不编造新条目。' : 'Periodically condense MEMORY.md and archive superseded facts.'}
-          </div>
-        </div>
-        <button
-          type="button"
-          role="switch"
-          className="dsh-bots-switch"
-          aria-checked={cfg.on}
-          onClick={() => void updateTidy({ on: !cfg.on })}
-        >
-          <span className="dsh-bots-switch-thumb" />
-        </button>
-      </div>
+      <SettingsGroup>
+        <SettingsRow
+          title={zh ? '自动记忆维护' : 'Automatic memory maintenance'}
+          description={zh ? '定期整理并精简长期记忆，将过时内容归档保存，绝不编造新条目。' : 'Periodically condense saved memory and archive outdated facts.'}
+          control={(
+            <Switch
+              checked={cfg.on}
+              label={zh ? '自动记忆维护' : 'Automatic memory maintenance'}
+              onChange={(next) => void updateTidy({ on: next })}
+            />
+          )}
+        />
+        <SettingsRow
+          title={zh ? '整理频率' : 'Frequency'}
+          control={(
+            <SettingsSelect
+              aria-label={zh ? '整理频率' : 'Frequency'}
+              variant="inline"
+              size="sm"
+              align="end"
+              fallbackClassName="dsh-bots-pselect"
+              disabled={!cfg.on}
+              value={cfg.every}
+              options={[
+                { id: 'night', label: zh ? '每晚（凌晨 3:00）' : 'Nightly (3:00 AM)' },
+                { id: 'week', label: zh ? '每周（周日凌晨 3:00）' : 'Weekly (Sunday 3:00 AM)' },
+              ]}
+              onChange={(next) => void updateTidy({ every: next as 'night' | 'week' })}
+            />
+          )}
+        />
+      </SettingsGroup>
 
       <div className="dsh-bots-pcard" style={{ gap: 8 }}>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-          <span style={{ fontWeight: 500 }}>{zh ? '整理频率' : 'Frequency'}</span>
-          <select
-            className="dsh-bots-pselect"
-            disabled={!cfg.on}
-            value={cfg.every}
-            onChange={(e) => void updateTidy({ every: e.target.value as 'night' | 'week' })}
-          >
-            <option value="night">{zh ? '每晚（凌晨 3:00）' : 'Nightly (3:00 AM)'}</option>
-            <option value="week">{zh ? '每周（周日凌晨 3:00）' : 'Weekly (Sunday 3:00 AM)'}</option>
-          </select>
-        </label>
-
         <div className="dsh-bots-muted">
           {zh ? '下次计划整理：' : 'Next tidy: '}
           {nextTs ? new Date(nextTs).toLocaleString(locale) : '—'}
@@ -571,9 +583,10 @@ export function BotTidyUpSubpage({ bot }: SubpageProps) {
         )}
 
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className="dsh-bots-pbtn dsh-bots-pbtn-xs dsh-bots-pbtn-primary"
+          <Button
+            variant="primary"
+            size="sm"
+            shape="pill"
             disabled={busy || bot.paused}
             onClick={async () => {
               setBusy(true);
@@ -590,12 +603,13 @@ export function BotTidyUpSubpage({ bot }: SubpageProps) {
           >
             <IconRefresh size={11} />
             <span>{tr('settings.bots.tidyUp.now', 'Tidy now')}</span>
-          </button>
+          </Button>
 
           {status?.lastChangeId && (
-            <button
-              type="button"
-              className="dsh-bots-pbtn dsh-bots-pbtn-xs"
+            <Button
+              variant="outline"
+              size="sm"
+              shape="pill"
               disabled={busy}
               onClick={async () => {
                 setBusy(true);
@@ -615,7 +629,7 @@ export function BotTidyUpSubpage({ bot }: SubpageProps) {
             >
               <IconUndo size={11} />
               <span>{zh ? '撤销上次整理' : 'Undo last tidy'}</span>
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -632,7 +646,6 @@ export function BotSoulSubpage({ bot, onRegisterLeaveGuard }: SubpageProps) {
   const [signature, setSignature] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [savedNotice, setSavedNotice] = useState(false);
   const [conflict, setConflict] = useState<{ diskContent: string; diskSignature?: string } | null>(null);
   const [leaveGuardPending, setLeaveGuardPending] = useState(false);
 
@@ -686,7 +699,6 @@ export function BotSoulSubpage({ bot, onRegisterLeaveGuard }: SubpageProps) {
       return 'saved';
     }
     setSaving(true);
-    setSavedNotice(false);
     try {
       const res = await callBotRpc<{ content?: string; signature?: string }>(RPC_METHODS.SOUL_WRITE, {
         botId: bot.id,
@@ -698,8 +710,8 @@ export function BotSoulSubpage({ bot, onRegisterLeaveGuard }: SubpageProps) {
       setDraft(persisted);
       setSignature(res?.signature);
       setConflict(null);
-      setSavedNotice(true);
       setUnsavedSoulDraftFlag(bot.id, false);
+      botsStore.pushToast({ message: zh ? '人设与指令已保存' : 'Instructions saved', tone: 'success' });
       void botsStore.refresh();
       return 'saved';
     } catch (err) {
@@ -839,27 +851,6 @@ export function BotSoulSubpage({ bot, onRegisterLeaveGuard }: SubpageProps) {
           <span className="dsh-bots-muted">
             {draft.length} {zh ? '字' : 'chars'} · {lineCount} {zh ? '行' : 'lines'}
           </span>
-          {saving && (
-            <span className="dsh-bots-badge">{tr('settings.bots.saving', zh ? '保存中…' : 'Saving…')}</span>
-          )}
-          {!saving && dirty && (
-            <span className="dsh-bots-badge dsh-bots-badge-warn">{tr('settings.bots.unsaved', 'Unsaved')}</span>
-          )}
-          {!saving && !dirty && savedNotice && (
-            <span className="dsh-bots-badge dsh-bots-badge-success">
-              <IconCheck size={10} /> {tr('settings.bots.saved', 'Saved')}
-            </span>
-          )}
-          {mode === 'edit' && (
-            <button
-              type="button"
-              className="dsh-bots-pbtn dsh-bots-pbtn-xs dsh-bots-pbtn-primary"
-              disabled={!dirty || saving}
-              onClick={() => void saveSoul()}
-            >
-              {saving ? tr('settings.bots.saving', 'Saving…') : (zh ? '保存' : 'Save')}
-            </button>
-          )}
         </div>
       </div>
 
@@ -867,57 +858,60 @@ export function BotSoulSubpage({ bot, onRegisterLeaveGuard }: SubpageProps) {
         <div
           className="dsh-bots-pcard dsh-bots-pcard-warn dsh-bots-soul-conflict"
           role="alertdialog"
-          aria-label={zh ? 'SOUL.md 磁盘冲突' : 'SOUL.md disk conflict'}
+          aria-label={zh ? '人设设定文件冲突' : 'Instructions file conflict'}
         >
           <div className="dsh-bots-row-left" style={{ fontWeight: 600 }}>
             <IconAlertTriangle size={14} className="dsh-bots-text-warn" />
             <span>
               {leaveGuardPending
-                ? (zh ? '离开前请先处理 SOUL.md 磁盘冲突' : 'Resolve SOUL.md conflict before leaving')
-                : tr('settings.bots.soulConflict', 'SOUL.md changed on disk.')}
+                ? (zh ? '离开前请先处理设定文件冲突' : 'Resolve instructions conflict before leaving')
+                : tr('settings.bots.soulConflict', 'Instructions changed on disk.')}
             </span>
           </div>
           <div className="dsh-bots-muted">
             {zh
-              ? '在你编辑期间磁盘上的 SOUL.md 已被外部修改，自动保存已暂停。请选择要保留的版本：'
-              : 'SOUL.md was modified on disk while you were editing. Choose which version to keep:'}
+              ? '在你编辑期间磁盘上的设定文件已被外部修改，自动保存已暂停。请选择要保留的版本：'
+              : 'The instructions file changed on disk while you were editing. Choose which version to keep:'}
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-            <button
-              type="button"
-              className="dsh-bots-pbtn dsh-bots-pbtn-xs dsh-bots-pbtn-primary"
+            <Button
+              variant="primary"
+              size="sm"
+              shape="pill"
               disabled={saving}
               onClick={() => void handleKeepMine()}
             >
               {leaveGuardPending
                 ? (zh ? '保留我的修改并离开' : 'Keep mine & leave')
                 : (zh ? '保留我的修改（覆盖）' : 'Keep mine')}
-            </button>
-            <button
-              type="button"
-              className="dsh-bots-pbtn dsh-bots-pbtn-xs"
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              shape="pill"
               disabled={saving}
               onClick={handleUseDisk}
             >
               {leaveGuardPending
                 ? (zh ? '采用磁盘版本并离开' : 'Use disk version & leave')
                 : (zh ? '采用磁盘版本' : 'Use disk version')}
-            </button>
+            </Button>
             {leaveGuardPending && (
-              <button
-                type="button"
-                className="dsh-bots-pbtn dsh-bots-pbtn-xs dsh-bots-pbtn-ghost"
+              <Button
+                variant="ghost"
+                size="sm"
+                shape="pill"
                 onClick={() => resolvePendingLeave(false)}
               >
                 {zh ? '留在此页' : 'Stay'}
-              </button>
+              </Button>
             )}
           </div>
         </div>
       )}
 
       {loading ? (
-        <div className="dsh-bots-muted">{zh ? '正在读取 SOUL.md…' : 'Loading SOUL.md…'}</div>
+        <div className="dsh-bots-muted">{zh ? '正在读取人设设定…' : 'Loading instructions…'}</div>
       ) : mode === 'read' ? (
         <div
           className="dsh-bots-soul-read"
@@ -928,13 +922,12 @@ export function BotSoulSubpage({ bot, onRegisterLeaveGuard }: SubpageProps) {
         </div>
       ) : (
         <>
-          <textarea
-            className="dsh-bots-ptextarea dsh-bots-ptextarea-mono"
+          <SettingsTextarea
+            mono
             style={{ minHeight: 280 }}
             value={draft}
             onChange={(e) => {
               setDraft(e.target.value);
-              setSavedNotice(false);
             }}
             onBlur={() => {
               if (draftRef.current !== diskTextRef.current && !conflictRef.current && !savingRef.current) {
@@ -951,8 +944,17 @@ export function BotSoulSubpage({ bot, onRegisterLeaveGuard }: SubpageProps) {
             }}
           />
           <div className="dsh-bots-muted">
-            {zh ? '失焦或离开页面时会自动保存；如遇磁盘冲突将弹出确认防止覆盖丢失。' : 'Auto-saves on blur and close; disk conflicts trigger a guard prompt.'}
+            {zh ? '失焦或离开页面时会自动保存；如遇外部修改冲突将弹出确认防止覆盖丢失。' : 'Auto-saves on blur and close; conflicts trigger a guard prompt.'}
           </div>
+          <SettingsDirtyBar
+            dirty={dirty && !conflict}
+            busy={saving}
+            message={zh ? '人设与指令有未保存更改' : 'Unsaved instruction changes'}
+            discardLabel={zh ? '还原' : 'Discard'}
+            saveLabel={saving ? tr('settings.bots.saving', 'Saving…') : (zh ? '保存' : 'Save')}
+            onDiscard={() => setDraft(diskText)}
+            onSave={() => void saveSoul()}
+          />
         </>
       )}
     </div>

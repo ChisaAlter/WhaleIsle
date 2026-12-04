@@ -1,7 +1,7 @@
 .permission {
   display: grid;
   gap: 6px;
-  padding: 12px 0;
+  padding: 14px 16px;
 }
 
 .toggleRow {
@@ -22,6 +22,7 @@
 .selection {
   display: grid;
   gap: 10px;
+  padding: 14px 16px;
 }
 
 .hint,
@@ -38,8 +39,16 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
-.invalid,
 .conflict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 16px;
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.invalid {
   color: var(--dsw-alias-state-error-primary);
 }
 
@@ -52,24 +61,19 @@
   color: var(--dsw-alias-state-error-primary);
 }
 
-.catalogError button {
-  border: 0;
-  padding: 0;
-  background: transparent;
-  color: var(--dsw-alias-brand-primary);
-  cursor: pointer;
-}
-
 .models {
   display: grid;
   gap: 6px;
   min-width: 0;
   max-height: 280px;
   margin: 0;
-  padding: 10px;
+  padding: 12px 0 0;
   overflow: auto;
-  border: 0.5px solid var(--dsw-alias-border-l4);
-  border-radius: var(--dsw-radius-lg);
+  border: 0;
+  border-top: 0.5px solid var(--dsw-alias-border-l1);
+  border-radius: 0;
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
 }
 
 .models legend {
@@ -98,18 +102,33 @@
 
 .model {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
+  gap: 10px;
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: var(--dsw-radius-sm);
+  cursor: pointer;
+}
+
+.modelContent {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
   min-width: 0;
-  padding: 6px;
-  border-radius: var(--dsw-radius-md);
-  cursor: pointer;
+}
+
+.modelCopy {
+  min-width: 0;
+  flex: 1;
 }
 
 @media (hover: hover) {
   .model:hover {
-    background: var(--dsw-alias-bg-layer-4);
+    background: var(--dsw-alias-interactive-bg-hover);
   }
 }
 

@@ -21,11 +21,11 @@
           </div>
           <div class="strip-controls">
             <div class="pager" id="pager" hidden>
-              <button class="icon-btn" id="prev-btn" type="button" aria-label="Previous">‹</button>
+              <button class="icon-btn" id="prev-btn" type="button" aria-label="Previous"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5L5.5 8L10 12.5"/></svg></button>
               <span class="pager-count" id="pager-count"></span>
-              <button class="icon-btn" id="next-btn" type="button" aria-label="Next">›</button>
+              <button class="icon-btn" id="next-btn" type="button" aria-label="Next"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5"/></svg></button>
             </div>
-            <button class="icon-btn" id="dismiss-btn" type="button" aria-label="Dismiss">×</button>
+            <button class="icon-btn" id="dismiss-btn" type="button" aria-label="Dismiss"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M3 3L13 13"/><path d="M13 3L3 13"/></svg></button>
           </div>
         </header>
 
@@ -48,7 +48,12 @@
           <div class="actions" id="actions"></div>
         </footer>
 
-        <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+        <div class="toast" id="toast" data-tone="error" role="alert" aria-live="polite" hidden>
+          <span class="toast-icon" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M8 5v3.5M8 10.9h.01"/></svg>
+          </span>
+          <span class="toast-text" id="toast-text"></span>
+        </div>
       </section>
     </main>
   </body>

@@ -106,6 +106,23 @@ describe('MarketSection', () => {
     expect(screen.getByRole('button', { name: en.unfavorite }).getAttribute('aria-pressed')).toBe('true')
   })
 
+  it('hides discover category counts on an empty favorites tab', async () => {
+    renderMarket({
+      listCatalog: vi.fn(async () => ({
+        ...catalog([item(), item({ id: 'acme/other', repo: 'other', category: 'ui' })]),
+        categories: [
+          { id: 'all', label: 'All', count: 200 },
+          { id: 'ui', label: 'UI', count: 199 },
+        ],
+      })),
+    })
+    expect(await screen.findByRole('radiogroup', { name: en.categories })).toBeTruthy()
+    fireEvent.click(screen.getByRole('tab', { name: en.tabFavorites }))
+    await waitFor(() => {
+      expect(screen.queryByRole('radiogroup', { name: en.categories })).toBeNull()
+    })
+  })
+
   it('sorts by stars and closes the selection menu', async () => {
     renderMarket({ listCatalog: vi.fn(async () => catalog([item(), item({ id: 'acme/other', repo: 'other', stars: 99 })])) })
     fireEvent.click(await screen.findByRole('button', { name: en.sort }))
@@ -198,12 +215,18 @@ describe('MarketSection', () => {
     expect(screen.getByText('demo')).toBeTruthy()
   })
 
-  it('shows a retry-able failure when the catalog cannot load', async () => {
+  it('shows a loading card initially and a retry-able error card when the catalog cannot load', async () => {
+    let rejectFirst!: (reason?: unknown) => void
+    const firstLoad = new Promise<MarketCatalog>((_resolve, reject) => { rejectFirst = reject })
     const listCatalog = vi.fn()
-      .mockRejectedValueOnce(new Error('offline'))
+      .mockReturnValueOnce(firstLoad)
       .mockResolvedValueOnce(catalog([item()]))
     renderMarket({ listCatalog: listCatalog as unknown as MarketSectionProps['listCatalog'] })
-    await screen.findByRole('alert')
+    expect(screen.getByRole('status').textContent).toContain(en.loading)
+
+    await act(async () => { rejectFirst(new Error('offline')) })
+    const alert = await screen.findByRole('alert')
+    expect(within(alert).getByText(en.loadError)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: en.retry }))
     await screen.findByText('demo')
   })
@@ -409,7 +432,7 @@ describe('MarketSection', () => {
     renderMarket({ listCatalog: vi.fn(async () => catalog([item({ stars: 42 })])) })
     await screen.findByText('demo')
     expect(screen.getByText('acme')).toBeTruthy()
-    expect(screen.getByText('★ 42')).toBeTruthy()
+    expect(screen.getByLabelText(en.stars.replace('{count}', '42')).textContent).toBe('42')
     const card = screen.getByText('demo').closest('li')!
     expect(within(card).getByText('Workflow')).toBeTruthy()
     const link = screen.getByRole('link', { name: en.homepage })
@@ -435,7 +458,7 @@ describe('MarketSection', () => {
     })
     await screen.findByText('demo')
     expect(screen.getByText(en.deprecated)).toBeTruthy()
-    expect(screen.queryByText(/★/)).toBeNull()
+    expect(screen.queryByLabelText(/stars/)).toBeNull()
     expect(screen.queryByRole('link', { name: en.homepage })).toBeNull()
   })
 
@@ -728,7 +751,7 @@ describe('MarketSection', () => {
     expect(screen.queryByRole('log')).toBeNull()
     expect(screen.queryByRole('alert')).toBeNull()
     await act(async () => { resolveInstall!({ ok: true, harnessStarted: true }) })
-    expect((await screen.findByText(en.installDone)).getAttribute('role')).toBe('status')
+    expect((await screen.findByText(en.installDone)).closest('[role="alert"]')).toBeTruthy()
     expect(install).toHaveBeenCalledTimes(1)
     expect(unsubscribe).toHaveBeenCalledTimes(1)
   })

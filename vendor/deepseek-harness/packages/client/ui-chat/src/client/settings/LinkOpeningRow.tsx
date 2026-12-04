@@ -36,7 +36,6 @@ export function LinkOpeningRow({ useLinkOpening, useBrowserAvailable, setLinkOpe
       title={t('settings.links.title')}
       description={t('settings.links.description')}
       value={destination}
-      selectedLabel={t(destination === 'sidebar' ? 'settings.links.sidebar' : 'settings.links.newTab')}
       options={[
         { id: 'sidebar', label: t('settings.links.sidebar') },
         { id: 'new-tab', label: t('settings.links.newTab') },

@@ -283,7 +283,7 @@ export function BotGroupReplyPicker({
                       avatarColor={bot.avatarColor}
                       name={bot.name}
                       size={20}
-                      radius={6}
+                      radius={8}
                       paused={bot.paused}
                       status={bot.dotState ?? undefined}
                     />

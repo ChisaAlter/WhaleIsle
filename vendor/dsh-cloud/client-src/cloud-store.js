@@ -440,9 +440,23 @@ export function createCloudStore(options = {}) {
     listeners.clear();
   };
 
-  /** @param {'local' | 'cloud-sandbox' | 'cloud-local-target'} target */
-  const setExecutionTarget = (target) => {
-    setState((prev) => ({ ...prev, executionTarget: normalizeExecutionTarget(target) }));
+  /**
+   * @param {'local' | 'cloud-sandbox' | 'cloud-local-target'} target
+   * @param {{ targetDeviceId?: string }} [opts]
+   */
+  const setExecutionTarget = (target, opts) => {
+    const normalized = normalizeExecutionTarget(target);
+    setState((prev) => {
+      const hasDevice = opts && Object.prototype.hasOwnProperty.call(opts, 'targetDeviceId');
+      const nextDeviceId = hasDevice
+        ? String(opts.targetDeviceId || '').trim()
+        : (normalized === 'cloud-local-target' ? (prev.targetDeviceId || '') : '');
+      return {
+        ...prev,
+        executionTarget: normalized,
+        targetDeviceId: normalized === 'cloud-local-target' ? nextDeviceId : '',
+      };
+    });
   };
 
   /** @param {string} sessionId @param {'cloud-local-target' | 'cloud-sandbox' | 'local'} mode */

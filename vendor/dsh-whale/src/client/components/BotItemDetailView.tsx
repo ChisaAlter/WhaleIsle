@@ -43,6 +43,7 @@ import {
   type AskSubmitPayload,
 } from './BotItemQuestionStep';
 import { BotItemReplyingTo } from './BotItemReplyingTo';
+import { SettingsSelect } from './Primitives';
 import {
   IconCheck,
   IconChevronLeft,
@@ -971,23 +972,23 @@ export function BotItemDetailView({
             <div style={{ fontSize: 14, fontWeight: 600, lineHeight: 1.4 }}>{item.title}</div>
 
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 2 }}>
-              <select
-                className="dsh-bots-pselect"
-                style={{ width: 'auto', height: 26, padding: '0 8px', fontSize: 11.5 }}
+              <SettingsSelect
+                aria-label={tr('bots.items.status', 'Status')}
+                variant="inline"
+                size="sm"
+                align="start"
+                fallbackClassName="dsh-bots-pselect"
                 value={item.status}
-                onChange={(e) => {
-                  const nextStatus = e.target.value as WorkItemFull['status'];
+                options={BOT_ITEM_STATUSES.map((st) => ({ id: st, label: statusLabel(st, tr) }))}
+                onChange={(next) => {
+                  const nextStatus = next as WorkItemFull['status'];
                   if (nextStatus === 'canceled') {
                     setCancelDialogOpen(true);
                   } else {
                     void updateStatus(nextStatus);
                   }
                 }}
-              >
-                {BOT_ITEM_STATUSES.map((st) => (
-                  <option key={st} value={st}>{statusLabel(st, tr)}</option>
-                ))}
-              </select>
+              />
 
               <button
                 type="button"

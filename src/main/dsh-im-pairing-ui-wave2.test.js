@@ -76,8 +76,36 @@ async function mountImSettingsWithLiveGate(t, { gate, botsByChannel = {} } = {})
   const Button = React.forwardRef(function Button({ children, loading, feedback, ...props }, ref) {
     return h('button', { type: 'button', ...props, ref, 'data-loading': loading || undefined }, children);
   });
+  const Input = React.forwardRef(function Input({ variant: _variant, icon: _icon, ...props }, ref) {
+    return h('input', { ...props, ref, 'data-shared-input': true });
+  });
+  const SettingsSelect = React.forwardRef(function SettingsSelect(
+    { id, value = '', options = [], disabled = false, loading = false, onChange, className, 'aria-label': ariaLabel, variant: _variant, size: _size, ...props },
+    ref,
+  ) {
+    return h(
+      'select',
+      {
+        ...props,
+        ref,
+        id,
+        className,
+        value: String(value),
+        disabled: Boolean(disabled || loading),
+        'aria-label': ariaLabel,
+        'aria-busy': loading || undefined,
+        'data-shared-select': true,
+        onChange: (event) => {
+          if (typeof onChange === 'function') onChange(event.target.value);
+        },
+      },
+      options.map((option) => h('option', { key: option.id, value: option.id }, option.label)),
+    );
+  });
   const primitives = {
     Button,
+    Input,
+    SettingsSelect,
     Toast: ({ text }) => h('div', { role: 'status' }, text),
     IconWarningOutlineRegular: () => null,
     useModalLayer() {},

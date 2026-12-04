@@ -18,6 +18,7 @@ import { BotTemplatesDialog } from './BotTemplatesDialog';
 import { HandToBotDialog, type HandToBotWorkspace } from './HandToBotDialog';
 import { IconAlertTriangle, IconTrash } from './Icons';
 import { NewBotDialog } from './NewBotDialog';
+import { resolveUiToast } from './Primitives';
 
 interface UnsavedDraftBlockers {
   soulDirty: boolean;
@@ -464,9 +465,33 @@ export function DeleteGroupConfirmDialog({
 
 export function BotsToastHost() {
   const toasts = useBotsState((s) => s.toasts);
+  const UiToast = resolveUiToast();
 
   if (toasts.length === 0 || typeof document === 'undefined') {
     return null;
+  }
+
+  if (UiToast) {
+    return (
+      <>
+        {toasts.map((toast) => (
+          <UiToast
+            key={toast.id}
+            text={toast.message}
+            tone={toast.tone === 'success' ? 'success' : toast.tone === 'error' ? 'error' : undefined}
+            holdMs={4600}
+            actions={toast.actionLabel && toast.onAction ? [{
+              label: toast.actionLabel,
+              onClick: () => {
+                toast.onAction?.();
+                botsStore.dismissToast(toast.id);
+              },
+            }] : undefined}
+            onDone={() => botsStore.dismissToast(toast.id)}
+          />
+        ))}
+      </>
+    );
   }
 
   return createPortal(

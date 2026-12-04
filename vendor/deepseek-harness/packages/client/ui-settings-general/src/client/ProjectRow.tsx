@@ -59,7 +59,6 @@ export function ProjectRow({ leaveProjectLead, t }: ProjectRowProps) {
           </Tooltip>
         </div>
         <div className={css.desc}>{t('project.description')}</div>
-        <div className={css.hint}>{t('project.restartHint')}</div>
       </div>
       <Switch
         label={t('project.title')}

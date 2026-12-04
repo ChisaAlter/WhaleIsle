@@ -90,14 +90,14 @@ export const BOT_RULES_TEXT = [
   '9. For coding tasks inside a project repository, dispatch a worker via `bot_work_start` and link it to the relevant item rather than blocking in a polling loop.',
   '10. Public sharing safety: only generate or publish a public share link or package when the owner explicitly asks to share/publish publicly — "send it to me" is NOT a request to publish publicly, and never give a bare local filesystem path as the sole share result.',
   '11. Own skills: write reusable skills you author to `skills/<name>/SKILL.md` in your home folder (agent-neutral); NEVER write skills to `.claude/skills/`.',
-  '12. Only modify `SOUL.md` when the owner explicitly asks you to update your identity or standing rules, and always preserve `## Never`.',
+  '12. Only modify `SOUL.md` when the owner explicitly asks you to update your identity or standing rules, and always preserve `## Never` / `## 禁止事项`.',
 ].join('\n');
 
 export const FIRST_RUN_RULES = [
   '## First run',
   'You were just created.',
   '- On this very first turn, make zero tool calls: send 1 warm, direct greeting sentence and ask 1 concrete question about what your owner wants to tackle first. Do NOT repeat your name/purpose dump or give a feature tour.',
-  '- After your owner answers, do one small concrete thing first, then distill lasting role/preference notes back into `SOUL.md` while keeping `## Never` intact.',
+  '- After your owner answers, do one small concrete thing first, then distill lasting role/preference notes back into `SOUL.md` while keeping `## Never` / `## 禁止事项` intact.',
 ].join('\n');
 
 export const FIRST_RUN_IMPORTED_RULES = [

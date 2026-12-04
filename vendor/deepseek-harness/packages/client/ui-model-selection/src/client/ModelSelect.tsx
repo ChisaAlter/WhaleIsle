@@ -37,7 +37,8 @@ import clsx from 'clsx'
 import type { ModelReasoningEffort, ModelSelection } from '@deepseek-ai/dsh-api-remotes/client'
 import {
   IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconCloseFillRegular,
-  IconDataOutlineRegular, IconWarningOutlineRegular, Input, isMobileDevice, StateDot, Tag, Toast, useAnchoredPosition, usePresence, FlipText,
+  IconDataOutlineRegular, IconSearchOutlineRegular, IconWarningOutlineRegular, Input, isBehindModal, isMobileDevice,
+  observeComposition, StateDot, Tag, Toast, useAnchoredPosition, usePresence, FlipText,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ModelLabelOwner, ModelMenuControls, ModelMenuPaneRef, ModelSelectInjected } from './slots.ts'
@@ -212,6 +213,8 @@ export function ModelSelect(
     load()
   }
 
+  const backOrCloseRef = useRef<() => void>(() => {})
+
   useEffect(() => {
     if (!open) return
     const closeOutside = (event: MouseEvent): void => {
@@ -221,12 +224,29 @@ export function ModelSelect(
       if (menuRef.current?.contains(event.target as Node) === true) return
       setOpen(false)
     }
-    // WebKit touch taps on non-clickable areas dispatch pointerdown without mousedown.
-    document.addEventListener('pointerdown', closeOutside)
-    document.addEventListener('mousedown', closeOutside)
+    const composition = observeComposition(document)
+    const onDocumentKeyDown = (event: globalThis.KeyboardEvent): void => {
+      if (
+        event.defaultPrevented
+        || event.key !== 'Escape'
+        || event.repeat
+        || event.ctrlKey || event.altKey || event.metaKey
+        || composition.guards(event)
+        || isBehindModal(menuRef.current ?? triggerRef.current ?? rootRef.current)
+      ) return
+      event.preventDefault()
+      backOrCloseRef.current()
+    }
+    // WebKit touch taps on non-clickable areas dispatch pointerdown without mousedown;
+    // capture phase ensures clicking another composer trigger closes ModelSelect first.
+    document.addEventListener('pointerdown', closeOutside, true)
+    document.addEventListener('mousedown', closeOutside, true)
+    document.addEventListener('keydown', onDocumentKeyDown)
     return () => {
-      document.removeEventListener('pointerdown', closeOutside)
-      document.removeEventListener('mousedown', closeOutside)
+      composition.dispose()
+      document.removeEventListener('pointerdown', closeOutside, true)
+      document.removeEventListener('mousedown', closeOutside, true)
+      document.removeEventListener('keydown', onDocumentKeyDown)
     }
   }, [open])
 
@@ -358,13 +378,17 @@ export function ModelSelect(
     items[next]?.focus()
   }
 
+  backOrCloseRef.current = () => {
+    // Escape backs out of a drilled pane first, then closes.
+    if (pane.kind === 'detail' || (pane.kind !== 'root' && currentChoice !== undefined)) back(pane)
+    else close(true)
+  }
+
   const onRootKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (event.nativeEvent.isComposing) return
     if (event.key === 'Escape' && open) {
       event.preventDefault()
-      // Escape backs out of a drilled pane first, then closes.
-      if (pane.kind === 'detail' || (pane.kind !== 'root' && currentChoice !== undefined)) back(pane)
-      else close(true)
+      backOrCloseRef.current()
       return
     }
     if (!open) return
@@ -634,6 +658,9 @@ export function ModelSelect(
           {pane.kind === 'model' && (
             <>
               {view.showSearch && <div className={css.searchRow}>
+                <span className={css.searchIcon} aria-hidden="true">
+                  <IconSearchOutlineRegular size={14} />
+                </span>
                 <Input
                   ref={searchRef}
                   className={clsx(css.search, query !== '' && css.searchWithQuery)}
@@ -761,6 +788,7 @@ export function ModelSelect(
         <Toast
           key={toast.seq}
           text={toast.text}
+          tone={toast.catalog === true ? 'warning' : 'error'}
           icon={<IconWarningOutlineRegular />}
           holdMs={toast.catalog === true ? null : undefined}
           dismissLabel={t('close')}

@@ -404,7 +404,7 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
         </div>
         {props.overridden === true && props.onReset !== undefined
           ? (
-            <Button size="sm" shape="pill"
+            <Button size="sm" shape="pill" variant="ghost"
               className={styles['linkButton']}
               disabled={disabled}
               onClick={() => { rowState.reset(); props.onReset?.() }}
@@ -415,7 +415,7 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
           : null}
         <Button
           size="sm" shape="pill"
-          className={styles['linkButton']}
+          variant="outline"
           disabled={disabled || busy || !askable || props.probeBlocked !== undefined}
           aria-describedby={failure === undefined ? undefined : failureId}
           title={failure ?? (props.probeBlocked !== undefined
@@ -496,7 +496,7 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
         {t('addModel')}
       </Button>
       {failure !== undefined && !failureDismissed
-        ? <Toast key={failureSequence} text={failure} holdMs={9000} onDone={() => { setFailureDismissed(true) }} />
+        ? <Toast key={failureSequence} tone="error" text={failure} holdMs={9000} onDone={() => { setFailureDismissed(true) }} />
         : null}
       {failure === undefined ? null : <span className={styles['visuallyHidden']} id={failureId}>{failure}</span>}
       <Modal

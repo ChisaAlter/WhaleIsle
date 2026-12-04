@@ -295,7 +295,7 @@ export function ChatView({
   return (
     <div className={css.frame}>
       {openState === 'loading' && <div className={css.historyPending} role="status" aria-label={t('chat.loadingHistory')}><StateDot state="ongoing" size={28} /></div>}
-      {historyError !== null && <Toast key={historyError} text={historyError} holdMs={null} dismissLabel={t('close')} onDone={() => { setHistoryError(null) }} />}
+      {historyError !== null && <Toast key={historyError} tone="error" text={historyError} holdMs={null} dismissLabel={t('close')} onDone={() => { setHistoryError(null) }} />}
       {scroll.initialized && (
         <TurnNavigator
           items={railItems}

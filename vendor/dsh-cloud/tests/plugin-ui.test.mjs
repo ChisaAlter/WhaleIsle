@@ -280,20 +280,32 @@ function createUiHarness(initialState) {
     ),
     Toast: (p) => reactMock.createElement('div', { role: p.tone === 'error' ? 'alert' : 'status', 'data-toast-tone': p.tone }, p.text),
     FishLogo: (p) => reactMock.createElement('span', { 'data-icon': 'fish-logo', size: p.size }),
-    Menu: (p) => reactMock.createElement(
-      'div',
-      { 'data-menu-open': p.open, 'data-menu-side': p.side, 'data-menu-portal': p.portal, 'data-menu-autofocus': p.autoFocus },
-      p.anchor,
-      ...(p.open && Array.isArray(p.items)
-        ? p.items.map((item) => (item.type === 'separator'
-          ? reactMock.createElement('div', { key: item.id, role: 'separator' })
-          : reactMock.createElement(
-            'button',
-            { key: item.id, role: 'menuitem', 'data-menu-id': item.id, disabled: item.disabled, onClick: () => p.onSelect?.(item.id) },
-            item.label,
-          )))
-        : []),
-    ),
+    Menu: (p) => {
+      const renderMenuItem = (item) => {
+        if (item.type === 'separator') return reactMock.createElement('div', { key: item.id, role: 'separator' });
+        if (item.type === 'label') return reactMock.createElement('div', { key: item.id, role: 'presentation', 'data-menu-label': item.id }, item.text);
+        const btn = reactMock.createElement(
+          'button',
+          { key: item.id, role: 'menuitem', 'data-menu-id': item.id, disabled: item.disabled, onClick: () => p.onSelect?.(item.id) },
+          item.label,
+        );
+        if (Array.isArray(item.submenu) && item.submenu.length > 0) {
+          return reactMock.createElement(
+            'div',
+            { key: item.id, 'data-menu-group': item.id },
+            btn,
+            reactMock.createElement('div', { 'data-menu-submenu': item.id }, ...item.submenu.map(renderMenuItem)),
+          );
+        }
+        return btn;
+      };
+      return reactMock.createElement(
+        'div',
+        { 'data-menu-open': p.open, 'data-menu-side': p.side, 'data-menu-portal': p.portal, 'data-menu-autofocus': p.autoFocus, 'data-menu-selected': p.selectedId, 'data-menu-list-class': p.listClassName },
+        p.anchor,
+        ...(p.open && Array.isArray(p.items) ? p.items.map(renderMenuItem) : []),
+      );
+    },
     Modal: (p) => (p.open ? reactMock.createElement('div', { role: 'dialog', 'aria-label': p.title }, p.children, p.footer) : null),
     IconDeviceOutline16: makeIcon('device'),
     IconSettingsOutlineMedium: makeIcon('settings-med'),
@@ -356,14 +368,27 @@ function textOf(node) {
   return (node.children || []).map(textOf).join('');
 }
 
-async function loadClientWithMocks(h) {
+async function loadClientWithMocks(h, envOverrides = {}) {
   const clientCode = fs.readFileSync(path.join(PLUGIN_ROOT, 'client', 'client.js'), 'utf8');
   let loaded = null;
   const fakeWin = {
-    shell: { cloud: h.cloudApi },
+    shell: { cloud: h.cloudApi, ...(envOverrides.shell || {}) },
     __ModuleLoader__: { load(e) { loaded = e; } },
   };
-  vm.runInNewContext(clientCode, { window: fakeWin, globalThis: fakeWin, URL, TextDecoder, AbortController, Response, setTimeout, clearTimeout, setInterval, clearInterval, console });
+  vm.runInNewContext(clientCode, {
+    window: fakeWin,
+    globalThis: fakeWin,
+    ...(typeof envOverrides.fetch === 'function' ? { fetch: envOverrides.fetch } : {}),
+    URL,
+    TextDecoder,
+    AbortController,
+    Response,
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval,
+    console,
+  });
   return loaded.factory((spec) => {
     if (spec === 'react') return h.reactMock;
     if (spec === '@deepseek-ai/dsh-client-ui-primitives') return h.primitivesMock;
@@ -395,6 +420,7 @@ test('vendor/dsh-cloud host plugin, package manifest, cordis patch, and browser 
     ['settings.notice', { kind: 'single', scope: 'root' }],
     ['settings.section', { kind: 'list', scope: 'root' }],
     ['settings.models.provider-card.extras', { kind: 'list', scope: 'root' }],
+    ['settings.models.footer', { kind: 'list', scope: 'root' }],
     ['sidebar.session.row.badge', { kind: 'list', scope: 'root' }],
     ['conversation.hero.options', { kind: 'list', scope: 'session' }],
     ['conversation.session.header.actions', { kind: 'list', scope: 'session' }],
@@ -430,6 +456,7 @@ test('vendor/dsh-cloud host plugin, package manifest, cordis patch, and browser 
     'settings.notice',
     'settings.section',
     'settings.models.provider-card.extras',
+    'settings.models.footer',
     'sidebar.session.row.badge',
     'conversation.hero.options',
     'conversation.session.header.actions',
@@ -660,6 +687,7 @@ test('CloudAccountSection, ModelSyncExtras, HybridExecutionUi, and CloudNotices 
   });
   const Notices = loaded.createCloudNotices({ useCloudState });
   const ModelExtras = loaded.createModelSyncExtras({ cloudStore: store, useCloudState });
+  const ModelRoutingFooter = loaded.createCloudModelRoutingFooter({ cloudStore: store, useCloudState });
   const Badge = loaded.createSessionRowBadge({ useCloudState });
   const HeroTarget = loaded.createHeroTargetSelector({ cloudStore: store, useCloudState });
   const HandoffActions = loaded.createSessionHandoffActions({ cloudStore: store, useCloudState });
@@ -732,7 +760,10 @@ test('CloudAccountSection, ModelSyncExtras, HybridExecutionUi, and CloudNotices 
 
   const pathInput = findAll(accTree, (n) => n.type === 'input' && n.props.placeholder === '工作区绝对路径（例如 D:\\repo）')[0];
   pathInput.props.onChange({ target: { value: 'D:\\repo' } });
+  // Verify localized SpacesPanel active tag and 2-row TrustAndGrantsPanel form grid
   accTree = h.renderTree(AccountSection, { t });
+  assert.equal(findAll(accTree, (n) => textOf(n) === '当前').length >= 1, true);
+  assert.ok(findAll(accTree, (n) => n.props.className === 'dshc-grantForm')[0]);
   findAll(accTree, (n) => n.type === 'button' && textOf(n) === '添加授权')[0].props.onClick();
   await new Promise((r) => setTimeout(r, 5));
   assert.equal(
@@ -751,28 +782,39 @@ test('CloudAccountSection, ModelSyncExtras, HybridExecutionUi, and CloudNotices 
   stopDs();
   dsStore.dispose();
 
-  // ModelSyncExtras: explicit secret prompt, confirmed feedback only on success, credential-broker routing schema
+  // ModelSyncExtras: skips deepseek-account, slim row hides scope until enabled/prompting, and global routing moves to settings.models.footer
+  h.resetHooks();
+  assert.equal(h.renderTree(ModelExtras, { provider: { provider: 'deepseek-account' }, t }), null);
+
   h.resetHooks();
   let extrasTree = h.renderTree(ModelExtras, { provider: { provider: 'deepseek-official' }, t });
   const syncSwitch = findAll(extrasTree, (n) => n.props.role === 'switch')[0];
   assert.equal(syncSwitch.props['aria-checked'], false);
+  assert.equal(findAll(extrasTree, (n) => n.type === 'select' && n.props['aria-label'] === '路由策略').length, 0);
+  assert.equal(findAll(extrasTree, (n) => n.type === 'select' && n.props['aria-label'] === '同步作用域').length, 0);
 
-  // Turning ON opens explicit secret form without firing setCredentialSync prematurely
+  // Turning ON opens explicit secret form without firing setCredentialSync prematurely, and shows scope selector
   syncSwitch.props.onClick();
   assert.equal(h.apiCalls.some((c) => c[0] === 'setCredentialSync'), false);
   extrasTree = h.renderTree(ModelExtras, { provider: { provider: 'deepseek-official' }, t });
   assert.ok(findAll(extrasTree, (n) => n.props['data-cloud-secret-form'] === 'deepseek-official')[0]);
+  assert.equal(findAll(extrasTree, (n) => n.type === 'select' && n.props['aria-label'] === '同步作用域').length, 1);
 
-  // Failure keeps error notice and does not falsely mark synced
+  // Failure renders error Toast and does not falsely mark synced (and SecretUploadForm renders toggleDesc once)
   h.failNextSync('upload rejected');
   findAll(extrasTree, (n) => n.type === 'input' && n.props.type === 'password')[0].props.onChange({ target: { value: 'sk-wisle-test' } });
   extrasTree = h.renderTree(ModelExtras, { provider: { provider: 'deepseek-official' }, t });
+  assert.equal(
+    findAll(extrasTree, (n) => n.props['data-cloud-secret-form'] === 'deepseek-official' && n.props.className === 'dshc-col')[0]
+      .children.filter((c) => textOf(c) === t('modelSync.toggleDesc')).length,
+    1,
+  );
   findAll(extrasTree, (n) => n.type === 'button' && textOf(n) === '加密并同步到云端')[0].props.onClick();
   await new Promise((r) => setTimeout(r, 10));
   extrasTree = h.renderTree(ModelExtras, { provider: { provider: 'deepseek-official' }, t });
-  assert.equal(findAll(extrasTree, (n) => n.props['data-cloud-sync-notice'] === 'error').length, 1);
+  assert.equal(findAll(extrasTree, (n) => n.props['data-toast-tone'] === 'error').length, 1);
 
-  // Successful upload passes { apiKey }, revokeUpstream:false, turns switch ON
+  // Successful upload passes { apiKey }, revokeUpstream:false, turns switch ON and surfaces success Toast
   findAll(extrasTree, (n) => n.type === 'button' && textOf(n) === '加密并同步到云端')[0].props.onClick();
   await new Promise((r) => setTimeout(r, 10));
   extrasTree = h.renderTree(ModelExtras, { provider: { provider: 'deepseek-official' }, t });
@@ -781,38 +823,63 @@ test('CloudAccountSection, ModelSyncExtras, HybridExecutionUi, and CloudNotices 
     true,
   );
   assert.equal(findAll(extrasTree, (n) => n.props.role === 'switch')[0].props['aria-checked'], true);
-  assert.equal(findAll(extrasTree, (n) => n.props['data-cloud-sync-notice'] === 'ok').length, 1);
+  assert.equal(findAll(extrasTree, (n) => n.props['data-toast-tone'] === 'success').length, 1);
 
-  // Unsync error must NOT show off-notice; confirmed unsync shows off-notice
+  // Unsync error must NOT show off-notice; confirmed unsync shows off-notice via success Toast
   h.failNextSync('delete failed');
   findAll(extrasTree, (n) => n.props.role === 'switch')[0].props.onClick();
   await new Promise((r) => setTimeout(r, 5));
   extrasTree = h.renderTree(ModelExtras, { provider: { provider: 'deepseek-official' }, t });
-  assert.equal(findAll(extrasTree, (n) => n.props['data-cloud-sync-notice'] === 'error').length, 1);
+  assert.equal(findAll(extrasTree, (n) => n.props['data-toast-tone'] === 'error').length, 1);
 
   findAll(extrasTree, (n) => n.props.role === 'switch')[0].props.onClick();
   await new Promise((r) => setTimeout(r, 5));
   extrasTree = h.renderTree(ModelExtras, { provider: { provider: 'deepseek-official' }, t });
+  assert.equal(findAll(extrasTree, (n) => n.props['data-toast-tone'] === 'success').length, 1);
   assert.match(textOf(extrasTree), /仅清除云端密文，不吊销本机\/上游令牌/);
 
-  // 3-tier routing writes { tierOrder: ['space', 'personal', 'server_default'], blockServerFallback: false }
-  findAll(extrasTree, (n) => n.type === 'select' && n.props['aria-label'] === '路由策略')[0].props.onChange('space-first');
+  // 3-tier routing footer writes { tierOrder: ['space', 'personal', 'server_default'], blockServerFallback: false }
+  h.resetHooks();
+  const routingFooterTree = h.renderTree(ModelRoutingFooter, { t });
+  assert.ok(findAll(routingFooterTree, (n) => n.props['data-cloud-routing-footer'] === 'true')[0]);
+  findAll(routingFooterTree, (n) => n.type === 'select' && n.props['aria-label'] === '路由策略')[0].props.onChange('space-first');
   await new Promise((r) => setTimeout(r, 5));
   assert.equal(
     h.apiCalls.some((c) => c[0] === 'setModelRouting' && JSON.stringify(c[1].policy.tierOrder) === JSON.stringify(['space', 'personal', 'server_default']) && c[1].policy.blockServerFallback === false),
     true,
   );
 
-  // Badges, hero target, handoff actions
+  // Badges, Machine Switcher menu, handoff actions
   store.recordSessionTarget('cloud:sp-1:s-hybrid', 'cloud-local-target');
   assert.equal(textOf(h.renderTree(Badge, { sessionId: 'cloud:sp-1:s-box', t })), '云端沙箱');
   assert.equal(textOf(h.renderTree(Badge, { sessionId: 'cloud:sp-1:s-hybrid', t })), '云端·本机运行');
   assert.equal(textOf(h.renderTree(Badge, { sessionId: 'loc-1', t })), '本地');
 
   h.resetHooks();
-  const heroTree = h.renderTree(HeroTarget, { t });
-  findAll(heroTree, (n) => n.type === 'select')[0].props.onChange('cloud-local-target');
+  h.setState({
+    devicesPayload: {
+      localDevices: [{ deviceId: 'dev-1', name: 'This PC', isCurrent: true, online: true }],
+      serverDevices: [
+        { deviceId: 'dev-1', name: 'This PC', platform: 'win32', isCurrent: true, online: true },
+        { deviceId: 'dev-macbook', name: 'Studio Mac', platform: 'darwin', arch: 'arm64', online: true },
+      ],
+    },
+  });
+  await store.refreshDetails();
+  let heroTree = h.renderTree(HeroTarget, { t, onOpenWorkspacePicker: () => {} });
+  const heroMenu = findAll(heroTree, (n) => n.props['data-menu-open'] !== undefined)[0];
+  assert.equal(heroMenu?.props?.['data-menu-list-class'], 'dshc-machineMenu');
+  const triggerBtn = findAll(heroTree, (n) => n.type === 'button' && n.props['data-cloud-target-selector'] === 'true')[0];
+  assert.ok(triggerBtn);
+  assert.equal(triggerBtn.props.className, 'dshc-machineTrigger');
+  assert.equal(triggerBtn.props['aria-expanded'], false);
+  triggerBtn.props.onClick();
+  heroTree = h.renderTree(HeroTarget, { t, onOpenWorkspacePicker: () => {} });
+  assert.equal(findAll(heroTree, (n) => n.props['data-menu-open'] === true).length, 1);
+  assert.ok(findAll(heroTree, (n) => n.props['data-menu-id'] === 'cloud-dev:dev-macbook')[0]);
+  findAll(heroTree, (n) => n.props['data-menu-id'] === 'cloud-dev:dev-macbook')[0].props.onClick();
   assert.equal(store.getSnapshot().executionTarget, 'cloud-local-target');
+  assert.equal(store.getSnapshot().targetDeviceId, 'dev-macbook');
 
   h.resetHooks();
   let handoffTree = h.renderTree(HandoffActions, { sessionId: 'cloud:sp-1:s-box', useSessions: (sel) => sel({ byId: {} }), t });
@@ -1138,15 +1205,14 @@ test('Subscription UI displays Free enforcement notice, redeems Pro code, comput
   assert.equal(findAll(subPanel, (n) => n.props['data-cloud-machine-size'] === 's_1c2g')[0].props.disabled, true);
   assert.equal(findAll(subPanel, (n) => n.props['data-cloud-machine-size'] === 'm_2c4g')[0].props.disabled, true);
 
-  // Failed redemption renders inline error feedback
+  // Failed redemption renders error Toast without shifting layout
   h.setState({ nextRedeemError: 'REDEMPTION_CODE_INVALID: 兑换码无效' });
   findAll(tree, (n) => n.props['data-cloud-input'] === 'redeem-code')[0].props.onChange({ target: { value: 'invalid' } });
   tree = h.renderTree(AccountSection, { t });
   await findAll(tree, (n) => n.props['data-cloud-action'] === 'redeem-code')[0].props.onClick();
   tree = h.renderTree(AccountSection, { t });
-  const redeemErr = findAll(tree, (n) => n.props['data-cloud-redeem-feedback'] === 'error')[0];
+  const redeemErr = findAll(tree, (n) => n.props['data-toast-tone'] === 'error' && textOf(n).includes('兑换码无效'))[0];
   assert.ok(redeemErr);
-  assert.match(textOf(redeemErr), /兑换码无效/);
 
   // Valid Pro code redeems, refreshes billing & state, enables machine spec selector
   findAll(tree, (n) => n.props['data-cloud-input'] === 'redeem-code')[0].props.onChange({ target: { value: 'wisle-pro-2026' } });
@@ -1155,7 +1221,7 @@ test('Subscription UI displays Free enforcement notice, redeems Pro code, comput
   tree = h.renderTree(AccountSection, { t });
 
   assert.equal(h.apiCalls.some((c) => c[0] === 'redeemSubscriptionCode' && c[1].code === 'WISLE-PRO-2026'), true);
-  assert.ok(findAll(tree, (n) => n.props['data-cloud-redeem-feedback'] === 'ok')[0]);
+  assert.ok(findAll(tree, (n) => n.props['data-toast-tone'] === 'success' && textOf(n).includes('Pro'))[0]);
   const proPanel = findAll(tree, (n) => n.props['data-cloud-subscription'] === 'panel')[0];
   assert.equal(textOf(findAll(proPanel, (n) => n.props['data-cloud-subscription'] === 'plan-name')[0]), 'Pro');
   assert.match(textOf(proPanel), /2025-01-01/);
@@ -1173,7 +1239,7 @@ test('Subscription UI displays Free enforcement notice, redeems Pro code, comput
     true,
   );
   assert.equal(store.getSnapshot().spaces[0].sandboxMachineSize, 'm_2c4g');
-  assert.ok(findAll(tree, (n) => n.props['data-cloud-machine-feedback'] === 'ok')[0]);
+  assert.ok(findAll(tree, (n) => n.props['data-toast-tone'] === 'success' && textOf(n).includes('2C/4G'))[0]);
 
   // Member role disables machine spec selector with role hint even on Pro plan
   h.setState({
@@ -1591,6 +1657,102 @@ test('cloud-store resets stale context on space/user/server switch, isolates per
   assert.equal(store.getSnapshot().serverDevices.length, 0);
   assert.equal(store.getSnapshot().syncedCredentials.length, 0);
   assert.equal(store.getSnapshot().devices.length, 0);
+
+  store.dispose();
+});
+
+test('Machine Switcher renders desktop hostname while signed out, opens folder/settings, and loads SSH remotes', async () => {
+  const h = createUiHarness({
+    signedIn: false,
+    serverMode: 'official',
+    spaces: [],
+    devices: [],
+  });
+  const seenEffects = [];
+  h.reactMock.useEffect = (fn, deps) => {
+    const key = JSON.stringify(deps || []);
+    if (!seenEffects.includes(key)) {
+      seenEffects.push(key);
+      fn();
+    }
+  };
+
+  const openedSettings = [];
+  const fetchCalls = [];
+  let workspacePickCount = 0;
+  const loaded = await loadClientWithMocks(h, {
+    shell: {
+      hostname: 'AYASE-PC',
+      openSettings: (sectionId) => { openedSettings.push(sectionId); },
+    },
+    fetch: async (url, opts) => {
+      fetchCalls.push([url, opts?.method || 'GET', opts?.body || '']);
+      if (url === '/api/dsh-remote/machines') {
+        return {
+          ok: true,
+          json: async () => ({
+            currentId: 'ssh-prod',
+            machines: [
+              { id: 'ssh-prod', name: 'Prod Box', host: '10.0.0.8', port: 2222, username: 'dev', workspace: '/srv/app' },
+            ],
+          }),
+        };
+      }
+      if (url === '/api/dsh-remote/status') {
+        return { ok: true, json: async () => ({ connected: false }) };
+      }
+      if (url === '/api/dsh-remote/current') {
+        return { ok: true, json: async () => ({ ok: true }) };
+      }
+      return { ok: false, json: async () => ({}) };
+    },
+  });
+
+  const store = loaded.createCloudStore({ cloudApi: h.cloudApi });
+  await store.start();
+  const useCloudState = () => store.getSnapshot();
+  const HeroTarget = loaded.createHeroTargetSelector({ cloudStore: store, useCloudState });
+  const t = (k, v) => translateCloud('zh', k, v);
+
+  let tree = h.renderTree(HeroTarget, { t, onOpenWorkspacePicker: () => { workspacePickCount += 1; } });
+  const btn = findAll(tree, (n) => n.type === 'button' && n.props['data-cloud-target-selector'] === 'true')[0];
+  assert.ok(btn);
+  assert.match(textOf(btn), /AYASE-PC/);
+
+  btn.props.onClick();
+  await new Promise((r) => setTimeout(r, 15));
+  tree = h.renderTree(HeroTarget, { t, onOpenWorkspacePicker: () => { workspacePickCount += 1; } });
+  assert.match(textOf(tree), /机器/);
+  assert.match(textOf(tree), /未登录/);
+  assert.ok(findAll(tree, (n) => n.props['data-menu-id'] === 'ssh:ssh-prod')[0]);
+  assert.match(textOf(tree), /Prod Box/);
+  assert.equal(fetchCalls.some((c) => c[0] === '/api/dsh-remote/machines'), true);
+
+  let stopped = false;
+  findAll(tree, (n) => n.props['data-cloud-open-folder'] === 'true')[0].props.onClick({
+    preventDefault() {},
+    stopPropagation() { stopped = true; },
+  });
+  assert.equal(stopped, true);
+  assert.equal(workspacePickCount, 1);
+
+  tree = h.renderTree(HeroTarget, { t, onOpenWorkspacePicker: () => { workspacePickCount += 1; } });
+  findAll(tree, (n) => n.props['data-cloud-target-selector'] === 'true')[0].props.onClick();
+  tree = h.renderTree(HeroTarget, { t, onOpenWorkspacePicker: () => { workspacePickCount += 1; } });
+  await findAll(tree, (n) => n.props['data-menu-id'] === 'cloud-sandbox')[0].props.onClick();
+  assert.deepEqual(openedSettings, ['account']);
+
+  findAll(tree, (n) => n.props['data-cloud-target-selector'] === 'true')[0].props.onClick();
+  tree = h.renderTree(HeroTarget, { t, onOpenWorkspacePicker: () => { workspacePickCount += 1; } });
+  await findAll(tree, (n) => n.props['data-menu-id'] === 'ssh:ssh-prod')[0].props.onClick();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(fetchCalls.some((c) => c[0] === '/api/dsh-remote/current' && c[1] === 'POST' && JSON.parse(c[2]).id === 'ssh-prod'), true);
+  assert.equal(workspacePickCount, 2);
+
+  findAll(tree, (n) => n.props['data-cloud-target-selector'] === 'true')[0].props.onClick();
+  tree = h.renderTree(HeroTarget, { t, onOpenWorkspacePicker: () => { workspacePickCount += 1; } });
+  await findAll(tree, (n) => n.props['data-menu-id'] === 'manage-remote')[0].props.onClick();
+  assert.deepEqual(openedSettings, ['account', 'remote-workspace']);
 
   store.dispose();
 });

@@ -478,3 +478,49 @@ test('multiplexer-boot uses credentials:include + Harness envelopes + shared /ap
   boot.dispose();
   store.dispose();
 });
+
+test('multiplexer-boot routes cloud-local-target to explicit targetDeviceId when selected', async () => {
+  const mock = createMockCloudApi({
+    signedIn: true,
+    serverMode: 'official',
+    serverOrigin: 'https://wisle.example',
+    user: { id: 'u-1' },
+    activeSpaceId: 'sp-alpha',
+    spaces: [{ spaceId: 'sp-alpha', name: 'Alpha' }],
+    deviceState: { state: 'active', canConnect: true, deviceId: 'dev-local-99', reason: null },
+    devices: [
+      { deviceId: 'dev-local-99', isCurrent: true, online: true },
+      { deviceId: 'dev-remote-42', isCurrent: false, online: true },
+    ],
+    trustMode: { mode: 'enforce', effectiveMode: 'enforce', sealIntact: true, tamperDetected: false, lockedToEnforce: false, canDowngrade: true, canIssueStandingGrant: true, reason: null },
+    standingGrants: [],
+    tunnelConnected: true,
+    activeTunnelTasks: [],
+    proxyBaseUrl: 'http://127.0.0.1:41900',
+  });
+  const store = createCloudStore({ cloudApi: mock.api });
+  await store.start();
+  let capturedPayload = null;
+  const fakeWin = { __DSH_TRANSPORT__: { loadBundle: () => {}, rpc: { call: async () => ({ ok: true }), open: () => (async function* () {})() } } };
+  const boot = bootstrapCloudMultiplexer({
+    cloudApi: mock.api,
+    cloudStore: store,
+    windowObj: fakeWin,
+    createLocalBackend: () => createFakeStreamBackend(null, () => ({ ok: true })),
+    createCloudBackend: (spaceId) => createFakeStreamBackend(spaceId, (_ep, payload) => {
+      capturedPayload = payload;
+      return { ok: true, value: { sessionId: 'cld-dev-1' } };
+    }),
+  });
+  await boot.sync();
+
+  store.setExecutionTarget('cloud-local-target', { targetDeviceId: 'dev-remote-42' });
+  await fakeWin.__DSH_TRANSPORT__.rpc.call('/api', 'session/create', { args: {} });
+  assert.deepEqual(capturedPayload.args.executionTarget, { kind: 'local-daemon', deviceId: 'dev-remote-42' });
+
+  store.setExecutionTarget('local');
+  assert.equal(store.getSnapshot().targetDeviceId, '');
+
+  boot.dispose();
+  store.dispose();
+});

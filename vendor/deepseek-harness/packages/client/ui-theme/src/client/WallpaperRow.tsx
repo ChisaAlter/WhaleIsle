@@ -136,12 +136,12 @@ export function WallpaperRow({
       {skinWallpaperImage !== '' ? (
         <>
           <label className={css.switchRow}>
+            <span>{t('wallpaper.skin')}</span>
             <Switch
               checked={skinWallpaperEnabled}
               aria-label={t('wallpaper.skin')}
               onChange={(event) => { setWallpaper({ skinWallpaperEnabled: event.currentTarget.checked }) }}
             />
-            <span>{t('wallpaper.skin')}</span>
           </label>
           <p className={css.hint}>{t('wallpaper.skinHint')}</p>
         </>

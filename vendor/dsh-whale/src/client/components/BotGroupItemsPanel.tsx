@@ -385,7 +385,7 @@ export function BotGroupItemsPanel({
               avatarColor={ownerBot?.avatarColor}
               name={ownerBot?.name ?? selectedItem.botId}
               size={20}
-              radius={6}
+              radius={8}
               paused={ownerBot?.paused}
               status={ownerBot?.dotState ?? undefined}
             />
@@ -606,7 +606,7 @@ export function BotGroupItemsPanel({
                             avatarColor={ownerBot?.avatarColor}
                             name={ownerBot?.name ?? item.botId}
                             size={20}
-                            radius={6}
+                            radius={8}
                             paused={ownerBot?.paused}
                           />
 

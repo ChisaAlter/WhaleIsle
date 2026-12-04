@@ -10,7 +10,7 @@
 
 ## User paths
 
-1. 设置 →「远程工作区」section：增删改 SSH 机器（host/port/user + 密码或私钥、跳板机、OTP、指纹策略），「设为当前」，「测试连接」按类别报错（认证 / 网络 / 主机指纹 / 超时），端口转发面板，最近 30 条审计。
+1. 设置 →「远程工作区」section：采用 `SettingsPage` + `SettingsPageHeader` + 单层 `SettingsGroup` 卡片布局与 `SettingsRow`（避免嵌套卡片），支持增删改 SSH 机器（通过 `Modal` 托管的 `MachineForm` 弹窗录入 host/port/user + 密码或私钥、跳板机、主机指纹策略，并支持在弹窗内测试连接/保存；删除通过 `Modal` `tone="warning"` 确认），「设为当前」，「测试连接」按类别报错（认证 / 网络 / 主机指纹 / 超时），端口转发面板（含 `SettingsSelect` 方向选择），以及最近 30 条审计。
 2. Add workspace 弹窗 = 「本机 / 远程」双 tab：本机保持页内浏览；远程选机器 → 路径实时补全 / 浏览浮层 → 「设为远程工作区」→ `$DSH_HOME/remote-workspaces/<host>-<user>-<port>/<basename>` 镜像被收养为真实 workspace 并持久化。
 3. 会话 cwd 位于镜像内时，system prompt 注入 remote 段，模型可调 20 个 `rw_*` 工具（ls/stat/read/write/edit/append/mkdir/remove/move/exec/search/download/upload/forward/sync/push/connect/pick/info/disconnect）；写/删/移/转发落 `audit.log`。
 4. 侧栏「远程文件」tab 直接读/写远端文件（mtime 乐观锁、409 重读/保存）。

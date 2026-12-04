@@ -606,6 +606,37 @@ it.each([
   expect(seenRefs).toEqual([])
 })
 
+it('filters out deepseek-account when signed out and base populates empty modelOverrides', async () => {
+  const namespaces = NAMESPACES.map(view => view.ns === 'llm-deepseek-account'
+    ? {
+      ...view,
+      base: { ...view.base, modelOverrides: {} },
+      user: { modelOverrides: {} },
+      value: { ...view.value, modelOverrides: {} },
+    }
+    : view)
+  const overrides = {
+    accountAvailable: false,
+    providers: async () => ok({
+      providers: [{
+        provider: 'deepseek-account', displayName: 'DeepSeek Account',
+        settingsNs: 'llm-deepseek-account', settingsPath: [], active: true,
+      }, ...DIRECTORY],
+    }),
+    describeSettings: async () => remoteOk({ writable: true, hasDocument: true, namespaces }),
+  }
+  const { ctx, mirror } = api(overrides)
+  const store = new ModelsSettingsStore(ctx, settingsSchema, mirror)
+  await store.load()
+  expect(store.store.getSnapshot().rows.map(row => row.entry.provider)).not.toContain('deepseek-account')
+
+  // Signing in surfaces the account catalog row even without user overrides.
+  overrides.accountAvailable = true
+  await store.load()
+  expect(store.store.getSnapshot().rows[0]?.entry.provider).toBe('deepseek-account')
+  expect(store.store.getSnapshot().rows[0]?.accountManaged).toBe(false)
+})
+
 it('enriches llm-pi-ai rows with oauth flows and batched describeRecords while ignoring non-oauth flows', async () => {
   const providers = [
     ...Array.from({ length: 65 }, (_, index) => ({

@@ -119,7 +119,7 @@ export function DesktopOnboarding({
         </footer>}
       </section>
     </OnboardingSurface>
-    {state.error !== null && failureVisible && <Toast text={t('onboardingSaveFailed')} holdMs={null}
+    {state.error !== null && failureVisible && <Toast tone="error" text={t('onboardingSaveFailed')} holdMs={null}
       actions={[{ label: t('onboardingRetry'), onClick: () => { if (!busy) void retry() } }]}
       onDone={() => { setFailureVisible(false) }} />}
     {dialog !== null && <OnboardingConfirmation kind={dialog} t={t} busy={busy} canRecharge={canRecharge}

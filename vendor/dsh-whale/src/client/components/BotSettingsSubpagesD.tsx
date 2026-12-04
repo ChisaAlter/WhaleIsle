@@ -22,13 +22,21 @@ import { BotChevron, BotDisclosure } from './BotDisclosure';
 import type { SubpageProps } from './BotSettingsSubpagesA';
 import {
   IconAlertTriangle,
-  IconCheck,
   IconClock,
   IconEye,
   IconRefresh,
   IconShield,
   IconWrench,
 } from './Icons';
+import {
+  Button,
+  Input,
+  SettingsDirtyBar,
+  SettingsGroup,
+  SettingsRow,
+  SettingsSelect,
+  Switch,
+} from './Primitives';
 
 function formatToolEntry(entry: string | BotPromptToolInfo): BotPromptToolInfo {
   if (typeof entry === 'string') {
@@ -37,9 +45,9 @@ function formatToolEntry(entry: string | BotPromptToolInfo): BotPromptToolInfo {
   return entry;
 }
 
-function formatUsd(value: number | null | undefined): string {
+function formatCurrency(value: number | null | undefined): string {
   const num = typeof value === 'number' && Number.isFinite(value) ? value : 0;
-  return `$${num.toFixed(num > 0 && num < 0.01 ? 4 : 2)}`;
+  return `¥${num.toFixed(num > 0 && num < 0.01 ? 4 : 2)}`;
 }
 
 function formatCountdown(ms: number | null | undefined, zh: boolean): string {
@@ -119,30 +127,31 @@ export function BotInspectorSubpage({ bot }: SubpageProps) {
       <div className="dsh-bots-row">
         <span className="dsh-bots-section-title">
           <IconEye size={13} />
-          <span>{zh ? 'Prompt 与实跑工具透视（只读）' : 'Prompt & Active Tools Inspector'}</span>
+          <span>{zh ? '指令与可用工具概览' : 'Instructions & tools overview'}</span>
         </span>
-        <button
-          type="button"
-          className="dsh-bots-pbtn dsh-bots-pbtn-xs"
+        <Button
+          variant="outline"
+          size="sm"
+          shape="pill"
           disabled={loading}
           onClick={() => void loadInspect()}
         >
           <IconRefresh size={11} />
           <span>{loading ? (zh ? '刷新中…' : 'Loading…') : (zh ? '刷新' : 'Refresh')}</span>
-        </button>
+        </Button>
       </div>
 
       {!loading && !latest && !promptText && tools.length === 0 ? (
         <div className="dsh-bots-empty">
           {zh
-            ? '暂无运行期 Prompt 快照。向该队友发送消息后，此处将自动记录最近 10 次实跑 Prompt 与工具列表。'
-            : 'No runtime prompt snapshots recorded yet.'}
+            ? '暂无运行记录。向该队友发送消息后，此处将自动记录最近 10 次对话的实际指令与可用工具清单。'
+            : 'No runtime records yet. Send a message to capture recent instructions and available tools.'}
         </div>
       ) : (
         <>
           <div className="dsh-bots-pcard">
             <div className="dsh-bots-row">
-              <span style={{ fontWeight: 600 }}>{zh ? '最近一次运行快照' : 'Latest runtime snapshot'}</span>
+              <span style={{ fontWeight: 600 }}>{zh ? '最近一次运行记录' : 'Latest run record'}</span>
               {(latest?.at || latest?.timestamp || data?.updatedAt) && (
                 <span className="dsh-bots-muted">
                   {new Date(latest?.at ?? latest?.timestamp ?? data?.updatedAt ?? 0).toLocaleString(locale)}
@@ -162,14 +171,14 @@ export function BotInspectorSubpage({ bot }: SubpageProps) {
               )}
               {typeof latest?.systemChars === 'number' && (
                 <span className="dsh-bots-badge">
-                  {latest.systemChars} chars
+                  {zh ? `${latest.systemChars} 字` : `${latest.systemChars} chars`}
                 </span>
               )}
               {latest?.hasCrewMd && (
-                <span className="dsh-bots-badge dsh-bots-badge-success">CREW.md</span>
+                <span className="dsh-bots-badge dsh-bots-badge-success">{zh ? '含协作规则' : 'Crew guide'}</span>
               )}
               {latest?.hasPlanMd && (
-                <span className="dsh-bots-badge dsh-bots-badge-success">plan.md</span>
+                <span className="dsh-bots-badge dsh-bots-badge-success">{zh ? '含执行计划' : 'Action plan'}</span>
               )}
               <span className="dsh-bots-badge">
                 {zh ? `技能 ${linkedSkills.length}` : `${linkedSkills.length} skills`}
@@ -191,7 +200,7 @@ export function BotInspectorSubpage({ bot }: SubpageProps) {
             >
               <BotChevron open={toolsOpen} size={12} />
               <IconWrench size={12} />
-              <span>{zh ? '实跑工具清单' : 'Active runtime tools'}</span>
+              <span>{zh ? '可用工具清单' : 'Available tools'}</span>
               <span className="dsh-bots-badge">{tools.length}</span>
             </button>
             <BotDisclosure open={toolsOpen}>
@@ -217,11 +226,11 @@ export function BotInspectorSubpage({ bot }: SubpageProps) {
               onClick={() => setPromptOpen((prev) => !prev)}
             >
               <BotChevron open={promptOpen} size={12} />
-              <span>{zh ? '组装 System Prompt 原文' : 'Assembled system prompt'}</span>
+              <span>{zh ? '完整指令原文' : 'Full instructions text'}</span>
             </button>
             <BotDisclosure open={promptOpen}>
               <pre className="dsh-bots-code-pre dsh-bots-code-pre-tall">
-                {promptText || (zh ? '（无正文快照）' : '(Empty prompt snapshot)')}
+                {promptText || (zh ? '（暂无正文内容）' : '(No content recorded)')}
               </pre>
             </BotDisclosure>
           </div>
@@ -239,50 +248,53 @@ export function BotInspectorSubpage({ bot }: SubpageProps) {
               }}
             >
               <BotChevron open={diffOpen} size={12} />
-              <span>{zh ? '历史快照 Diff 对比' : 'Snapshot history diff'}</span>
+              <span>{zh ? '历史指令版本对比' : 'Compare instruction history'}</span>
               <span className="dsh-bots-badge">{snapshots.length}</span>
             </button>
             <BotDisclosure open={diffOpen}>
               {snapshots.length < 2 ? (
                 <div className="dsh-bots-muted">
-                  {zh ? '至少需要 2 次运行快照才能对比变更。' : 'Need at least 2 snapshots to compare.'}
+                  {zh ? '至少需要 2 次运行记录才能对比变更。' : 'Need at least 2 records to compare.'}
                 </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 6 }}>
                   <div className="dsh-bots-row">
-                    <select
-                      className="dsh-bots-pselect"
-                      aria-label={zh ? '基准快照' : 'From snapshot'}
-                      value={fromIdx}
-                      onChange={(e) => setFromIdx(Number(e.target.value))}
-                    >
-                      {snapshots.map((snap, idx) => (
-                        <option key={`from-${snap.id ?? idx}`} value={idx}>
-                          {`#${idx + 1} ${snap.at || snap.timestamp ? new Date(snap.at ?? snap.timestamp ?? 0).toLocaleTimeString(locale) : ''}`}
-                        </option>
-                      ))}
-                    </select>
+                    <SettingsSelect
+                      aria-label={zh ? '较早版本' : 'From record'}
+                      variant="inline"
+                      size="sm"
+                      align="start"
+                      fallbackClassName="dsh-bots-pselect"
+                      value={String(fromIdx)}
+                      options={snapshots.map((snap, idx) => ({
+                        id: String(idx),
+                        label: `#${idx + 1} ${snap.at || snap.timestamp ? new Date(snap.at ?? snap.timestamp ?? 0).toLocaleTimeString(locale) : ''}`,
+                      }))}
+                      onChange={(next) => setFromIdx(Number(next))}
+                    />
                     <span className="dsh-bots-muted">→</span>
-                    <select
-                      className="dsh-bots-pselect"
-                      aria-label={zh ? '目标快照' : 'To snapshot'}
-                      value={toIdx}
-                      onChange={(e) => setToIdx(Number(e.target.value))}
-                    >
-                      {snapshots.map((snap, idx) => (
-                        <option key={`to-${snap.id ?? idx}`} value={idx}>
-                          {`#${idx + 1} ${snap.at || snap.timestamp ? new Date(snap.at ?? snap.timestamp ?? 0).toLocaleTimeString(locale) : ''}`}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      className="dsh-bots-pbtn dsh-bots-pbtn-xs dsh-bots-pbtn-primary"
+                    <SettingsSelect
+                      aria-label={zh ? '较新版本' : 'To record'}
+                      variant="inline"
+                      size="sm"
+                      align="start"
+                      fallbackClassName="dsh-bots-pselect"
+                      value={String(toIdx)}
+                      options={snapshots.map((snap, idx) => ({
+                        id: String(idx),
+                        label: `#${idx + 1} ${snap.at || snap.timestamp ? new Date(snap.at ?? snap.timestamp ?? 0).toLocaleTimeString(locale) : ''}`,
+                      }))}
+                      onChange={(next) => setToIdx(Number(next))}
+                    />
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      shape="pill"
                       disabled={diffLoading}
                       onClick={() => void loadDiff(fromIdx, toIdx)}
                     >
-                      {diffLoading ? (zh ? '对比中…' : 'Diffing…') : (zh ? '对比' : 'Compare')}
-                    </button>
+                      {diffLoading ? (zh ? '对比中…' : 'Comparing…') : (zh ? '对比' : 'Compare')}
+                    </Button>
                   </div>
 
                   {diff && (
@@ -328,14 +340,23 @@ export function BotBudgetSubpage({ bot }: SubpageProps) {
   const [dailyLimitUsd, setDailyLimitUsd] = useState('');
   const [dailyLimitTokens, setDailyLimitTokens] = useState('');
   const [alertThresholdPct, setAlertThresholdPct] = useState(String(DEFAULT_BOT_BUDGET.alertThresholdPct));
+  const [baseline, setBaseline] = useState({
+    dailyLimitUsd: '',
+    dailyLimitTokens: '',
+    alertThresholdPct: String(DEFAULT_BOT_BUDGET.alertThresholdPct),
+  });
   const [pauseOnExceed, setPauseOnExceed] = useState<boolean>(DEFAULT_BOT_BUDGET.pauseOnExceed);
   const [offPeakOnly, setOffPeakOnly] = useState<boolean>(DEFAULT_BOT_BUDGET.offPeakOnly);
   const [saving, setSaving] = useState(false);
 
   const applyBudgetToForm = (cfg: BotBudgetConfig | null | undefined) => {
-    setDailyLimitUsd(typeof cfg?.dailyLimitUsd === 'number' ? String(cfg.dailyLimitUsd) : '');
-    setDailyLimitTokens(typeof cfg?.dailyLimitTokens === 'number' ? String(cfg.dailyLimitTokens) : '');
-    setAlertThresholdPct(String(typeof cfg?.alertThresholdPct === 'number' ? cfg.alertThresholdPct : DEFAULT_BOT_BUDGET.alertThresholdPct));
+    const nextUsd = typeof cfg?.dailyLimitUsd === 'number' ? String(cfg.dailyLimitUsd) : '';
+    const nextTokens = typeof cfg?.dailyLimitTokens === 'number' ? String(cfg.dailyLimitTokens) : '';
+    const nextAlert = String(typeof cfg?.alertThresholdPct === 'number' ? cfg.alertThresholdPct : DEFAULT_BOT_BUDGET.alertThresholdPct);
+    setDailyLimitUsd(nextUsd);
+    setDailyLimitTokens(nextTokens);
+    setAlertThresholdPct(nextAlert);
+    setBaseline({ dailyLimitUsd: nextUsd, dailyLimitTokens: nextTokens, alertThresholdPct: nextAlert });
     setPauseOnExceed(cfg?.pauseOnExceed !== false);
     setOffPeakOnly(cfg?.offPeakOnly === true);
   };
@@ -359,7 +380,13 @@ export function BotBudgetSubpage({ bot }: SubpageProps) {
     void load();
   }, [load]);
 
-  const handleSave = async () => {
+  const dirty = (
+    dailyLimitUsd !== baseline.dailyLimitUsd
+    || dailyLimitTokens !== baseline.dailyLimitTokens
+    || alertThresholdPct !== baseline.alertThresholdPct
+  );
+
+  const handleSave = async (overrides?: { pauseOnExceed?: boolean; offPeakOnly?: boolean }) => {
     setSaving(true);
     try {
       const parsedUsd = dailyLimitUsd.trim() === '' ? null : Number(dailyLimitUsd);
@@ -369,8 +396,8 @@ export function BotBudgetSubpage({ bot }: SubpageProps) {
         dailyLimitUsd: parsedUsd !== null && Number.isFinite(parsedUsd) && parsedUsd >= 0 ? parsedUsd : null,
         dailyLimitTokens: parsedTokens !== null && Number.isFinite(parsedTokens) && parsedTokens >= 0 ? parsedTokens : null,
         alertThresholdPct: Number.isFinite(parsedAlert) ? Math.min(100, Math.max(10, Math.round(parsedAlert))) : 80,
-        pauseOnExceed,
-        offPeakOnly,
+        pauseOnExceed: overrides?.pauseOnExceed ?? pauseOnExceed,
+        offPeakOnly: overrides?.offPeakOnly ?? offPeakOnly,
       };
       const saved = await setBotBudget(bot.id, patch);
       if (saved) applyBudgetToForm(saved);
@@ -403,29 +430,31 @@ export function BotBudgetSubpage({ bot }: SubpageProps) {
                 {usage.isOffPeak ? (zh ? '当前谷段' : 'Off-peak') : (zh ? '当前峰段' : 'Peak')}
               </span>
             )}
-            <button
-              type="button"
-              className="dsh-bots-pbtn dsh-bots-pbtn-xs dsh-bots-pbtn-icon"
+            <Button
+              variant="ghost"
+              size="sm"
+              shape="pill"
+              aria-label={zh ? '刷新用量' : 'Refresh usage'}
               title={zh ? '刷新用量' : 'Refresh usage'}
               onClick={() => void load()}
             >
               <IconRefresh size={11} />
-            </button>
+            </Button>
           </div>
         </div>
 
         <div className="dsh-bots-budget-grid">
           <div className="dsh-bots-budget-metric">
             <span className="dsh-bots-muted">{zh ? '今日总计' : 'Total today'}</span>
-            <strong className="dsh-bots-num">{formatUsd(usage?.costUsd)}</strong>
+            <strong className="dsh-bots-num">{formatCurrency(usage?.costUsd)}</strong>
           </div>
           <div className="dsh-bots-budget-metric">
             <span className="dsh-bots-muted">{zh ? '峰段费用' : 'Peak'}</span>
-            <strong className="dsh-bots-num">{formatUsd(usage?.peakCostUsd)}</strong>
+            <strong className="dsh-bots-num">{formatCurrency(usage?.peakCostUsd)}</strong>
           </div>
           <div className="dsh-bots-budget-metric">
             <span className="dsh-bots-muted">{zh ? '谷段费用' : 'Off-peak'}</span>
-            <strong className="dsh-bots-num">{formatUsd(usage?.offPeakCostUsd)}</strong>
+            <strong className="dsh-bots-num">{formatCurrency(usage?.offPeakCostUsd)}</strong>
           </div>
           <div className="dsh-bots-budget-metric">
             <span className="dsh-bots-muted">{zh ? '缓存命中率' : 'Cache hit'}</span>
@@ -457,12 +486,13 @@ export function BotBudgetSubpage({ bot }: SubpageProps) {
         </div>
 
         <label className="dsh-bots-field">
-          <span className="dsh-bots-muted">{zh ? '每日费用上限（USD，留空不限）' : 'Daily USD limit (blank = unlimited)'}</span>
-          <input
+          <span className="dsh-bots-muted">{zh ? '每日费用上限（人民币 ¥，留空不限）' : 'Daily cost limit (¥, blank = unlimited)'}</span>
+          <Input
+            variant="form"
             type="number"
             min="0"
             step="0.1"
-            className="dsh-bots-pinput"
+            fallbackClassName="dsh-bots-pinput"
             placeholder="5.00"
             value={dailyLimitUsd}
             onChange={(e) => setDailyLimitUsd(e.target.value)}
@@ -471,11 +501,12 @@ export function BotBudgetSubpage({ bot }: SubpageProps) {
 
         <label className="dsh-bots-field">
           <span className="dsh-bots-muted">{zh ? '每日 Token 上限（留空不限）' : 'Daily token limit (blank = unlimited)'}</span>
-          <input
+          <Input
+            variant="form"
             type="number"
             min="0"
             step="10000"
-            className="dsh-bots-pinput"
+            fallbackClassName="dsh-bots-pinput"
             placeholder="2000000"
             value={dailyLimitTokens}
             onChange={(e) => setDailyLimitTokens(e.target.value)}
@@ -484,67 +515,65 @@ export function BotBudgetSubpage({ bot }: SubpageProps) {
 
         <label className="dsh-bots-field">
           <span className="dsh-bots-muted">{zh ? '预警阈值 (%)' : 'Alert threshold (%)'}</span>
-          <input
+          <Input
+            variant="form"
             type="number"
             min="10"
             max="100"
             step="5"
-            className="dsh-bots-pinput"
+            fallbackClassName="dsh-bots-pinput"
             value={alertThresholdPct}
             onChange={(e) => setAlertThresholdPct(e.target.value)}
           />
         </label>
 
-        <div className="dsh-bots-settings-row">
-          <div>
-            <div style={{ fontWeight: 500 }}>{zh ? '超额自动挂起' : 'Pause on exceed'}</div>
-            <div className="dsh-bots-muted">
-              {zh ? '触及日上限后暂停自动执行并生成拍板卡提醒你确认。' : 'Pause background runs and notify you when daily budget is exceeded.'}
-            </div>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            className="dsh-bots-switch"
-            aria-checked={pauseOnExceed}
-            aria-label={zh ? '超额自动挂起' : 'Pause on exceed'}
-            onClick={() => setPauseOnExceed((prev) => !prev)}
-          >
-            <span className="dsh-bots-switch-thumb" />
-          </button>
-        </div>
-
-        <div className="dsh-bots-settings-row">
-          <div>
-            <div style={{ fontWeight: 500 }}>{zh ? '仅谷段跑后台任务' : 'Off-peak only for background runs'}</div>
-            <div className="dsh-bots-muted">
-              {zh ? '工作日峰段（09:00–12:00 / 14:00–18:00）自动顺延定时巡视与整理任务至谷段执行。' : 'Defer scheduled sweeps and tidy-up tasks during peak hours.'}
-            </div>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            className="dsh-bots-switch"
-            aria-checked={offPeakOnly}
-            aria-label={zh ? '仅谷段跑后台任务' : 'Off-peak only for background runs'}
-            onClick={() => setOffPeakOnly((prev) => !prev)}
-          >
-            <span className="dsh-bots-switch-thumb" />
-          </button>
-        </div>
-
-        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-          <button
-            type="button"
-            className="dsh-bots-pbtn dsh-bots-pbtn-primary"
-            disabled={saving}
-            onClick={() => void handleSave()}
-          >
-            <IconCheck size={12} />
-            <span>{saving ? (zh ? '保存中…' : 'Saving…') : (zh ? '保存预算策略' : 'Save budget')}</span>
-          </button>
-        </div>
+        <SettingsGroup>
+          <SettingsRow
+            title={zh ? '超额自动挂起' : 'Pause on exceed'}
+            description={zh ? '触及日上限后暂停自动执行并生成拍板卡提醒你确认。' : 'Pause background runs and notify you when daily budget is exceeded.'}
+            control={(
+              <Switch
+                checked={pauseOnExceed}
+                label={zh ? '超额自动挂起' : 'Pause on exceed'}
+                disabled={saving}
+                onChange={(next) => {
+                  setPauseOnExceed(next);
+                  void handleSave({ pauseOnExceed: next });
+                }}
+              />
+            )}
+          />
+          <SettingsRow
+            title={zh ? '仅谷段跑后台任务' : 'Off-peak only for background runs'}
+            description={zh ? '工作日峰段（09:00–12:00 / 14:00–18:00）自动顺延定时巡视与整理任务至谷段执行。' : 'Defer scheduled sweeps and tidy-up tasks during peak hours.'}
+            control={(
+              <Switch
+                checked={offPeakOnly}
+                label={zh ? '仅谷段跑后台任务' : 'Off-peak only for background runs'}
+                disabled={saving}
+                onChange={(next) => {
+                  setOffPeakOnly(next);
+                  void handleSave({ offPeakOnly: next });
+                }}
+              />
+            )}
+          />
+        </SettingsGroup>
       </div>
+
+      <SettingsDirtyBar
+        dirty={dirty}
+        busy={saving}
+        message={zh ? '预算阈值有未保存更改' : 'Unsaved budget changes'}
+        discardLabel={zh ? '放弃' : 'Discard'}
+        saveLabel={saving ? (zh ? '保存中…' : 'Saving…') : (zh ? '保存预算策略' : 'Save budget')}
+        onDiscard={() => {
+          setDailyLimitUsd(baseline.dailyLimitUsd);
+          setDailyLimitTokens(baseline.dailyLimitTokens);
+          setAlertThresholdPct(baseline.alertThresholdPct);
+        }}
+        onSave={() => void handleSave()}
+      />
     </div>
   );
 }

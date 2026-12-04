@@ -1,6 +1,6 @@
 /** Refresh failure feedback hosted outside the Plugins panel's lifetime. */
 import type { ReactNode } from 'react'
-import { IconWarningOutlineRegular, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Toast } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import type { PluginManagerFace } from './manager-store.ts'
 import { noticeText } from './presentation.ts'
@@ -24,8 +24,8 @@ export function PluginRefreshToast({ usePluginManager, dismissNotice, refresh, t
   return (
     <Toast
       key={notice.seq}
+      tone="error"
       text={noticeText(notice, t)}
-      icon={<IconWarningOutlineRegular />}
       holdMs={null}
       dismissLabel={t('close')}
       actions={[{ label: t('retry'), onClick: refresh }]}

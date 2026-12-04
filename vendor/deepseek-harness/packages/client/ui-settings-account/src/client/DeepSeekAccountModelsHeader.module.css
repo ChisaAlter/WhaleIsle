@@ -4,8 +4,8 @@
   flex-direction: column;
   gap: 10px;
   padding: 14px 16px;
-  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
-  border-radius: var(--dsw-radius-xl);
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
   background: var(--dsw-alias-settings-card-fill);
   color: var(--dsw-alias-label-primary);
   font-size: 13px;
@@ -61,7 +61,7 @@
 .title {
   font-size: 14px;
   line-height: 22px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .subtitle,
@@ -74,10 +74,6 @@
   overflow-wrap: anywhere;
 }
 
-.hint {
-  color: var(--dsw-alias-label-secondary);
-}
-
 .actions,
 .links {
   display: inline-flex;
@@ -87,7 +83,7 @@
 }
 
 .divider {
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  border-top: 0.5px solid var(--dsw-alias-border-l1);
 }
 
 .balanceRow {
@@ -105,7 +101,7 @@
   justify-content: flex-end;
   font-size: 16px;
   line-height: 24px;
-  font-weight: 510;
+  font-weight: 500;
 }
 
 .amountItem + .amountItem::before {
@@ -130,15 +126,16 @@
   justify-content: center;
   align-items: center;
   box-sizing: border-box;
-  height: 32px;
+  height: 28px;
   min-width: 56px;
-  padding: 0 12px;
+  padding: 0 10px;
   border: 0.5px solid var(--dsw-alias-border-l3);
-  border-radius: var(--dsw-radius-md);
+  border-radius: 999px;
+  corner-shape: round;
   color: var(--dsw-alias-label-primary);
   background: transparent;
-  font-size: 13px;
-  line-height: 20px;
+  font-size: 12px;
+  line-height: 18px;
   text-decoration: none;
   white-space: nowrap;
 }

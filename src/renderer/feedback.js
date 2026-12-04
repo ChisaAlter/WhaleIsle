@@ -17,57 +17,18 @@
     });
   }
 
-  // Keep real page controls and confirmation cards outside the floating layer.
-  // Narrow pages can put a toolbar under the normal centered Toast position.
+  // Keep the bottom-right feedback stack bounded inside the viewport without
+  // overriding CSS bottom/right docking.
   function placeStack() {
     if (!stack) return;
-    const modal = document.querySelector('#app-confirm:not([hidden]) .modal-card');
-    const main = modal ? null : document.querySelector('main');
-    const column = main?.getBoundingClientRect();
-    stack.style.left = column?.width ? column.left + column.width / 2 + 'px' : '50%';
-    stack.style.width = Math.min(640, Math.max(0, (column?.width || innerWidth) - 48)) + 'px';
-    // Width is applied before reading height, so wrapping uses the real main column.
-    const boxes = [...stack.children].filter(node => node.checkVisibility()).map(node => {
-      const surface = node.classList.contains('shell-feedback-task')
-        ? [...node.children].find(child => child.checkVisibility()) : node;
-      return surface?.getBoundingClientRect();
-    }).filter(Boolean);
-    if (!boxes.length) return;
-    const activePage = document.querySelector('.panel.is-active') || document;
-    const controls = modal
-      ? [modal, ...document.querySelectorAll('.window-controls button')]
-      : [...activePage.querySelectorAll('header, button, input, select, textarea, summary, [role="button"], .scene .brand, .scene .status'),
-        ...document.querySelectorAll('.window-controls button, nav.tabs button')];
-    const intersectsX = rect => boxes.some(box => box.left < rect.right && box.right > rect.left);
-    const intervals = controls.filter(node => node.checkVisibility() && !node.closest('.shell-feedback-stack'))
-      .map(node => node.getBoundingClientRect()).filter(rect => rect.width && rect.height && intersectsX(rect))
-      .map(rect => [Math.max(24, rect.top - 8), Math.min(innerHeight - 24, rect.bottom + 8)])
-      .filter(([start, end]) => end > start).sort((a, b) => a[0] - b[0]);
-    const bands = [];
-    let cursor = 24;
-    for (const [start, end] of intervals) {
-      if (start > cursor) bands.push([cursor, start]);
-      cursor = Math.max(cursor, end);
-    }
-    if (cursor < innerHeight - 24) bands.push([cursor, innerHeight - 24]);
-    const contentHeight = stack.scrollHeight;
-    const normalTop = 120;
-    const normalBottom = Math.min(innerHeight - 24, normalTop + contentHeight);
-    if (!intervals.some(([start, end]) => start < normalBottom && end > normalTop)) {
-      stack.style.top = normalTop + 'px';
-      stack.style.maxHeight = Math.max(0, innerHeight - normalTop - 24) + 'px';
-      return;
-    }
-    const fitting = bands.filter(([start, end]) => end - start >= contentHeight)
-      .map(([start, end]) => ({ top: Math.max(start, Math.min(normalTop, end - contentHeight)), end }));
-    fitting.sort((a, b) => Math.abs(a.top - normalTop) - Math.abs(b.top - normalTop));
-    // When several persistent results cannot fit together, retain a scrollable
-    // floating band instead of covering the confirmation or losing an action.
-    const available = fitting[0] || bands.sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]))
-      .map(([top, end]) => ({ top, end }))[0];
-    if (!available) return;
-    stack.style.top = available.top + 'px';
-    stack.style.maxHeight = Math.max(0, available.end - available.top) + 'px';
+    stack.style.removeProperty('left');
+    stack.style.removeProperty('top');
+    stack.style.removeProperty('width');
+    const hasPane = Boolean(stack.querySelector('.shell-feedback-pane:not([hidden])'));
+    const maxHeight = hasPane
+      ? Math.max(0, innerHeight - 64)
+      : Math.max(0, Math.min(Math.round(innerHeight * 0.42), innerHeight - 96));
+    stack.style.maxHeight = maxHeight + 'px';
   }
 
   function host() {
@@ -118,24 +79,36 @@
         h('circle', { cx: '8', cy: '8', r: '6', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.5' }),
         h('path', { d: 'M8 5v3.5M8 10.9h.01', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.5', 'stroke-linecap': 'round' })));
       node.append(icon);
+    } else {
+      const icon = document.createElement('span');
+      icon.className = 'shell-feedback-icon shell-feedback-info';
+      mount(icon, h('svg', { viewBox: '0 0 16 16', width: '14', height: '14', 'aria-hidden': 'true' },
+        h('circle', { cx: '8', cy: '8', r: '6', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.5' }),
+        h('path', { d: 'M8 7.5v3.5M8 5.1h.01', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.5', 'stroke-linecap': 'round' })));
+      node.append(icon);
     }
     const text = document.createElement('span');
     text.className = 'shell-feedback-text';
     text.textContent = title && title !== '提示' ? title + '：' + body : body;
-    for (const action of actions) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'shell-feedback-action';
-      button.textContent = action.label;
-      button.addEventListener('click', action.onClick);
-      text.append(button);
-    }
     let timer;
     const close = () => { clearTimeout(timer); node.remove(); };
     node.addEventListener('keydown', (event) => {
       if (event.key === 'Escape') { event.stopPropagation(); close(); }
     });
     node.append(text);
+    if (actions.length) {
+      const actionGroup = document.createElement('span');
+      actionGroup.className = 'shell-feedback-actions';
+      for (const action of actions) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'shell-feedback-action';
+        button.textContent = action.label;
+        button.addEventListener('click', action.onClick);
+        actionGroup.append(button);
+      }
+      node.append(actionGroup);
+    }
     host().append(node);
     node.style.setProperty('--dsh-toast-hold', hold + 'ms');
     node.classList.add('shell-feedback-transient');

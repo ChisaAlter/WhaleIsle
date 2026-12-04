@@ -1,15 +1,22 @@
 declare module '@deepseek-ai/dsh-client-ui-primitives' {
-  import type { ButtonHTMLAttributes, ReactNode } from 'react'
+  import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react'
 
   export function Button(props: {
     variant?: 'primary' | 'ghost' | 'outline' | 'toolbar'
     size?: 'md' | 'sm'
+    shape?: 'rounded' | 'pill'
     icon?: ReactNode
     className?: string
     loading?: boolean
     feedback?: string
     children?: ReactNode
   } & ButtonHTMLAttributes<HTMLButtonElement>): JSX.Element
+
+  export function Input(props: {
+    variant?: 'default' | 'form'
+    icon?: ReactNode
+    className?: string
+  } & InputHTMLAttributes<HTMLInputElement>): JSX.Element
 
   export interface MenuItem {
     id: string
@@ -27,6 +34,26 @@ declare module '@deepseek-ai/dsh-client-ui-primitives' {
     portal?: boolean
   }): JSX.Element
 
+  export interface SettingsSelectOption {
+    id: string
+    label: string
+    disabled?: boolean
+  }
+
+  export function SettingsSelect(props: {
+    value: string
+    options: readonly SettingsSelectOption[]
+    onChange: (id: string) => void
+    'aria-label': string
+    disabled?: boolean
+    loading?: boolean
+    placeholder?: string
+    variant?: 'inline' | 'block'
+    size?: 'md' | 'sm'
+    align?: 'start' | 'end'
+    className?: string
+  }): JSX.Element
+
   export function Modal(props: {
     open: boolean
     onClose: () => void
@@ -40,12 +67,24 @@ declare module '@deepseek-ai/dsh-client-ui-primitives' {
     headless?: boolean
   }): JSX.Element
 
-  export function Switch(props: import('react').InputHTMLAttributes<HTMLInputElement>): JSX.Element
+  export function Switch(props: {
+    checked: boolean
+    onChange: (next: boolean) => void
+    label: string
+    disabled?: boolean
+    loading?: boolean
+    title?: string
+    className?: string
+  }): JSX.Element
+  export function Switch(props: Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'role' | 'label'> & {
+    label?: undefined
+    loading?: boolean
+  }): JSX.Element
 
   export function Toast(props: {
     text: string
     icon?: ReactNode
-    tone?: 'success'
+    tone?: 'success' | 'error' | 'warning'
     anchor?: HTMLElement | null
     holdMs?: number | null
     dismissLabel?: string

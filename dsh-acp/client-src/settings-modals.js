@@ -46,10 +46,10 @@ export function renderDeleteResetModal({ confirmDelete, selectedAgent, busyActio
       footer: h(
         'div',
         { className: 'dsh-acp-modal-footer' },
-        h(Button, { variant: 'outline', size: 'sm', onClick: onClose }, t('modal.cancel')),
+        h(Button, { variant: 'outline', size: 'sm', shape: 'pill', onClick: onClose }, t('modal.cancel')),
         h(
           Button,
-          { variant: 'primary', size: 'sm', loading: busyAction === 'delete', onClick: () => void onConfirm() },
+          { variant: 'primary', size: 'sm', shape: 'pill', loading: busyAction === 'delete', onClick: () => void onConfirm() },
           selectedAgent.builtin ? t('action.reset') : t('action.delete'),
         ),
       ),
@@ -78,8 +78,8 @@ export function renderAddAgentModal({ addModal, setAddModal, registryAgents, reg
       footer: h(
         'div',
         { className: 'dsh-acp-modal-footer' },
-        h(Button, { variant: 'outline', size: 'sm', onClick: () => setAddModal(null) }, t('modal.cancel')),
-        h(Button, { variant: 'primary', size: 'sm', loading: busyAction === 'create-instance', onClick: () => void onCreate() }, t('modal.create')),
+        h(Button, { variant: 'outline', size: 'sm', shape: 'pill', onClick: () => setAddModal(null) }, t('modal.cancel')),
+        h(Button, { variant: 'primary', size: 'sm', shape: 'pill', loading: busyAction === 'create-instance', onClick: () => void onCreate() }, t('modal.create')),
       ),
     },
     h(
@@ -98,9 +98,11 @@ export function renderAddAgentModal({ addModal, setAddModal, registryAgents, reg
           ),
         ),
         h(
-          'button',
+          Button,
           {
-            type: 'button',
+            variant: 'outline',
+            size: 'sm',
+            shape: 'pill',
             className: 'dsh-acp-showmore',
             'data-open': addModal.showMore ? 'true' : undefined,
             'aria-expanded': Boolean(addModal.showMore),

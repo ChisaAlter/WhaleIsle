@@ -1,39 +1,21 @@
-/* Remote settings section: aligned header typography and SegmentedTabs over gateway + channels pages. */
+/* Remote settings section: SettingsPageHeader and SegmentedTabs over gateway + channels pages. */
 
 .section {
   display: flex;
   flex-direction: column;
   width: 100%;
   min-width: 0;
-  padding: 4px 0 24px;
+  padding: 4px 0 8px;
   color: var(--dsw-alias-label-primary);
 }
 
-.header {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-bottom: 14px;
-}
-
-.heading {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 24px;
-  color: var(--dsw-alias-label-primary);
-}
-
-.intro {
-  margin: 0;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--dsw-alias-label-tertiary);
+.page {
+  gap: 16px;
+  padding-bottom: 0;
 }
 
 .tabs {
   width: min(100%, 280px);
-  margin-bottom: 16px;
 }
 
 .panel {

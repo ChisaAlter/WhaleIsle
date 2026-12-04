@@ -567,7 +567,7 @@ function makeBench(options = {}) {
         ),
     )
 
-  const mockPrimitives = { Button, Input, Modal, Pill, SegmentedTabs, SegmentedControl, Switch, StateDot, Tag, Tooltip, Toast }
+  const mockPrimitives = { Button, Input, Modal, Pill, SegmentedTabs, SegmentedControl, Switch, StateDot, Tag, Tooltip, Toast, ...(options.primitivesOverrides || {}) }
 
   const plugin = loadedModule.factory((id) => {
     if (id === 'react') return React
@@ -1416,6 +1416,101 @@ test('missing workspace open-path shows localized error toast with settings reco
     const descriptiveToast = b.container.querySelector('[data-toast]')
     assert.ok(descriptiveToast)
     assert.match(descriptiveToast.textContent, /找不到参考文件：docs\/spec\.md/)
+  } finally {
+    await b.cleanup()
+  }
+})
+
+test('settings modal uses forwardRef SettingsSelect, inline header close, SettingsDirtyBar close guard, and codex/claude backdrop-filter:none', async () => {
+  const selectCalls = []
+  const MockSettingsSelect = React.forwardRef(function MockSettingsSelect({ 'aria-label': ariaLabel, value, options, onChange }, ref) {
+    selectCalls.push(ariaLabel)
+    return h(
+      'button',
+      {
+        ref,
+        type: 'button',
+        'data-settings-select': ariaLabel,
+        'aria-haspopup': 'menu',
+        onClick: () => {
+          const next = (options || []).find((o) => o.id && o.id !== value)
+          if (next) onChange(next.id)
+        },
+      },
+      value || '',
+    )
+  })
+  const MockDirtyBar = ({ dirty, message, discardLabel, saveLabel, onDiscard, onSave, busy, saveDisabled }) =>
+    !dirty
+      ? null
+      : h(
+          'div',
+          { 'data-settings-dirty-bar': 'true' },
+          h('span', null, message),
+          onDiscard && h('button', { type: 'button', disabled: busy, onClick: onDiscard }, discardLabel),
+          h('button', { type: 'button', disabled: busy || saveDisabled, onClick: onSave }, saveLabel),
+        )
+
+  const b = makeBench({
+    modelsCatalog: {
+      models: [
+        {
+          id: 'deepseek/deepseek-reasoner',
+          provider: 'deepseek',
+          model: 'deepseek-reasoner',
+          label: 'DeepSeek Reasoner',
+          efforts: [{ id: 'low', name: 'Low' }, { id: 'high', name: 'High' }],
+        },
+      ],
+      enumerable: true,
+      presets: [{ id: 'architect', label: '架构师' }],
+      presetsEnumerable: true,
+    },
+    primitivesOverrides: {
+      SettingsSelect: MockSettingsSelect,
+      SettingsDirtyBar: MockDirtyBar,
+    },
+  })
+
+  try {
+    await b.mountPage()
+    const injectedCss = [...b.dom.window.document.querySelectorAll('style')].map((el) => el.textContent).join('\n')
+    for (const sel of ['.pj-brief-card', '.pj-exec-overlay', '.pj-inline-form', '.pj-popover-menu', '.pj-ctx-menu']) {
+      assert.match(injectedCss, new RegExp(`html\\[data-dsh-skin='codex'\\] \\${sel}.*backdrop-filter:none`))
+      assert.match(injectedCss, new RegExp(`html\\[data-dsh-skin='claude'\\] \\${sel}.*backdrop-filter:none`))
+    }
+
+    await act(async () => { b.container.querySelector('button[aria-label="项目设置"]').click() })
+    const head = b.container.querySelector('.pj-settings-head')
+    assert.ok(head.querySelector('.pj-settings-title'))
+    assert.ok(head.querySelector('button[aria-label="关闭"]'))
+
+    assert.equal(b.container.querySelectorAll('select.pj-select').length, 0, 'must not fall back to native <select> when forwardRef SettingsSelect exists')
+    assert.ok(b.container.querySelector('[data-settings-select="默认模型"]'))
+    assert.ok(b.container.querySelector('[data-settings-select="思考强度"]'))
+    assert.ok(b.container.querySelector('[data-settings-select="默认预设"]'))
+
+    const nameInput = b.container.querySelector('.pj-settings-body input[aria-label="项目名称"]')
+    await act(async () => { setControlValue(b.dom, nameInput, 'Alpha Renamed') })
+    const dirtyBar = b.container.querySelector('[data-settings-dirty-bar="true"]')
+    assert.ok(dirtyBar)
+
+    // Attempting to close while dirty opens discard confirm instead of silently discarding
+    await act(async () => { head.querySelector('button[aria-label="关闭"]').click() })
+    const confirmDlg = b.container.querySelector('[role="dialog"][aria-label="放弃未保存的设置更改？"]')
+    assert.ok(confirmDlg)
+    await act(async () => {
+      [...confirmDlg.querySelectorAll('button')].find((el) => el.textContent === '继续编辑').click()
+    })
+    assert.ok(b.container.querySelector('[data-settings-dirty-bar="true"]'))
+
+    // Save via SettingsDirtyBar clears dirty state
+    await act(async () => {
+      [...b.container.querySelectorAll('[data-settings-dirty-bar="true"] button')].find((el) => el.textContent === '保存更改').click()
+      await new Promise((r) => setTimeout(r, 20))
+    })
+    assert.ok(b.apiCalls.some((c) => c.method === 'PATCH' && c.body?.name === 'Alpha Renamed'))
+    assert.equal(b.container.querySelector('[data-settings-dirty-bar="true"]'), null)
   } finally {
     await b.cleanup()
   }

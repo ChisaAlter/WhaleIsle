@@ -4,7 +4,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { botsStore, useBotsLocale } from '../store/bots-store';
 import { RPC_METHODS, callBotRpc, type BotRecord } from '../store/rpc';
-import { IconCheck, IconFileText, IconFolder, IconRefresh } from './Icons';
+import { IconFileText, IconFolder, IconRefresh } from './Icons';
+import { SettingsDirtyBar, SettingsTextarea } from './Primitives';
 
 export interface BotFilesTabProps {
   bot: BotRecord;
@@ -53,7 +54,6 @@ export function BotFilesTab({ bot }: BotFilesTabProps) {
   const [draft, setDraft] = useState('');
   const [loadingFile, setLoadingFile] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [conflictMsg, setConflictMsg] = useState<string | null>(null);
 
   const loadList = useCallback(async (dir: string) => {
@@ -91,7 +91,7 @@ export function BotFilesTab({ bot }: BotFilesTabProps) {
         setDraft(content);
       }
     } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : String(err));
+      botsStore.pushToast({ message: err instanceof Error ? err.message : String(err), tone: 'error' });
     } finally {
       setLoadingFile(false);
     }
@@ -130,7 +130,6 @@ export function BotFilesTab({ bot }: BotFilesTabProps) {
       return;
     }
     setSaving(true);
-    setStatusMsg(null);
     setConflictMsg(null);
     try {
       await callBotRpc(RPC_METHODS.FILES_WRITE, {
@@ -140,7 +139,7 @@ export function BotFilesTab({ bot }: BotFilesTabProps) {
         content: draft,
       });
       setDiskContent(draft);
-      setStatusMsg(tr('settings.bots.saved', 'Saved'));
+      botsStore.pushToast({ message: `${selectedPath} · ${tr('settings.bots.saved', 'Saved')}`, tone: 'success' });
       void botsStore.refresh();
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -205,7 +204,6 @@ export function BotFilesTab({ bot }: BotFilesTabProps) {
                     void loadList(entry.path);
                   } else {
                     setSelectedPath(entry.path);
-                    setStatusMsg(null);
                   }
                 }}
               >
@@ -226,22 +224,6 @@ export function BotFilesTab({ bot }: BotFilesTabProps) {
             <span style={{ fontFamily: 'var(--ds-font-family-code)', fontSize: 12, fontWeight: 600 }} className="dsh-bots-ellipsis">
               {selectedPath}
             </span>
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              {dirty && <span className="dsh-bots-badge dsh-bots-badge-warn">{tr('settings.bots.unsaved', 'Unsaved')}</span>}
-              {!dirty && statusMsg && (
-                <span className="dsh-bots-badge dsh-bots-badge-success">
-                  <IconCheck size={10} /> {statusMsg}
-                </span>
-              )}
-              <button
-                type="button"
-                className="dsh-bots-pbtn dsh-bots-pbtn-xs dsh-bots-pbtn-primary"
-                disabled={!dirty || saving || loadingFile}
-                onClick={() => void handleSave()}
-              >
-                {saving ? tr('settings.bots.saving', 'Saving…') : (zh ? '保存' : 'Save')}
-              </button>
-            </div>
           </div>
 
           {conflictMsg && (
@@ -266,14 +248,13 @@ export function BotFilesTab({ bot }: BotFilesTabProps) {
             </div>
           )}
 
-          <textarea
-            className="dsh-bots-ptextarea dsh-bots-ptextarea-mono"
+          <SettingsTextarea
+            mono
             style={{ flex: 1, minHeight: 220 }}
             disabled={loadingFile}
             value={draft}
             onChange={(e) => {
               setDraft(e.target.value);
-              setStatusMsg(null);
             }}
             onKeyDown={(e) => {
               if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
@@ -283,6 +264,16 @@ export function BotFilesTab({ bot }: BotFilesTabProps) {
                 }
               }
             }}
+          />
+          <SettingsDirtyBar
+            dirty={dirty && !conflictMsg}
+            busy={saving}
+            saveDisabled={loadingFile}
+            message={zh ? `${selectedPath} 有未保存更改` : `Unsaved changes in ${selectedPath}`}
+            discardLabel={zh ? '还原' : 'Discard'}
+            saveLabel={saving ? tr('settings.bots.saving', 'Saving…') : (zh ? '保存' : 'Save')}
+            onDiscard={() => setDraft(diskContent)}
+            onSave={() => void handleSave()}
           />
         </div>
       </div>

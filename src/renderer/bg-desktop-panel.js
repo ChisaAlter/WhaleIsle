@@ -60,7 +60,10 @@
 
   /** @param {{ scheme?: string } | null | undefined} theme */
   function applyTheme(theme) {
-    document.documentElement.dataset.theme = theme && theme.scheme === 'light' ? 'light' : 'dark';
+    const dark = !(theme && theme.scheme === 'light');
+    document.documentElement.toggleAttribute('data-ds-dark-theme', dark);
+    document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+    document.body?.toggleAttribute('data-ds-dark-theme', dark);
   }
 
   /** @param {HTMLElement} list @param {string} term @param {string} value */

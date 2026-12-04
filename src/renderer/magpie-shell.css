@@ -71,7 +71,8 @@ html[data-platform="darwin"] .magpie-topbar {
   gap: 7px;
   min-width: 0;
   font-size: 13px;
-  font-weight: 550;
+  font-weight: 500;
+  line-height: 18px;
   white-space: nowrap;
 }
 
@@ -94,7 +95,7 @@ html[data-platform="darwin"] .magpie-topbar {
 
 .magpie-meta {
   font-size: 12px;
-  line-height: 16px;
+  line-height: 18px;
   color: var(--dsw-alias-label-secondary);
   white-space: nowrap;
 }

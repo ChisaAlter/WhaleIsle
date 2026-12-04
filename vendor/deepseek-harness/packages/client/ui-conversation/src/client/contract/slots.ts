@@ -305,7 +305,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
     'conversation.hero.brand.mark': { kind: 'single'; scope: 'root'; owner: HeroBrandMarkOwnerProps }
     /** Agent-preset control staged for a New Session. */
     'conversation.hero.agentPreset': { kind: 'single'; scope: 'session-maybe'; owner: HeroAgentPresetOwnerProps }
-    /** Compact options right-aligned in the New Session row after the workspace and preset controls; rendered only with a Session. */
+    /** Compact options in the New Session row right after the workspace selector and before agent-preset; rendered only with a Session. */
     'conversation.hero.options': { kind: 'list'; scope: 'session'; owner: HeroOptionsOwnerProps }
     /**
      * Full-width entries above the composer card; fixed overlays must portal to the document body
@@ -855,6 +855,8 @@ export type ComposerAttachmentsProps =
 export interface HeroOptionsOwnerProps {
   /** Open another Session in place of this blank one, carrying its typed draft and staged images. */
   openWithDraft: (sessionId: SessionId) => void
+  /** Open the workspace directory picker anchored to the workspace chip. */
+  onOpenWorkspacePicker?: () => void
 }
 
 export interface EmptyWorkspaceOwnerProps {

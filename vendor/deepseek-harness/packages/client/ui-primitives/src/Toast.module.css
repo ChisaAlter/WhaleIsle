@@ -6,69 +6,67 @@
 .stack {
   position: fixed;
   -webkit-app-region: no-drag;
-  /* The desktop shell keeps its own titlebar and surface tabs at the top of the
-     window, so the banner keeps the 120px offset it shipped with; upstream's
-     40px assumes the slimmed upstream chrome. */
-  top: 120px;
-  left: 0;
-  right: 0;
-  max-height: calc(100vh - 144px);
+  right: 20px;
+  bottom: 20px;
+  left: auto;
+  top: auto;
+  max-height: min(42vh, calc(100vh - 96px));
   overflow-y: auto;
   --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
   /* Above the 1000 the image lightbox backdrop uses: a failure reported while
      a preview is open must stay readable. */
-  z-index: 1100;
+  z-index: 1200;
   /* Announcements never intercept clicks. */
   pointer-events: none;
   display: flex;
-  flex-direction: column;
+  flex-direction: column-reverse;
+  align-items: flex-end;
   gap: 8px;
+  padding: 2px;
 }
 
 .toast {
   position: relative;
-  left: 50%;
+  left: auto;
   flex: none;
   pointer-events: none;
   display: flex;
   align-items: center;
-  gap: 8px;
-  /* Fixed boxes with `left` set shrink-to-fit against the space RIGHT of
-     `left` (the -50% translate happens after sizing), so an anchored banner
-     near the window edge would wrap early. max-content sizes the box from
-     its text alone, capped by the max-width below. */
+  gap: 10px;
   width: max-content;
-  max-width: min(560px, calc(100vw - 48px));
-  padding: 9px 14px;
+  min-width: 220px;
+  max-width: min(420px, calc(100vw - 40px));
+  padding: 10px 14px;
   border: 0;
   border-radius: var(--dsw-radius-md);
-  --dsw-elevation-stroke-color: var(--dsw-alias-border-l2);
-  background: var(--dsw-specific-menu);
+  --dsw-elevation-stroke-color: var(--dsw-alias-border-l3);
+  background: color-mix(in srgb, var(--dsw-alias-bg-layer-3, var(--dsw-specific-menu)) 92%, transparent);
   backdrop-filter: var(--dsw-menu-backdrop-filter);
   color: var(--dsw-alias-label-primary);
   font-size: 13px;
   line-height: 20px;
   font-weight: 500;
-  box-shadow: var(--dsw-elevation-prominent);
-  transform: translateX(-50%);
+  box-shadow: 0 0 0 0.5px var(--dsw-elevation-stroke-color), var(--dsw-shadow-lv3);
+  transform: none;
   animation:
     dsh-toast-in 160ms ease-out,
     dsh-toast-fade 1000ms ease calc(var(--dsh-toast-hold, 3000ms) - var(--dsh-toast-elapsed, 0ms)) forwards;
 }
 
 .toast[data-tone='error'] {
-  --dsw-elevation-stroke-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 34%, var(--dsw-alias-border-l2));
-  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 8%, var(--dsw-specific-menu));
+  --dsw-elevation-stroke-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 42%, var(--dsw-alias-border-l2));
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 11%, var(--dsw-alias-bg-layer-3));
 }
 
 .toast[data-tone='warning'] {
-  --dsw-elevation-stroke-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 32%, var(--dsw-alias-border-l2));
-  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 8%, var(--dsw-specific-menu));
+  --dsw-elevation-stroke-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 40%, var(--dsw-alias-border-l2));
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 11%, var(--dsw-alias-bg-layer-3));
 }
 
 .toast[data-tone='success'] {
-  --dsw-elevation-stroke-color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 28%, var(--dsw-alias-border-l2));
+  --dsw-elevation-stroke-color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 38%, var(--dsw-alias-border-l2));
+  background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 9%, var(--dsw-alias-bg-layer-3));
 }
 
 :global(html[data-dsh-skin='codex']) .toast,
@@ -91,9 +89,14 @@
   flex: none;
   width: 20px;
   height: 20px;
-  border-radius: var(--dsw-radius-xs);
-  color: var(--dsw-alias-state-warn-label);
-  background: transparent;
+  border-radius: var(--dsw-radius-compact);
+  color: var(--dsw-alias-label-secondary);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.icon.info {
+  color: var(--dsw-alias-label-secondary);
+  background: var(--dsw-alias-interactive-bg-hover);
 }
 
 .icon.success {
@@ -118,30 +121,54 @@
   pointer-events: auto;
 }
 
-.action {
-  display: inline;
+.actions {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 4px;
+  flex: none;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
   padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
   border: 0;
-  background: none;
-  color: var(--dsw-alias-link);
+}
+
+.action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0 10px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
   font: inherit;
+  font-size: 12px;
+  line-height: 18px;
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
-  /* Breathing room where the action text meets the surrounding copy. */
-  margin-inline: 4px;
-  /* The banner surface stays click-through (`pointer-events: none` above);
-     only its action text takes the pointer. */
   pointer-events: auto;
 }
 
 @media (hover: hover) {
-  .action:hover {
-    opacity: 0.8;
+  .action:hover:not(:disabled) {
+    background: var(--dsw-alias-interactive-bg-active);
   }
 }
 
 .action:disabled {
-  color: var(--dsw-alias-label-dimmed);
+  opacity: 0.45;
   cursor: default;
 }
 
@@ -153,12 +180,12 @@
 @keyframes dsh-toast-in {
   from {
     opacity: 0;
-    transform: translate(-50%, -6px);
+    transform: translateY(8px) scale(0.98);
   }
 
   to {
     opacity: 1;
-    transform: translate(-50%, 0);
+    transform: translateY(0) scale(1);
   }
 }
 

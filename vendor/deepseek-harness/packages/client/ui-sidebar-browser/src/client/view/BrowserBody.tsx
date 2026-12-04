@@ -76,6 +76,11 @@ export function BrowserBody(props: BrowserBodyProps): ReactNode {
   const sandboxed = frame.sandboxEnabled
   const failure = state?.addressFailure
   const error = frame.error
+  const noticeTone = failure !== undefined || error !== undefined
+    ? 'error'
+    : sandboxed === false
+      ? 'warning'
+      : undefined
   useEffect(() => {
     if (!tab.visible) { setNotice(undefined); return }
     setNotice(failure !== undefined ? t(`error.${failure}`)
@@ -124,7 +129,7 @@ export function BrowserBody(props: BrowserBodyProps): ReactNode {
           onClick={() => { setSandbox(tab.id, !sandboxed) }}
         ><SandboxPolicyIcon sandboxed={sandboxed} /></button>}
       </form>
-      {notice !== undefined && <Toast key={`${noticeRevision}:${notice}`} text={notice} holdMs={null} dismissLabel={t('dismissFeedback')} onDone={() => { setNotice(undefined) }} />}
+      {notice !== undefined && <Toast key={`${noticeRevision}:${notice}`} text={notice} tone={noticeTone} holdMs={null} dismissLabel={t('dismissFeedback')} onDone={() => { setNotice(undefined) }} />}
       <div className={css.content} aria-busy={frame.loading}>
         <div id={viewportId} className={css.viewport} aria-label={t('type.label')} />
         {restoreTarget !== undefined && <section className={css.restore} aria-label={t('restore.previous')}>

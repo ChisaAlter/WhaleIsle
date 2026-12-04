@@ -1,6 +1,7 @@
 /** Access address, QR login, and pairing approvals for browser sign-in. */
+import { useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
-import { Button, IconWarningOutlineMedium, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconWarningOutlineMedium, StateDot, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import type { RemoteConnectionContentProps } from './slots.ts'
 import { PairingRequests } from './PairingRequests.tsx'
@@ -51,6 +52,12 @@ function ConnectionNotice({ t, useRemoteConnection }: Pick<RemoteConnectionSecti
 function QrLoginCard({ t, useRemoteConnection, create, cancel, reload }: Pick<RemoteConnectionSectionProps,
   't' | 'useRemoteConnection' | 'create' | 'cancel' | 'reload'>) {
   const { deployment, phase, ticket, error, remainingSeconds, retainDetails } = useRemoteConnection(state => state)
+  const [prevError, setPrevError] = useState<typeof error>(null)
+  const [errorDismissed, setErrorDismissed] = useState(false)
+  if (error !== prevError) {
+    setPrevError(error)
+    setErrorDismissed(false)
+  }
   const busy = phase === 'loading' || phase === 'creating' || phase === 'cancelling'
   const http = deployment?.url.startsWith('http:') === true
   const visibleTicket = phase === 'pending' && ticket !== null ? ticket : null
@@ -86,7 +93,15 @@ function QrLoginCard({ t, useRemoteConnection, create, cancel, reload }: Pick<Re
         </div>}
         {(phase === 'used' || phase === 'replaced')
         && <p className={css.notice} role="status">{t(phase)}</p>}
-        {error !== null && <p className={css.error} role="alert">{t(error)}</p>}
+        {error !== null && !errorDismissed && (
+          <Toast
+            key={error}
+            text={t(error)}
+            tone="error"
+            holdMs={9000}
+            onDone={() => { setErrorDismissed(true) }}
+          />
+        )}
         {(error === 'loadFailed' || error === 'statusFailed') && <div className={css.actions}>
           <Button variant="outline" size="sm" onClick={reload}>{t('retry')}</Button>
         </div>}

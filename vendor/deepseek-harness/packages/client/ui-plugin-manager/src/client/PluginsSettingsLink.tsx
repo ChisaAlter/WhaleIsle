@@ -1,6 +1,6 @@
 /** The Settings navigation entry that lets the user open the Plugins workspace page on demand. */
 import type { ReactNode } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, SettingsGroup, SettingsPage, SettingsPageHeader, SettingsRow } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 // Type-only: the `settings.section` declaration this entry registers into.
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
@@ -28,24 +28,28 @@ export function PluginsSettingsLink({ close, openPlugins, t }: PluginsSettingsLi
   const copy = t ?? (key => en[key])
   return (
     <section className={css.section} aria-label={copy('settingsEntry')}>
-      <h2 className={css.heading}>{copy('settingsEntry')}</h2>
-      <p className={css.intro}>{copy('intro')}</p>
-      <div className={css.card}>
-        <div className={css.cardText}>
-          <div className={css.cardTitle}>{copy('infoLabel')}</div>
-          <div className={css.cardHint}>{copy('settingsPageSummary')}</div>
-        </div>
-        <Button
-          size="md"
-          variant="primary"
-          onClick={() => {
-            close()
-            openPlugins()
-          }}
-        >
-          {copy('settingsOpenPlugins')}
-        </Button>
-      </div>
+      <SettingsPage>
+        <SettingsPageHeader title={copy('settingsEntry')} description={copy('intro')} />
+        <SettingsGroup>
+          <SettingsRow
+            title={copy('infoLabel')}
+            description={copy('settingsPageSummary')}
+            control={(
+              <Button
+                size="sm"
+                variant="primary"
+                shape="pill"
+                onClick={() => {
+                  close()
+                  openPlugins()
+                }}
+              >
+                {copy('settingsOpenPlugins')}
+              </Button>
+            )}
+          />
+        </SettingsGroup>
+      </SettingsPage>
     </section>
   )
 }

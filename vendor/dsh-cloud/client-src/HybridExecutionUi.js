@@ -6,7 +6,8 @@
  */
 
 import * as React from 'react';
-import { Button, Input, Modal, SettingsSelect } from '@deepseek-ai/dsh-client-ui-primitives';
+import * as Primitives from '@deepseek-ai/dsh-client-ui-primitives';
+import { Button, Input, Menu, Modal } from '@deepseek-ai/dsh-client-ui-primitives';
 import muxPkg from '../../../src/shared/cloud-multiplexer/index.js';
 
 const { decodeCloudId } = muxPkg;
@@ -65,29 +66,436 @@ export function createSessionRowBadge({ useCloudState }) {
   };
 }
 
+const isComponentType = (comp) => typeof comp === 'function' || (typeof comp === 'object' && comp !== null && '$$typeof' in comp);
+
+function CloudOutlineIcon({ size = 16 }) {
+  return h(
+    'svg',
+    { width: size, height: size, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': 'true' },
+    h('path', {
+      d: 'M4.75 12.25h6.5a2.75 2.75 0 0 0 .44-5.46A4 4 0 0 0 4.08 5.6 2.75 2.75 0 0 0 4.75 12.25Z',
+      stroke: 'currentColor',
+      strokeWidth: 1.25,
+      strokeLinecap: 'round',
+      strokeLinejoin: 'round',
+    }),
+  );
+}
+
+function LaptopIcon({ size = 16 } = {}) {
+  return h(
+    'svg',
+    {
+      width: size,
+      height: size,
+      viewBox: '0 0 16 16',
+      fill: 'none',
+      stroke: 'currentColor',
+      strokeWidth: 1.4,
+      strokeLinecap: 'round',
+      strokeLinejoin: 'round',
+      'aria-hidden': 'true',
+    },
+    h('rect', { x: 2.25, y: 3, width: 11.5, height: 7.75, rx: 1.4 }),
+    h('path', { d: 'M1 12.75h14' }),
+  );
+}
+
+function ServerIcon({ size = 16 }) {
+  const Icon = Primitives.IconServerOutline16;
+  if (isComponentType(Icon)) return h(Icon, { size });
+  return h(
+    'svg',
+    { width: size, height: size, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': 'true' },
+    h('rect', { x: 2.25, y: 2.5, width: 11.5, height: 4.5, rx: 1.25, stroke: 'currentColor', strokeWidth: 1.25 }),
+    h('rect', { x: 2.25, y: 9, width: 11.5, height: 4.5, rx: 1.25, stroke: 'currentColor', strokeWidth: 1.25 }),
+    h('circle', { cx: 4.5, cy: 4.75, r: 0.75, fill: 'currentColor' }),
+    h('circle', { cx: 4.5, cy: 11.25, r: 0.75, fill: 'currentColor' }),
+  );
+}
+
+function ChevronDownIcon() {
+  const Icon = Primitives.IconChevronDownOutlineRegular;
+  if (isComponentType(Icon)) return h(Icon, { size: 12, className: 'dshc-machineChevron' });
+  return h(
+    'svg',
+    { width: 12, height: 12, viewBox: '0 0 12 12', fill: 'none', className: 'dshc-machineChevron', 'aria-hidden': 'true' },
+    h('path', { d: 'M3 4.5 6 7.5 9 4.5', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round', strokeLinejoin: 'round' }),
+  );
+}
+
+function CheckIcon() {
+  const Icon = Primitives.IconCheckOutlineRegular;
+  if (isComponentType(Icon)) return h(Icon, { size: 14 });
+  return h(
+    'svg',
+    { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': 'true' },
+    h('path', { d: 'M3.5 8.5 6.5 11.5 12.5 5', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round' }),
+  );
+}
+
+function getWindowRef() {
+  return globalThis?.window || (typeof globalThis?.shell !== 'undefined' ? globalThis : null);
+}
+
+function getDesktopShell() {
+  return getWindowRef()?.shell || globalThis?.shell || null;
+}
+
+function readDesktopHostname() {
+  const host = getDesktopShell()?.hostname;
+  return typeof host === 'string' && host.trim() ? host.trim() : '';
+}
+
+function openWorkspacePickerFlow(onOpenWorkspacePicker) {
+  if (typeof onOpenWorkspacePicker === 'function') {
+    onOpenWorkspacePicker();
+    return;
+  }
+  const doc = globalThis?.document;
+  if (doc && typeof doc.querySelector === 'function') {
+    const chip = doc.querySelector('[data-composer-flow] [aria-haspopup="menu"]:not([data-cloud-target-selector])');
+    if (chip && typeof chip.click === 'function') {
+      chip.click();
+      return;
+    }
+  }
+  const nativePick = getDesktopShell()?.pickWorkspaceDirectory;
+  if (typeof nativePick === 'function') {
+    void nativePick();
+  }
+}
+
+function openSettingsSection(sectionId) {
+  const shellOpen = getDesktopShell()?.openSettings;
+  if (typeof shellOpen === 'function') {
+    void shellOpen(sectionId);
+    return;
+  }
+  const doc = globalThis?.document;
+  if (!doc || typeof doc.querySelector !== 'function') return;
+  const sectionBtn = doc.querySelector(`[data-dsh-settings-section="${sectionId}"]`);
+  if (sectionBtn && typeof sectionBtn.click === 'function') {
+    sectionBtn.click();
+    return;
+  }
+  const trigger = doc.querySelector('[data-dsh-settings-trigger]');
+  if (trigger && typeof trigger.click === 'function') {
+    trigger.click();
+    setTimeout(() => {
+      const delayedBtn = doc.querySelector(`[data-dsh-settings-section="${sectionId}"]`);
+      if (delayedBtn && typeof delayedBtn.click === 'function') delayedBtn.click();
+    }, 30);
+  }
+}
+
 /**
- * Create `conversation.hero.options` execution-target selector.
+ * Create `conversation.hero.options` machine & execution-target switcher.
  * @param {{ cloudStore: any, useCloudState: () => Record<string, any> }} deps
  */
 export function createHeroTargetSelector({ cloudStore, useCloudState }) {
-  /** @param {{ t: Function }} props */
-  return function HeroTargetSelector({ t }) {
+  /** @param {{ t: Function, onOpenWorkspacePicker?: () => void }} props */
+  return function HeroTargetSelector({ t, onOpenWorkspacePicker }) {
     const state = useCloudState();
-    if (!cloudStore.isAvailable() || !state.signedIn) return null;
+    const hasDesktopShell = Boolean(getDesktopShell());
+    const [open, setOpen] = React.useState(false);
+    const [presentHostName, setPresentHostName] = React.useState('');
+    const [remoteMachines, setRemoteMachines] = React.useState(/** @type {Array<Record<string, any>>} */ ([]));
+    const [remoteCurrentId, setRemoteCurrentId] = React.useState('');
+    const [remoteStatus, setRemoteStatus] = React.useState(/** @type {Record<string, any> | null} */ (null));
+    const hostProbeStarted = React.useRef(false);
+
+    const canFetch = typeof fetch === 'function' && Boolean(getWindowRef());
+
+    React.useEffect(() => {
+      if (!canFetch || readDesktopHostname() || hostProbeStarted.current) return;
+      hostProbeStarted.current = true;
+      void fetch('/api/present.host')
+        .then((res) => (res && res.ok ? res.json() : null))
+        .then((data) => {
+          if (data && typeof data.name === 'string' && data.name.trim()) {
+            setPresentHostName(data.name.trim());
+          }
+        })
+        .catch(() => { /* ignore optional host name probe */ });
+    }, [canFetch]);
+
+    const refreshRemoteMachines = React.useCallback(async () => {
+      if (!canFetch) return;
+      const [machinesRes, statusRes] = await Promise.allSettled([
+        fetch('/api/dsh-remote/machines').then((r) => (r && r.ok ? r.json() : null)),
+        fetch('/api/dsh-remote/status').then((r) => (r && r.ok ? r.json() : null)),
+      ]);
+      if (machinesRes.status === 'fulfilled' && machinesRes.value && Array.isArray(machinesRes.value.machines)) {
+        setRemoteMachines(machinesRes.value.machines);
+        setRemoteCurrentId(String(machinesRes.value.currentId || ''));
+      }
+      if (statusRes.status === 'fulfilled' && statusRes.value && typeof statusRes.value === 'object') {
+        setRemoteStatus(statusRes.value);
+      }
+    }, [canFetch]);
+
+    React.useEffect(() => {
+      if (canFetch) {
+        void refreshRemoteMachines();
+      }
+    }, [canFetch, open, refreshRemoteMachines]);
+
+    if (!cloudStore.isAvailable() && !hasDesktopShell) return null;
+
+    const localHostname = readDesktopHostname() || presentHostName || t('target.local');
+    const currentDeviceId = String(state.deviceState?.deviceId || '');
+    const allDevices = Array.isArray(state.devices) ? state.devices : [];
+    const otherCloudDevices = allDevices.filter((dev) => {
+      if (!dev) return false;
+      if (dev.isCurrent || dev.current) return false;
+      const devId = String(dev.deviceId || dev.id || '');
+      if (!devId) return false;
+      if (currentDeviceId && devId === currentDeviceId) return false;
+      return true;
+    });
+
+    const activeTarget = state.signedIn ? (state.executionTarget || 'local') : 'local';
+    const selectedCloudDev = activeTarget === 'cloud-local-target' && state.targetDeviceId
+      ? otherCloudDevices.find((dev) => String(dev.deviceId || dev.id || '') === String(state.targetDeviceId))
+      : null;
+
+    const sshConnectedId = remoteStatus?.connected ? String(remoteStatus.machineId || remoteCurrentId || '') : '';
+    const activeSshMachine = activeTarget === 'local' && remoteStatus?.connected
+      ? (remoteMachines.find((m) => String(m?.id || '') === sshConnectedId)
+        || (remoteStatus.host ? { id: sshConnectedId || 'ssh', name: remoteStatus.host, host: remoteStatus.host } : null))
+      : null;
+
+    let triggerIcon = h(LaptopIcon, { size: 16 });
+    let triggerLabel = localHostname;
+    let triggerDotClass = 'dshc-machineDot dshc-machineDotOnline';
+    let selectedTopId = 'local';
+
+    if (activeTarget === 'cloud-sandbox') {
+      triggerIcon = h(CloudOutlineIcon, { size: 16 });
+      triggerLabel = t('machine.cloud');
+      triggerDotClass = 'dshc-machineDot dshc-machineDotCloud';
+      selectedTopId = 'cloud-sandbox';
+    } else if (selectedCloudDev) {
+      const online = selectedCloudDev.status === 'active' || selectedCloudDev.online === true;
+      triggerIcon = h(ServerIcon, { size: 16 });
+      triggerLabel = String(selectedCloudDev.name || selectedCloudDev.hostname || selectedCloudDev.deviceId || selectedCloudDev.id);
+      triggerDotClass = online ? 'dshc-machineDot dshc-machineDotOnline' : 'dshc-machineDot';
+      selectedTopId = `cloud-dev:${selectedCloudDev.deviceId || selectedCloudDev.id}`;
+    } else if (activeSshMachine) {
+      triggerIcon = h(ServerIcon, { size: 16 });
+      triggerLabel = String(activeSshMachine.name || activeSshMachine.host);
+      triggerDotClass = 'dshc-machineDot dshc-machineDotOnline';
+      selectedTopId = `ssh:${activeSshMachine.id}`;
+    }
+
+    const handleOpenFolder = (event) => {
+      event?.preventDefault?.();
+      event?.stopPropagation?.();
+      setOpen(false);
+      if (state.signedIn && activeTarget !== 'local') {
+        cloudStore.setExecutionTarget('local');
+      }
+      openWorkspacePickerFlow(onOpenWorkspacePicker);
+    };
+
+    const otherSubItems = [];
+    for (const dev of otherCloudDevices) {
+      const devId = String(dev.deviceId || dev.id || '');
+      const devLabel = String(dev.name || dev.hostname || devId);
+      const devSub = dev.model || [dev.platform, dev.arch].filter(Boolean).join(' · ') || 'Wisle Cloud';
+      const online = dev.status === 'active' || dev.online === true;
+      const isSelected = activeTarget === 'cloud-local-target' && String(state.targetDeviceId || '') === devId;
+      otherSubItems.push({
+        id: `cloud-dev:${devId}`,
+        label: h(
+          'span',
+          { className: 'dshc-menuSubItem' },
+          h(
+            'span',
+            { className: 'dshc-menuSubText' },
+            h('span', { className: 'dshc-menuRowTitle' }, devLabel),
+            h('span', { className: 'dshc-menuMeta' }, devSub),
+          ),
+          h(
+            'span',
+            { className: 'dshc-menuRowMain' },
+            h('span', { className: online ? 'dshc-machineDot dshc-machineDotOnline' : 'dshc-machineDot' }),
+            isSelected ? h(CheckIcon) : null,
+          ),
+        ),
+      });
+    }
+
+    for (const machine of remoteMachines) {
+      if (!machine || !machine.id) continue;
+      const mId = String(machine.id);
+      const mTitle = String(machine.name || machine.host || mId);
+      const portPart = machine.port && Number(machine.port) !== 22 ? `:${machine.port}` : '';
+      const userHost = `${machine.username ? `${machine.username}@` : ''}${machine.host || ''}${portPart}`;
+      const mSub = [userHost, machine.workspace].filter(Boolean).join(' · ') || t('machine.sshLabel');
+      const isConnected = Boolean(remoteStatus?.connected && String(remoteStatus.machineId || '') === mId);
+      const isSelected = Boolean(activeSshMachine && String(activeSshMachine.id) === mId);
+      otherSubItems.push({
+        id: `ssh:${mId}`,
+        label: h(
+          'span',
+          { className: 'dshc-menuSubItem' },
+          h(
+            'span',
+            { className: 'dshc-menuSubText' },
+            h('span', { className: 'dshc-menuRowTitle' }, mTitle),
+            h('span', { className: 'dshc-menuMeta' }, mSub),
+          ),
+          h(
+            'span',
+            { className: 'dshc-menuRowMain' },
+            h('span', { className: isConnected ? 'dshc-machineDot dshc-machineDotOnline' : 'dshc-machineDot' }),
+            isSelected ? h(CheckIcon) : null,
+          ),
+        ),
+      });
+    }
+
+    const totalOtherCount = otherCloudDevices.length + remoteMachines.length;
+    if (totalOtherCount === 0) {
+      otherSubItems.push({
+        id: 'other-empty',
+        label: h('span', { className: 'dshc-menuMeta' }, t('machine.noOtherDevices')),
+        disabled: true,
+      });
+    }
+    otherSubItems.push({ type: 'separator', id: 'other-sep' });
+    otherSubItems.push({
+      id: 'manage-remote',
+      label: t('machine.manageRemote'),
+    });
+
+    const menuItems = [
+      { type: 'label', id: 'machine-label', text: t('machine.heading') },
+      {
+        id: 'cloud-sandbox',
+        icon: h(CloudOutlineIcon, { size: 16 }),
+        label: h(
+          'span',
+          { className: 'dshc-menuRow' },
+          h('span', { className: 'dshc-menuRowTitle' }, t('machine.cloud')),
+          !state.signedIn ? h('span', { className: 'dshc-menuMeta' }, t('machine.signedOut')) : null,
+        ),
+      },
+      {
+        id: 'local',
+        icon: h(LaptopIcon, { size: 16 }),
+        label: h(
+          'span',
+          { className: 'dshc-menuRow' },
+          h(
+            'span',
+            { className: 'dshc-menuRowMain' },
+            h('span', { className: 'dshc-menuRowTitle' }, localHostname),
+            h('span', { className: 'dshc-menuMeta' }, t('machine.thisPc')),
+          ),
+          h(
+            'span',
+            {
+              role: 'button',
+              tabIndex: 0,
+              className: 'dshc-menuInlineAction',
+              'data-cloud-open-folder': 'true',
+              onPointerDown: (e) => { e?.stopPropagation?.(); },
+              onClick: handleOpenFolder,
+              onKeyDown: (e) => {
+                if (e?.key === 'Enter' || e?.key === ' ') handleOpenFolder(e);
+              },
+            },
+            t('machine.openFolder'),
+          ),
+        ),
+      },
+      {
+        id: 'other-devices',
+        icon: h(ServerIcon, { size: 16 }),
+        label: h(
+          'span',
+          { className: 'dshc-menuRow' },
+          h('span', { className: 'dshc-menuRowTitle' }, t('machine.otherDevices')),
+          totalOtherCount > 0 ? h('span', { className: 'dshc-menuMeta' }, String(totalOtherCount)) : null,
+        ),
+        submenu: otherSubItems,
+      },
+    ];
+
+    const handleSelect = async (itemId) => {
+      setOpen(false);
+      if (itemId === 'cloud-sandbox') {
+        if (!state.signedIn) {
+          openSettingsSection('account');
+          return;
+        }
+        cloudStore.setExecutionTarget('cloud-sandbox');
+        return;
+      }
+      if (itemId === 'local') {
+        cloudStore.setExecutionTarget('local');
+        return;
+      }
+      if (typeof itemId === 'string' && itemId.startsWith('cloud-dev:')) {
+        const devId = itemId.slice('cloud-dev:'.length);
+        cloudStore.setExecutionTarget('cloud-local-target', { targetDeviceId: devId });
+        return;
+      }
+      if (typeof itemId === 'string' && itemId.startsWith('ssh:')) {
+        const machineId = itemId.slice('ssh:'.length);
+        if (state.signedIn && activeTarget !== 'local') {
+          cloudStore.setExecutionTarget('local');
+        }
+        if (canFetch) {
+          await fetch('/api/dsh-remote/current', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: machineId }),
+          }).catch(() => { /* ignore optional remote selection failure */ });
+        }
+        openWorkspacePickerFlow(onOpenWorkspacePicker);
+        return;
+      }
+      if (itemId === 'manage-remote') {
+        openSettingsSection('remote-workspace');
+      }
+    };
+
+    const triggerButton = h(
+      'button',
+      {
+        type: 'button',
+        className: 'dshc-machineTrigger',
+        'data-cloud-target-selector': 'true',
+        'aria-haspopup': 'menu',
+        'aria-expanded': open,
+        'aria-label': t('target.label'),
+        onClick: () => setOpen((prev) => !prev),
+      },
+      triggerIcon,
+      h('span', { className: 'dshc-machineName' }, triggerLabel),
+      h('span', { className: triggerDotClass, 'aria-hidden': 'true' }),
+      h(ChevronDownIcon),
+    );
+
     return h(
       'div',
-      { className: 'dshc-heroTarget', 'data-cloud-target-selector': 'true' },
-      h(SettingsSelect, {
-        variant: 'inline',
+      { className: 'dshc-heroTarget' },
+      h(Menu, {
+        open,
+        side: 'bottom',
+        align: 'start',
         portal: true,
-        value: state.executionTarget || 'local',
-        options: [
-          { id: 'local', label: t('target.local') },
-          { id: 'cloud-sandbox', label: t('target.cloudSandbox') },
-          { id: 'cloud-local-target', label: t('target.cloudLocalWorktree') },
-        ],
-        onChange: (next) => cloudStore.setExecutionTarget(next),
-        'aria-label': t('target.label'),
+        autoFocus: true,
+        listClassName: 'dshc-machineMenu',
+        anchor: triggerButton,
+        items: menuItems,
+        selectedId: selectedTopId,
+        onSelect: (id) => { void handleSelect(id); },
+        onClose: () => setOpen(false),
       }),
     );
   };

@@ -1,7 +1,8 @@
 import * as React from 'react';
+import { SettingsSelect } from '@deepseek-ai/dsh-client-ui-primitives';
 
 import { h } from './i18n.js';
-import { BusyIndicator, FeedbackToast } from './feedback.js';
+import { FeedbackToast } from './feedback.js';
 
 export const SET_AGENT_PRESET_ENDPOINT = 'bot.preset.set';
 
@@ -64,8 +65,7 @@ export function AgentPresetEditor({ agentPreset = '', disabled = false, onSave }
 
   const inheritLabel = '跟随 Host 默认';
 
-  const change = async (event) => {
-    const next = event.target.value;
+  const change = async (next) => {
     if (next === current || saving || disabled) return;
     setSaving(true);
     setError(null);
@@ -95,23 +95,27 @@ export function AgentPresetEditor({ agentPreset = '', disabled = false, onSave }
             role: 'tooltip',
           }, '只影响新建会话；若当前聊天已有会话，先发送 /new，再发送普通消息生效。'))),
       null),
-    h('span', { className: 'dim-controlBusy' }, React.createElement('select', {
+    h(SettingsSelect, {
       className: 'dim-presetSelect',
+      variant: 'block',
+      size: 'sm',
       value: current,
       disabled: disabled || saving,
-      'aria-busy': saving || undefined,
+      loading: saving,
       'aria-label': 'Agent Preset',
-      onChange: (event) => { void change(event); },
-    },
-      h('option', { value: '' }, inheritLabel),
-      ...items.map((item) => h(
-        'option',
-        { key: item.id, value: item.id },
-        item.unavailable
-          ? [item.id, '（已不可用）']
-          : item.label && item.label !== item.id ? `${item.label}（${item.id}）` : item.id,
-      )),
-    ), h(BusyIndicator, { busy: saving })),
+      options: [
+        { id: '', label: inheritLabel },
+        ...items.map((item) => ({
+          id: item.id,
+          label: item.unavailable
+            ? `${item.id}（已不可用）`
+            : item.label && item.label !== item.id
+              ? `${item.label}（${item.id}）`
+              : item.id,
+        })),
+      ],
+      onChange: (next) => { void change(next); },
+    }),
     error ? h(FeedbackToast, { text: error, tone: 'error' }) : null,
     currentUnavailable ? h(
       'p',

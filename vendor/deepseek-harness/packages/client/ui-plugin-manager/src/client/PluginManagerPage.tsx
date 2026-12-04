@@ -34,7 +34,7 @@ import {
   type InstallInputError, type InstallState, type InstallSubject, type PackageRow, type PackageView,
   type PluginManagerFace, type PluginManagerState, type RegistryChoice, type VersionCheck,
 } from './manager-store.ts'
-import { managementText, noticeText, packageText, registryText, restartText, rowText, type Translate } from './presentation.ts'
+import { managementText, noticeText, noticeTone, packageText, registryText, restartText, rowText, type Translate } from './presentation.ts'
 import type { PluginPackageRef, PluginRowRef, PluginsSubject } from './slot-contract.ts'
 import type { ConfigPageForm } from './slot-contract.ts'
 import { UpdateDialog, VersionSection } from './versions.tsx'
@@ -82,14 +82,14 @@ function AddPluginMenu({ t, disabled, openInstall, renderSlot }: {
   return (
     <span className={css.addGroup} role="group" aria-label={t('addPlugin')}>
       <Tooltip label={t('addPlugin')} side="bottom" delayMs={500} focusDelayMs={500} portal disabled={disabled}>
-        <Button variant="primary" size="sm" className={css.addPrimary} icon={<IconPlusOutlineRegular size={13} />}
+        <Button variant="primary" size="sm" shape="pill" className={css.addPrimary} icon={<IconPlusOutlineRegular size={13} />}
           aria-label={t('addPlugin')} disabled={disabled} onClick={() => { onDismiss(); openInstall() }}>
           <span className={css.toolbarLabel}>{t('addPlugin')}</span>
         </Button>
       </Tooltip>
       <Menu open={open} onClose={onDismiss} align="end" portal autoFocus listClassName={css.addMenu}
         anchor={(
-          <Button variant="primary" size="sm" className={css.addMore}
+          <Button variant="primary" size="sm" shape="pill" className={css.addMore}
             disabled={disabled} aria-label={t('chooseAddMethod')} aria-haspopup="menu" aria-expanded={open}
             onClick={() => { setOpen(value => !value) }}
             onKeyDown={(event) => {
@@ -1204,7 +1204,7 @@ function InstallDialog({
                 <span>{t('installUpgradeNotice')}</span>
               </span>
             </p>
-            <Button variant="primary" className={css.wide} disabled={checking || empty} loading={checking} onClick={onRun}>
+            <Button variant="primary" shape="pill" className={css.wide} disabled={checking || empty} loading={checking} onClick={onRun}>
               {t('installRun')}
             </Button>
           </div>
@@ -1212,8 +1212,10 @@ function InstallDialog({
       >
         <div className={css.installBody}>
           <div className={css.installField}>
-            <input
+            <Input
+              variant="form"
               type="text"
+              className={css.installFieldInput}
               autoFocus={install.mirrorRecovery === true}
               data-modal-autofocus
               value={install.spec}
@@ -1348,8 +1350,9 @@ function InstallDialog({
                     />
                     <span className={css.registryTitle}><span>{t('registryCustom')}</span></span>
                   </label>
-                  <input
+                  <Input
                     ref={registryCustomRef}
+                    variant="form"
                     type="text"
                     className={css.registryCustomField}
                     aria-label={t('registryCustom')}
@@ -1499,10 +1502,10 @@ function InstallDialog({
                 <IconChevronDownOutlineRegular className={css.detailsChevron} aria-hidden="true" />
               </button>
             )}
-            {uncertainty === 'result' ? <Button variant="outline" size="sm" className={css.footAction} onClick={onReconcile}>{t('installReconcile')}</Button> : null}
+            {uncertainty === 'result' ? <Button variant="outline" size="sm" shape="pill" className={css.footAction} onClick={onReconcile}>{t('installReconcile')}</Button> : null}
             {pending
               ? (
-                <Button variant="outline" size="sm" className={css.footAction} disabled={!cancellable} loading={phase === 'cancelling'} onClick={onCancel}>
+                <Button variant="outline" size="sm" shape="pill" className={css.footAction} disabled={!cancellable} loading={phase === 'cancelling'} onClick={onCancel}>
                   {t('installCancel')}
                 </Button>
               )
@@ -1511,9 +1514,9 @@ function InstallDialog({
               ? (
                 <span className={css.wizardActions}>
                   {changeable
-                    ? <Button variant="outline" size="sm" className={css.footAction} onClick={onChangeRegistry}>{t('installChangeRegistry')}</Button>
+                    ? <Button variant="outline" size="sm" shape="pill" className={css.footAction} onClick={onChangeRegistry}>{t('installChangeRegistry')}</Button>
                     : null}
-                  <Button variant="primary" size="sm" className={css.footAction} onClick={onRun}>{t('installRetry')}</Button>
+                  <Button variant="primary" size="sm" shape="pill" className={css.footAction} onClick={onRun}>{t('installRetry')}</Button>
                 </span>
               )
               : null}
@@ -1554,8 +1557,8 @@ function InstallDialog({
           {phase !== 'done'
             ? null
             : install.installed !== null && install.subject?.selection === undefined
-              ? <Button variant="primary" className={css.wide} disabled={install.enabling} loading={install.enabling} onClick={onEnableNow}>{t('installEnableNow')}</Button>
-              : <Button variant="primary" className={css.wide} onClick={onClose}>{t('installClose')}</Button>}
+              ? <Button variant="primary" shape="pill" className={css.wide} disabled={install.enabling} loading={install.enabling} onClick={onEnableNow}>{t('installEnableNow')}</Button>
+              : <Button variant="primary" shape="pill" className={css.wide} onClick={onClose}>{t('installClose')}</Button>}
         </div>
       </div>
     </Modal>
@@ -1578,8 +1581,8 @@ function ConfirmDialog({ name, t, onConfirm, onCancel }: {
       description={t('confirmUninstallDescription')}
       footer={(
         <>
-          <Button variant="outline" onClick={onCancel}>{t('cancel')}</Button>
-          <Button variant="primary" className={css.dangerButton} onClick={onConfirm}>
+          <Button variant="outline" shape="pill" onClick={onCancel}>{t('cancel')}</Button>
+          <Button variant="primary" shape="pill" className={css.dangerButton} onClick={onConfirm}>
             {t('confirmUninstall')}
           </Button>
         </>
@@ -1748,7 +1751,7 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
                 <div className={css.toolbar} data-plugin-toolbar data-plugin-header-part="toolbar" hidden={!onInstalled}>
                   {updates === undefined ? null : <span className={css.updatesNote} data-tone={updates.tone}>{updates.text}</span>}
                   <Tooltip label={t('refresh')} delayMs={500} focusDelayMs={500} side="bottom" portal disabled={!loaded || refreshing}>
-                    <Button variant="outline" size="sm" className={css.addButton} aria-label={t('refresh')} aria-busy={refreshing}
+                    <Button variant="outline" size="sm" shape="pill" className={css.addButton} aria-label={t('refresh')} aria-busy={refreshing}
                       disabled={!loaded || refreshing} onClick={props.refresh}
                       icon={refreshing ? <StateDot state="ongoing" size={13} /> : <IconRefreshOutlineRegular size={13} />}>
                       <span className={css.toolbarLabel}>{t('refresh')}</span>
@@ -1758,7 +1761,7 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
                     ? <AddPluginMenu t={t} disabled={!loaded} openInstall={props.openInstall} renderSlot={renderSlot} />
                     : (
                       <Tooltip label={t('installViewTask')} side="bottom" delayMs={500} focusDelayMs={500} portal disabled={!loaded}>
-                        <Button variant="primary" size="sm" className={css.addButton} icon={<IconPlusOutlineRegular size={13} />}
+                        <Button variant="primary" size="sm" shape="pill" className={css.addButton} icon={<IconPlusOutlineRegular size={13} />}
                           aria-label={t('installViewTask')} disabled={!loaded} onClick={props.openInstall}>
                           <span className={css.toolbarLabel}>{t('installViewTask')}</span>
                         </Button>
@@ -1813,8 +1816,8 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
           : (
             <Toast
               key={state.notice.seq}
+              tone={noticeTone(state.notice)}
               text={noticeLine}
-              icon={<IconWarningOutlineRegular />}
               holdMs={toastHoldMs(noticeLine)}
               onDone={props.dismissNotice}
             />

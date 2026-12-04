@@ -1,8 +1,8 @@
 export const QQ_STYLE_ID = 'xmanrui-dsh-im-qq-settings';
 
 const CSS = String.raw`
-.dqq-page { --ddt-accent: #1677ff; --ddt-accent-deep: #0958d9; --ddt-accent-wash: #eaf3ff; }
-.dqq-avatar, .dqq-brand { color: #fff; background: #1677ff; }
+.dqq-page { --ddt-accent: #1677ff; }
+.dqq-avatar, .dqq-brand { color: var(--dsw-alias-label-on-color); background: #1677ff; }
 .dqq-avatar svg, .dqq-brand svg { display: block; }
 `;
 

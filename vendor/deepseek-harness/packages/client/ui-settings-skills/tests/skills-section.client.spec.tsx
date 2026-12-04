@@ -134,19 +134,19 @@ describe('SkillsSection', () => {
     expect(screen.getByText(readOnlySkill.name)).toBeTruthy()
   })
 
-  it('renders flat rows with a source Pill and a model-invocation Switch', async () => {
+  it('renders flat rows with a source Tag and a model-invocation Switch', async () => {
     await renderCatalog()
 
     expect(screen.getByText(en.resultCount.replace('{count}', '2'))).toBeTruthy()
     const writableRow = screen.getByText(writableSkill.name).closest('li')
     expect(writableRow).not.toBeNull()
-    expect(within(writableRow!).getByText(en.sourceUser)).toBeTruthy()
+    expect(within(writableRow!).getByText(en.sourceUser).getAttribute('data-tone')).toBe('neutral')
     expect(within(writableRow!).getByRole('switch', { name: `Model invocation for ${writableSkill.name}` })).toBeTruthy()
     expect(within(writableRow!).getByRole('button', { name: `Delete ${writableSkill.name}` })).toBeTruthy()
 
     const readOnlyRow = screen.getByText(readOnlySkill.name).closest('li')
     expect(readOnlyRow).not.toBeNull()
-    expect(within(readOnlyRow!).getByText(en.sourceBundled)).toBeTruthy()
+    expect(within(readOnlyRow!).getByText(en.sourceBundled).getAttribute('data-tone')).toBe('neutral')
     expect(within(readOnlyRow!).getByRole<HTMLInputElement>('switch', { name: `Model invocation for ${readOnlySkill.name}` }).disabled).toBe(true)
     expect(within(readOnlyRow!).queryByRole('button', { name: `Delete ${readOnlySkill.name}` })).toBeNull()
   })
@@ -455,6 +455,9 @@ describe('SkillsSection', () => {
     expect(get).toHaveBeenCalledWith(writableSkill.name, {})
 
     fireEvent.click(screen.getByRole('button', { name: en.cancel }))
+    const readOnlyRow = screen.getByText(readOnlySkill.name).closest('li')!
+    expect(readOnlyRow.lastElementChild?.lastElementChild?.tagName).toBe('SPAN')
+    expect(readOnlyRow.lastElementChild?.lastElementChild?.getAttribute('aria-hidden')).toBe('true')
     fireEvent.click(screen.getByText(readOnlySkill.name).closest('button')!)
     expect(screen.queryByRole('dialog', { name: en.editorTitleEdit })).toBeNull()
     expect(get).toHaveBeenCalledTimes(1)
@@ -489,7 +492,9 @@ describe('SkillsSection', () => {
 
     setInvocation.mockImplementationOnce(async () => { throw new Error('frontmatter is locked') })
     fireEvent.click(screen.getByRole('switch', { name: `Model invocation for ${writableSkill.name}` }))
-    expect((await screen.findByRole('alert')).textContent).toContain('frontmatter is locked')
+    const failedAlert = await screen.findByRole('alert')
+    expect(failedAlert.textContent).toContain('frontmatter is locked')
+    expect(failedAlert.getAttribute('data-tone')).toBe('error')
 
     // A non-Error rejection falls back to the localized failure copy.
     setInvocation.mockImplementationOnce(async () => { throw 'plain failure' })
@@ -517,14 +522,27 @@ describe('SkillsSection', () => {
     expect(list).toHaveBeenCalledWith({ sessionId: 'session-1', cwd: '/work/two' })
   })
 
-  it('shows the error view on a failed first load and retries from it', async () => {
+  it('shows the loading row with header while the initial load is pending', async () => {
+    const pending = deferred<{ skills: readonly typeof writableSkill[] }>()
+    render(<SkillsSection {...props({ list: () => pending.promise })} />)
+
+    expect(screen.getByRole('heading', { name: en.title })).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toContain(en.loading)
+    pending.resolve({ skills: [writableSkill] })
+    expect(await screen.findByText(writableSkill.name)).toBeTruthy()
+  })
+
+  it('shows the error card without a duplicate toast on a failed first load and retries from it', async () => {
     const list = vi.fn()
       .mockRejectedValueOnce(new Error('catalog down'))
       .mockResolvedValueOnce({ skills: [writableSkill] })
     render(<SkillsSection {...props({ list })} />)
 
     const failure = await screen.findByRole('alert')
+    expect(screen.getByRole('heading', { name: en.title })).toBeTruthy()
     expect(failure.textContent).toContain(en.error)
+    expect(document.querySelector('[data-dsh-toast]')).toBeNull()
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
     fireEvent.click(within(failure).getByRole('button', { name: en.retry }))
     expect(await screen.findByText(writableSkill.name)).toBeTruthy()
     expect(screen.queryByRole('alert')).toBeNull()
@@ -929,22 +947,26 @@ describe('SkillsSection', () => {
     expect(screen.queryByText(en.refreshFailed)).toBeNull()
   })
 
-  it('shows field errors and preserves the editor while an asynchronous save fails', async () => {
+  it('disables save when required fields are empty and preserves draft when validation or save fails', async () => {
     const create = vi.fn(async () => { throw new Error('directory already exists') })
     render(<SkillsSection {...props({ create })} />)
     await screen.findByRole('button', { name: en.add })
     fireEvent.click(screen.getByRole('button', { name: en.add }))
     const dialog = screen.getByRole('dialog', { name: en.editorTitleAdd })
-    fireEvent.click(within(dialog).getByRole('button', { name: en.save }))
+    const save = within(dialog).getByRole<HTMLButtonElement>('button', { name: en.save })
+    expect(save.disabled).toBe(true)
 
-    expect(within(dialog).getByText(en.nameRequired)).toBeTruthy()
-    expect(within(dialog).getByText(en.descriptionRequired)).toBeTruthy()
-    expect(within(dialog).getByText(en.contentRequired)).toBeTruthy()
-
-    fireEvent.change(within(dialog).getByLabelText(en.name), { target: { value: 'new-skill' } })
+    fireEvent.change(within(dialog).getByLabelText(en.name), { target: { value: 'Invalid Name' } })
     fireEvent.change(within(dialog).getByLabelText(en.description), { target: { value: 'Does work' } })
     fireEvent.change(within(dialog).getByLabelText(en.content), { target: { value: 'A'.repeat(2_000) } })
-    fireEvent.click(within(dialog).getByRole('button', { name: en.save }))
+    expect(save.disabled).toBe(false)
+    fireEvent.click(save)
+
+    expect(within(dialog).getByText(en.nameRequired)).toBeTruthy()
+    expect(create).not.toHaveBeenCalled()
+
+    fireEvent.change(within(dialog).getByLabelText(en.name), { target: { value: 'new-skill' } })
+    fireEvent.click(save)
 
     expect((await screen.findByRole('alert')).textContent).toContain('directory already exists')
     expect(screen.getByRole('dialog', { name: en.editorTitleAdd })).toBeTruthy()

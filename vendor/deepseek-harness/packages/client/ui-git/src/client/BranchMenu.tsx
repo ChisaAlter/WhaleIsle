@@ -233,6 +233,7 @@ export function BranchMenu({ cwd, currentRef, t, onChanged, onError, disabled = 
       <Menu
         open={open}
         portal
+        listClassName={css.menuList}
         selectedId={currentRef ?? undefined}
         filter={{
           value: query,

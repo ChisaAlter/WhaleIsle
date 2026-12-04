@@ -1,5 +1,6 @@
 import {
   h,
+  Fragment,
   useState,
   useEffect,
   useId,
@@ -9,22 +10,27 @@ import {
   Button,
   StateDot,
   Switch,
+  Toast,
+  SettingsDirtyBar,
   IconPlusOutline16,
   IconRefreshOutline16,
+  IconWarningOutlineRegular,
 } from './primitives.js';
 import { BUILTIN_REGISTRY_IDS, copyTextToClipboard, maskEmail, safeHttpsIconUrl, unwrapSwitchChecked } from './utils.js';
 import {
   buildDraftForAgent,
+  computeAgentDirty,
+  discardAgentPendingChanges,
   patchCatalogAgent,
   saveAgentPatch,
+  saveAgentPendingChanges,
+  syncCatalogDrafts,
   toggleAgentEnabled,
   testAndSyncAgent,
   startLoginFlow,
-  saveApiKeyCredentials,
   respondLoginFlow,
   reauthLoginFlow,
   logoutAgent,
-  saveRuntimeAndEnv,
   createAccountInstance,
 } from './settings-actions.js';
 import { renderAccountAuthCard } from './settings-auth-card.js';
@@ -113,19 +119,20 @@ function renderAgentRailItem({ agent, idx, agents, railItemRefs, isSelected, bus
 
 function renderBannerStack({ probeAuthAction, banner, rpc, setProbeAuthAction, setBanner, mountedRef, t }) {
   if (!probeAuthAction && !banner) return null;
+  const warnIcon = IconWarningOutlineRegular ? h(IconWarningOutlineRegular) : undefined;
   return h(
-    'div',
-    { className: 'dsh-acp-banner-stack' },
+    Fragment,
+    null,
     probeAuthAction
-      ? h(
-          'div',
-          { className: 'dsh-acp-banner', role: 'status' },
-          h('span', null, probeAuthAction.message || t('login.waitingBrowser')),
-          h(
-            Button,
+      ? h(Toast, {
+          key: `probe:${probeAuthAction.agentId}:${probeAuthAction.elicitationId}`,
+          text: probeAuthAction.message || t('login.waitingBrowser'),
+          tone: undefined,
+          holdMs: null,
+          dismissLabel: t('modal.close'),
+          actions: [
             {
-              variant: 'outline',
-              size: 'sm',
+              label: t('login.openBrowser'),
               onClick: async () => {
                 try {
                   await rpc('agent/auth-action/accept', { id: probeAuthAction.agentId, elicitationId: probeAuthAction.elicitationId });
@@ -135,20 +142,20 @@ function renderBannerStack({ probeAuthAction, banner, rpc, setProbeAuthAction, s
                 }
               },
             },
-            t('login.openBrowser'),
-          ),
-        )
+          ],
+          onDone: () => setProbeAuthAction(null),
+        })
       : null,
     banner
-      ? h(
-          'div',
-          {
-            className: 'dsh-acp-banner',
-            role: banner.error ? 'alert' : 'status',
-            'data-error': banner.error ? 'true' : undefined,
-          },
-          h('span', null, banner.text),
-        )
+      ? h(Toast, {
+          key: `${banner.error ? 'err' : 'ok'}:${banner.seq ?? banner.text}`,
+          text: banner.text,
+          tone: banner.tone ?? (banner.error ? 'error' : 'success'),
+          icon: banner.error ? warnIcon : undefined,
+          holdMs: banner.error ? null : 3000,
+          dismissLabel: t('modal.close'),
+          onDone: () => setBanner(null),
+        })
       : null,
   );
 }
@@ -274,12 +281,123 @@ function useSettingsEffects({
       if (timerId !== null) clearTimeout(timerId);
     };
   }, [flowActive, selectedAgent?.id, rpc, applyCatalog]);
+}
 
-  useEffect(() => {
-    if (!banner || banner.error) return undefined;
-    const timer = setTimeout(() => setBanner(null), 4500);
-    return () => clearTimeout(timer);
-  }, [banner]);
+function renderSettingsDetailStack({
+  selectedAgent,
+  account,
+  busyAction,
+  availableMethods,
+  activeAuthMethod,
+  setActiveAuthMethod,
+  currentMethodDef,
+  revealEmail,
+  setRevealEmail,
+  activeFlow,
+  flowMeta,
+  copiedUrl,
+  terminalDraft,
+  setTerminalDraft,
+  flowCredDraft,
+  setFlowCredDraft,
+  callbackDraft,
+  setCallbackDraft,
+  credDraft,
+  setCredDraft,
+  idPrefix,
+  dirtyState,
+  savePendingChanges,
+  discardPendingChanges,
+  actionCtx,
+  allModels,
+  filteredModels,
+  enabledCount,
+  modelQuery,
+  setModelQuery,
+  newModelInput,
+  setNewModelInput,
+  runtimeDraft,
+  setRuntimeDraft,
+  permissionOptions,
+  toggleSubagent,
+  toggleWithRollback,
+  addCustomModel,
+  toggleModelFavorite,
+  toggleModelVisible,
+  cancelLoginFlow,
+  openLoginUrl,
+  copyLoginUrl,
+  completeLoginFlow,
+  setAddModal,
+  setConfirmDelete,
+  setProbeAuthAction,
+  pushBanner,
+  setBusyAction,
+  applyCatalog,
+  registerCleanup,
+  mountedRef,
+  rpc,
+  t,
+}) {
+  if (!selectedAgent) return null;
+  const savingBusy = busyAction === 'save' || busyAction === 'save-creds';
+  return h(
+    Fragment,
+    null,
+    h(
+      'div',
+      {
+        className: 'dsh-acp-detail',
+        role: 'tabpanel',
+        'data-dirty': dirtyState.isDirty ? 'true' : 'false',
+      },
+      renderOverviewHeaderCard({
+        selectedAgent, account, busyAction, t,
+        onToggleSubagent: toggleSubagent,
+        onTestAndSync: (agent) => testAndSyncAgent({
+          agent, rpc, setBusyAction, setBanner: pushBanner, setProbeAuthAction, applyCatalog, registerCleanup, mountedRef, t,
+        }),
+        onAddAccount: () => setAddModal({ baseAgentId: selectedAgent.baseAgentId, name: `${selectedAgent.name} #2`, command: selectedAgent.command, showMore: false, registryQuery: '', error: null }),
+        onOpenConfirmDelete: () => setConfirmDelete(true),
+      }),
+      renderAccountAuthCard({
+        selectedAgent, account, availableMethods, activeAuthMethod, setActiveAuthMethod, currentMethodDef,
+        revealEmail, setRevealEmail, busyAction, activeFlow, ...flowMeta, copiedUrl, terminalDraft, setTerminalDraft,
+        flowCredDraft, setFlowCredDraft, callbackDraft, setCallbackDraft, credDraft, setCredDraft, idPrefix,
+        isDirty: dirtyState.isDirty, onSavePending: savePendingChanges, t,
+        onStartLogin: (forceNewToken) => startLoginFlow({ ...actionCtx, forceNewToken }),
+        onReauth: () => reauthLoginFlow(actionCtx),
+        onLogout: () => logoutAgent(actionCtx),
+        onCancelFlow: cancelLoginFlow,
+        onOpenLoginUrl: openLoginUrl,
+        onCopyLoginUrl: copyLoginUrl,
+        onRespondFlow: (response) => respondLoginFlow({ ...actionCtx, response }),
+        onCompleteFlow: completeLoginFlow,
+      }),
+      renderModelsManagerCard({
+        selectedAgent, allModels, filteredModels, enabledCount, modelQuery, setModelQuery, newModelInput, setNewModelInput,
+        busyAction, onSetAllHidden: (hiddenIds) => toggleWithRollback('hiddenModels', selectedAgent.hiddenModels || [], hiddenIds),
+        onTestAndSync: (agent) => testAndSyncAgent({
+          agent, rpc, setBusyAction, setBanner: pushBanner, setProbeAuthAction, applyCatalog, registerCleanup, mountedRef, t,
+        }),
+        onAddCustomModel: addCustomModel, onToggleFavorite: toggleModelFavorite, onToggleVisible: toggleModelVisible, t,
+      }),
+      renderRuntimeEnvCard({
+        selectedAgent, runtimeDraft, setRuntimeDraft, permissionOptions, idPrefix,
+        isDirty: dirtyState.isDirty, onSavePending: savePendingChanges, t,
+      }),
+    ),
+    h(SettingsDirtyBar, {
+      dirty: dirtyState.isDirty,
+      message: t('dirty.message'),
+      discardLabel: t('dirty.discard'),
+      saveLabel: t('dirty.save'),
+      busy: savingBusy,
+      disabled: Boolean(busyAction) && !savingBusy,
+      onDiscard: discardPendingChanges,
+      onSave: () => void savePendingChanges(),
+    }),
+  );
 }
 
 /** ACP Provider & Account Settings Panel (`Settings -> Agent`). */
@@ -302,7 +420,7 @@ export function AgentsSettingsSection({ rpc, t }) {
   const [modelQuery, setModelQuery] = useState('');
   const [newModelInput, setNewModelInput] = useState('');
   const [runtimeDraft, setRuntimeDraft] = useState({
-    name: '', badge: '', command: undefined, argsText: '', profileDir: '', permissionPolicy: 'ask', envRows: [],
+    agentId: '', name: '', badge: '', command: undefined, argsText: '', profileDir: '', permissionPolicy: 'ask', envRows: [],
   });
   const envBaselineRef = useRef([]);
   const [terminalDraft, setTerminalDraft] = useState('');
@@ -314,9 +432,25 @@ export function AgentsSettingsSection({ rpc, t }) {
   const railItemRefs = useRef([]);
   const mountedRef = useRef(true);
   const catalogSeqRef = useRef(0);
+  const bannerSeqRef = useRef(0);
+  const catalogRef = useRef(catalog);
+  catalogRef.current = catalog;
+  const selectedIdRef = useRef(selectedId);
+  selectedIdRef.current = selectedId;
+  const draftsRef = useRef({ credDraft, runtimeDraft });
+  draftsRef.current = { credDraft, runtimeDraft };
   const timersRef = useRef(new Set());
   const cleanupsRef = useRef(new Set());
   const copiedTimerRef = useRef(null);
+
+  const pushBanner = useCallback((next) => {
+    if (!next) {
+      setBanner(null);
+      return;
+    }
+    bannerSeqRef.current += 1;
+    setBanner({ ...next, seq: bannerSeqRef.current });
+  }, []);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -350,6 +484,9 @@ export function AgentsSettingsSection({ rpc, t }) {
   const applyCatalog = useCallback((next, expectedSeq) => {
     if (!mountedRef.current || !next) return catalogSeqRef.current;
     if (expectedSeq !== undefined && catalogSeqRef.current !== expectedSeq) return catalogSeqRef.current;
+    syncCatalogDrafts({
+      catalogRef, selectedIdRef, draftsRef, envBaselineRef, setCredDraft, setRuntimeDraft, next,
+    });
     catalogSeqRef.current += 1;
     setCatalog(next);
     return catalogSeqRef.current;
@@ -361,16 +498,19 @@ export function AgentsSettingsSection({ rpc, t }) {
       if (mountedRef.current) setLoading(true);
       const next = await rpc('catalog', { refreshAccounts });
       if (mountedRef.current && reqSeq === catalogSeqRef.current) {
+        syncCatalogDrafts({
+          catalogRef, selectedIdRef, draftsRef, envBaselineRef, setCredDraft, setRuntimeDraft, next,
+        });
         setCatalog(next);
       }
     } catch (err) {
       if (mountedRef.current && reqSeq === catalogSeqRef.current) {
-        setBanner({ error: true, text: t('loadFailed', { message: err?.message || String(err) }) });
+        pushBanner({ error: true, text: t('loadFailed', { message: err?.message || String(err) }) });
       }
     } finally {
       if (mountedRef.current && reqSeq === catalogSeqRef.current) setLoading(false);
     }
-  }, [rpc, t]);
+  }, [rpc, pushBanner, t]);
 
   const agents = catalog?.agents || [];
   const selectedAgent = useMemo(() => agents.find((a) => a.id === selectedId) || agents[0] || null, [agents, selectedId]);
@@ -398,11 +538,11 @@ export function AgentsSettingsSection({ rpc, t }) {
     addModal, registryAgents, setRegistryAgents, rpc, loadCatalog, selectedAgent, setActiveAuthMethod, setCredDraft,
     envBaselineRef, setRuntimeDraft, setTerminalDraft, setConfirmDelete, setModelQuery, setNewModelInput,
     setRevealEmail, setCopiedUrl, setSavedFlash, flowActive: flowMeta.flowActive, applyCatalog, catalogSeqRef,
-    mountedRef, banner, setBanner,
+    mountedRef, banner, setBanner: pushBanner,
   });
 
   const actionCtx = {
-    selectedAgent, activeAuthMethod, credDraft, rpc, setBusyAction, setBanner, applyCatalog,
+    selectedAgent, activeAuthMethod, credDraft, rpc, setBusyAction, setBanner: pushBanner, applyCatalog,
     catalogSeqRef, scheduleTimeout, registerCleanup, mountedRef, setSavedFlash, t,
   };
   const savePatch = (patch, flashKey) => saveAgentPatch({ ...actionCtx, patch, flashKey });
@@ -446,7 +586,7 @@ export function AgentsSettingsSection({ rpc, t }) {
       if (flowMeta.flowNeedsConsent && !(await respondLoginFlow({ ...actionCtx, response: { type: 'browser', action: 'accept' } }))) return;
       await rpc('agent/open-url', { url: flowMeta.flowUrl });
     } catch (err) {
-      if (mountedRef.current) setBanner({ error: true, text: t('saveFailed', { message: err?.message || String(err) }) });
+      if (mountedRef.current) pushBanner({ error: true, text: t('saveFailed', { message: err?.message || String(err) }) });
     }
   };
   const copyLoginUrl = async () => {
@@ -454,7 +594,7 @@ export function AgentsSettingsSection({ rpc, t }) {
     try {
       await copyTextToClipboard(flowMeta.flowUrl);
     } catch {
-      if (mountedRef.current) setBanner({ error: true, text: t('error.clipboard') });
+      if (mountedRef.current) pushBanner({ error: true, text: t('error.clipboard') });
       return;
     }
     if (!mountedRef.current) return;
@@ -473,7 +613,7 @@ export function AgentsSettingsSection({ rpc, t }) {
       const next = await rpc('agent/login/cancel', { id: selectedAgent.id });
       if (mountedRef.current) applyCatalog(next);
     } catch (err) {
-      if (mountedRef.current) setBanner({ error: true, text: t('saveFailed', { message: err?.message || String(err) }) });
+      if (mountedRef.current) pushBanner({ error: true, text: t('saveFailed', { message: err?.message || String(err) }) });
     } finally {
       if (mountedRef.current) setBusyAction('');
     }
@@ -487,7 +627,7 @@ export function AgentsSettingsSection({ rpc, t }) {
       if (res?.catalog) applyCatalog(res.catalog);
       setCallbackDraft('');
     } catch (err) {
-      if (mountedRef.current) setBanner({ error: true, text: t('saveFailed', { message: err?.message || String(err) }) });
+      if (mountedRef.current) pushBanner({ error: true, text: t('saveFailed', { message: err?.message || String(err) }) });
     } finally {
       if (mountedRef.current) setBusyAction('');
     }
@@ -501,7 +641,7 @@ export function AgentsSettingsSection({ rpc, t }) {
       applyCatalog(next);
       if (!selectedAgent.builtin && next?.agents?.[0]) setSelectedId(next.agents[0].id);
     } catch (err) {
-      if (mountedRef.current) setBanner({ error: true, text: t('saveFailed', { message: err?.message || String(err) }) });
+      if (mountedRef.current) pushBanner({ error: true, text: t('saveFailed', { message: err?.message || String(err) }) });
     } finally {
       if (mountedRef.current) {
         setBusyAction('');
@@ -518,11 +658,53 @@ export function AgentsSettingsSection({ rpc, t }) {
   const enabledCount = allModels.filter((m) => !m.hidden).length;
   const filteredModels = useMemo(() => filterAgentModels(allModels, modelQuery), [allModels, modelQuery]);
   const registryCards = buildRegistryCards(registryAgents, addModal?.registryQuery);
+  const isDraftSynced = Boolean(selectedAgent && runtimeDraft.agentId === selectedAgent.id);
+  const effectiveCredDraft = useMemo(
+    () => (isDraftSynced || !selectedAgent ? credDraft : buildDraftForAgent(selectedAgent).credDraft),
+    [isDraftSynced, selectedAgent, credDraft],
+  );
+  const effectiveRuntimeDraft = useMemo(
+    () => (isDraftSynced || !selectedAgent ? runtimeDraft : buildDraftForAgent(selectedAgent).runtimeDraft),
+    [isDraftSynced, selectedAgent, runtimeDraft],
+  );
+  const updateRuntimeDraft = (next) => {
+    const val = typeof next === 'function' ? next(effectiveRuntimeDraft) : next;
+    setRuntimeDraft(selectedAgent ? { ...val, agentId: selectedAgent.id } : val);
+  };
+  const updateCredDraft = (next) => {
+    if (!isDraftSynced && selectedAgent) {
+      const fresh = buildDraftForAgent(selectedAgent);
+      envBaselineRef.current = fresh.envBaseline;
+      setRuntimeDraft(fresh.runtimeDraft);
+    }
+    setCredDraft(next);
+  };
+  const dirtyState = useMemo(
+    () => computeAgentDirty({ selectedAgent, credDraft: effectiveCredDraft, runtimeDraft: effectiveRuntimeDraft }),
+    [selectedAgent, effectiveCredDraft, effectiveRuntimeDraft],
+  );
+  const discardPendingChanges = () =>
+    discardAgentPendingChanges({ selectedAgent, busyAction, envBaselineRef, setRuntimeDraft, setCredDraft, pushBanner });
+  const savePendingChanges = () =>
+    saveAgentPendingChanges({
+      selectedAgent,
+      dirtyState,
+      busyAction,
+      actionCtx: { ...actionCtx, credDraft: effectiveCredDraft },
+      runtimeDraft: effectiveRuntimeDraft,
+      envBaselineRef,
+      setRuntimeDraft,
+      setCredDraft,
+      availableMethods,
+      activeAuthMethod,
+      credDraft: effectiveCredDraft,
+      mountedRef,
+    });
 
   return h(
     'div',
     { className: 'dsh-acp-settings' },
-    renderBannerStack({ probeAuthAction, banner, rpc, setProbeAuthAction, setBanner, mountedRef, t }),
+    renderBannerStack({ probeAuthAction, banner, rpc, setProbeAuthAction, setBanner: pushBanner, mountedRef, t }),
     h(
       'div',
       { className: 'dsh-acp-header' },
@@ -530,8 +712,8 @@ export function AgentsSettingsSection({ rpc, t }) {
       h(
         'div',
         { className: 'dsh-acp-header-actions' },
-        h(Button, { variant: 'outline', size: 'sm', icon: h(IconRefreshOutline16, { size: 14 }), disabled: loading, onClick: () => void loadCatalog(true) }, t('page.refresh')),
-        h(Button, { variant: 'primary', size: 'sm', icon: h(IconPlusOutline16, { size: 14 }), onClick: () => setAddModal({ baseAgentId: selectedAgent?.baseAgentId || 'claude-code', name: '', command: '', showMore: false, registryQuery: '', error: null }) }, t('page.addInstance')),
+        h(Button, { variant: 'outline', size: 'sm', shape: 'pill', icon: h(IconRefreshOutline16, { size: 14 }), disabled: loading, onClick: () => void loadCatalog(true) }, t('page.refresh')),
+        h(Button, { variant: 'primary', size: 'sm', shape: 'pill', icon: h(IconPlusOutline16, { size: 14 }), onClick: () => setAddModal({ baseAgentId: selectedAgent?.baseAgentId || 'claude-code', name: '', command: '', showMore: false, registryQuery: '', error: null }) }, t('page.addInstance')),
       ),
     ),
     ...(catalog?.storeIssues || []).map((issue) =>
@@ -550,59 +732,29 @@ export function AgentsSettingsSection({ rpc, t }) {
               const nextEnabled = unwrapSwitchChecked(val, !target.enabled);
               if (nextEnabled) setSelectedId(target.id);
               void toggleAgentEnabled({
-                agent: target, nextVal: val, rpc, setBusyAction, setBanner, applyCatalog, catalogSeqRef, scheduleTimeout, mountedRef, t,
+                agent: target, nextVal: val, rpc, setBusyAction, setBanner: pushBanner, applyCatalog, catalogSeqRef, scheduleTimeout, mountedRef, t,
               });
             },
           }),
         ),
       ),
-      selectedAgent
-        ? h(
-            'div',
-            { className: 'dsh-acp-detail', role: 'tabpanel' },
-            renderOverviewHeaderCard({
-              selectedAgent, account, busyAction, t,
-              onToggleSubagent: toggleSubagent,
-              onTestAndSync: (agent) => testAndSyncAgent({
-                agent, rpc, setBusyAction, setBanner, setProbeAuthAction, applyCatalog, registerCleanup, mountedRef, t,
-              }),
-              onAddAccount: () => setAddModal({ baseAgentId: selectedAgent.baseAgentId, name: `${selectedAgent.name} #2`, command: selectedAgent.command, showMore: false, registryQuery: '', error: null }),
-              onOpenConfirmDelete: () => setConfirmDelete(true),
-            }),
-            renderAccountAuthCard({
-              selectedAgent, account, availableMethods, activeAuthMethod, setActiveAuthMethod, currentMethodDef,
-              revealEmail, setRevealEmail, busyAction, activeFlow, ...flowMeta, copiedUrl, terminalDraft, setTerminalDraft,
-              flowCredDraft, setFlowCredDraft, callbackDraft, setCallbackDraft, credDraft, setCredDraft, savedFlash, idPrefix, t,
-              onStartLogin: (forceNewToken) => startLoginFlow({ ...actionCtx, forceNewToken }),
-              onReauth: () => reauthLoginFlow(actionCtx),
-              onLogout: () => logoutAgent(actionCtx),
-              onCancelFlow: cancelLoginFlow,
-              onOpenLoginUrl: openLoginUrl,
-              onCopyLoginUrl: copyLoginUrl,
-              onRespondFlow: (response) => respondLoginFlow({ ...actionCtx, response }),
-              onCompleteFlow: completeLoginFlow,
-              onSaveCredentials: () => saveApiKeyCredentials(actionCtx),
-            }),
-            renderModelsManagerCard({
-              selectedAgent, allModels, filteredModels, enabledCount, modelQuery, setModelQuery, newModelInput, setNewModelInput,
-              busyAction, onSetAllHidden: (hiddenIds) => toggleWithRollback('hiddenModels', selectedAgent.hiddenModels || [], hiddenIds),
-              onTestAndSync: (agent) => testAndSyncAgent({
-                agent, rpc, setBusyAction, setBanner, setProbeAuthAction, applyCatalog, registerCleanup, mountedRef, t,
-              }),
-              onAddCustomModel: addCustomModel, onToggleFavorite: toggleModelFavorite, onToggleVisible: toggleModelVisible, t,
-            }),
-            renderRuntimeEnvCard({
-              selectedAgent, runtimeDraft, setRuntimeDraft, permissionOptions, savedFlash, busyAction, idPrefix, t,
-              onSaveRuntimeAndEnv: () => saveRuntimeAndEnv({ ...actionCtx, runtimeDraft, envBaselineRef, setRuntimeDraft }),
-            }),
-          )
-        : null,
+      renderSettingsDetailStack({
+        selectedAgent, account, busyAction, availableMethods, activeAuthMethod, setActiveAuthMethod, currentMethodDef,
+        revealEmail, setRevealEmail, activeFlow, flowMeta, copiedUrl, terminalDraft, setTerminalDraft, flowCredDraft,
+        setFlowCredDraft, callbackDraft, setCallbackDraft, credDraft: effectiveCredDraft, setCredDraft: updateCredDraft,
+        idPrefix, dirtyState, savePendingChanges, discardPendingChanges, actionCtx: { ...actionCtx, credDraft: effectiveCredDraft },
+        allModels, filteredModels, enabledCount, modelQuery, setModelQuery, newModelInput, setNewModelInput,
+        runtimeDraft: effectiveRuntimeDraft, setRuntimeDraft: updateRuntimeDraft, permissionOptions, toggleSubagent,
+        toggleWithRollback, addCustomModel, toggleModelFavorite, toggleModelVisible, cancelLoginFlow, openLoginUrl,
+        copyLoginUrl, completeLoginFlow, setAddModal, setConfirmDelete, setProbeAuthAction, pushBanner, setBusyAction,
+        applyCatalog, registerCleanup, mountedRef, rpc, t,
+      }),
     ),
     renderDeleteResetModal({ confirmDelete, selectedAgent, busyAction, onClose: () => setConfirmDelete(false), onConfirm: deleteOrResetAgent, t }),
     renderAddAgentModal({
       addModal, setAddModal, registryAgents, registryCards, busyAction, idPrefix, t,
       onCreate: () => createAccountInstance({
-        addModal, agents, registryAgents, rpc, setBusyAction, setBanner, applyCatalog, setSelectedId, setAddModal, mountedRef, t,
+        addModal, agents, registryAgents, rpc, setBusyAction, setBanner: pushBanner, applyCatalog, setSelectedId, setAddModal, mountedRef, t,
       }),
     }),
   );

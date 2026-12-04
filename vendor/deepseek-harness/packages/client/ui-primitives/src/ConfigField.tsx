@@ -1,5 +1,6 @@
 /** Controlled configuration input shared by generated and custom forms. */
 import { useId } from 'react'
+import { SettingsSelect } from './SettingsSelect.tsx'
 import { Tooltip } from './Tooltip.tsx'
 import css from './ConfigField.module.css'
 
@@ -39,20 +40,28 @@ export function ConfigField(props: ConfigFieldProps) {
       {props.overridden ? <button type="button" disabled={props.disabled} onClick={props.onReset}>{props.labels.reset}</button> : null}
     </div>
     <Tooltip label={props.labels.invalid} disabled={!props.invalid} side="bottom" portal>
-    {props.choices.length > 0
-      ? <select id={id} value={props.value} disabled={props.disabled} aria-invalid={props.invalid}
-        aria-describedby={props.invalid ? `${id}-invalid` : undefined}
-        onChange={(event) => { if (event.target.value === '') props.onReset(); else props.onChange(event.target.value) }}>
-        <option value="">{props.labels.inherited}</option>
-        {props.choices.map(choice => <option key={choice} value={choice}>{choice}</option>)}
-      </select>
-      : props.secret
-        ? <input id={id} type="password" autoComplete="new-password" value={props.value} disabled={props.disabled}
-          aria-invalid={props.invalid} aria-describedby={props.invalid ? `${id}-invalid` : undefined}
-          onChange={(event) => { props.onChange(event.target.value) }} />
-        : <textarea id={id} value={props.value} disabled={props.disabled} aria-invalid={props.invalid}
+      {props.choices.length > 0
+        ? <SettingsSelect
+          id={id}
+          variant="block"
+          value={props.value}
+          options={[
+            { id: '', label: props.labels.inherited },
+            ...props.choices.map(choice => ({ id: choice, label: choice })),
+          ]}
+          disabled={props.disabled}
+          aria-label={props.label}
+          aria-invalid={props.invalid || undefined}
           aria-describedby={props.invalid ? `${id}-invalid` : undefined}
-          rows={Math.min(8, Math.max(1, props.value.split('\n').length))} onChange={(event) => { props.onChange(event.target.value) }} />}
+          onChange={(next) => { if (next === '') props.onReset(); else props.onChange(next) }}
+        />
+        : props.secret
+          ? <input id={id} type="password" autoComplete="new-password" value={props.value} disabled={props.disabled}
+            aria-invalid={props.invalid} aria-describedby={props.invalid ? `${id}-invalid` : undefined}
+            onChange={(event) => { props.onChange(event.target.value) }} />
+          : <textarea id={id} value={props.value} disabled={props.disabled} aria-invalid={props.invalid}
+            aria-describedby={props.invalid ? `${id}-invalid` : undefined}
+            rows={Math.min(8, Math.max(1, props.value.split('\n').length))} onChange={(event) => { props.onChange(event.target.value) }} />}
     </Tooltip>
     {props.invalid ? <span id={`${id}-invalid`} className={css.visuallyHidden}>{props.labels.invalid}</span> : null}
   </div>

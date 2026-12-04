@@ -17,7 +17,7 @@
 }
 
 .switch[aria-checked='true'] {
-  background: var(--dsw-alias-brand-primary);
+  background: var(--dsw-alias-label-primary);
 }
 
 .switch:disabled {
@@ -92,7 +92,7 @@
 .track .thumb {
   border-radius: 999px;
   corner-shape: round;
-  background: var(--dsw-alias-bg-layer-1);
+  background: var(--dsw-alias-switch-thumb);
   transition: transform var(--ds-transition-duration-fast) var(--ds-ease-in-out);
 }
 
@@ -105,10 +105,11 @@
 }
 
 .input:checked + .track {
-  background: var(--dsw-alias-state-business-primary);
+  background: var(--dsw-alias-label-primary);
 }
 
 .input:checked + .track .thumb {
+  background: var(--dsw-alias-label-primary-foreground);
   transform: translateX(16px);
 }
 
@@ -122,7 +123,7 @@
 }
 
 .input:disabled + .track {
-  opacity: 0.4;
+  opacity: 0.5;
 }
 
 /* Reduced motion drops the slide on both forms; the state change itself is

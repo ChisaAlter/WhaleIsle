@@ -388,7 +388,7 @@ export function CustomProviderCard(props: CustomProviderCardProps): ReactNode {
         />
       </div>
       {failure !== undefined && !failureDismissed
-        ? <Toast key={failureSequence} text={failure} holdMs={9000} onDone={() => { setFailureDismissed(true) }} />
+        ? <Toast key={failureSequence} tone="error" text={failure} holdMs={9000} onDone={() => { setFailureDismissed(true) }} />
         : null}
       {/* Only the gates with something to say render; the route-id gate has its
           own field-level hint, so its blocked state would print an empty line. */}

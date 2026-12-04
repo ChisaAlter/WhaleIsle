@@ -7,6 +7,7 @@
  */
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, vi } from 'vitest'
+import { IconFilesDiffOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { SidebarRightTabRegistry } from '../../ui-sidebar-right/src/client/tab-registry.ts'
 import { DIFF_ID, DIFF_KIND, apply, inject } from '../src/client/index.ts'
 import { DiffPanel, type DiffPanelInjected } from '../src/client/DiffPanel.tsx'
@@ -73,8 +74,8 @@ describe('ui-diff apply', () => {
     expect(definition?.id).toBe(DIFF_ID)
     expect(definition?.priority).toBe('extension')
     expect(definition?.title('sidebar://diff')).toBe('type.label')
-    expect(definition?.guide?.map(entry => [entry.order, entry.title(), entry.description?.()]))
-      .toEqual([[30, 'guide.title', 'guide.description']])
+    expect(definition?.guide?.map(entry => [entry.order, entry.title(), entry.description?.(), entry.icon]))
+      .toEqual([[30, 'guide.title', 'guide.description', IconFilesDiffOutlineRegular]])
     expect(b.dictionaries.get('diff')).toEqual({ zh, en })
     expect(b.registered.map(entry => [entry.name, entry.key, entry.locale, entry.component])).toEqual([
       ['sidebar.right.pane.tab', DIFF_ID, 'diff', DiffPanel],

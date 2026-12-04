@@ -10,7 +10,7 @@ import { createDeepSeekAccountStore } from './deepseek-account-store.js';
 import { bootstrapCloudMultiplexer } from './multiplexer-boot.js';
 import { createCloudLauncher, createCloudNotices } from './CloudLauncher.js';
 import { createCloudAccountSection } from './CloudAccountSection.js';
-import { createModelSyncExtras } from './ModelSyncExtras.js';
+import { createModelSyncExtras, createCloudModelRoutingFooter } from './ModelSyncExtras.js';
 import {
   createHeroTargetSelector,
   createSessionHandoffActions,
@@ -108,6 +108,7 @@ export function apply(ctx) {
     useDeepSeekState,
   });
   const ModelSyncExtras = createModelSyncExtras({ cloudStore, useCloudState });
+  const CloudModelRoutingFooter = createCloudModelRoutingFooter({ cloudStore, useCloudState });
   const CloudSessionRowBadge = createSessionRowBadge({ useCloudState });
   const HeroTargetSelector = createHeroTargetSelector({ cloudStore, useCloudState });
   const CloudSessionHeaderActions = createSessionHandoffActions({ cloudStore, useCloudState });
@@ -144,6 +145,13 @@ export function apply(ctx) {
     locale: NS,
   }, ModelSyncExtras)), 'dsh-cloud: provider-card extras');
 
+  ctx.effect(() => ctx.slots.inject('settings.models.footer', () => ctx.slots.register({
+    name: 'settings.models.footer',
+    id: 'dsh-cloud-routing',
+    order: 10,
+    locale: NS,
+  }, CloudModelRoutingFooter)), 'dsh-cloud: models footer routing');
+
   ctx.effect(() => ctx.slots.inject('sidebar.session.row.badge', () => ctx.slots.register({
     name: 'sidebar.session.row.badge',
     id: 'dsh-cloud-session-badge',
@@ -177,6 +185,7 @@ export {
   createCloudNotices,
   createCloudAccountSection,
   createModelSyncExtras,
+  createCloudModelRoutingFooter,
   createSessionRowBadge,
   createHeroTargetSelector,
   createSessionHandoffActions,

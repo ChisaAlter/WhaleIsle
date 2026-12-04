@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { createPortal } from 'react-dom';
-import { Button, Toast, IconWarningOutlineRegular, useModalLayer } from '@deepseek-ai/dsh-client-ui-primitives';
+import { Button, Toast, useModalLayer } from '@deepseek-ai/dsh-client-ui-primitives';
 import { localizeText } from './i18n.js';
 
 export const ActionButton = React.forwardRef(function ActionButton({ children, loading = false, className = '', disabled, ...props }, ref) {
@@ -25,8 +25,7 @@ export function FeedbackToast({ text, tone, holdMs = null, actions, sequence = 0
   if (!text || dismissed === showing) return null;
   return React.createElement(Toast, {
     key: showing, text: localizeText(text), holdMs,
-    tone: tone === 'success' ? 'success' : undefined,
-    icon: tone === 'error' ? React.createElement(IconWarningOutlineRegular) : undefined,
+    tone: tone === 'success' || tone === 'error' || tone === 'warning' ? tone : undefined,
     actions: actions?.map((action) => ({ ...action, label: localizeText(action.label) })),
     dismissLabel: holdMs === null ? localizeText('关闭') : undefined,
     onDone: () => setDismissed(showing),

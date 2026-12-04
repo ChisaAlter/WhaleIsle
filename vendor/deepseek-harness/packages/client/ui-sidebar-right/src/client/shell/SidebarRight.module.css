@@ -258,7 +258,7 @@
 }
 .panel :global([data-dockkit-tab]) {
   height: 24px;
-  max-width: 144px;
+  max-width: 240px;
   border-radius: var(--dsw-radius-sm);
   font-size: 12px;
 }

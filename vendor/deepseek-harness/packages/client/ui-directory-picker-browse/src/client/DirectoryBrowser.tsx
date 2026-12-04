@@ -38,8 +38,8 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import clsx from 'clsx'
 import {
-  Button, IconCheckOutline16, IconChevronRightOutline14, IconEditOutline16, IconFolderClose16, IconFolderOpen16,
-  IconPlusOutline16, IconWarningOutline16, Modal, Pill, Switch, Toast,
+  Button, IconCheckOutline16, IconChevronRightOutline14, IconCloseOutline16, IconEditOutline16, IconFolderClose16, IconFolderOpen16,
+  IconPlusOutline16, IconWarningOutline16, Input, Modal, Pill, Switch, Toast,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { DirectoryEntry, DirectoryListing } from '@deepseek-ai/dsh-api-remotes/client'
 import type { Translate } from '@deepseek-ai/dsh-client-locale/client'
@@ -977,18 +977,30 @@ export function DirectoryBrowser({ open, listDirectory, createDirectory, onOpen,
                 </Pill>
               </span>
             )}
-            {activeTab === 'local' && !nativeMode && (
-              <button
+            <div className={css.headerActions}>
+              {activeTab === 'local' && !nativeMode && (
+                <button
+                  type="button"
+                  className={css.homeJump}
+                  aria-label={t('browser.goHome')}
+                  title={t('browser.goHome')}
+                  disabled={parentInert}
+                  onClick={() => { navigate(parent?.home) }}
+                >
+                  {t('browser.home')}
+                </button>
+              )}
+              <Button
                 type="button"
-                className={css.homeJump}
-                aria-label={t('browser.goHome')}
-                title={t('browser.goHome')}
+                size="sm"
+                variant="ghost"
+                className={css.closeButton}
+                icon={<IconCloseOutline16 />}
+                aria-label={t('browser.close')}
                 disabled={parentInert}
-                onClick={() => { navigate(parent?.home) }}
-              >
-                {t('browser.home')}
-              </button>
-            )}
+                onClick={onClose}
+              />
+            </div>
           </div>
           {activeTab === 'local' && !nativeMode && (
             <div className={css.crumbBar}>
@@ -1109,7 +1121,7 @@ export function DirectoryBrowser({ open, listDirectory, createDirectory, onOpen,
               <div className={clsx(css.content, css.nativeContent)}>
                 <IconFolderOpen16 size={24} />
                 <p className={css.nativeDescription}>{t('browser.nativeDescription')}</p>
-                <Button variant="outline" disabled={parentInert} loading={nativeBusy} feedback={nativeBusy ? t('browser.openingNative') : undefined} onClick={openNative}>
+                <Button size="sm" shape="pill" variant="outline" disabled={parentInert} loading={nativeBusy} feedback={nativeBusy ? t('browser.openingNative') : undefined} onClick={openNative}>
                   {t('browser.openNative')}
                 </Button>
               </div>
@@ -1151,6 +1163,8 @@ export function DirectoryBrowser({ open, listDirectory, createDirectory, onOpen,
             <div className={css.footerBar} data-dsh-modal-footer="">
               {!nativeMode && <div className={css.browseActions}>
               <Button
+                size="sm"
+                shape="pill"
                 variant="outline"
                 icon={<IconPlusOutline16 size={14} />}
                 disabled={parent === null || loading || parentInert || draftPending || volumePickerIdle}
@@ -1173,10 +1187,10 @@ export function DirectoryBrowser({ open, listDirectory, createDirectory, onOpen,
                 onMouseDown={draftPending ? (event) => { event.preventDefault() } : undefined}
                 onClick={() => { setShowHidden(prev => !prev) }}
               >
-                {t('browser.showHidden')}
-                {/* Trailing check (Menu's selected vocabulary): the label never
-              * shifts when the pressed state toggles. */}
-                {showHidden && <IconCheckOutline16 size={14} />}
+                <span className={css.showHiddenBox} aria-hidden="true">
+                  {showHidden && <IconCheckOutline16 size={12} />}
+                </span>
+                <span>{t('browser.showHidden')}</span>
               </button>
               </div>}
               {nativePicker !== undefined && <label className={css.nativeToggle}>
@@ -1185,8 +1199,10 @@ export function DirectoryBrowser({ open, listDirectory, createDirectory, onOpen,
               </label>}
               <span className={css.footerGap} />
               <div className={css.confirmActions}>
-              <Button variant="outline" className={clsx(css.footerAction)} disabled={parentInert} onClick={onClose}>{t('browser.cancel')}</Button>
+              <Button size="sm" shape="pill" variant="outline" className={clsx(css.footerAction)} disabled={parentInert} onClick={onClose}>{t('browser.cancel')}</Button>
               {!nativeMode && <Button
+                size="sm"
+                shape="pill"
                 variant="primary"
                 className={clsx(css.footerAction)}
                 disabled={confirmBlocked}
@@ -1222,8 +1238,8 @@ export function DirectoryBrowser({ open, listDirectory, createDirectory, onOpen,
         <div className={css.createBody}>
           <h3 className={css.createTitle} data-dsh-modal-header="">{t('browser.newFolder')}</h3>
           <p className={css.createIn}>{t('browser.createIn', { name: targetName })}</p>
-          <input
-            className={css.createInput}
+          <Input
+            variant="form"
             value={folderDraft ?? ''}
             aria-label={t('browser.folderName')}
             placeholder={t('browser.untitledFolder')}
@@ -1243,8 +1259,10 @@ export function DirectoryBrowser({ open, listDirectory, createDirectory, onOpen,
             }}
           />
           <div className={css.createActions} data-dsh-modal-footer="">
-            <Button variant="outline" disabled={creatingFolder} onClick={() => { setFolderDraft(null) }}>{t('browser.cancel')}</Button>
+            <Button size="sm" shape="pill" variant="outline" disabled={creatingFolder} onClick={() => { setFolderDraft(null) }}>{t('browser.cancel')}</Button>
             <Button
+              size="sm"
+              shape="pill"
               variant="primary"
               disabled={creatingFolder || folderDraft === null || folderDraft.trim() === ''}
               loading={creatingFolder}

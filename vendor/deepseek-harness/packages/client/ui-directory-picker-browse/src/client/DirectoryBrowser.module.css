@@ -35,7 +35,7 @@
 .titleRow {
   display: grid;
   grid-template-columns: minmax(max-content, 1fr) auto minmax(0, 1fr);
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
   min-height: 28px;
@@ -43,7 +43,7 @@
 
 .title {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   min-height: 28px;
   margin: 0;
   font-size: 16px;
@@ -52,9 +52,30 @@
   color: var(--dsw-alias-label-primary);
 }
 
-.homeJump {
+.headerActions {
   grid-column: 3;
   justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.closeButton {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: var(--dsw-radius-sm);
+  color: var(--dsw-alias-label-tertiary);
+}
+
+@media (hover: hover) {
+  .closeButton:hover:not(:disabled) {
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
+.homeJump {
   flex: none;
   margin: 0;
   padding: 2px 8px;
@@ -431,12 +452,21 @@
   flex: none;
 }
 
+.browseActions {
+  gap: 12px;
+}
+
 .nativeToggle {
-  margin-left: auto;
   font-size: 13px;
   line-height: 20px;
   color: var(--dsw-alias-label-secondary);
   cursor: pointer;
+}
+
+.nativeToggle:not(:first-child) {
+  margin-left: 4px;
+  padding-left: 12px;
+  border-left: 0.5px solid var(--dsw-alias-border-l2);
 }
 
 .nativeContent {
@@ -462,10 +492,11 @@
 .showHiddenToggle {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
   border: none;
+  border-radius: var(--dsw-radius-sm);
   background: transparent;
-  padding: 0;
+  padding: 4px 2px;
   font-size: 13px;
   line-height: 20px;
   font-weight: 500;
@@ -474,19 +505,43 @@
   white-space: nowrap;
 }
 
+.showHiddenBox {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 0.5px solid var(--dsw-alias-border-l4);
+  border-radius: var(--dsw-radius-xs);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary-foreground);
+}
+
 @media (hover: hover) {
-  .showHiddenToggle:hover {
+  .showHiddenToggle:hover:not(:disabled) {
     color: var(--dsw-alias-label-primary);
+  }
+
+  .showHiddenToggle:hover:not(:disabled) .showHiddenBox {
+    border-color: var(--dsw-alias-border-selected);
   }
 }
 
 .showHiddenToggle:disabled {
   color: var(--dsw-alias-label-caption);
   cursor: default;
+  opacity: 0.5;
 }
 
 .showHiddenToggleActive {
   color: var(--dsw-alias-label-primary);
+}
+
+.showHiddenToggleActive .showHiddenBox {
+  border-color: var(--dsw-alias-button-primary-fill);
+  background: var(--dsw-alias-button-primary-fill);
 }
 
 .footerGap {
@@ -524,24 +579,6 @@
   font-size: 14px;
   line-height: 22px;
   color: var(--dsw-alias-label-primary);
-}
-
-.createInput {
-  box-sizing: border-box;
-  width: 100%;
-  height: 44px;
-  padding: 7px 14px;
-  border: 0.5px solid var(--dsw-alias-border-l4);
-  border-radius: var(--dsw-radius-lg);
-  outline: none;
-  background: transparent;
-  font-size: 14px;
-  line-height: 22px;
-  color: var(--dsw-alias-label-primary);
-}
-
-.createInput::placeholder {
-  color: var(--dsw-alias-label-placeholder);
 }
 
 .createActions {

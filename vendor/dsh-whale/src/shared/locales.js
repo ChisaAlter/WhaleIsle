@@ -462,7 +462,7 @@ const ZH_CN = Object.freeze({
   'settings.bots.soulEdit': '编辑',
   'settings.bots.soulDoubleClickHint': '双击编辑',
   'settings.bots.soulEmpty': '尚未添加指令。双击或点击「编辑」即可编写。',
-  'settings.bots.soulConflict': '磁盘上的 SOUL.md 已被修改。',
+  'settings.bots.soulConflict': '磁盘上的人设设定已被外部修改。',
   'settings.bots.memory': '记忆',
   'settings.bots.memoryFacts': '事实',
   'settings.bots.memoryHistory': '历史',

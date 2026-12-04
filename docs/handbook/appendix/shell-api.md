@@ -2,10 +2,24 @@
 
 来源：[`src/preload/index.js`](../../../src/preload/index.js)。角色由 `--dshd-shell-role=boot|harness|launcher|pet|pet-live2d` 决定；仅主 frame 暴露。
 
+## 通用窗口与宿主属性（`windowApi`，Boot / Launcher / Harness 共用）
+
+`boot`、`launcher`、`harness` 三个窗口角色共享 `windowApi`，在主 frame 暴露只读宿主标识与窗口控制/状态通道（`pet` 与 `pet-live2d` 不暴露这些字段）：
+
+| 属性 / API | 来源 / IPC channel | 说明 |
+| --- | --- | --- |
+| `platform` | `process.platform` | 宿主操作系统标识（如 `win32`、`darwin`、`linux`） |
+| `arch` | `process.arch` / `os.arch()` | 宿主 CPU 架构（如 `x64`、`arm64`） |
+| `hostname` | `os.hostname()` 或环境变量回退 | 宿主主机名；沙箱 preload 无法加载 `os` 时回退 `COMPUTERNAME \|\| HOSTNAME \|\| HOST \|\| ''` |
+| `windowAction` | `shell:window` (send) | 最小化 / 最大化 / 关闭等窗口动作 |
+| `getWindowState` / `onWindowState` | `shell:window-state` | 获取与订阅窗口全屏/可见状态 |
+| `onTheme` | `shell:theme` | 订阅原生主题更新 |
+
 ## Boot 角色
 
 | API | IPC channel |
 | --- | --- |
+| `platform` / `arch` / `hostname` | 见上表 `windowApi` |
 | `windowAction` | `shell:window` (send) |
 | `getWindowState` | `shell:window-state` |
 | `onWindowState` | `shell:window-state` |

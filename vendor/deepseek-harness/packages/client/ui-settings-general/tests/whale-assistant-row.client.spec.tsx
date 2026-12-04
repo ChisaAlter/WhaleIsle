@@ -57,6 +57,10 @@ describe('WhaleAssistantRow', () => {
     mount(zh)
     const toggle = screen.getByRole('switch', { name: zh['pet.whaleAssistant'] })
     expect(zh['pet.whaleAssistant']).toContain('大肥鱼队友')
+    expect(en['pet.whaleAssistantDesc']).toContain('under Whale')
+    expect(en['pet.whaleAssistantDesc']).not.toContain('under Pet')
+    expect(en['pet.whaleAssistantDesc']).not.toContain('Harness')
+    expect(zh['pet.whaleAssistantDesc']).not.toContain('Harness')
     await waitFor(() => {
       expect(toggle.getAttribute('aria-checked')).toBe('false')
     })

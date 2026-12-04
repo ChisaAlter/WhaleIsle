@@ -59,3 +59,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.menuList [data-menu-filter] {
+  font-size: 13px;
+  line-height: 20px;
+}

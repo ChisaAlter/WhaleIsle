@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Button, FLIP_TEXT_MS, IconChevronRightOutline14, StateDot, Toast, useModalLayer, writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, FLIP_TEXT_MS, IconChevronRightOutline14, IconCloseOutline16, Input, StateDot, Toast, useModalLayer, writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type { RemotePatch, RemoteSnapshot } from './desktop-shell.ts'
@@ -41,7 +41,7 @@ export function RemoteMenuAction({ close, ...props }: RemoteMenuActionProps): Re
 
 const REFRESH_MS = 2000
 type RemoteAction = { kind: 'load' | 'enable' | 'disable' | 'rotate' | 'revokeLink' | 'rename' | 'unbind'; id?: string }
-type Notice = { id: number; text: string }
+type Notice = { id: number; text: string; tone?: 'success' | 'error' | 'warning' }
 
 function remoteErrorText(error: string, t: RemoteSectionProps['t']): string {
   const kind = humanizeRemoteError(error)
@@ -107,9 +107,9 @@ export function RemoteSection({
   useModalLayer(popupRef, open, closePopup, popupOwnerRef)
   useModalLayer(devicesRef, open && devicesOpen, closeDevices, devicesOwnerRef)
 
-  const showNotice = useCallback((text: string) => {
+  const showNotice = useCallback((text: string, tone: Notice['tone'] = 'error') => {
     noticeId.current += 1
-    setNotice({ id: noticeId.current, text })
+    setNotice({ id: noticeId.current, text, tone })
   }, [])
 
   const applySnap = useCallback((next: RemoteSnapshot | null) => {
@@ -232,7 +232,7 @@ export function RemoteSection({
       if (applySnap(await revokeRemotePairingLink())) {
         setConfirmRevoke(false)
         setCopied(false)
-        showNotice(t('linkRevoked'))
+        showNotice(t('linkRevoked'), 'success')
       } else showNotice(t('error'))
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : String(caught)
@@ -330,7 +330,9 @@ export function RemoteSection({
       <span ref={devicesOwnerRef} hidden data-dsh-modal-owner="" />
       {open && (notice || visibleStatusNotice) ? (
         <Toast key={notice ? `notice-${String(notice.id)}` : `status-${visibleStatusNotice}`}
-          text={notice?.text ?? visibleStatusNotice ?? ''} holdMs={5000} dismissLabel={t('dismiss')}
+          text={notice?.text ?? visibleStatusNotice ?? ''}
+          tone={notice ? (notice.tone ?? 'error') : 'error'}
+          holdMs={5000} dismissLabel={t('dismiss')}
           onDone={() => { setNotice(null); setStatusNotice(null) }} />
       ) : null}
       {!menuMode && <button
@@ -358,7 +360,19 @@ export function RemoteSection({
             tabIndex={-1}
             data-dsh-remote-panel=""
           >
-            <h2 className={css.heading} data-dsh-modal-header="">{t('heading')}</h2>
+            <div className={css.panelHeader} data-dsh-modal-header="">
+              <span className={css.headerSpacer} aria-hidden="true" />
+              <h2 className={css.heading}>{t('heading')}</h2>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className={css.closeButton}
+                icon={<IconCloseOutline16 />}
+                aria-label={t('close')}
+                onClick={closePopup}
+              />
+            </div>
             {!snap ? (
               <Button size="sm" className={css.retry} disabled={busy} loading={pending?.kind === 'load'} onClick={() => { void load() }}>{t('retry')}</Button>
             ) : (
@@ -366,7 +380,8 @@ export function RemoteSection({
                 <div className={css.modes} role="radiogroup" aria-label={t('enable')}>
                   <Button
                     size="sm"
-                    variant={enabled ? 'primary' : 'ghost'}
+                    variant="ghost"
+                    shape="pill"
                     className={css.modeButton}
                     role="radio"
                     aria-checked={enabled}
@@ -380,7 +395,8 @@ export function RemoteSection({
                   </Button>
                   <Button
                     size="sm"
-                    variant={enabled ? 'ghost' : 'primary'}
+                    variant="ghost"
+                    shape="pill"
                     className={css.modeButton}
                     role="radio"
                     aria-checked={!enabled}
@@ -472,7 +488,19 @@ export function RemoteSection({
             <div className={css.deviceLayer} role="presentation">
               <div className={css.mask} aria-hidden="true" onClick={closeDevices} />
               <div ref={devicesRef} className={css.devicePanel} role="dialog" aria-modal="true" aria-label={t('devicesManage')} tabIndex={-1}>
-                <h2 className={css.heading} data-dsh-modal-header="">{t('devicesManage')}</h2>
+                <div className={css.panelHeader} data-dsh-modal-header="">
+                  <span className={css.headerSpacer} aria-hidden="true" />
+                  <h2 className={css.heading}>{t('devicesManage')}</h2>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className={css.closeButton}
+                    icon={<IconCloseOutline16 />}
+                    aria-label={t('close')}
+                    onClick={closeDevices}
+                  />
+                </div>
                 {devices.length === 0 ? (
                   <p className={css.hint}>{t('devicesEmpty')}</p>
                 ) : (
@@ -488,7 +516,8 @@ export function RemoteSection({
                                 void rename(device.id, renameDraft)
                               }}
                             >
-                              <input
+                              <Input
+                                variant="form"
                                 className={css.renameInput}
                                 value={renameDraft}
                                 maxLength={120}
@@ -500,7 +529,7 @@ export function RemoteSection({
                               <div className={css.renameButtons}>
                                 <Button
                                   size="sm"
-                                  variant="ghost"
+                                  variant="primary"
                                   className={css.renameButton}
                                   type="submit"
                                   disabled={busy || !renameDraft.trim()}
@@ -541,9 +570,10 @@ export function RemoteSection({
                         </div>
                         <div className={css.deviceActions}>
                           {renamingId !== device.id ? (
-                            <button
+                            <Button
                               type="button"
-                              className={css.unbind}
+                              size="sm"
+                              variant="ghost"
                               disabled={busy}
                               onClick={() => {
                                 setRenameDraft(device.name)
@@ -551,12 +581,12 @@ export function RemoteSection({
                               }}
                             >
                               {t('rename')}
-                            </button>
+                            </Button>
                           ) : null}
                           <Button
                             type="button"
                             size="sm"
-                            className={css.unbind}
+                            variant="outline"
                             disabled={busy}
                             loading={pending?.kind === 'unbind' && pending.id === device.id}
                             onClick={() => { void unbind(device.id) }}

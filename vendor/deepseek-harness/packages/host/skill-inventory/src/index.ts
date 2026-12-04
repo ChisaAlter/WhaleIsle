@@ -71,7 +71,13 @@ export class SkillInventoryGateway extends TypertRemoteService {
     const skills = await view.registry.list(view.options)
     const entries: SkillInventoryEntry[] = []
     for (const summary of skills) {
-      const detail = await view.registry.get(summary.name, view.options)
+      let detail: SkillDefinition | undefined
+      try {
+        detail = await view.registry.get(summary.name, view.options)
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        this.ctx.logger('skill-inventory').warn(`failed to read skill "${summary.name}": ${message}`)
+      }
       entries.push(toEntry(summary, detail, view.options.cwd))
     }
     return { skills: entries, ...view.options.cwd === undefined ? {} : { cwd: view.options.cwd } }

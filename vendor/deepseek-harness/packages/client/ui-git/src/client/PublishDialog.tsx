@@ -49,10 +49,10 @@ export function PublishDialog({
       className={css.dialog}
       footer={(
         <>
-          <Button variant="outline" size="sm" onClick={onClose}>
+          <Button variant="outline" shape="pill" size="sm" onClick={onClose}>
             {t('publish.cancel')}
           </Button>
-          <Button variant="primary" size="sm" disabled={!canSubmit} onClick={onSubmit}>
+          <Button variant="primary" shape="pill" size="sm" disabled={!canSubmit} onClick={onSubmit}>
             {t('publish.submit')}
           </Button>
         </>

@@ -2785,6 +2785,7 @@ __export(index_exports, {
   bootstrapCloudMultiplexer: () => bootstrapCloudMultiplexer,
   createCloudAccountSection: () => createCloudAccountSection,
   createCloudLauncher: () => createCloudLauncher,
+  createCloudModelRoutingFooter: () => createCloudModelRoutingFooter,
   createCloudNotices: () => createCloudNotices,
   createCloudStore: () => createCloudStore,
   createDeepSeekAccountStore: () => createDeepSeekAccountStore,
@@ -2798,7 +2799,7 @@ __export(index_exports, {
   zh: () => zh
 });
 module.exports = __toCommonJS(index_exports);
-var React6 = __toESM(require("react"), 1);
+var React7 = __toESM(require("react"), 1);
 
 // client-src/locales.js
 var NS = "dsh-cloud";
@@ -2843,11 +2844,12 @@ var zh = Object.freeze({
   "account.serverOrigin": "\u670D\u52A1\u5668\u5730\u5740",
   "account.serverOriginPlaceholder": "\u4F8B\u5982 https://your-server.com \u6216 http://IP:8790",
   "account.saveServer": "\u8FDE\u63A5\u6D4B\u8BD5",
+  "account.connectServer": "\u8FDE\u63A5",
   "account.serverReachable": "\u670D\u52A1\u5668\u5DF2\u8FDE\u901A\uFF1A{name}",
   "account.authTabLabel": "\u8BA4\u8BC1\u65B9\u5F0F",
   "account.oauthSignIn": "\u6D4F\u89C8\u5668\u6388\u6743\u767B\u5F55",
   "account.oauthWaiting": "\u6B63\u5728\u7B49\u5F85\u6D4F\u89C8\u5668\u5B8C\u6210\u6388\u6743\u2026",
-  "account.oauthCancel": "\u53D6\u6D88\u6388\u6743",
+  "account.oauthCancel": "\u53D6\u6D88",
   "account.externalTitle": "\u7B2C\u4E09\u65B9\u767B\u5F55",
   "account.externalSignIn": "\u4F7F\u7528 {provider} \u767B\u5F55",
   "account.passwordTabSignIn": "\u767B\u5F55",
@@ -2956,6 +2958,11 @@ var zh = Object.freeze({
   "deepseek.loading": "\u6B63\u5728\u83B7\u53D6\u8D26\u6237\u4FE1\u606F\u2026",
   "deepseek.unavailable": "\u524D\u5F80\u5F00\u653E\u5E73\u53F0\u67E5\u770B",
   "modelSync.title": "Wisle \u4E91\u8FDE\u63A5\u540C\u6B65\u4E0E\u8DEF\u7531",
+  "modelSync.shortTitle": "\u4E91\u7AEF\u540C\u6B65",
+  "modelSync.syncedStatus": "\u5DF2\u540C\u6B65",
+  "modelSync.syncingStatus": "\u540C\u6B65\u4E2D\u2026",
+  "modelSync.routingGroupTitle": "Wisle \u4E91\u6A21\u578B\u8DEF\u7531",
+  "modelSync.routingDesc": "\u5F53\u4E2A\u4EBA\u8FDE\u63A5\u3001Space \u5171\u4EAB\u4E0E\u670D\u52A1\u7AEF\u9ED8\u8BA4\u5747\u53EF\u7528\u65F6\uFF0C\u6309\u6B64\u987A\u5E8F\u56DE\u9000\u6A21\u578B\u8BF7\u6C42\u3002",
   "modelSync.toggleLabel": "\u540C\u6B65\u5230\u4E91\u7AEF",
   "modelSync.toggleDesc": "\u9ED8\u8BA4\u5173\u95ED\uFF1B\u5173\u95ED\u540E\u4EC5\u6E05\u9664\u4E91\u7AEF\u5BC6\u6587\u526F\u672C\uFF0C\u4E0D\u4F1A\u540A\u9500\u6216\u5220\u9664\u672C\u673A\u53CA\u4E0A\u6E38\u6A21\u578B\u4EE4\u724C\u3002",
   "modelSync.offNotice": "\u4EC5\u6E05\u9664\u4E91\u7AEF\u5BC6\u6587\uFF0C\u4E0D\u540A\u9500\u672C\u673A/\u4E0A\u6E38\u4EE4\u724C\u3002",
@@ -2981,6 +2988,17 @@ var zh = Object.freeze({
   "target.local": "\u672C\u673A",
   "target.cloudSandbox": "\u4E91\u7AEF\u6C99\u7BB1",
   "target.cloudLocalWorktree": "\u4E91\u7AEF\xB7\u6302\u672C\u673A Worktree",
+  "machine.heading": "\u673A\u5668",
+  "machine.cloud": "\u4E91\u7AEF",
+  "machine.signedOut": "\u672A\u767B\u5F55",
+  "machine.thisPc": "\u6B64 PC",
+  "machine.openFolder": "\u6253\u5F00\u6587\u4EF6\u5939\u2026",
+  "machine.otherDevices": "\u5176\u4ED6\u8BBE\u5907",
+  "machine.noOtherDevices": "\u6682\u65E0\u5176\u4ED6\u53EF\u7528\u8BBE\u5907",
+  "machine.manageRemote": "\u7BA1\u7406\u8FDC\u7A0B\u5DE5\u4F5C\u533A\u2026",
+  "machine.remoteOffline": "\u79BB\u7EBF",
+  "machine.sshLabel": "SSH",
+  "account.spaceActive": "\u5F53\u524D",
   "handoff.toLocal": "\u5728\u672C\u5730\u7F16\u8BD1\u8FD0\u884C / \u540C\u6B65\u5230\u672C\u5730 Worktree",
   "handoff.toCloud": "\u63A5\u529B\u5230\u4E91\u7AEF\u6C99\u7BB1",
   "handoff.modalLocalTitle": "\u540C\u6B65\u5E76\u63A5\u529B\u5230\u672C\u5730 Worktree",
@@ -3055,6 +3073,7 @@ var en = Object.freeze({
   "account.serverOrigin": "Server URL",
   "account.serverOriginPlaceholder": "e.g. https://your-server.com or http://IP:8790",
   "account.saveServer": "Test Connection",
+  "account.connectServer": "Connect",
   "account.serverReachable": "Server reachable: {name}",
   "account.authTabLabel": "Sign-in method",
   "account.oauthSignIn": "Continue in Browser",
@@ -3168,6 +3187,11 @@ var en = Object.freeze({
   "deepseek.loading": "Loading account details\u2026",
   "deepseek.unavailable": "Open DeepSeek Platform",
   "modelSync.title": "Wisle Cloud Sync & Routing",
+  "modelSync.shortTitle": "Cloud Sync",
+  "modelSync.syncedStatus": "Synced",
+  "modelSync.syncingStatus": "Syncing\u2026",
+  "modelSync.routingGroupTitle": "Wisle Cloud Model Routing",
+  "modelSync.routingDesc": "Fallback order used when personal, Space-shared, and server-default model credentials are available.",
   "modelSync.toggleLabel": "Sync to Cloud",
   "modelSync.toggleDesc": "Off by default. Turning off clears only cloud ciphertext and never revokes local or upstream tokens.",
   "modelSync.offNotice": "Clears only cloud ciphertext; local/upstream tokens are not revoked.",
@@ -3193,6 +3217,17 @@ var en = Object.freeze({
   "target.local": "Local",
   "target.cloudSandbox": "Cloud Sandbox",
   "target.cloudLocalWorktree": "Cloud \xB7 Local Worktree",
+  "machine.heading": "Machines",
+  "machine.cloud": "Cloud",
+  "machine.signedOut": "Not signed in",
+  "machine.thisPc": "This PC",
+  "machine.openFolder": "Open folder\u2026",
+  "machine.otherDevices": "Other devices",
+  "machine.noOtherDevices": "No other devices available",
+  "machine.manageRemote": "Manage remote workspaces\u2026",
+  "machine.remoteOffline": "Offline",
+  "machine.sshLabel": "SSH",
+  "account.spaceActive": "Active",
   "handoff.toLocal": "Run / Sync to Local Worktree",
   "handoff.toCloud": "Handoff to Cloud Sandbox",
   "handoff.modalLocalTitle": "Sync & Handoff to Local Worktree",
@@ -3280,7 +3315,7 @@ var CSS = `
 .dshc-card {
   display: flex; flex-direction: column; gap: 16px; padding: 16px 20px;
   border: 0.5px solid var(--dsw-alias-settings-card-stroke);
-  border-radius: var(--dsw-radius-xl);
+  border-radius: var(--dsw-radius-md);
   background: var(--dsw-alias-settings-card-fill);
 }
 .dshc-cardWarn { border-color: var(--dsw-alias-state-warn-primary); }
@@ -3307,6 +3342,9 @@ var CSS = `
 .dshc-rowBetween { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; min-height: 32px; }
 .dshc-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .dshc-grow { flex: 1; min-width: 0; }
+.dshc-fullInput { width: 100%; box-sizing: border-box; }
+.dshc-serverOriginRow { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; flex-wrap: nowrap; }
+.dshc-serverOriginRow > .dshc-grow { flex: 1 1 0%; width: auto; min-width: 0; }
 .dshc-caption { color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 18px; }
 .dshc-secondary { color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 20px; }
 .dshc-error { color: var(--dsw-alias-state-error-primary); font-size: 12px; line-height: 18px; }
@@ -3331,8 +3369,60 @@ var CSS = `
 .dshc-advancedBody { display: flex; flex-direction: column; gap: 14px; padding-top: 12px; }
 
 .dshc-extras {
-  margin-top: 8px; padding-top: 8px; border-top: 0.5px dashed var(--dsw-alias-border-l2);
-  display: flex; flex-direction: column; gap: 8px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.dshc-extrasRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 28px;
+}
+.dshc-extrasLead {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+}
+.dshc-extrasControls {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.dshc-extrasTip {
+  display: inline-flex;
+  align-items: center;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: help;
+}
+.dshc-routingCard {
+  margin-top: 4px;
+}
+.dshc-grantForm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.dshc-grantRow1 {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 96px;
+  gap: 8px;
+  align-items: center;
+}
+.dshc-grantRow2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
 }
 .dshc-badge {
   display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 14px;
@@ -3346,12 +3436,112 @@ var CSS = `
 .dshc-badgeHybrid {
   border-color: var(--dsw-alias-state-success-primary); color: var(--dsw-alias-state-success-primary);
 }
-.dshc-heroTarget { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+.dshc-heroTarget { display: inline-flex; align-items: center; min-width: 0; }
+.dshc-machineTrigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  max-width: 240px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--dsw-radius-sm, 6px);
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+.dshc-machineTrigger:hover,
+.dshc-machineTrigger[aria-expanded='true'] {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+.dshc-machineName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dshc-machineDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex: none;
+  background: var(--dsw-alias-label-tertiary);
+}
+.dshc-machineDotOnline { background: var(--dsw-alias-state-success-primary); }
+.dshc-machineDotCloud { background: var(--dsw-alias-state-business-primary); }
+.dshc-machineChevron { color: var(--dsw-alias-label-caption); flex: none; }
+.dshc-machineMenu[role='menu'] {
+  min-width: min(284px, calc(100vw - 24px));
+  max-width: min(400px, calc(100vw - 24px));
+}
+.dshc-menuRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+}
+.dshc-menuRowMain {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+.dshc-menuRowTitle {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dshc-menuMeta {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.dshc-menuInlineAction {
+  flex: none;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  padding: 1px 6px;
+  border-radius: var(--dsw-radius-xs, 4px);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.dshc-menuInlineAction:hover {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+.dshc-menuSubItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-width: 180px;
+}
+.dshc-menuSubText {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
 .dshc-headerActions { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .dshc-statGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .dshc-statBox {
   display: flex; flex-direction: column; gap: 4px; padding: 10px 12px;
-  border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-surface-secondary);
+  border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-module-platform);
 }
 .dshc-bundleFeedbackOk { font-size: 12px; color: var(--dsw-alias-state-success-primary); }
 .dshc-bundleFeedbackErr { font-size: 12px; color: var(--dsw-alias-state-error-primary); }
@@ -3363,7 +3553,26 @@ var CSS = `
 }
 .dshc-serverLink:hover { color: var(--dsw-alias-label-secondary); background: var(--dsw-alias-interactive-bg-hover); }
 .dshc-modalDesc { margin: 0 0 12px; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary); }
-.dshc-serverModalBody { padding: 4px; box-sizing: border-box; }
+.dshc-btnPrimary[aria-busy='true']:disabled {
+  opacity: 1;
+  background: var(--dsw-alias-button-primary-hover);
+  color: var(--dsw-alias-label-primary-foreground);
+}
+.dshc-btnPrimary[aria-busy='true']:disabled svg[data-state='ongoing'] {
+  color: currentColor;
+}
+.dshc-btnPrimary:disabled:not([aria-busy='true']) {
+  opacity: 1;
+  background: color-mix(in srgb, var(--dsw-alias-button-primary-fill) 18%, var(--dsw-alias-bg-base));
+  color: color-mix(in srgb, var(--dsw-alias-label-primary) 72%, var(--dsw-alias-bg-base));
+  box-shadow: inset 0 0 0 var(--dsh-hairline-width, 0.5px) var(--dsw-alias-border-l3);
+}
+.dshc-serverModal[role='dialog'] { width: min(440px, 100%); max-height: 100%; }
+.dshc-serverModalContent { overflow-y: auto; min-height: 0; }
+.dshc-serverModal [data-dsh-modal-footer],
+.dshc-modalFooter { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.dshc-modalFieldRow { padding: 6px 0; }
+.dshc-serverModalBody { padding: 0; box-sizing: border-box; }
 .dshc-subBox {
   display: flex; flex-direction: column; gap: 10px; padding: 12px;
   border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md);
@@ -3381,7 +3590,7 @@ var CSS = `
 .dshc-infoBanner {
   padding: 8px 10px; border-radius: var(--dsw-radius-md);
   border: 0.5px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-surface-secondary);
+  background: var(--dsw-alias-bg-module-platform);
   color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px;
 }
 `;
@@ -3695,6 +3904,7 @@ function createEmptyCloudState() {
     billingSummary: null,
     lastBundleMigration: null,
     executionTarget: "local",
+    targetDeviceId: "",
     sessionTargets: {},
     busy: false,
     error: "",
@@ -3844,6 +4054,7 @@ function resetContextSwitchCaches(next) {
 function resetSignedOutFields(next) {
   resetContextSwitchCaches(next);
   next.executionTarget = "local";
+  next.targetDeviceId = "";
 }
 function mergeCloudState(prev, raw) {
   if (!raw || typeof raw !== "object") return prev;
@@ -4236,8 +4447,17 @@ function createCloudStore(options = {}) {
     }
     listeners.clear();
   };
-  const setExecutionTarget = (target) => {
-    setState((prev) => ({ ...prev, executionTarget: normalizeExecutionTarget(target) }));
+  const setExecutionTarget = (target, opts) => {
+    const normalized = normalizeExecutionTarget(target);
+    setState((prev) => {
+      const hasDevice = opts && Object.prototype.hasOwnProperty.call(opts, "targetDeviceId");
+      const nextDeviceId = hasDevice ? String(opts.targetDeviceId || "").trim() : normalized === "cloud-local-target" ? prev.targetDeviceId || "" : "";
+      return {
+        ...prev,
+        executionTarget: normalized,
+        targetDeviceId: normalized === "cloud-local-target" ? nextDeviceId : ""
+      };
+    });
   };
   const recordSessionTarget = (sessionId, mode) => {
     if (!sessionId) return;
@@ -5292,6 +5512,9 @@ function pickSpaceId(state) {
   return first?.spaceId || first?.id || "";
 }
 function pickLocalDeviceId(state) {
+  if (typeof state.targetDeviceId === "string" && state.targetDeviceId.trim()) {
+    return state.targetDeviceId.trim();
+  }
   if (state.deviceState?.deviceId) return state.deviceState.deviceId;
   const localDev = Array.isArray(state.devices) ? state.devices.find((d) => Boolean(d?.isCurrent || d?.current)) : null;
   return localDev?.deviceId || localDev?.id || "local-desktop";
@@ -5694,8 +5917,8 @@ function LauncherAvatar({ identity, imgFailed, onImgError, onDeepSeekAvatarError
     );
   }
   const FishLogo3 = Primitives.FishLogo;
-  const isComponentType3 = (comp) => typeof comp === "function" || typeof comp === "object" && comp !== null && "$$typeof" in comp;
-  if (isDeepSeek && isComponentType3(FishLogo3) && (!identity.avatarText || identity.avatarText === "\u6DF1")) {
+  const isComponentType6 = (comp) => typeof comp === "function" || typeof comp === "object" && comp !== null && "$$typeof" in comp;
+  if (isDeepSeek && isComponentType6(FishLogo3) && (!identity.avatarText || identity.avatarText === "\u6DF1")) {
     return h("span", { className, "aria-hidden": "true" }, h(FishLogo3, { size: 14 }));
   }
   return h("span", { className, "aria-hidden": "true" }, identity.avatarText);
@@ -5834,8 +6057,8 @@ function createCloudNotices({ useCloudState }) {
 }
 
 // client-src/CloudAccountSection.js
-var React3 = __toESM(require("react"), 1);
-var Primitives3 = __toESM(require("@deepseek-ai/dsh-client-ui-primitives"), 1);
+var React4 = __toESM(require("react"), 1);
+var Primitives4 = __toESM(require("@deepseek-ai/dsh-client-ui-primitives"), 1);
 var import_dsh_client_ui_primitives3 = require("@deepseek-ai/dsh-client-ui-primitives");
 
 // client-src/CloudAccountSignedOut.js
@@ -5867,6 +6090,19 @@ function SafeSegmentedControl({ id, label, value, options, onChange }) {
     ))
   );
 }
+function SafeFieldRow({ label, hint, children }) {
+  const SettingsFieldRow2 = Primitives2.SettingsFieldRow;
+  if (isComponentType(SettingsFieldRow2)) {
+    return h2(SettingsFieldRow2, { label, className: "dshc-modalFieldRow", ...hint ? { hint } : {} }, children);
+  }
+  return h2(
+    "div",
+    { className: "dshc-field" },
+    h2("span", { className: "dshc-fieldLabel" }, label),
+    children,
+    hint || null
+  );
+}
 function ExternalAuthSection({ providers, busy, onSelect, t }) {
   if (!Array.isArray(providers) || providers.length === 0) return null;
   return h2(
@@ -5893,7 +6129,7 @@ function ExternalAuthSection({ providers, busy, onSelect, t }) {
     )
   );
 }
-function CloudAccountSignedOut({ state, cloudStore, onDone, t }) {
+function CloudServerDialog({ open, onClose, state, cloudStore, t }) {
   const officialAvailable = Boolean(state.officialAvailable);
   const initialMode = state.serverMode === "official" && officialAvailable ? "official" : "self-hosted";
   const [serverMode, setServerMode] = React2.useState(initialMode);
@@ -5965,7 +6201,7 @@ function CloudAccountSignedOut({ state, cloudStore, onDone, t }) {
     cloudStore.clearFeedback?.();
     if (nextMode === "official") {
       void cloudStore.setServer({ mode: "official" });
-      onDone?.();
+      onClose?.();
       return;
     }
     const trimmed = serverOrigin.trim();
@@ -5994,7 +6230,7 @@ function CloudAccountSignedOut({ state, cloudStore, onDone, t }) {
     }
   };
   const handleOAuth = () => {
-    onDone?.();
+    onClose?.();
     void cloudStore.signInOAuth({
       ...serverMode === "self-hosted" && serverOrigin.trim() ? { serverOrigin: serverOrigin.trim() } : {}
     });
@@ -6005,7 +6241,7 @@ function CloudAccountSignedOut({ state, cloudStore, onDone, t }) {
       provider,
       ...trimmed ? { serverOrigin: trimmed } : {}
     };
-    onDone?.();
+    onClose?.();
     if (typeof cloudStore?.signInExternalOAuth === "function") {
       void cloudStore.signInExternalOAuth(payload);
       return;
@@ -6014,7 +6250,7 @@ function CloudAccountSignedOut({ state, cloudStore, onDone, t }) {
   };
   const handlePasswordSubmit = async (event) => {
     if (event && typeof event.preventDefault === "function") event.preventDefault();
-    if (!email.trim() || !secretInput) return;
+    if (!email.trim() || !secretInput || !serverOrigin.trim()) return;
     setSubmittingPassword(true);
     try {
       const res = await cloudStore.signInPassword({
@@ -6024,25 +6260,27 @@ function CloudAccountSignedOut({ state, cloudStore, onDone, t }) {
         register,
         ...serverOrigin.trim() ? { serverOrigin: serverOrigin.trim() } : {}
       });
-      if (res?.ok !== false) onDone?.();
+      if (res?.ok !== false) onClose?.();
     } finally {
       setSubmittingPassword(false);
     }
   };
   const trimmedOrigin = serverOrigin.trim();
+  const savedOrigin = String(state.serverOrigin || "").trim();
+  const serverOriginDirty = serverMode === "self-hosted" && Boolean(trimmedOrigin) && (trimmedOrigin !== savedOrigin || state.serverMode !== "self-hosted");
   const stateProviders = Array.isArray(state.authProviders) ? state.authProviders : [];
-  const sameServerContext = serverMode === (state.serverMode || "self-hosted") || Boolean(trimmedOrigin) && trimmedOrigin === String(state.serverOrigin || "").trim();
+  const sameServerContext = serverMode === (state.serverMode || "self-hosted") || Boolean(trimmedOrigin) && trimmedOrigin === savedOrigin;
   const authProviders = sameServerContext && stateProviders.length > 0 ? stateProviders : localProviders;
   const oauthSupported = serverMode === "official" || Boolean(state.serverInfo?.oauth?.enabled);
   const showReachable = verifiedInfo && verifiedInfo.origin === trimmedOrigin;
-  return h2(
+  const showAuthActions = serverMode === "self-hosted" && !state.signedIn;
+  const body = h2(
     "div",
     { className: "dshc-form dshc-serverModalBody", "data-cloud-signed-out-form": "true" },
     h2("p", { className: "dshc-modalDesc" }, t("account.serverModalDesc")),
     officialAvailable ? h2(
-      "div",
-      { className: "dshc-field" },
-      h2("span", { className: "dshc-fieldLabel" }, t("account.serverMode")),
+      SafeFieldRow,
+      { label: t("account.serverMode") },
       h2(SafeSegmentedControl, {
         id: "wisle-server-mode",
         label: t("account.serverMode"),
@@ -6055,13 +6293,16 @@ function CloudAccountSignedOut({ state, cloudStore, onDone, t }) {
       })
     ) : null,
     serverMode === "self-hosted" ? h2(
-      "div",
-      { className: "dshc-field" },
-      h2("span", { className: "dshc-fieldLabel" }, t("account.serverOrigin")),
+      SafeFieldRow,
+      {
+        label: t("account.serverOrigin"),
+        hint: showReachable ? h2("div", { className: "dshc-ok", "data-cloud-server-status": "reachable" }, t("account.serverReachable", { name: verifiedInfo.name })) : null
+      },
       h2(
         "div",
-        { className: "dshc-row" },
+        { className: "dshc-serverOriginRow" },
         h2(import_dsh_client_ui_primitives2.Input, {
+          variant: "form",
           className: "dshc-grow",
           value: serverOrigin,
           onChange: (e) => {
@@ -6069,11 +6310,20 @@ function CloudAccountSignedOut({ state, cloudStore, onDone, t }) {
             setServerOrigin(nextVal);
             if (verifiedInfo && verifiedInfo.origin !== nextVal.trim()) setVerifiedInfo(null);
           },
+          onBlur: () => {
+            if (serverOriginDirty && !testingServer) void applyServer();
+          },
+          onKeyDown: (e) => {
+            if (e?.key === "Enter") {
+              e?.preventDefault?.();
+              if (serverOriginDirty && !testingServer) void applyServer();
+            }
+          },
           placeholder: t("account.serverOriginPlaceholder"),
           "aria-label": t("account.serverOrigin"),
           autoComplete: "url"
         }),
-        h2(
+        serverOriginDirty ? h2(
           import_dsh_client_ui_primitives2.Button,
           {
             type: "button",
@@ -6084,22 +6334,20 @@ function CloudAccountSignedOut({ state, cloudStore, onDone, t }) {
             disabled: testingServer || !trimmedOrigin,
             onClick: () => void applyServer()
           },
-          t("account.saveServer")
-        )
-      ),
-      showReachable ? h2("div", { className: "dshc-ok", "data-cloud-server-status": "reachable" }, t("account.serverReachable", { name: verifiedInfo.name })) : null
+          t("account.connectServer")
+        ) : null
+      )
     ) : state.serverOrigin ? h2("div", { className: "dshc-caption dshc-mono" }, state.serverOrigin) : null,
-    serverMode === "self-hosted" && !state.signedIn ? h2(
+    showAuthActions ? h2(
       "div",
       { className: "dshc-col" },
       h2("div", { className: "dshc-divider" }),
       h2(
         "form",
-        { className: "dshc-form", onSubmit: handlePasswordSubmit },
+        { id: "dshc-server-auth-form", className: "dshc-form", onSubmit: handlePasswordSubmit },
         h2(
-          "div",
-          { className: "dshc-field" },
-          h2("span", { className: "dshc-fieldLabel" }, t("account.serverFallbackTitle")),
+          SafeFieldRow,
+          { label: t("account.serverFallbackTitle") },
           h2(SafeSegmentedControl, {
             id: "wisle-auth-mode",
             label: t("account.authTabLabel"),
@@ -6115,10 +6363,11 @@ function CloudAccountSignedOut({ state, cloudStore, onDone, t }) {
           })
         ),
         h2(
-          "label",
-          { className: "dshc-field" },
-          h2("span", { className: "dshc-fieldLabel" }, t("account.email")),
+          SafeFieldRow,
+          { label: t("account.email") },
           h2(import_dsh_client_ui_primitives2.Input, {
+            variant: "form",
+            className: "dshc-fullInput",
             type: "email",
             value: email,
             onChange: (e) => setEmail(e?.target ? e.target.value : String(e || "")),
@@ -6128,10 +6377,11 @@ function CloudAccountSignedOut({ state, cloudStore, onDone, t }) {
           })
         ),
         h2(
-          "label",
-          { className: "dshc-field" },
-          h2("span", { className: "dshc-fieldLabel" }, t("account.password")),
+          SafeFieldRow,
+          { label: t("account.password") },
           h2(import_dsh_client_ui_primitives2.Input, {
+            variant: "form",
+            className: "dshc-fullInput",
             type: "password",
             value: secretInput,
             onChange: (e) => setSecretInput(e?.target ? e.target.value : String(e || "")),
@@ -6141,43 +6391,18 @@ function CloudAccountSignedOut({ state, cloudStore, onDone, t }) {
           })
         ),
         register ? h2(
-          "label",
-          { className: "dshc-field" },
-          h2("span", { className: "dshc-fieldLabel" }, t("account.displayName")),
+          SafeFieldRow,
+          { label: t("account.displayName") },
           h2(import_dsh_client_ui_primitives2.Input, {
+            variant: "form",
+            className: "dshc-fullInput",
             value: displayName,
             onChange: (e) => setDisplayName(e?.target ? e.target.value : String(e || "")),
             placeholder: t("account.displayNamePlaceholder"),
             "aria-label": t("account.displayName"),
             autoComplete: "nickname"
           })
-        ) : null,
-        h2(
-          "div",
-          { className: "dshc-row" },
-          h2(
-            import_dsh_client_ui_primitives2.Button,
-            {
-              type: "submit",
-              variant: "primary",
-              size: "md",
-              loading: submittingPassword,
-              disabled: submittingPassword || !email.trim() || !secretInput || !trimmedOrigin
-            },
-            register ? t("account.submitRegister") : t("account.submitSignIn")
-          ),
-          oauthSupported ? h2(
-            import_dsh_client_ui_primitives2.Button,
-            {
-              type: "button",
-              variant: "outline",
-              size: "md",
-              disabled: Boolean(state.busy || state.signInPending || !trimmedOrigin),
-              onClick: handleOAuth
-            },
-            t("account.oauthSignIn")
-          ) : null
-        )
+        ) : null
       ),
       h2(ExternalAuthSection, {
         providers: authProviders,
@@ -6187,11 +6412,43 @@ function CloudAccountSignedOut({ state, cloudStore, onDone, t }) {
       })
     ) : null
   );
-}
-function CloudServerModal({ open, onClose, state, cloudStore, t }) {
-  if (!open) return null;
+  const footer = h2(
+    React2.Fragment,
+    null,
+    h2(
+      import_dsh_client_ui_primitives2.Button,
+      { type: "button", variant: "ghost", size: "sm", onClick: onClose },
+      t("common.close")
+    ),
+    showAuthActions && oauthSupported ? h2(
+      import_dsh_client_ui_primitives2.Button,
+      {
+        type: "button",
+        variant: "outline",
+        size: "sm",
+        disabled: Boolean(state.busy || state.signInPending || !trimmedOrigin),
+        onClick: handleOAuth
+      },
+      t("account.oauthSignIn")
+    ) : null,
+    showAuthActions ? h2(
+      import_dsh_client_ui_primitives2.Button,
+      {
+        type: "submit",
+        form: "dshc-server-auth-form",
+        variant: "primary",
+        size: "sm",
+        className: "dshc-btnPrimary",
+        loading: submittingPassword,
+        disabled: submittingPassword || !email.trim() || !secretInput || !trimmedOrigin,
+        onClick: (e) => {
+          if (!e?.currentTarget?.form) void handlePasswordSubmit(e);
+        }
+      },
+      register ? t("account.submitRegister") : t("account.submitSignIn")
+    ) : null
+  );
   const Modal3 = Primitives2.Modal;
-  const body = h2(CloudAccountSignedOut, { state, cloudStore, onDone: onClose, t });
   if (isComponentType(Modal3)) {
     return h2(
       Modal3,
@@ -6200,11 +6457,9 @@ function CloudServerModal({ open, onClose, state, cloudStore, t }) {
         onClose,
         title: t("account.serverModalTitle"),
         closeLabel: t("common.close"),
-        footer: h2(
-          import_dsh_client_ui_primitives2.Button,
-          { type: "button", variant: "ghost", size: "sm", onClick: onClose },
-          t("common.close")
-        )
+        className: "dshc-serverModal",
+        contentClassName: "dshc-serverModalContent",
+        footer
       },
       body
     );
@@ -6218,19 +6473,42 @@ function CloudServerModal({ open, onClose, state, cloudStore, t }) {
       "data-cloud-server-modal": "true",
       className: "dshc-card"
     },
-    h2(
-      "div",
-      { className: "dshc-rowBetween" },
-      h2("strong", null, t("account.serverModalTitle")),
-      h2(import_dsh_client_ui_primitives2.Button, { type: "button", variant: "ghost", size: "sm", onClick: onClose }, t("common.close"))
-    ),
-    body
+    h2("strong", null, t("account.serverModalTitle")),
+    body,
+    h2("div", { className: "dshc-modalFooter", "data-dsh-modal-footer": "true" }, footer)
+  );
+}
+function CloudServerModal({ open, onClose, state, cloudStore, t }) {
+  if (!open) return null;
+  return h2(CloudServerDialog, { open, onClose, state, cloudStore, t });
+}
+
+// client-src/SafeToast.js
+var React3 = __toESM(require("react"), 1);
+var Primitives3 = __toESM(require("@deepseek-ai/dsh-client-ui-primitives"), 1);
+var h3 = React3.createElement;
+var isComponentType2 = (comp) => typeof comp === "function" || typeof comp === "object" && comp !== null && "$$typeof" in comp;
+function SafeToast({ text, tone, holdMs = 4500, onDone }) {
+  if (!text) return null;
+  const Toast2 = Primitives3.Toast;
+  if (isComponentType2(Toast2)) {
+    return h3(Toast2, { text, tone, holdMs, onDone });
+  }
+  return h3(
+    "div",
+    {
+      role: tone === "error" ? "alert" : "status",
+      className: tone === "error" ? "dshc-error" : "dshc-ok",
+      "data-toast-tone": tone,
+      "data-cloud-toast": tone
+    },
+    text
   );
 }
 
 // client-src/CloudAccountSection.js
-var h3 = React3.createElement;
-var isComponentType2 = (comp) => typeof comp === "function" || typeof comp === "object" && comp !== null && "$$typeof" in comp;
+var h4 = React4.createElement;
+var isComponentType3 = (comp) => typeof comp === "function" || typeof comp === "object" && comp !== null && "$$typeof" in comp;
 var FALLBACK_DEEPSEEK_STATE2 = Object.freeze({
   available: false,
   signedIn: false,
@@ -6260,29 +6538,13 @@ function formatDeviceState(t, stateName) {
   const key = DEVICE_STATE_KEYS.includes(stateName) ? stateName : "unpaired";
   return t(`account.deviceState.${key}`);
 }
-function SafeToast({ text, tone, holdMs = 4500, onDone }) {
-  if (!text) return null;
-  const Toast2 = Primitives3.Toast;
-  if (isComponentType2(Toast2)) {
-    return h3(Toast2, { text, tone, holdMs, onDone });
-  }
-  return h3(
-    "div",
-    {
-      role: tone === "error" ? "alert" : "status",
-      className: tone === "error" ? "dshc-error" : "dshc-ok",
-      "data-cloud-toast": tone
-    },
-    text
-  );
-}
 function SafeDisclosureRow({ icon, title, open, onToggle, children }) {
-  const DisclosureRow2 = Primitives3.DisclosureRow;
-  if (isComponentType2(DisclosureRow2)) {
-    return h3(
+  const DisclosureRow2 = Primitives4.DisclosureRow;
+  if (isComponentType3(DisclosureRow2)) {
+    return h4(
       "div",
       { "data-cloud-advanced-toggle": open ? "open" : "closed" },
-      h3(
+      h4(
         DisclosureRow2,
         {
           icon,
@@ -6296,10 +6558,10 @@ function SafeDisclosureRow({ icon, title, open, onToggle, children }) {
       )
     );
   }
-  return h3(
+  return h4(
     "div",
     { className: "dshc-col" },
-    h3(
+    h4(
       import_dsh_client_ui_primitives3.Button,
       {
         type: "button",
@@ -6315,16 +6577,16 @@ function SafeDisclosureRow({ icon, title, open, onToggle, children }) {
   );
 }
 function CardAvatar({ brand = false, avatarUrl = "", fallbackGlyph = "", fallbackIcon = null, onError }) {
-  const [failed, setFailed] = React3.useState(false);
-  React3.useEffect(() => {
+  const [failed, setFailed] = React4.useState(false);
+  React4.useEffect(() => {
     setFailed(false);
   }, [avatarUrl]);
   const className = brand ? "dshc-cardAvatar dshc-cardAvatarBrand" : "dshc-cardAvatar";
   if (avatarUrl && !failed) {
-    return h3(
+    return h4(
       "span",
       { className, "aria-hidden": "true" },
-      h3("img", {
+      h4("img", {
         className: "dshc-avatarImg",
         src: avatarUrl,
         alt: "",
@@ -6337,18 +6599,18 @@ function CardAvatar({ brand = false, avatarUrl = "", fallbackGlyph = "", fallbac
     );
   }
   if (fallbackIcon && !fallbackGlyph) {
-    return h3("span", { className, "aria-hidden": "true" }, fallbackIcon);
+    return h4("span", { className, "aria-hidden": "true" }, fallbackIcon);
   }
-  return h3("span", { className, "aria-hidden": "true" }, fallbackGlyph || fallbackIcon);
+  return h4("span", { className, "aria-hidden": "true" }, fallbackGlyph || fallbackIcon);
 }
 function SpacesPanel({ state, t }) {
   const spaces = Array.isArray(state.spaces) ? state.spaces : [];
   if (spaces.length === 0) return null;
-  return h3(
+  return h4(
     "div",
     { className: "dshc-col", "data-cloud-section": "spaces" },
-    h3("div", { className: "dshc-fieldLabel" }, t("account.spacesTitle")),
-    h3(
+    h4("div", { className: "dshc-fieldLabel" }, t("account.spacesTitle")),
+    h4(
       "div",
       { className: "dshc-list" },
       spaces.map((sp, index) => {
@@ -6356,15 +6618,15 @@ function SpacesPanel({ state, t }) {
         const title = typeof sp === "object" && sp?.name ? sp.name : id;
         const active = id === state.activeSpaceId;
         const machineSize = typeof sp === "object" && sp?.sandboxMachineSize === "m_2c4g" ? t("account.subMachineM2c4g") : t("account.subMachineS1c2g");
-        return h3(
+        return h4(
           "div",
           { key: id, className: "dshc-listItem" },
-          h3("span", null, title),
-          h3(
+          h4("span", null, title),
+          h4(
             "div",
             { className: "dshc-row" },
-            h3("span", { "data-cloud-space-machine": id }, h3(import_dsh_client_ui_primitives3.Tag, { tone: "outline" }, machineSize)),
-            active ? h3(import_dsh_client_ui_primitives3.Tag, { tone: "outline" }, "active") : null
+            h4("span", { "data-cloud-space-machine": id }, h4(import_dsh_client_ui_primitives3.Tag, { tone: "outline" }, machineSize)),
+            active ? h4(import_dsh_client_ui_primitives3.Tag, { tone: "outline" }, t("account.spaceActive")) : null
           )
         );
       })
@@ -6376,19 +6638,19 @@ function DevicesPanel({ state, cloudStore, t }) {
   const spaceId = state.activeSpaceId || "";
   const currentDevState = deviceStateNameOf(state);
   const deviceReason = state.deviceState?.reason || "";
-  return h3(
+  return h4(
     "div",
     { className: "dshc-col", "data-cloud-section": "devices" },
-    h3(
+    h4(
       "div",
       { className: "dshc-rowBetween" },
-      h3(
+      h4(
         "div",
         { className: "dshc-row" },
-        h3("span", { className: "dshc-fieldLabel" }, t("account.devicesTitle")),
-        h3(import_dsh_client_ui_primitives3.Tag, { tone: "outline" }, formatDeviceState(t, currentDevState))
+        h4("span", { className: "dshc-fieldLabel" }, t("account.devicesTitle")),
+        h4(import_dsh_client_ui_primitives3.Tag, { tone: "outline" }, formatDeviceState(t, currentDevState))
       ),
-      h3(
+      h4(
         import_dsh_client_ui_primitives3.Button,
         {
           type: "button",
@@ -6400,31 +6662,32 @@ function DevicesPanel({ state, cloudStore, t }) {
         t("account.devicesRefresh")
       )
     ),
-    deviceReason ? h3("div", { className: "dshc-caption" }, deviceReason) : null,
-    currentDevState === "foreign" ? h3(
+    deviceReason ? h4("div", { className: "dshc-caption" }, deviceReason) : null,
+    currentDevState === "foreign" ? h4(
       "div",
       { className: "dshc-listItem", "data-foreign-device-banner": "true" },
-      h3(
+      h4(
         "div",
         { className: "dshc-col dshc-grow" },
-        h3("strong", null, t("account.foreignTitle")),
-        h3("div", { className: "dshc-caption" }, t("account.foreignDesc"))
+        h4("strong", null, t("account.foreignTitle")),
+        h4("div", { className: "dshc-caption" }, t("account.foreignDesc"))
       ),
-      h3(
+      h4(
         "div",
         { className: "dshc-row" },
-        h3(
+        h4(
           import_dsh_client_ui_primitives3.Button,
           {
             type: "button",
             variant: "primary",
             size: "sm",
+            className: "dshc-btnPrimary",
             disabled: state.busy,
             onClick: () => void cloudStore.confirmForeignDevice({ spaceId, action: "replace" })
           },
           t("account.foreignReplace")
         ),
-        h3(
+        h4(
           import_dsh_client_ui_primitives3.Button,
           {
             type: "button",
@@ -6437,23 +6700,23 @@ function DevicesPanel({ state, cloudStore, t }) {
         )
       )
     ) : null,
-    devices.length === 0 ? h3("div", { className: "dshc-caption" }, t("account.devicesEmpty")) : h3(
+    devices.length === 0 ? h4("div", { className: "dshc-caption" }, t("account.devicesEmpty")) : h4(
       "div",
       { className: "dshc-list" },
       devices.map((dev, idx) => {
         const deviceId = dev?.deviceId || dev?.id || String(idx);
         const name2 = dev?.name || dev?.hostname || deviceId;
         const devState = dev?.state || "active";
-        return h3(
+        return h4(
           "div",
           { key: deviceId, className: "dshc-listItem" },
-          h3(
+          h4(
             "div",
             { className: "dshc-col" },
-            h3("span", null, name2),
-            h3("span", { className: "dshc-caption dshc-mono" }, `${deviceId} \xB7 ${formatDeviceState(t, devState)}`)
+            h4("span", null, name2),
+            h4("span", { className: "dshc-caption dshc-mono" }, `${deviceId} \xB7 ${formatDeviceState(t, devState)}`)
           ),
-          h3(
+          h4(
             import_dsh_client_ui_primitives3.Button,
             {
               type: "button",
@@ -6470,11 +6733,11 @@ function DevicesPanel({ state, cloudStore, t }) {
   );
 }
 function TrustAndGrantsPanel({ state, cloudStore, t }) {
-  const [scope, setScope] = React3.useState("read-only");
-  const [workspacePath, setWorkspacePath] = React3.useState("");
-  const [logicalRepoKey, setLogicalRepoKey] = React3.useState("");
-  const [label, setLabel] = React3.useState("");
-  const [ttlDays, setTtlDays] = React3.useState("30");
+  const [scope, setScope] = React4.useState("read-only");
+  const [workspacePath, setWorkspacePath] = React4.useState("");
+  const [logicalRepoKey, setLogicalRepoKey] = React4.useState("");
+  const [label, setLabel] = React4.useState("");
+  const [ttlDays, setTtlDays] = React4.useState("30");
   const grants = Array.isArray(state.standingGrants) ? state.standingGrants : [];
   const trust = state.trustMode || {};
   const effectiveTrustMode = trust.effectiveMode || trust.mode || "enforce";
@@ -6498,25 +6761,25 @@ function TrustAndGrantsPanel({ state, cloudStore, t }) {
     setLogicalRepoKey("");
     setLabel("");
   };
-  return h3(
+  return h4(
     "div",
     { className: "dshc-col", "data-cloud-section": "trust-grants" },
-    h3(
+    h4(
       "div",
       { className: "dshc-rowBetween" },
-      h3("span", { className: "dshc-fieldLabel" }, t("account.trustTitle")),
-      h3(
+      h4("span", { className: "dshc-fieldLabel" }, t("account.trustTitle")),
+      h4(
         import_dsh_client_ui_primitives3.Tag,
         { tone: "outline", "data-seal-status": trust.sealIntact === false ? "tampered" : "intact" },
         trust.tamperDetected || trust.sealIntact === false ? t("account.sealTampered") : t("account.sealIntact")
       )
     ),
-    h3("div", { className: "dshc-caption" }, t("account.trustDesc")),
-    downgradeLocked ? h3("div", { className: "dshc-error", "data-trust-locked": "true" }, trust.reason || t("account.lockedEnforce")) : null,
-    h3(
+    h4("div", { className: "dshc-caption" }, t("account.trustDesc")),
+    downgradeLocked ? h4("div", { className: "dshc-error", "data-trust-locked": "true" }, trust.reason || t("account.lockedEnforce")) : null,
+    h4(
       "div",
       { className: "dshc-row", role: "group", "aria-label": t("account.trustTitle") },
-      TRUST_MODES.map((mode) => h3(
+      TRUST_MODES.map((mode) => h4(
         import_dsh_client_ui_primitives3.Button,
         {
           key: mode,
@@ -6530,24 +6793,24 @@ function TrustAndGrantsPanel({ state, cloudStore, t }) {
         t(`account.trust.${mode}`)
       ))
     ),
-    h3("div", { className: "dshc-fieldLabel", style: { marginTop: 4 } }, t("account.grantsTitle")),
-    grants.length === 0 ? h3("div", { className: "dshc-caption" }, t("account.grantsEmpty")) : h3(
+    h4("div", { className: "dshc-fieldLabel", style: { marginTop: 4 } }, t("account.grantsTitle")),
+    grants.length === 0 ? h4("div", { className: "dshc-caption" }, t("account.grantsEmpty")) : h4(
       "div",
       { className: "dshc-list" },
       grants.map((grant, idx) => {
         const grantId = grant?.grantId || grant?.id || String(idx);
         const desc = grant?.label || grant?.pathPrefixes?.[0] || grant?.logicalRepoKey || grantId;
         const tier = grant?.allowedTier || grant?.scope || "read-only";
-        return h3(
+        return h4(
           "div",
           { key: grantId, className: "dshc-listItem" },
-          h3(
+          h4(
             "div",
             { className: "dshc-col" },
-            h3("span", null, desc),
-            h3("span", { className: "dshc-caption dshc-mono" }, `${tier} \xB7 ${grantId}`)
+            h4("span", null, desc),
+            h4("span", { className: "dshc-caption dshc-mono" }, `${tier} \xB7 ${grantId}`)
           ),
-          h3(
+          h4(
             import_dsh_client_ui_primitives3.Button,
             {
               type: "button",
@@ -6561,54 +6824,58 @@ function TrustAndGrantsPanel({ state, cloudStore, t }) {
         );
       })
     ),
-    h3(
+    h4(
       "div",
-      { className: "dshc-row" },
-      h3(import_dsh_client_ui_primitives3.SettingsSelect, {
-        variant: "inline",
-        portal: true,
-        value: scope,
-        options: [
-          { id: "read-only", label: t("account.grantScopeReadOnly") },
-          { id: "run", label: t("account.grantScopeRun") }
-        ],
-        onChange: (next) => setScope(next),
-        "aria-label": t("account.grantScope")
-      }),
-      h3(import_dsh_client_ui_primitives3.Input, {
-        className: "dshc-grow",
-        value: workspacePath,
-        onChange: (e) => setWorkspacePath(e?.target ? e.target.value : String(e || "")),
-        placeholder: t("account.grantPathPlaceholder")
-      }),
-      h3(import_dsh_client_ui_primitives3.Input, {
-        style: { width: 140 },
-        value: logicalRepoKey,
-        onChange: (e) => setLogicalRepoKey(e?.target ? e.target.value : String(e || "")),
-        placeholder: t("account.grantRepoPlaceholder")
-      }),
-      h3(import_dsh_client_ui_primitives3.Input, {
-        style: { width: 120 },
-        value: label,
-        onChange: (e) => setLabel(e?.target ? e.target.value : String(e || "")),
-        placeholder: t("account.grantLabelPlaceholder")
-      }),
-      h3(import_dsh_client_ui_primitives3.Input, {
-        style: { width: 84 },
-        value: ttlDays,
-        onChange: (e) => setTtlDays(e?.target ? e.target.value : String(e || "")),
-        placeholder: t("account.grantTtlPlaceholder")
-      }),
-      h3(
-        import_dsh_client_ui_primitives3.Button,
-        {
-          type: "button",
-          variant: "outline",
-          size: "sm",
-          disabled: state.busy || grantsLocked || !workspacePath.trim() && !logicalRepoKey.trim(),
-          onClick: handleGrant
-        },
-        t("account.grantAdd")
+      { className: "dshc-grantForm" },
+      h4(
+        "div",
+        { className: "dshc-grantRow1" },
+        h4(import_dsh_client_ui_primitives3.SettingsSelect, {
+          variant: "inline",
+          portal: true,
+          value: scope,
+          options: [
+            { id: "read-only", label: t("account.grantScopeReadOnly") },
+            { id: "run", label: t("account.grantScopeRun") }
+          ],
+          onChange: (next) => setScope(next),
+          "aria-label": t("account.grantScope")
+        }),
+        h4(import_dsh_client_ui_primitives3.Input, {
+          value: workspacePath,
+          onChange: (e) => setWorkspacePath(e?.target ? e.target.value : String(e || "")),
+          placeholder: t("account.grantPathPlaceholder")
+        }),
+        h4(import_dsh_client_ui_primitives3.Input, {
+          value: ttlDays,
+          onChange: (e) => setTtlDays(e?.target ? e.target.value : String(e || "")),
+          placeholder: t("account.grantTtlPlaceholder")
+        })
+      ),
+      h4(
+        "div",
+        { className: "dshc-grantRow2" },
+        h4(import_dsh_client_ui_primitives3.Input, {
+          value: logicalRepoKey,
+          onChange: (e) => setLogicalRepoKey(e?.target ? e.target.value : String(e || "")),
+          placeholder: t("account.grantRepoPlaceholder")
+        }),
+        h4(import_dsh_client_ui_primitives3.Input, {
+          value: label,
+          onChange: (e) => setLabel(e?.target ? e.target.value : String(e || "")),
+          placeholder: t("account.grantLabelPlaceholder")
+        }),
+        h4(
+          import_dsh_client_ui_primitives3.Button,
+          {
+            type: "button",
+            variant: "outline",
+            size: "sm",
+            disabled: state.busy || grantsLocked || !workspacePath.trim() && !logicalRepoKey.trim(),
+            onClick: handleGrant
+          },
+          t("account.grantAdd")
+        )
       )
     )
   );
@@ -6625,24 +6892,24 @@ function formatBillingMoney(cents, currency = "USD") {
 }
 function BillingLedgerList({ ledger, currency, t }) {
   if (!Array.isArray(ledger) || ledger.length === 0) {
-    return h3("div", { className: "dshc-caption", "data-cloud-billing": "ledger-empty" }, t("account.billingLedgerEmpty"));
+    return h4("div", { className: "dshc-caption", "data-cloud-billing": "ledger-empty" }, t("account.billingLedgerEmpty"));
   }
-  return h3(
+  return h4(
     "div",
     { className: "dshc-list", "data-cloud-billing": "ledger" },
     ledger.slice(0, 10).map((entry, idx) => {
       const id = String(entry?.id || idx);
       const desc = entry?.description || entry?.kind || id;
-      return h3(
+      return h4(
         "div",
         { key: id, className: "dshc-listItem", "data-cloud-ledger-item": id },
-        h3(
+        h4(
           "div",
           { className: "dshc-col" },
-          h3("span", null, desc),
-          h3("span", { className: "dshc-caption dshc-mono" }, entry?.kind || "usage")
+          h4("span", null, desc),
+          h4("span", { className: "dshc-caption dshc-mono" }, entry?.kind || "usage")
         ),
-        h3("span", { className: "dshc-mono" }, formatBillingMoney(entry?.amountCents, currency))
+        h4("span", { className: "dshc-mono" }, formatBillingMoney(entry?.amountCents, currency))
       );
     })
   );
@@ -6692,20 +6959,20 @@ function formatWalletStatusMeta(rawStatus, t) {
   return { label: String(rawStatus).trim(), tone: "outline" };
 }
 function BillingSummaryPanel({ state, cloudStore, t }) {
-  const [localBillingState, setLocalBillingState] = React3.useState(
+  const [localBillingState, setLocalBillingState] = React4.useState(
     /** @type {{ key: string, summary: Record<string, any> } | null} */
     null
   );
-  const [loading, setLoading] = React3.useState(false);
-  const [redeemCode, setRedeemCode] = React3.useState("");
-  const [redeeming, setRedeeming] = React3.useState(false);
-  const [redeemFeedbackState, setRedeemFeedbackState] = React3.useState(
-    /** @type {{ key: string, tone: 'ok' | 'error', text: string } | null} */
+  const [loading, setLoading] = React4.useState(false);
+  const [redeemCode, setRedeemCode] = React4.useState("");
+  const [redeeming, setRedeeming] = React4.useState(false);
+  const [redeemFeedbackState, setRedeemFeedbackState] = React4.useState(
+    /** @type {{ key: string, seq: number, tone: 'ok' | 'error', text: string } | null} */
     null
   );
-  const [updatingMachine, setUpdatingMachine] = React3.useState(false);
-  const [machineFeedbackState, setMachineFeedbackState] = React3.useState(
-    /** @type {{ key: string, tone: 'ok' | 'error', text: string } | null} */
+  const [updatingMachine, setUpdatingMachine] = React4.useState(false);
+  const [machineFeedbackState, setMachineFeedbackState] = React4.useState(
+    /** @type {{ key: string, seq: number, tone: 'ok' | 'error', text: string } | null} */
     null
   );
   const spacesList = Array.isArray(state.spaces) ? state.spaces : [];
@@ -6713,10 +6980,11 @@ function BillingSummaryPanel({ state, cloudStore, t }) {
   const activeSpaceId = String(state.activeSpaceId || activeSpace?.spaceId || activeSpace?.id || "");
   const currentUserId = String(state.user?.id || state.user?.userId || "").trim();
   const contextKey = `${Boolean(state.signedIn)}|${state.serverOrigin || ""}|${currentUserId}|${activeSpaceId}`;
-  const contextKeyRef = React3.useRef(contextKey);
-  const billingReqRef = React3.useRef(0);
-  const redeemReqRef = React3.useRef(0);
-  const machineReqRef = React3.useRef(0);
+  const contextKeyRef = React4.useRef(contextKey);
+  const billingReqRef = React4.useRef(0);
+  const redeemReqRef = React4.useRef(0);
+  const machineReqRef = React4.useRef(0);
+  const feedbackSeqRef = React4.useRef(0);
   contextKeyRef.current = contextKey;
   const localBilling = localBillingState && localBillingState.key === contextKey ? localBillingState.summary : null;
   const redeemFeedback = redeemFeedbackState && redeemFeedbackState.key === contextKey ? redeemFeedbackState : null;
@@ -6745,7 +7013,7 @@ function BillingSummaryPanel({ state, cloudStore, t }) {
       if (reqId === billingReqRef.current && contextKeyRef.current === capturedKey) setLoading(false);
     }
   };
-  React3.useEffect(() => {
+  React4.useEffect(() => {
     billingReqRef.current += 1;
     redeemReqRef.current += 1;
     machineReqRef.current += 1;
@@ -6756,7 +7024,7 @@ function BillingSummaryPanel({ state, cloudStore, t }) {
     setRedeeming(false);
     setUpdatingMachine(false);
   }, [contextKey]);
-  React3.useEffect(() => {
+  React4.useEffect(() => {
     if (!state.signedIn || state.billingSummary?.loaded) return;
     void loadBilling();
   }, [state.signedIn, contextKey]);
@@ -6791,13 +7059,14 @@ function BillingSummaryPanel({ state, cloudStore, t }) {
       const res = typeof cloudStore?.redeemSubscriptionCode === "function" ? await cloudStore.redeemSubscriptionCode(payload) : await globalThis?.window?.shell?.cloud?.redeemSubscriptionCode?.(payload);
       if (reqId !== redeemReqRef.current || contextKeyRef.current !== capturedKey || res?.stale) return;
       if (res && res.ok === false) {
-        setRedeemFeedbackState({ key: capturedKey, tone: "error", text: res.error || t("account.subRedeemError") });
+        setRedeemFeedbackState({ key: capturedKey, seq: ++feedbackSeqRef.current, tone: "error", text: res.error || t("account.subRedeemError") });
         return;
       }
       setRedeemCode("");
       const planLabel = res?.result?.subscription?.planName || res?.subscription?.planName || "";
       setRedeemFeedbackState({
         key: capturedKey,
+        seq: ++feedbackSeqRef.current,
         tone: "ok",
         text: planLabel ? t("account.subRedeemSuccessPlan", { plan: planLabel }) : t("account.subRedeemSuccess")
       });
@@ -6805,6 +7074,7 @@ function BillingSummaryPanel({ state, cloudStore, t }) {
       if (reqId === redeemReqRef.current && contextKeyRef.current === capturedKey) {
         setRedeemFeedbackState({
           key: capturedKey,
+          seq: ++feedbackSeqRef.current,
           tone: "error",
           text: err instanceof Error ? err.message : t("account.subRedeemError")
         });
@@ -6825,15 +7095,16 @@ function BillingSummaryPanel({ state, cloudStore, t }) {
       const res = typeof cloudStore?.setSpaceSandboxConfig === "function" ? await cloudStore.setSpaceSandboxConfig(payload) : await globalThis?.window?.shell?.cloud?.setSpaceSandboxConfig?.(payload);
       if (reqId !== machineReqRef.current || contextKeyRef.current !== capturedKey || res?.stale) return;
       if (res && res.ok === false) {
-        setMachineFeedbackState({ key: capturedKey, tone: "error", text: res.error || t("account.subMachineError") });
+        setMachineFeedbackState({ key: capturedKey, seq: ++feedbackSeqRef.current, tone: "error", text: res.error || t("account.subMachineError") });
         return;
       }
       const sizeLabel = machineSize === "m_2c4g" ? t("account.subMachineM2c4g") : t("account.subMachineS1c2g");
-      setMachineFeedbackState({ key: capturedKey, tone: "ok", text: t("account.subMachineSaved", { size: sizeLabel }) });
+      setMachineFeedbackState({ key: capturedKey, seq: ++feedbackSeqRef.current, tone: "ok", text: t("account.subMachineSaved", { size: sizeLabel }) });
     } catch (err) {
       if (reqId === machineReqRef.current && contextKeyRef.current === capturedKey) {
         setMachineFeedbackState({
           key: capturedKey,
+          seq: ++feedbackSeqRef.current,
           tone: "error",
           text: err instanceof Error ? err.message : t("account.subMachineError")
         });
@@ -6842,20 +7113,20 @@ function BillingSummaryPanel({ state, cloudStore, t }) {
       if (reqId === machineReqRef.current && contextKeyRef.current === capturedKey) setUpdatingMachine(false);
     }
   };
-  return h3(
+  return h4(
     "div",
     { className: "dshc-col", "data-cloud-section": "billing" },
-    h3(
+    h4(
       "div",
       { className: "dshc-rowBetween" },
-      h3(
+      h4(
         "div",
         { className: "dshc-row" },
-        h3("span", { className: "dshc-fieldLabel" }, t("account.billingTitle")),
-        sub ? h3("span", { "data-cloud-subscription": "plan-tag" }, h3(import_dsh_client_ui_primitives3.Tag, { tone: "outline" }, sub.planName)) : null,
-        walletStatus ? h3("span", { "data-cloud-billing": "wallet-status" }, h3(import_dsh_client_ui_primitives3.Tag, { tone: walletStatus.tone }, walletStatus.label)) : null
+        h4("span", { className: "dshc-fieldLabel" }, t("account.billingTitle")),
+        sub ? h4("span", { "data-cloud-subscription": "plan-tag" }, h4(import_dsh_client_ui_primitives3.Tag, { tone: "outline" }, sub.planName)) : null,
+        walletStatus ? h4("span", { "data-cloud-billing": "wallet-status" }, h4(import_dsh_client_ui_primitives3.Tag, { tone: walletStatus.tone }, walletStatus.label)) : null
       ),
-      h3(
+      h4(
         import_dsh_client_ui_primitives3.Button,
         {
           type: "button",
@@ -6869,60 +7140,60 @@ function BillingSummaryPanel({ state, cloudStore, t }) {
         t("account.billingRefresh")
       )
     ),
-    !summary ? h3("div", { className: "dshc-caption", "data-cloud-billing": "unavailable" }, t("account.billingUnavailable")) : h3(
+    !summary ? h4("div", { className: "dshc-caption", "data-cloud-billing": "unavailable" }, t("account.billingUnavailable")) : h4(
       "div",
       { className: "dshc-col" },
-      sub ? h3(
+      sub ? h4(
         "div",
         { className: "dshc-subBox", "data-cloud-subscription": "panel" },
-        h3(
+        h4(
           "div",
           { className: "dshc-rowBetween" },
-          h3(
+          h4(
             "div",
             { className: "dshc-row" },
-            h3("span", { className: "dshc-fieldLabel" }, t("account.subPlanLabel")),
-            h3("span", { "data-cloud-subscription": "plan-name" }, h3(import_dsh_client_ui_primitives3.Tag, { tone: "outline" }, sub.planName)),
-            h3("span", { "data-cloud-subscription": "status" }, h3(import_dsh_client_ui_primitives3.Tag, { tone: subStatusTone }, subStatusLabel))
+            h4("span", { className: "dshc-fieldLabel" }, t("account.subPlanLabel")),
+            h4("span", { "data-cloud-subscription": "plan-name" }, h4(import_dsh_client_ui_primitives3.Tag, { tone: "outline" }, sub.planName)),
+            h4("span", { "data-cloud-subscription": "status" }, h4(import_dsh_client_ui_primitives3.Tag, { tone: subStatusTone }, subStatusLabel))
           ),
-          expiryDate ? h3("span", { className: "dshc-caption", "data-cloud-subscription": "expiry" }, t("account.subExpiresAt", { date: expiryDate })) : null
+          expiryDate ? h4("span", { className: "dshc-caption", "data-cloud-subscription": "expiry" }, t("account.subExpiresAt", { date: expiryDate })) : null
         ),
-        sub.planId === "free" && sub.enforcementEnabled ? h3("div", { className: "dshc-infoBanner", "data-cloud-subscription": "free-notice" }, t("account.subFreeNotice")) : null,
-        h3(
+        sub.planId === "free" && sub.enforcementEnabled ? h4("div", { className: "dshc-infoBanner", "data-cloud-subscription": "free-notice" }, t("account.subFreeNotice")) : null,
+        h4(
           "div",
           { className: "dshc-statGrid" },
-          h3(
+          h4(
             "div",
             { className: "dshc-statBox", "data-cloud-subscription": "compute" },
-            h3("span", { className: "dshc-caption" }, t("account.subComputeMinutes")),
-            h3("strong", { className: "dshc-mono" }, t("account.subComputeValue", {
+            h4("span", { className: "dshc-caption" }, t("account.subComputeMinutes")),
+            h4("strong", { className: "dshc-mono" }, t("account.subComputeValue", {
               remaining: sub.remainingComputeMinutes,
               included: sub.includedComputeMinutes
             })),
-            h3("div", { className: "dshc-progressTrack" }, h3("div", {
+            h4("div", { className: "dshc-progressTrack" }, h4("div", {
               className: "dshc-progressFill",
               style: { width: `${computeProgressPct}%` }
             })),
-            h3("span", { className: "dshc-caption" }, t("account.subHoursEquivalent", {
+            h4("span", { className: "dshc-caption" }, t("account.subHoursEquivalent", {
               h1: formatComputeHours(sub.remainingComputeMinutes, 1),
               h2: formatComputeHours(sub.remainingComputeMinutes, 2)
             }))
           ),
-          h3(
+          h4(
             "div",
             { className: "dshc-statBox", "data-cloud-subscription": "concurrency" },
-            h3("span", { className: "dshc-caption" }, t("account.subConcurrency")),
-            h3("strong", { className: "dshc-mono" }, `${sub.activeSandboxes} / ${sub.maxConcurrentSandboxes}`)
+            h4("span", { className: "dshc-caption" }, t("account.subConcurrency")),
+            h4("strong", { className: "dshc-mono" }, `${sub.activeSandboxes} / ${sub.maxConcurrentSandboxes}`)
           )
         ),
-        h3(
+        h4(
           "div",
           { className: "dshc-col", "data-cloud-subscription": "redeem" },
-          h3("span", { className: "dshc-fieldLabel" }, t("account.subRedeemLabel")),
-          h3(
+          h4("span", { className: "dshc-fieldLabel" }, t("account.subRedeemLabel")),
+          h4(
             "div",
             { className: "dshc-row" },
-            h3(import_dsh_client_ui_primitives3.Input, {
+            h4(import_dsh_client_ui_primitives3.Input, {
               className: "dshc-grow",
               value: redeemCode,
               "data-cloud-input": "redeem-code",
@@ -6930,12 +7201,13 @@ function BillingSummaryPanel({ state, cloudStore, t }) {
               placeholder: t("account.subRedeemPlaceholder"),
               onChange: (e) => setRedeemCode(e?.target ? e.target.value : String(e || ""))
             }),
-            h3(
+            h4(
               import_dsh_client_ui_primitives3.Button,
               {
                 type: "button",
                 variant: "primary",
                 size: "sm",
+                className: "dshc-btnPrimary",
                 "data-cloud-action": "redeem-code",
                 loading: redeeming,
                 disabled: Boolean(state.busy || redeeming || !redeemCode.trim()),
@@ -6944,27 +7216,26 @@ function BillingSummaryPanel({ state, cloudStore, t }) {
               t("account.subRedeemButton")
             )
           ),
-          redeemFeedback ? h3(
-            "div",
-            {
-              className: redeemFeedback.tone === "error" ? "dshc-error" : "dshc-ok",
-              "data-cloud-redeem-feedback": redeemFeedback.tone
-            },
-            redeemFeedback.text
-          ) : null,
-          isNonOwnerSpace ? h3("div", { className: "dshc-caption", "data-cloud-subscription": "redeem-personal-hint" }, t("account.subRedeemPersonalHint")) : null
+          redeemFeedback ? h4(SafeToast, {
+            key: `redeem:${redeemFeedback.seq}:${redeemFeedback.text}`,
+            text: redeemFeedback.text,
+            tone: redeemFeedback.tone === "error" ? "error" : "success",
+            holdMs: redeemFeedback.tone === "error" ? 5e3 : 3500,
+            onDone: () => setRedeemFeedbackState((cur) => cur && cur.seq === redeemFeedback.seq ? null : cur)
+          }) : null,
+          isNonOwnerSpace ? h4("div", { className: "dshc-caption", "data-cloud-subscription": "redeem-personal-hint" }, t("account.subRedeemPersonalHint")) : null
         ),
-        h3(
+        h4(
           "div",
           { className: "dshc-col", "data-cloud-subscription": "machine-size" },
-          h3("span", { className: "dshc-fieldLabel" }, t("account.subMachineTitle", { space: activeSpaceName })),
-          h3(
+          h4("span", { className: "dshc-fieldLabel" }, t("account.subMachineTitle", { space: activeSpaceName })),
+          h4(
             "div",
             { className: "dshc-row", role: "group", "aria-label": t("account.subMachineTitle", { space: activeSpaceName }) },
             SANDBOX_MACHINE_OPTIONS.map((opt) => {
               const disallowedByPlan = sub.enforcementEnabled && Array.isArray(sub.allowedMachineSizes) && sub.allowedMachineSizes.length > 0 && !sub.allowedMachineSizes.includes(opt.id);
               const active = currentMachineSize === opt.id;
-              return h3(
+              return h4(
                 import_dsh_client_ui_primitives3.Button,
                 {
                   key: opt.id,
@@ -6980,40 +7251,39 @@ function BillingSummaryPanel({ state, cloudStore, t }) {
               );
             })
           ),
-          machineDisabledReason ? h3("div", { className: "dshc-caption", "data-cloud-machine-hint": "disabled" }, machineDisabledReason) : null,
-          machineFeedback ? h3(
-            "div",
-            {
-              className: machineFeedback.tone === "error" ? "dshc-error" : "dshc-ok",
-              "data-cloud-machine-feedback": machineFeedback.tone
-            },
-            machineFeedback.text
-          ) : null
+          machineDisabledReason ? h4("div", { className: "dshc-caption", "data-cloud-machine-hint": "disabled" }, machineDisabledReason) : null,
+          machineFeedback ? h4(SafeToast, {
+            key: `machine:${machineFeedback.seq}:${machineFeedback.text}`,
+            text: machineFeedback.text,
+            tone: machineFeedback.tone === "error" ? "error" : "success",
+            holdMs: machineFeedback.tone === "error" ? 5e3 : 3500,
+            onDone: () => setMachineFeedbackState((cur) => cur && cur.seq === machineFeedback.seq ? null : cur)
+          }) : null
         )
       ) : null,
-      h3(
+      h4(
         "div",
         { className: "dshc-statGrid" },
-        h3(
+        h4(
           "div",
           { className: "dshc-statBox", "data-cloud-billing": "balance" },
-          h3("span", { className: "dshc-caption" }, t("account.billingBalance")),
-          h3("strong", { className: "dshc-mono" }, formatBillingMoney(summary.balanceCents, currency))
+          h4("span", { className: "dshc-caption" }, t("account.billingBalance")),
+          h4("strong", { className: "dshc-mono" }, formatBillingMoney(summary.balanceCents, currency))
         ),
-        h3(
+        h4(
           "div",
           { className: "dshc-statBox", "data-cloud-billing": "usage" },
-          h3("span", { className: "dshc-caption" }, t("account.billingUsage")),
-          h3("strong", { className: "dshc-mono" }, quotaText)
+          h4("span", { className: "dshc-caption" }, t("account.billingUsage")),
+          h4("strong", { className: "dshc-mono" }, quotaText)
         )
       ),
-      h3("div", { className: "dshc-caption" }, t("account.billingLedgerTitle")),
-      h3(BillingLedgerList, { ledger: summary.ledger, currency, t })
+      h4("div", { className: "dshc-caption" }, t("account.billingLedgerTitle")),
+      h4(BillingLedgerList, { ledger: summary.ledger, currency, t })
     )
   );
 }
 function WisleBrandGlyph() {
-  return h3(
+  return h4(
     "svg",
     {
       width: 18,
@@ -7022,10 +7292,10 @@ function WisleBrandGlyph() {
       fill: "currentColor",
       "aria-hidden": "true"
     },
-    h3("path", {
+    h4("path", {
       d: "M3.2 14.3c0-4.4 3.6-7.6 8.3-7.6 3.7 0 6.5 2 7.5 5.1.8-.3 1.8-1 2.2-2.1.2-.5.8-.6 1.2-.3.5.4.7 1.3.4 2.4-.4 1.3-1.4 2.4-2.7 2.9-.7 1.7-2.4 2.8-4.7 2.8H7.1c-2.3 0-3.9-1.2-3.9-3.2Zm4.6-2.1a1.1 1.1 0 1 0 2.2 0 1.1 1.1 0 0 0-2.2 0Z"
     }),
-    h3("path", {
+    h4("path", {
       d: "M5.5 19.3c2-.9 3.6-.9 5.5 0 1.5.7 2.8.7 4.4 0 .6-.3 1.3 0 1.5.6.2.6 0 1.2-.6 1.5-2.1.9-4 .9-6 0-1.4-.6-2.6-.6-4.1 0-.6.3-1.2 0-1.5-.6-.2-.6 0-1.2.8-1.5Z",
       opacity: 0.72
     })
@@ -7040,7 +7310,7 @@ function formatOriginHost(origin) {
   }
 }
 function WisleAccountCard({ state, cloudStore, onOpenServerModal, t }) {
-  const [advancedOpen, setAdvancedOpen] = React3.useState(false);
+  const [advancedOpen, setAdvancedOpen] = React4.useState(false);
   const user = state.user || {};
   const displayName = user.displayName || user.username || user.email || user.id || user.userId || t("account.wisleTitle");
   const avatarUrl = typeof user.avatarUrl === "string" && user.avatarUrl.trim() ? user.avatarUrl.trim() : "";
@@ -7067,44 +7337,44 @@ function WisleAccountCard({ state, cloudStore, onOpenServerModal, t }) {
     }
     void cloudStore.signInOAuth();
   };
-  return h3(
+  return h4(
     "div",
     { className: cardWarn ? "dshc-card dshc-cardWarn" : "dshc-card", "data-cloud-section": "wisle" },
-    h3(
+    h4(
       "div",
       { className: "dshc-cardHead" },
-      h3(
+      h4(
         "div",
         { className: "dshc-cardIdentity" },
-        state.signedIn ? h3(CardAvatar, {
+        state.signedIn ? h4(CardAvatar, {
           brand: true,
           avatarUrl,
           fallbackGlyph: initialGlyph
-        }) : h3(CardAvatar, {
+        }) : h4(CardAvatar, {
           brand: false,
-          fallbackIcon: h3(WisleBrandGlyph)
+          fallbackIcon: h4(WisleBrandGlyph)
         }),
-        h3(
+        h4(
           "div",
           { className: "dshc-cardIdentityCopy" },
-          h3(
+          h4(
             "div",
             { className: "dshc-cardTitle" },
-            h3("span", null, state.signedIn ? displayName : t("account.wisleTitle")),
-            h3(
+            h4("span", null, state.signedIn ? displayName : t("account.wisleTitle")),
+            h4(
               import_dsh_client_ui_primitives3.Tag,
               { tone: "outline" },
               state.signedIn ? state.tunnelConnected ? t("account.tunnelConnected") : t("account.wisleBadgeOnline") : t("account.wisleBadgeOffline")
             ),
-            state.signedIn && state.billingSummary?.subscription?.planName ? h3("span", { "data-cloud-subscription": "header-plan" }, h3(import_dsh_client_ui_primitives3.Tag, { tone: "outline" }, state.billingSummary.subscription.planName)) : null
+            state.signedIn && state.billingSummary?.subscription?.planName ? h4("span", { "data-cloud-subscription": "header-plan" }, h4(import_dsh_client_ui_primitives3.Tag, { tone: "outline" }, state.billingSummary.subscription.planName)) : null
           ),
-          subtitle ? h3("div", { className: "dshc-cardSub" }, subtitle) : null
+          subtitle ? h4("div", { className: "dshc-cardSub" }, subtitle) : null
         )
       ),
-      state.signedIn ? h3(
+      state.signedIn ? h4(
         "div",
         { className: "dshc-row" },
-        accountCenterUrl ? h3(
+        accountCenterUrl ? h4(
           import_dsh_client_ui_primitives3.Button,
           {
             type: "button",
@@ -7115,7 +7385,7 @@ function WisleAccountCard({ state, cloudStore, onOpenServerModal, t }) {
           },
           t("account.wisleAccountCenter")
         ) : null,
-        h3(
+        h4(
           import_dsh_client_ui_primitives3.Button,
           {
             type: "button",
@@ -7128,10 +7398,10 @@ function WisleAccountCard({ state, cloudStore, onOpenServerModal, t }) {
           },
           t("account.signOut")
         )
-      ) : state.signInPending ? h3(
+      ) : state.signInPending ? h4(
         "div",
         { className: "dshc-row", "data-cloud-oauth-pending": "true" },
-        state.authorizeUrl ? h3(
+        state.authorizeUrl ? h4(
           import_dsh_client_ui_primitives3.Button,
           {
             type: "button",
@@ -7142,7 +7412,7 @@ function WisleAccountCard({ state, cloudStore, onOpenServerModal, t }) {
           },
           t("account.wisleOpenAuth")
         ) : null,
-        h3(
+        h4(
           import_dsh_client_ui_primitives3.Button,
           {
             type: "button",
@@ -7155,12 +7425,13 @@ function WisleAccountCard({ state, cloudStore, onOpenServerModal, t }) {
           },
           t("account.oauthCancel")
         )
-      ) : h3(
+      ) : h4(
         import_dsh_client_ui_primitives3.Button,
         {
           type: "button",
           variant: "primary",
           size: "md",
+          className: "dshc-btnPrimary",
           "data-wisle-action": oauthDisabled ? "open-server-modal" : "signin",
           loading: Boolean(state.busy),
           disabled: !cloudStore.isAvailable() || Boolean(state.busy),
@@ -7169,34 +7440,35 @@ function WisleAccountCard({ state, cloudStore, onOpenServerModal, t }) {
         oauthDisabled ? t("account.wislePasswordSignIn") : t("account.wisleSignIn")
       )
     ),
-    !cloudStore.isAvailable() ? h3("div", { className: "dshc-caption" }, t("account.desktopRequired")) : state.signedIn ? h3(
+    !cloudStore.isAvailable() ? h4("div", { className: "dshc-caption" }, t("account.desktopRequired")) : state.signedIn ? h4(
       "div",
       { className: "dshc-col", "data-cloud-section": "identity" },
-      taskCount > 0 ? h3("div", { className: "dshc-caption" }, t("account.activeTasks", { count: taskCount })) : null,
-      currentDevState === "foreign" ? h3(
+      taskCount > 0 ? h4("div", { className: "dshc-caption" }, t("account.activeTasks", { count: taskCount })) : null,
+      currentDevState === "foreign" ? h4(
         "div",
         { className: "dshc-listItem", "data-foreign-device-banner": "true" },
-        h3(
+        h4(
           "div",
           { className: "dshc-col dshc-grow" },
-          h3("strong", null, t("account.foreignTitle")),
-          h3("div", { className: "dshc-caption" }, t("account.foreignDesc"))
+          h4("strong", null, t("account.foreignTitle")),
+          h4("div", { className: "dshc-caption" }, t("account.foreignDesc"))
         ),
-        h3(
+        h4(
           "div",
           { className: "dshc-row" },
-          h3(
+          h4(
             import_dsh_client_ui_primitives3.Button,
             {
               type: "button",
               variant: "primary",
               size: "sm",
+              className: "dshc-btnPrimary",
               disabled: state.busy,
               onClick: () => void cloudStore.confirmForeignDevice({ spaceId: state.activeSpaceId || "", action: "replace" })
             },
             t("account.foreignReplace")
           ),
-          h3(
+          h4(
             import_dsh_client_ui_primitives3.Button,
             {
               type: "button",
@@ -7209,24 +7481,24 @@ function WisleAccountCard({ state, cloudStore, onOpenServerModal, t }) {
           )
         )
       ) : null,
-      h3("div", { className: "dshc-divider" }),
-      h3(
+      h4("div", { className: "dshc-divider" }),
+      h4(
         SafeDisclosureRow,
         {
-          icon: h3(import_dsh_client_ui_primitives3.IconSettingsOutlineRegular, { size: 16 }),
+          icon: h4(import_dsh_client_ui_primitives3.IconSettingsOutlineRegular, { size: 16 }),
           title: t("account.advancedTitle"),
           open: advancedOpen,
           onToggle: () => setAdvancedOpen((prev) => !prev)
         },
-        h3(
+        h4(
           "div",
           { className: "dshc-advancedBody" },
-          h3(SpacesPanel, { state, t }),
-          h3(DevicesPanel, { state, cloudStore, t }),
-          h3("div", { className: "dshc-divider" }),
-          h3(BillingSummaryPanel, { state, cloudStore, t }),
-          h3("div", { className: "dshc-divider" }),
-          h3(TrustAndGrantsPanel, { state, cloudStore, t })
+          h4(SpacesPanel, { state, t }),
+          h4(DevicesPanel, { state, cloudStore, t }),
+          h4("div", { className: "dshc-divider" }),
+          h4(BillingSummaryPanel, { state, cloudStore, t }),
+          h4("div", { className: "dshc-divider" }),
+          h4(TrustAndGrantsPanel, { state, cloudStore, t })
         )
       )
     ) : null
@@ -7241,9 +7513,9 @@ function formatWalletList(wallets) {
   }).join(" / ");
 }
 function DeepSeekAccountCard({ state, deepseekStore, t }) {
-  const FishLogo3 = Primitives3.FishLogo;
-  const GlobeIcon = Primitives3.IconGlobeOutlineRegular;
-  const fallbackIcon = isComponentType2(FishLogo3) ? h3(FishLogo3, { size: 18 }) : isComponentType2(GlobeIcon) ? h3(GlobeIcon, { size: 18 }) : h3(import_dsh_client_ui_primitives3.IconUserOutlineMedium, { size: 18 });
+  const FishLogo3 = Primitives4.FishLogo;
+  const GlobeIcon = Primitives4.IconGlobeOutlineRegular;
+  const fallbackIcon = isComponentType3(FishLogo3) ? h4(FishLogo3, { size: 18 }) : isComponentType3(GlobeIcon) ? h4(GlobeIcon, { size: 18 }) : h4(import_dsh_client_ui_primitives3.IconUserOutlineMedium, { size: 18 });
   const profile = state.profile || null;
   const title = state.signedIn ? profile?.name || profile?.contact || t("deepseek.title") : t("deepseek.title");
   const subtitle = state.signedIn ? state.signingIn ? t("deepseek.waiting") : profile?.contact || t("deepseek.loading") : state.signingIn ? t("deepseek.waiting") : t("deepseek.summarySignedOut");
@@ -7258,39 +7530,39 @@ function DeepSeekAccountCard({ state, deepseekStore, t }) {
       deepseekStore.openPlatformUrl(kind);
     }
   };
-  return h3(
+  return h4(
     "div",
     { className: "dshc-card", "data-cloud-section": "deepseek" },
-    h3(
+    h4(
       "div",
       { className: "dshc-cardHead" },
-      h3(
+      h4(
         "div",
         { className: "dshc-cardIdentity" },
-        h3(CardAvatar, {
+        h4(CardAvatar, {
           brand: false,
           avatarUrl,
           fallbackGlyph: initialGlyph,
           fallbackIcon,
           onError: () => deepseekStore?.avatarFailed?.()
         }),
-        h3(
+        h4(
           "div",
           { className: "dshc-cardIdentityCopy" },
-          h3(
+          h4(
             "div",
             { className: "dshc-cardTitle" },
-            h3("span", null, title),
-            h3(
+            h4("span", null, title),
+            h4(
               import_dsh_client_ui_primitives3.Tag,
               { tone: "outline" },
               state.signedIn ? t("deepseek.signedIn") : t("deepseek.signedOut")
             )
           ),
-          h3("div", { className: "dshc-cardSub" }, subtitle)
+          h4("div", { className: "dshc-cardSub" }, subtitle)
         )
       ),
-      state.signedIn ? h3(
+      state.signedIn ? h4(
         import_dsh_client_ui_primitives3.Button,
         {
           type: "button",
@@ -7302,10 +7574,10 @@ function DeepSeekAccountCard({ state, deepseekStore, t }) {
           onClick: () => void deepseekStore?.signOut?.()
         },
         t("deepseek.signOut")
-      ) : state.signingIn ? h3(
+      ) : state.signingIn ? h4(
         "div",
         { className: "dshc-row" },
-        state.authorizeUrl ? h3(
+        state.authorizeUrl ? h4(
           import_dsh_client_ui_primitives3.Button,
           {
             type: "button",
@@ -7316,7 +7588,7 @@ function DeepSeekAccountCard({ state, deepseekStore, t }) {
           },
           t("deepseek.openAuth")
         ) : null,
-        h3(
+        h4(
           import_dsh_client_ui_primitives3.Button,
           {
             type: "button",
@@ -7328,12 +7600,13 @@ function DeepSeekAccountCard({ state, deepseekStore, t }) {
           },
           t("deepseek.cancel")
         )
-      ) : h3(
+      ) : h4(
         import_dsh_client_ui_primitives3.Button,
         {
           type: "button",
           variant: "primary",
           size: "md",
+          className: "dshc-btnPrimary",
           "data-deepseek-action": "signin",
           loading: Boolean(state.busy),
           disabled: !state.available || Boolean(state.busy),
@@ -7342,37 +7615,37 @@ function DeepSeekAccountCard({ state, deepseekStore, t }) {
         t("deepseek.signIn")
       )
     ),
-    state.signedIn ? h3(
+    state.signedIn ? h4(
       "div",
       { className: "dshc-col" },
-      h3("div", { className: "dshc-divider" }),
-      h3(
+      h4("div", { className: "dshc-divider" }),
+      h4(
         "div",
         { className: "dshc-statGrid" },
-        h3(
+        h4(
           "div",
           { className: "dshc-statBox", "data-deepseek-balance": "primary" },
-          h3("span", { className: "dshc-caption" }, t("deepseek.balance")),
-          h3("span", { className: "dshc-amount" }, state.balance ? formatWalletList(primaryWallets) : t("deepseek.loading"))
+          h4("span", { className: "dshc-caption" }, t("deepseek.balance")),
+          h4("span", { className: "dshc-amount" }, state.balance ? formatWalletList(primaryWallets) : t("deepseek.loading"))
         ),
-        bonusWallets.length > 0 ? h3(
+        bonusWallets.length > 0 ? h4(
           "div",
           { className: "dshc-statBox", "data-deepseek-balance": "bonus" },
-          h3("span", { className: "dshc-caption" }, t("deepseek.bonusBalance")),
-          h3("span", { className: "dshc-amount" }, formatWalletList(bonusWallets))
+          h4("span", { className: "dshc-caption" }, t("deepseek.bonusBalance")),
+          h4("span", { className: "dshc-amount" }, formatWalletList(bonusWallets))
         ) : null
       ),
-      state.links?.usageUrl || state.links?.topUpUrl ? h3(
+      state.links?.usageUrl || state.links?.topUpUrl ? h4(
         "div",
         { className: "dshc-row" },
-        state.links.usageUrl ? h3("a", {
+        state.links.usageUrl ? h4("a", {
           className: "dshc-link",
           href: state.links.usageUrl,
           target: "_blank",
           rel: "noreferrer",
           onClick: (e) => openExternal(e, "usage", state.links.usageUrl)
         }, t("deepseek.usage")) : null,
-        state.links.topUpUrl ? h3("a", {
+        state.links.topUpUrl ? h4("a", {
           className: "dshc-link",
           href: state.links.topUpUrl,
           target: "_blank",
@@ -7392,19 +7665,19 @@ function createCloudAccountSection({
   return function CloudAccountSection({ indexOnly, t }) {
     const cloudState = useCloudState();
     const deepseekState = typeof useDeepSeekState === "function" ? useDeepSeekState() : FALLBACK_DEEPSEEK_STATE2;
-    const [serverModalOpen, setServerModalOpen] = React3.useState(false);
+    const [serverModalOpen, setServerModalOpen] = React4.useState(false);
     if (indexOnly) {
-      return h3(
+      return h4(
         "div",
         null,
-        h3("h2", null, t("account.title")),
-        h3("p", null, t("account.summary")),
-        h3("span", null, t("account.wisleTitle")),
-        h3("span", null, t("deepseek.title")),
-        h3("span", null, t("launcher.selfHosted")),
-        h3("span", null, t("account.billingTitle")),
-        h3("span", null, t("account.trustTitle")),
-        h3("span", null, t("account.grantsTitle"))
+        h4("h2", null, t("account.title")),
+        h4("p", null, t("account.summary")),
+        h4("span", null, t("account.wisleTitle")),
+        h4("span", null, t("deepseek.title")),
+        h4("span", null, t("launcher.selfHosted")),
+        h4("span", null, t("account.billingTitle")),
+        h4("span", null, t("account.trustTitle")),
+        h4("span", null, t("account.grantsTitle"))
       );
     }
     const activeError = cloudState.error || deepseekState.error || "";
@@ -7413,40 +7686,42 @@ function createCloudAccountSection({
       if (deepseekState.error) deepseekStore?.clearError?.();
     };
     const customHost = cloudState.serverMode === "self-hosted" ? formatOriginHost(cloudState.serverOrigin || "") : "";
-    return h3(
+    const SettingsPage2 = Primitives4.SettingsPage;
+    const SettingsPageHeader2 = Primitives4.SettingsPageHeader;
+    const headerEl = isComponentType3(SettingsPageHeader2) ? h4(SettingsPageHeader2, { title: t("account.title"), description: t("account.summary") }) : h4(
       "div",
-      { className: "dshc-page", "data-cloud-account-section": "true" },
-      h3(
-        "div",
-        { className: "dshc-pageHeader" },
-        h3("h2", { className: "dshc-pageTitle" }, t("account.title")),
-        h3("div", { className: "dshc-pageSub" }, t("account.summary"))
-      ),
-      activeError ? h3(SafeToast, {
+      { className: "dshc-pageHeader" },
+      h4("h2", { className: "dshc-pageTitle" }, t("account.title")),
+      h4("div", { className: "dshc-pageSub" }, t("account.summary"))
+    );
+    const content = [
+      headerEl,
+      activeError ? h4(SafeToast, {
         key: `err:${activeError}`,
         text: activeError,
         tone: "error",
         holdMs: 5e3,
         onDone: clearToast
       }) : null,
-      !activeError && cloudState.notice ? h3(SafeToast, {
+      !activeError && cloudState.notice ? h4(SafeToast, {
         key: `notice:${cloudState.notice}`,
         text: cloudState.notice,
         tone: "success",
         holdMs: 3500,
         onDone: clearToast
       }) : null,
-      h3(WisleAccountCard, {
+      h4(WisleAccountCard, {
+        key: "wisle-card",
         state: cloudState,
         cloudStore,
         onOpenServerModal: () => setServerModalOpen(true),
         t
       }),
-      h3(DeepSeekAccountCard, { state: deepseekState, deepseekStore, t }),
-      h3(
+      h4(DeepSeekAccountCard, { key: "deepseek-card", state: deepseekState, deepseekStore, t }),
+      h4(
         "div",
-        { className: "dshc-serverFooter" },
-        h3(
+        { key: "server-footer", className: "dshc-serverFooter" },
+        h4(
           "button",
           {
             type: "button",
@@ -7457,21 +7732,72 @@ function createCloudAccountSection({
           customHost ? t("account.serverCurrentCustom", { host: customHost }) : t("account.serverSwitchLink")
         )
       ),
-      h3(CloudServerModal, {
+      h4(CloudServerModal, {
+        key: "server-modal",
         open: serverModalOpen,
         onClose: () => setServerModalOpen(false),
         state: cloudState,
         cloudStore,
         t
       })
+    ];
+    if (isComponentType3(SettingsPage2)) {
+      return h4(
+        "div",
+        { "data-cloud-account-section": "true" },
+        h4(SettingsPage2, null, ...content)
+      );
+    }
+    return h4(
+      "div",
+      { className: "dshc-page", "data-cloud-account-section": "true" },
+      ...content
     );
   };
 }
 
 // client-src/ModelSyncExtras.js
-var React4 = __toESM(require("react"), 1);
+var React5 = __toESM(require("react"), 1);
+var Primitives5 = __toESM(require("@deepseek-ai/dsh-client-ui-primitives"), 1);
 var import_dsh_client_ui_primitives4 = require("@deepseek-ai/dsh-client-ui-primitives");
-var h4 = React4.createElement;
+var h5 = React5.createElement;
+var isComponentType4 = (comp) => typeof comp === "function" || typeof comp === "object" && comp !== null && "$$typeof" in comp;
+function CloudOutlineGlyph() {
+  return h5(
+    "svg",
+    { width: 14, height: 14, viewBox: "0 0 16 16", fill: "none", "aria-hidden": "true" },
+    h5("path", {
+      d: "M4.75 12.25h6.5a2.75 2.75 0 0 0 .44-5.46A4 4 0 0 0 4.08 5.6 2.75 2.75 0 0 0 4.75 12.25Z",
+      stroke: "currentColor",
+      strokeWidth: 1.25,
+      strokeLinecap: "round",
+      strokeLinejoin: "round"
+    })
+  );
+}
+function SyncInfoTip({ label }) {
+  const Tooltip2 = Primitives5.Tooltip;
+  const InfoIcon = Primitives5.IconInfoOutline14;
+  const trigger = h5(
+    "span",
+    {
+      className: "dshc-extrasTip",
+      tabIndex: 0,
+      "aria-label": label,
+      ...!isComponentType4(Tooltip2) ? { title: label } : {}
+    },
+    isComponentType4(InfoIcon) ? h5(InfoIcon, { size: 14 }) : h5(
+      "svg",
+      { width: 13, height: 13, viewBox: "0 0 16 16", fill: "none", "aria-hidden": "true" },
+      h5("circle", { cx: 8, cy: 8, r: 6.25, stroke: "currentColor", strokeWidth: 1.25 }),
+      h5("path", { d: "M8 7.2v3.6M8 5.1h.01", stroke: "currentColor", strokeWidth: 1.4, strokeLinecap: "round" })
+    )
+  );
+  if (isComponentType4(Tooltip2)) {
+    return h5(Tooltip2, { label, portal: true, side: "top" }, trigger);
+  }
+  return trigger;
+}
 function providerKeyOf(provider) {
   if (!provider || typeof provider !== "object") return "";
   return String(provider.provider || provider.id || "");
@@ -7494,11 +7820,11 @@ function buildUserSecretPayload(fields) {
   };
 }
 function SecretUploadForm({ providerId, busy, onSubmit, onCancel, t }) {
-  const [authKind, setAuthKind] = React4.useState("api_key");
-  const [credentialInput, setCredentialInput] = React4.useState("");
-  const [refreshInput, setRefreshInput] = React4.useState("");
-  const [expiresAtInput, setExpiresAtInput] = React4.useState("");
-  const [baseUrlInput, setBaseUrlInput] = React4.useState("");
+  const [authKind, setAuthKind] = React5.useState("api_key");
+  const [credentialInput, setCredentialInput] = React5.useState("");
+  const [refreshInput, setRefreshInput] = React5.useState("");
+  const [expiresAtInput, setExpiresAtInput] = React5.useState("");
+  const [baseUrlInput, setBaseUrlInput] = React5.useState("");
   const secretPayload = buildUserSecretPayload({
     authKind,
     credentialInput,
@@ -7506,13 +7832,14 @@ function SecretUploadForm({ providerId, busy, onSubmit, onCancel, t }) {
     refreshInput,
     expiresAtInput
   });
-  return h4(
+  return h5(
     "div",
     { className: "dshc-col", "data-cloud-secret-form": providerId },
-    h4(
+    h5("div", { className: "dshc-caption" }, t("modelSync.toggleDesc")),
+    h5(
       "div",
       { className: "dshc-row" },
-      h4(import_dsh_client_ui_primitives4.SettingsSelect, {
+      h5(import_dsh_client_ui_primitives4.SettingsSelect, {
         variant: "inline",
         portal: true,
         value: authKind,
@@ -7524,39 +7851,40 @@ function SecretUploadForm({ providerId, busy, onSubmit, onCancel, t }) {
         "aria-label": "Credential Type"
       })
     ),
-    h4(import_dsh_client_ui_primitives4.Input, {
+    h5(import_dsh_client_ui_primitives4.Input, {
       type: "password",
       value: credentialInput,
       onChange: (e) => setCredentialInput(e?.target ? e.target.value : String(e || "")),
       placeholder: authKind === "oauth" ? "Access Token" : t("modelSync.secretPlaceholder"),
       "aria-label": authKind === "oauth" ? "Access Token" : t("modelSync.secretLabel")
     }),
-    authKind === "oauth" ? h4(import_dsh_client_ui_primitives4.Input, {
+    authKind === "oauth" ? h5(import_dsh_client_ui_primitives4.Input, {
       type: "password",
       value: refreshInput,
       onChange: (e) => setRefreshInput(e?.target ? e.target.value : String(e || "")),
       placeholder: "Refresh Token",
       "aria-label": "Refresh Token"
-    }) : h4(import_dsh_client_ui_primitives4.Input, {
+    }) : h5(import_dsh_client_ui_primitives4.Input, {
       value: baseUrlInput,
       onChange: (e) => setBaseUrlInput(e?.target ? e.target.value : String(e || "")),
       placeholder: t("modelSync.baseUrlPlaceholder"),
       "aria-label": t("modelSync.baseUrlLabel")
     }),
-    authKind === "oauth" ? h4(import_dsh_client_ui_primitives4.Input, {
+    authKind === "oauth" ? h5(import_dsh_client_ui_primitives4.Input, {
       value: expiresAtInput,
       onChange: (e) => setExpiresAtInput(e?.target ? e.target.value : String(e || "")),
       placeholder: "expiresAtMs (epoch ms, optional)",
       "aria-label": "expiresAtMs"
     }) : null,
-    h4(
+    h5(
       "div",
       { className: "dshc-row" },
-      h4(
+      h5(
         import_dsh_client_ui_primitives4.Button,
         {
           variant: "primary",
           size: "sm",
+          className: "dshc-btnPrimary",
           disabled: busy || !secretPayload,
           loading: busy,
           onClick: () => {
@@ -7565,7 +7893,7 @@ function SecretUploadForm({ providerId, busy, onSubmit, onCancel, t }) {
         },
         t("modelSync.confirmUpload")
       ),
-      h4(
+      h5(
         import_dsh_client_ui_primitives4.Button,
         {
           variant: "ghost",
@@ -7582,13 +7910,18 @@ function createModelSyncExtras({ cloudStore, useCloudState }) {
   return function ModelSyncExtras({ provider, t }) {
     const state = useCloudState();
     const providerId = providerKeyOf(provider);
-    const [scope, setScope] = React4.useState("personal");
-    const [secretPromptOpen, setSecretPromptOpen] = React4.useState(false);
-    const [feedback, setFeedback] = React4.useState(
-      /** @type {{ kind: 'ok' | 'error', text: string } | null} */
+    const [scope, setScope] = React5.useState("personal");
+    const [secretPromptOpen, setSecretPromptOpen] = React5.useState(false);
+    const [feedback, setFeedback] = React5.useState(
+      /** @type {{ seq: number, kind: 'ok' | 'error', text: string } | null} */
       null
     );
-    if (!cloudStore.isAvailable() || !state.signedIn || !providerId) {
+    const feedbackSeqRef = React5.useRef(0);
+    const pushFeedback = (kind, text) => {
+      feedbackSeqRef.current += 1;
+      setFeedback({ seq: feedbackSeqRef.current, kind, text });
+    };
+    if (!cloudStore.isAvailable() || !state.signedIn || !providerId || providerId === "deepseek-account") {
       return null;
     }
     const creds = Array.isArray(state.syncedCredentials) ? state.syncedCredentials : [];
@@ -7596,7 +7929,6 @@ function createModelSyncExtras({ cloudStore, useCloudState }) {
       (item) => item && item.provider === providerId && (item.scope || "personal") === scope
     );
     const enabled = matching ? matching.enabled !== false : false;
-    const routingPreset = routingPresetOf(state.routingPolicy);
     const disableSync = async () => {
       setFeedback(null);
       const res = await cloudStore.setCredentialSync({
@@ -7609,9 +7941,9 @@ function createModelSyncExtras({ cloudStore, useCloudState }) {
       });
       if (res && res.ok !== false) {
         setSecretPromptOpen(false);
-        setFeedback({ kind: "ok", text: t("modelSync.offNotice") });
+        pushFeedback("ok", t("modelSync.offNotice"));
       } else {
-        setFeedback({ kind: "error", text: res?.error || "Credential unsync failed" });
+        pushFeedback("error", res?.error || "Credential unsync failed");
       }
     };
     const handleToggle = (nextEnabled) => {
@@ -7634,40 +7966,59 @@ function createModelSyncExtras({ cloudStore, useCloudState }) {
       });
       if (res && res.ok !== false) {
         setSecretPromptOpen(false);
-        setFeedback({ kind: "ok", text: t("modelSync.onNotice") });
+        pushFeedback("ok", t("modelSync.onNotice"));
       } else {
-        setFeedback({ kind: "error", text: res?.error || "Credential sync failed" });
+        pushFeedback("error", res?.error || "Credential sync failed");
       }
     };
-    const handlePolicyChange = (preset) => {
-      void cloudStore.setModelRouting({
-        ...state.activeSpaceId ? { spaceId: state.activeSpaceId } : {},
-        policy: buildRoutingPolicy(preset)
-      });
-    };
-    return h4(
+    return h5(
       "div",
       { className: "dshc-extras", "data-cloud-provider-extras": providerId },
-      h4(
+      h5(
         "div",
-        { className: "dshc-rowBetween" },
-        h4("span", { className: "dshc-cardTitle" }, t("modelSync.title")),
-        h4(import_dsh_client_ui_primitives4.Switch, {
-          checked: enabled,
-          disabled: state.busy,
-          label: t("modelSync.toggleLabel"),
-          onChange: handleToggle
-        })
+        { className: "dshc-extrasRow" },
+        h5(
+          "div",
+          { className: "dshc-extrasLead" },
+          h5(CloudOutlineGlyph),
+          h5("span", null, t("modelSync.shortTitle")),
+          h5(SyncInfoTip, { label: t("modelSync.toggleDesc") }),
+          enabled ? h5("span", { className: "dshc-caption" }, `\xB7 ${t("modelSync.syncedStatus")}`) : null
+        ),
+        h5(
+          "div",
+          { className: "dshc-extrasControls" },
+          enabled || secretPromptOpen ? h5(import_dsh_client_ui_primitives4.SettingsSelect, {
+            size: "sm",
+            variant: "inline",
+            portal: true,
+            value: scope,
+            options: [
+              { id: "personal", label: t("modelSync.scopePersonal") },
+              { id: "space", label: t("modelSync.scopeSpace") }
+            ],
+            onChange: (next) => {
+              setScope(next);
+              setFeedback(null);
+            },
+            "aria-label": t("modelSync.scopeLabel")
+          }) : null,
+          h5(import_dsh_client_ui_primitives4.Switch, {
+            checked: enabled,
+            disabled: state.busy,
+            label: t("modelSync.toggleLabel"),
+            onChange: handleToggle
+          })
+        )
       ),
-      h4(
-        "div",
-        {
-          className: feedback?.kind === "error" ? "dshc-error" : feedback?.kind === "ok" ? "dshc-ok" : "dshc-caption",
-          "data-cloud-sync-notice": feedback?.kind || "default"
-        },
-        feedback ? feedback.text : t("modelSync.toggleDesc")
-      ),
-      secretPromptOpen ? h4(SecretUploadForm, {
+      feedback ? h5(SafeToast, {
+        key: `sync:${feedback.seq}:${feedback.text}`,
+        text: feedback.text,
+        tone: feedback.kind === "error" ? "error" : "success",
+        holdMs: feedback.kind === "error" ? 5e3 : 3500,
+        onDone: () => setFeedback((cur) => cur && cur.seq === feedback.seq ? null : cur)
+      }) : null,
+      secretPromptOpen ? h5(SecretUploadForm, {
         providerId,
         busy: state.busy,
         onSubmit: (secret) => {
@@ -7675,48 +8026,81 @@ function createModelSyncExtras({ cloudStore, useCloudState }) {
         },
         onCancel: () => setSecretPromptOpen(false),
         t
-      }) : null,
-      h4(
+      }) : null
+    );
+  };
+}
+function createCloudModelRoutingFooter({ cloudStore, useCloudState }) {
+  return function CloudModelRoutingFooter({ t }) {
+    const state = useCloudState();
+    if (!cloudStore.isAvailable() || !state.signedIn) {
+      return null;
+    }
+    const routingPreset = routingPresetOf(state.routingPolicy);
+    const handlePolicyChange = (preset) => {
+      void cloudStore.setModelRouting({
+        ...state.activeSpaceId ? { spaceId: state.activeSpaceId } : {},
+        policy: buildRoutingPolicy(preset)
+      });
+    };
+    const selectEl = h5(import_dsh_client_ui_primitives4.SettingsSelect, {
+      variant: "inline",
+      portal: true,
+      value: routingPreset,
+      options: [
+        { id: "personal-first", label: t("modelSync.policyPersonalFirst") },
+        { id: "space-first", label: t("modelSync.policySpaceFirst") },
+        { id: "server-first", label: t("modelSync.policyServerFirst") },
+        { id: "personal-no-fallback", label: t("modelSync.policyPersonalNoFallback") }
+      ],
+      onChange: handlePolicyChange,
+      "aria-label": t("modelSync.routingLabel")
+    });
+    const SettingsGroup2 = Primitives5.SettingsGroup;
+    const SettingsRow2 = Primitives5.SettingsRow;
+    if (isComponentType4(SettingsGroup2) && isComponentType4(SettingsRow2)) {
+      return h5(
         "div",
-        { className: "dshc-row" },
-        h4(import_dsh_client_ui_primitives4.SettingsSelect, {
-          variant: "inline",
-          portal: true,
-          value: scope,
-          options: [
-            { id: "personal", label: t("modelSync.scopePersonal") },
-            { id: "space", label: t("modelSync.scopeSpace") }
-          ],
-          onChange: (next) => {
-            setScope(next);
-            setFeedback(null);
-          },
-          "aria-label": t("modelSync.scopeLabel")
-        }),
-        h4(import_dsh_client_ui_primitives4.SettingsSelect, {
-          variant: "inline",
-          portal: true,
-          value: routingPreset,
-          options: [
-            { id: "personal-first", label: t("modelSync.policyPersonalFirst") },
-            { id: "space-first", label: t("modelSync.policySpaceFirst") },
-            { id: "server-first", label: t("modelSync.policyServerFirst") },
-            { id: "personal-no-fallback", label: t("modelSync.policyPersonalNoFallback") }
-          ],
-          onChange: handlePolicyChange,
-          "aria-label": t("modelSync.routingLabel")
-        })
+        { className: "dshc-routingCard", "data-cloud-routing-footer": "true" },
+        h5(
+          SettingsGroup2,
+          { title: t("modelSync.routingGroupTitle") },
+          h5(
+            SettingsRow2,
+            {
+              title: t("modelSync.routingLabel"),
+              description: t("modelSync.routingDesc"),
+              control: selectEl
+            }
+          )
+        )
+      );
+    }
+    return h5(
+      "div",
+      { className: "dshc-card dshc-routingCard", "data-cloud-routing-footer": "true" },
+      h5(
+        "div",
+        { className: "dshc-rowBetween" },
+        h5(
+          "div",
+          { className: "dshc-col" },
+          h5("span", { className: "dshc-cardTitle" }, t("modelSync.routingGroupTitle")),
+          h5("span", { className: "dshc-caption" }, t("modelSync.routingDesc"))
+        ),
+        selectEl
       )
     );
   };
 }
 
 // client-src/HybridExecutionUi.js
-var React5 = __toESM(require("react"), 1);
+var React6 = __toESM(require("react"), 1);
+var Primitives6 = __toESM(require("@deepseek-ai/dsh-client-ui-primitives"), 1);
 var import_dsh_client_ui_primitives5 = require("@deepseek-ai/dsh-client-ui-primitives");
 var import_cloud_multiplexer2 = __toESM(require_cloud_multiplexer(), 1);
 var { decodeCloudId: decodeCloudId2 } = import_cloud_multiplexer2.default;
-var h5 = React5.createElement;
+var h6 = React6.createElement;
 function resolveSessionBadgeKind(sessionId, state, sessionMeta) {
   const decoded = decodeCloudId2(sessionId);
   if (decoded) {
@@ -7739,27 +8123,409 @@ function createSessionRowBadge({ useCloudState }) {
     if (!kind) return null;
     const className = kind === "cloud-local" ? "dshc-badge dshc-badgeHybrid" : kind === "cloud-sandbox" ? "dshc-badge dshc-badgeCloud" : "dshc-badge";
     const labelKey = kind === "cloud-local" ? "badge.cloudLocal" : kind === "cloud-sandbox" ? "badge.cloudSandbox" : "badge.local";
-    return h5("span", { className, "data-cloud-badge": kind }, t(labelKey));
+    return h6("span", { className, "data-cloud-badge": kind }, t(labelKey));
   };
 }
+var isComponentType5 = (comp) => typeof comp === "function" || typeof comp === "object" && comp !== null && "$$typeof" in comp;
+function CloudOutlineIcon({ size = 16 }) {
+  return h6(
+    "svg",
+    { width: size, height: size, viewBox: "0 0 16 16", fill: "none", "aria-hidden": "true" },
+    h6("path", {
+      d: "M4.75 12.25h6.5a2.75 2.75 0 0 0 .44-5.46A4 4 0 0 0 4.08 5.6 2.75 2.75 0 0 0 4.75 12.25Z",
+      stroke: "currentColor",
+      strokeWidth: 1.25,
+      strokeLinecap: "round",
+      strokeLinejoin: "round"
+    })
+  );
+}
+function LaptopIcon({ size = 16 } = {}) {
+  return h6(
+    "svg",
+    {
+      width: size,
+      height: size,
+      viewBox: "0 0 16 16",
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: 1.4,
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+      "aria-hidden": "true"
+    },
+    h6("rect", { x: 2.25, y: 3, width: 11.5, height: 7.75, rx: 1.4 }),
+    h6("path", { d: "M1 12.75h14" })
+  );
+}
+function ServerIcon({ size = 16 }) {
+  const Icon = Primitives6.IconServerOutline16;
+  if (isComponentType5(Icon)) return h6(Icon, { size });
+  return h6(
+    "svg",
+    { width: size, height: size, viewBox: "0 0 16 16", fill: "none", "aria-hidden": "true" },
+    h6("rect", { x: 2.25, y: 2.5, width: 11.5, height: 4.5, rx: 1.25, stroke: "currentColor", strokeWidth: 1.25 }),
+    h6("rect", { x: 2.25, y: 9, width: 11.5, height: 4.5, rx: 1.25, stroke: "currentColor", strokeWidth: 1.25 }),
+    h6("circle", { cx: 4.5, cy: 4.75, r: 0.75, fill: "currentColor" }),
+    h6("circle", { cx: 4.5, cy: 11.25, r: 0.75, fill: "currentColor" })
+  );
+}
+function ChevronDownIcon() {
+  const Icon = Primitives6.IconChevronDownOutlineRegular;
+  if (isComponentType5(Icon)) return h6(Icon, { size: 12, className: "dshc-machineChevron" });
+  return h6(
+    "svg",
+    { width: 12, height: 12, viewBox: "0 0 12 12", fill: "none", className: "dshc-machineChevron", "aria-hidden": "true" },
+    h6("path", { d: "M3 4.5 6 7.5 9 4.5", stroke: "currentColor", strokeWidth: 1.3, strokeLinecap: "round", strokeLinejoin: "round" })
+  );
+}
+function CheckIcon() {
+  const Icon = Primitives6.IconCheckOutlineRegular;
+  if (isComponentType5(Icon)) return h6(Icon, { size: 14 });
+  return h6(
+    "svg",
+    { width: 14, height: 14, viewBox: "0 0 16 16", fill: "none", "aria-hidden": "true" },
+    h6("path", { d: "M3.5 8.5 6.5 11.5 12.5 5", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round" })
+  );
+}
+function getWindowRef() {
+  return globalThis?.window || (typeof globalThis?.shell !== "undefined" ? globalThis : null);
+}
+function getDesktopShell() {
+  return getWindowRef()?.shell || globalThis?.shell || null;
+}
+function readDesktopHostname() {
+  const host = getDesktopShell()?.hostname;
+  return typeof host === "string" && host.trim() ? host.trim() : "";
+}
+function openWorkspacePickerFlow(onOpenWorkspacePicker) {
+  if (typeof onOpenWorkspacePicker === "function") {
+    onOpenWorkspacePicker();
+    return;
+  }
+  const doc = globalThis?.document;
+  if (doc && typeof doc.querySelector === "function") {
+    const chip = doc.querySelector('[data-composer-flow] [aria-haspopup="menu"]:not([data-cloud-target-selector])');
+    if (chip && typeof chip.click === "function") {
+      chip.click();
+      return;
+    }
+  }
+  const nativePick = getDesktopShell()?.pickWorkspaceDirectory;
+  if (typeof nativePick === "function") {
+    void nativePick();
+  }
+}
+function openSettingsSection(sectionId) {
+  const shellOpen = getDesktopShell()?.openSettings;
+  if (typeof shellOpen === "function") {
+    void shellOpen(sectionId);
+    return;
+  }
+  const doc = globalThis?.document;
+  if (!doc || typeof doc.querySelector !== "function") return;
+  const sectionBtn = doc.querySelector(`[data-dsh-settings-section="${sectionId}"]`);
+  if (sectionBtn && typeof sectionBtn.click === "function") {
+    sectionBtn.click();
+    return;
+  }
+  const trigger = doc.querySelector("[data-dsh-settings-trigger]");
+  if (trigger && typeof trigger.click === "function") {
+    trigger.click();
+    setTimeout(() => {
+      const delayedBtn = doc.querySelector(`[data-dsh-settings-section="${sectionId}"]`);
+      if (delayedBtn && typeof delayedBtn.click === "function") delayedBtn.click();
+    }, 30);
+  }
+}
 function createHeroTargetSelector({ cloudStore, useCloudState }) {
-  return function HeroTargetSelector({ t }) {
+  return function HeroTargetSelector({ t, onOpenWorkspacePicker }) {
     const state = useCloudState();
-    if (!cloudStore.isAvailable() || !state.signedIn) return null;
-    return h5(
+    const hasDesktopShell = Boolean(getDesktopShell());
+    const [open, setOpen] = React6.useState(false);
+    const [presentHostName, setPresentHostName] = React6.useState("");
+    const [remoteMachines, setRemoteMachines] = React6.useState(
+      /** @type {Array<Record<string, any>>} */
+      []
+    );
+    const [remoteCurrentId, setRemoteCurrentId] = React6.useState("");
+    const [remoteStatus, setRemoteStatus] = React6.useState(
+      /** @type {Record<string, any> | null} */
+      null
+    );
+    const hostProbeStarted = React6.useRef(false);
+    const canFetch = typeof fetch === "function" && Boolean(getWindowRef());
+    React6.useEffect(() => {
+      if (!canFetch || readDesktopHostname() || hostProbeStarted.current) return;
+      hostProbeStarted.current = true;
+      void fetch("/api/present.host").then((res) => res && res.ok ? res.json() : null).then((data) => {
+        if (data && typeof data.name === "string" && data.name.trim()) {
+          setPresentHostName(data.name.trim());
+        }
+      }).catch(() => {
+      });
+    }, [canFetch]);
+    const refreshRemoteMachines = React6.useCallback(async () => {
+      if (!canFetch) return;
+      const [machinesRes, statusRes] = await Promise.allSettled([
+        fetch("/api/dsh-remote/machines").then((r) => r && r.ok ? r.json() : null),
+        fetch("/api/dsh-remote/status").then((r) => r && r.ok ? r.json() : null)
+      ]);
+      if (machinesRes.status === "fulfilled" && machinesRes.value && Array.isArray(machinesRes.value.machines)) {
+        setRemoteMachines(machinesRes.value.machines);
+        setRemoteCurrentId(String(machinesRes.value.currentId || ""));
+      }
+      if (statusRes.status === "fulfilled" && statusRes.value && typeof statusRes.value === "object") {
+        setRemoteStatus(statusRes.value);
+      }
+    }, [canFetch]);
+    React6.useEffect(() => {
+      if (canFetch) {
+        void refreshRemoteMachines();
+      }
+    }, [canFetch, open, refreshRemoteMachines]);
+    if (!cloudStore.isAvailable() && !hasDesktopShell) return null;
+    const localHostname = readDesktopHostname() || presentHostName || t("target.local");
+    const currentDeviceId = String(state.deviceState?.deviceId || "");
+    const allDevices = Array.isArray(state.devices) ? state.devices : [];
+    const otherCloudDevices = allDevices.filter((dev) => {
+      if (!dev) return false;
+      if (dev.isCurrent || dev.current) return false;
+      const devId = String(dev.deviceId || dev.id || "");
+      if (!devId) return false;
+      if (currentDeviceId && devId === currentDeviceId) return false;
+      return true;
+    });
+    const activeTarget = state.signedIn ? state.executionTarget || "local" : "local";
+    const selectedCloudDev = activeTarget === "cloud-local-target" && state.targetDeviceId ? otherCloudDevices.find((dev) => String(dev.deviceId || dev.id || "") === String(state.targetDeviceId)) : null;
+    const sshConnectedId = remoteStatus?.connected ? String(remoteStatus.machineId || remoteCurrentId || "") : "";
+    const activeSshMachine = activeTarget === "local" && remoteStatus?.connected ? remoteMachines.find((m) => String(m?.id || "") === sshConnectedId) || (remoteStatus.host ? { id: sshConnectedId || "ssh", name: remoteStatus.host, host: remoteStatus.host } : null) : null;
+    let triggerIcon = h6(LaptopIcon, { size: 16 });
+    let triggerLabel = localHostname;
+    let triggerDotClass = "dshc-machineDot dshc-machineDotOnline";
+    let selectedTopId = "local";
+    if (activeTarget === "cloud-sandbox") {
+      triggerIcon = h6(CloudOutlineIcon, { size: 16 });
+      triggerLabel = t("machine.cloud");
+      triggerDotClass = "dshc-machineDot dshc-machineDotCloud";
+      selectedTopId = "cloud-sandbox";
+    } else if (selectedCloudDev) {
+      const online = selectedCloudDev.status === "active" || selectedCloudDev.online === true;
+      triggerIcon = h6(ServerIcon, { size: 16 });
+      triggerLabel = String(selectedCloudDev.name || selectedCloudDev.hostname || selectedCloudDev.deviceId || selectedCloudDev.id);
+      triggerDotClass = online ? "dshc-machineDot dshc-machineDotOnline" : "dshc-machineDot";
+      selectedTopId = `cloud-dev:${selectedCloudDev.deviceId || selectedCloudDev.id}`;
+    } else if (activeSshMachine) {
+      triggerIcon = h6(ServerIcon, { size: 16 });
+      triggerLabel = String(activeSshMachine.name || activeSshMachine.host);
+      triggerDotClass = "dshc-machineDot dshc-machineDotOnline";
+      selectedTopId = `ssh:${activeSshMachine.id}`;
+    }
+    const handleOpenFolder = (event) => {
+      event?.preventDefault?.();
+      event?.stopPropagation?.();
+      setOpen(false);
+      if (state.signedIn && activeTarget !== "local") {
+        cloudStore.setExecutionTarget("local");
+      }
+      openWorkspacePickerFlow(onOpenWorkspacePicker);
+    };
+    const otherSubItems = [];
+    for (const dev of otherCloudDevices) {
+      const devId = String(dev.deviceId || dev.id || "");
+      const devLabel = String(dev.name || dev.hostname || devId);
+      const devSub = dev.model || [dev.platform, dev.arch].filter(Boolean).join(" \xB7 ") || "Wisle Cloud";
+      const online = dev.status === "active" || dev.online === true;
+      const isSelected = activeTarget === "cloud-local-target" && String(state.targetDeviceId || "") === devId;
+      otherSubItems.push({
+        id: `cloud-dev:${devId}`,
+        label: h6(
+          "span",
+          { className: "dshc-menuSubItem" },
+          h6(
+            "span",
+            { className: "dshc-menuSubText" },
+            h6("span", { className: "dshc-menuRowTitle" }, devLabel),
+            h6("span", { className: "dshc-menuMeta" }, devSub)
+          ),
+          h6(
+            "span",
+            { className: "dshc-menuRowMain" },
+            h6("span", { className: online ? "dshc-machineDot dshc-machineDotOnline" : "dshc-machineDot" }),
+            isSelected ? h6(CheckIcon) : null
+          )
+        )
+      });
+    }
+    for (const machine of remoteMachines) {
+      if (!machine || !machine.id) continue;
+      const mId = String(machine.id);
+      const mTitle = String(machine.name || machine.host || mId);
+      const portPart = machine.port && Number(machine.port) !== 22 ? `:${machine.port}` : "";
+      const userHost = `${machine.username ? `${machine.username}@` : ""}${machine.host || ""}${portPart}`;
+      const mSub = [userHost, machine.workspace].filter(Boolean).join(" \xB7 ") || t("machine.sshLabel");
+      const isConnected = Boolean(remoteStatus?.connected && String(remoteStatus.machineId || "") === mId);
+      const isSelected = Boolean(activeSshMachine && String(activeSshMachine.id) === mId);
+      otherSubItems.push({
+        id: `ssh:${mId}`,
+        label: h6(
+          "span",
+          { className: "dshc-menuSubItem" },
+          h6(
+            "span",
+            { className: "dshc-menuSubText" },
+            h6("span", { className: "dshc-menuRowTitle" }, mTitle),
+            h6("span", { className: "dshc-menuMeta" }, mSub)
+          ),
+          h6(
+            "span",
+            { className: "dshc-menuRowMain" },
+            h6("span", { className: isConnected ? "dshc-machineDot dshc-machineDotOnline" : "dshc-machineDot" }),
+            isSelected ? h6(CheckIcon) : null
+          )
+        )
+      });
+    }
+    const totalOtherCount = otherCloudDevices.length + remoteMachines.length;
+    if (totalOtherCount === 0) {
+      otherSubItems.push({
+        id: "other-empty",
+        label: h6("span", { className: "dshc-menuMeta" }, t("machine.noOtherDevices")),
+        disabled: true
+      });
+    }
+    otherSubItems.push({ type: "separator", id: "other-sep" });
+    otherSubItems.push({
+      id: "manage-remote",
+      label: t("machine.manageRemote")
+    });
+    const menuItems = [
+      { type: "label", id: "machine-label", text: t("machine.heading") },
+      {
+        id: "cloud-sandbox",
+        icon: h6(CloudOutlineIcon, { size: 16 }),
+        label: h6(
+          "span",
+          { className: "dshc-menuRow" },
+          h6("span", { className: "dshc-menuRowTitle" }, t("machine.cloud")),
+          !state.signedIn ? h6("span", { className: "dshc-menuMeta" }, t("machine.signedOut")) : null
+        )
+      },
+      {
+        id: "local",
+        icon: h6(LaptopIcon, { size: 16 }),
+        label: h6(
+          "span",
+          { className: "dshc-menuRow" },
+          h6(
+            "span",
+            { className: "dshc-menuRowMain" },
+            h6("span", { className: "dshc-menuRowTitle" }, localHostname),
+            h6("span", { className: "dshc-menuMeta" }, t("machine.thisPc"))
+          ),
+          h6(
+            "span",
+            {
+              role: "button",
+              tabIndex: 0,
+              className: "dshc-menuInlineAction",
+              "data-cloud-open-folder": "true",
+              onPointerDown: (e) => {
+                e?.stopPropagation?.();
+              },
+              onClick: handleOpenFolder,
+              onKeyDown: (e) => {
+                if (e?.key === "Enter" || e?.key === " ") handleOpenFolder(e);
+              }
+            },
+            t("machine.openFolder")
+          )
+        )
+      },
+      {
+        id: "other-devices",
+        icon: h6(ServerIcon, { size: 16 }),
+        label: h6(
+          "span",
+          { className: "dshc-menuRow" },
+          h6("span", { className: "dshc-menuRowTitle" }, t("machine.otherDevices")),
+          totalOtherCount > 0 ? h6("span", { className: "dshc-menuMeta" }, String(totalOtherCount)) : null
+        ),
+        submenu: otherSubItems
+      }
+    ];
+    const handleSelect = async (itemId) => {
+      setOpen(false);
+      if (itemId === "cloud-sandbox") {
+        if (!state.signedIn) {
+          openSettingsSection("account");
+          return;
+        }
+        cloudStore.setExecutionTarget("cloud-sandbox");
+        return;
+      }
+      if (itemId === "local") {
+        cloudStore.setExecutionTarget("local");
+        return;
+      }
+      if (typeof itemId === "string" && itemId.startsWith("cloud-dev:")) {
+        const devId = itemId.slice("cloud-dev:".length);
+        cloudStore.setExecutionTarget("cloud-local-target", { targetDeviceId: devId });
+        return;
+      }
+      if (typeof itemId === "string" && itemId.startsWith("ssh:")) {
+        const machineId = itemId.slice("ssh:".length);
+        if (state.signedIn && activeTarget !== "local") {
+          cloudStore.setExecutionTarget("local");
+        }
+        if (canFetch) {
+          await fetch("/api/dsh-remote/current", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id: machineId })
+          }).catch(() => {
+          });
+        }
+        openWorkspacePickerFlow(onOpenWorkspacePicker);
+        return;
+      }
+      if (itemId === "manage-remote") {
+        openSettingsSection("remote-workspace");
+      }
+    };
+    const triggerButton = h6(
+      "button",
+      {
+        type: "button",
+        className: "dshc-machineTrigger",
+        "data-cloud-target-selector": "true",
+        "aria-haspopup": "menu",
+        "aria-expanded": open,
+        "aria-label": t("target.label"),
+        onClick: () => setOpen((prev) => !prev)
+      },
+      triggerIcon,
+      h6("span", { className: "dshc-machineName" }, triggerLabel),
+      h6("span", { className: triggerDotClass, "aria-hidden": "true" }),
+      h6(ChevronDownIcon)
+    );
+    return h6(
       "div",
-      { className: "dshc-heroTarget", "data-cloud-target-selector": "true" },
-      h5(import_dsh_client_ui_primitives5.SettingsSelect, {
-        variant: "inline",
+      { className: "dshc-heroTarget" },
+      h6(import_dsh_client_ui_primitives5.Menu, {
+        open,
+        side: "bottom",
+        align: "start",
         portal: true,
-        value: state.executionTarget || "local",
-        options: [
-          { id: "local", label: t("target.local") },
-          { id: "cloud-sandbox", label: t("target.cloudSandbox") },
-          { id: "cloud-local-target", label: t("target.cloudLocalWorktree") }
-        ],
-        onChange: (next) => cloudStore.setExecutionTarget(next),
-        "aria-label": t("target.label")
+        autoFocus: true,
+        listClassName: "dshc-machineMenu",
+        anchor: triggerButton,
+        items: menuItems,
+        selectedId: selectedTopId,
+        onSelect: (id) => {
+          void handleSelect(id);
+        },
+        onClose: () => setOpen(false)
       })
     );
   };
@@ -7829,7 +8595,7 @@ function HandoffModal({
   onConfirm,
   t
 }) {
-  return h5(
+  return h6(
     import_dsh_client_ui_primitives5.Modal,
     {
       open: modalMode !== null,
@@ -7838,15 +8604,15 @@ function HandoffModal({
       },
       title: modalMode === "toLocal" ? t("handoff.modalLocalTitle") : t("handoff.modalCloudTitle"),
       closeLabel: t("common.close"),
-      footer: h5(
-        React5.Fragment,
+      footer: h6(
+        React6.Fragment,
         null,
-        h5(
+        h6(
           import_dsh_client_ui_primitives5.Button,
           { variant: "ghost", size: "sm", disabled: busy, onClick: onClose },
           t("handoff.cancel")
         ),
-        h5(
+        h6(
           import_dsh_client_ui_primitives5.Button,
           {
             variant: "primary",
@@ -7859,22 +8625,22 @@ function HandoffModal({
         )
       )
     },
-    h5(
+    h6(
       "div",
       { className: "dshc-col" },
-      h5(import_dsh_client_ui_primitives5.Input, {
+      h6(import_dsh_client_ui_primitives5.Input, {
         value: repoPath,
         onChange: (e) => setRepoPath(e?.target ? e.target.value : String(e || "")),
         placeholder: t("handoff.targetRepoPlaceholder"),
         "aria-label": t("handoff.targetRepo")
       }),
-      modalMode === "toLocal" ? h5(import_dsh_client_ui_primitives5.Input, {
+      modalMode === "toLocal" ? h6(import_dsh_client_ui_primitives5.Input, {
         value: snapshotId,
         onChange: (e) => setSnapshotId(e?.target ? e.target.value : String(e || "")),
         placeholder: t("handoff.snapshotPlaceholder"),
         "aria-label": t("handoff.snapshotId")
       }) : null,
-      modalMode === "toLocal" ? h5(import_dsh_client_ui_primitives5.Input, {
+      modalMode === "toLocal" ? h6(import_dsh_client_ui_primitives5.Input, {
         value: buildCmd,
         onChange: (e) => setBuildCmd(e?.target ? e.target.value : String(e || "")),
         placeholder: t("handoff.buildCommandPlaceholder"),
@@ -7900,7 +8666,7 @@ function BundleMigrationModal({
   onImport,
   t
 }) {
-  return h5(
+  return h6(
     import_dsh_client_ui_primitives5.Modal,
     {
       open,
@@ -7909,15 +8675,15 @@ function BundleMigrationModal({
       },
       title: t("bundle.modalTitle"),
       closeLabel: t("common.close"),
-      footer: h5(
-        React5.Fragment,
+      footer: h6(
+        React6.Fragment,
         null,
-        h5(
+        h6(
           import_dsh_client_ui_primitives5.Button,
           { variant: "ghost", size: "sm", disabled: busy, onClick: onClose },
           t("handoff.cancel")
         ),
-        !isCloudSession ? h5(
+        !isCloudSession ? h6(
           import_dsh_client_ui_primitives5.Button,
           {
             variant: "primary",
@@ -7929,7 +8695,7 @@ function BundleMigrationModal({
           },
           t("bundle.confirmExport")
         ) : null,
-        h5(
+        h6(
           import_dsh_client_ui_primitives5.Button,
           {
             variant: isCloudSession ? "primary" : "ghost",
@@ -7943,29 +8709,29 @@ function BundleMigrationModal({
         )
       )
     },
-    h5(
+    h6(
       "div",
       { className: "dshc-col", "data-cloud-bundle-panel": "true" },
-      h5("div", { className: "dshc-caption" }, isCloudSession ? t("bundle.modalImportDesc") : t("bundle.modalExportDesc")),
-      h5(import_dsh_client_ui_primitives5.Input, {
+      h6("div", { className: "dshc-caption" }, isCloudSession ? t("bundle.modalImportDesc") : t("bundle.modalExportDesc")),
+      h6(import_dsh_client_ui_primitives5.Input, {
         value: cloudSessionInput,
         onChange: (e) => setCloudSessionInput(e?.target ? e.target.value : String(e || "")),
         placeholder: t("bundle.cloudSessionPlaceholder"),
         "aria-label": t("bundle.cloudSessionId")
       }),
-      h5(import_dsh_client_ui_primitives5.Input, {
+      h6(import_dsh_client_ui_primitives5.Input, {
         value: bundleIdInput,
         onChange: (e) => setBundleIdInput(e?.target ? e.target.value : String(e || "")),
         placeholder: t("bundle.bundleIdPlaceholder"),
         "aria-label": t("bundle.bundleId")
       }),
-      h5(import_dsh_client_ui_primitives5.Input, {
+      h6(import_dsh_client_ui_primitives5.Input, {
         value: workspaceInput,
         onChange: (e) => setWorkspaceInput(e?.target ? e.target.value : String(e || "")),
         placeholder: t("bundle.targetWorkspacePlaceholder"),
         "aria-label": t("bundle.targetWorkspace")
       }),
-      feedback ? h5(
+      feedback ? h6(
         "div",
         {
           className: feedback.kind === "error" ? "dshc-bundleFeedbackErr" : "dshc-bundleFeedbackOk",
@@ -7980,19 +8746,19 @@ function createSessionHandoffActions({ cloudStore, useCloudState }) {
   return function CloudSessionHeaderActions({ sessionId, useSessions, t }) {
     const state = useCloudState();
     const cwd = typeof useSessions === "function" ? useSessions((s) => sessionId ? s?.byId?.[sessionId]?.cwd : void 0) : void 0;
-    const [modalMode, setModalMode] = React5.useState(
+    const [modalMode, setModalMode] = React6.useState(
       /** @type {'toLocal' | 'toCloud' | null} */
       null
     );
-    const [bundleOpen, setBundleOpen] = React5.useState(false);
-    const [bundleBusy, setBundleBusy] = React5.useState(false);
-    const [repoPath, setRepoPath] = React5.useState("");
-    const [snapshotId, setSnapshotId] = React5.useState("latest");
-    const [buildCmd, setBuildCmd] = React5.useState("");
-    const [cloudSessionInput, setCloudSessionInput] = React5.useState("");
-    const [bundleIdInput, setBundleIdInput] = React5.useState("");
-    const [workspaceInput, setWorkspaceInput] = React5.useState("");
-    const [localFeedback, setLocalFeedback] = React5.useState(
+    const [bundleOpen, setBundleOpen] = React6.useState(false);
+    const [bundleBusy, setBundleBusy] = React6.useState(false);
+    const [repoPath, setRepoPath] = React6.useState("");
+    const [snapshotId, setSnapshotId] = React6.useState("latest");
+    const [buildCmd, setBuildCmd] = React6.useState("");
+    const [cloudSessionInput, setCloudSessionInput] = React6.useState("");
+    const [bundleIdInput, setBundleIdInput] = React6.useState("");
+    const [workspaceInput, setWorkspaceInput] = React6.useState("");
+    const [localFeedback, setLocalFeedback] = React6.useState(
       /** @type {{ kind: 'ok' | 'error', text: string } | null} */
       null
     );
@@ -8069,7 +8835,7 @@ function createSessionHandoffActions({ cloudStore, useCloudState }) {
       setLocalFeedback({ kind: "ok", text: t("bundle.importSuccess", { id: localId }) });
       setBundleOpen(false);
     };
-    const actionButton = decoded ? h5(
+    const actionButton = decoded ? h6(
       import_dsh_client_ui_primitives5.Button,
       {
         variant: "ghost",
@@ -8079,7 +8845,7 @@ function createSessionHandoffActions({ cloudStore, useCloudState }) {
         onClick: () => openDialog("toLocal")
       },
       t("handoff.toLocal")
-    ) : h5(
+    ) : h6(
       import_dsh_client_ui_primitives5.Button,
       {
         variant: "ghost",
@@ -8090,7 +8856,7 @@ function createSessionHandoffActions({ cloudStore, useCloudState }) {
       },
       t("handoff.toCloud")
     );
-    const quickBundleButton = decoded ? h5(
+    const quickBundleButton = decoded ? h6(
       import_dsh_client_ui_primitives5.Button,
       {
         variant: "ghost",
@@ -8100,7 +8866,7 @@ function createSessionHandoffActions({ cloudStore, useCloudState }) {
         onClick: () => void runImportBundle()
       },
       t("bundle.import")
-    ) : h5(
+    ) : h6(
       import_dsh_client_ui_primitives5.Button,
       {
         variant: "ghost",
@@ -8112,12 +8878,12 @@ function createSessionHandoffActions({ cloudStore, useCloudState }) {
       t("bundle.export")
     );
     const feedback = resolveBundleFeedback({ localFeedback, state, t });
-    return h5(
+    return h6(
       "div",
       { className: "dshc-headerActions" },
       actionButton,
       quickBundleButton,
-      h5(
+      h6(
         import_dsh_client_ui_primitives5.Button,
         {
           variant: "ghost",
@@ -8128,7 +8894,7 @@ function createSessionHandoffActions({ cloudStore, useCloudState }) {
         },
         t("bundle.panelToggle")
       ),
-      feedback ? h5(
+      feedback ? h6(
         "span",
         {
           className: feedback.kind === "error" ? "dshc-bundleFeedbackErr" : "dshc-bundleFeedbackOk",
@@ -8136,7 +8902,7 @@ function createSessionHandoffActions({ cloudStore, useCloudState }) {
         },
         feedback.text
       ) : null,
-      h5(HandoffModal, {
+      h6(HandoffModal, {
         modalMode,
         repoPath,
         setRepoPath,
@@ -8149,7 +8915,7 @@ function createSessionHandoffActions({ cloudStore, useCloudState }) {
         onConfirm: submitHandoff,
         t
       }),
-      h5(BundleMigrationModal, {
+      h6(BundleMigrationModal, {
         open: bundleOpen,
         busy: isBusy,
         isCloudSession: Boolean(decoded),
@@ -8189,8 +8955,8 @@ function safeGetService(target, key) {
 function apply(ctx) {
   const cloudStore = createCloudStore();
   const deepseekStore = createDeepSeekAccountStore({ ctx });
-  const useCloudState = () => React6.useSyncExternalStore(cloudStore.subscribe, cloudStore.getSnapshot, cloudStore.getSnapshot);
-  const useDeepSeekState = () => React6.useSyncExternalStore(deepseekStore.subscribe, deepseekStore.getSnapshot, deepseekStore.getSnapshot);
+  const useCloudState = () => React7.useSyncExternalStore(cloudStore.subscribe, cloudStore.getSnapshot, cloudStore.getSnapshot);
+  const useDeepSeekState = () => React7.useSyncExternalStore(deepseekStore.subscribe, deepseekStore.getSnapshot, deepseekStore.getSnapshot);
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), "dsh-cloud: dictionaries");
   ctx.effect(installCloudStyles, "dsh-cloud: styles");
   let injectedConnection = null;
@@ -8246,6 +9012,7 @@ function apply(ctx) {
     useDeepSeekState
   });
   const ModelSyncExtras = createModelSyncExtras({ cloudStore, useCloudState });
+  const CloudModelRoutingFooter = createCloudModelRoutingFooter({ cloudStore, useCloudState });
   const CloudSessionRowBadge = createSessionRowBadge({ useCloudState });
   const HeroTargetSelector = createHeroTargetSelector({ cloudStore, useCloudState });
   const CloudSessionHeaderActions = createSessionHandoffActions({ cloudStore, useCloudState });
@@ -8277,6 +9044,12 @@ function apply(ctx) {
     order: 10,
     locale: NS
   }, ModelSyncExtras)), "dsh-cloud: provider-card extras");
+  ctx.effect(() => ctx.slots.inject("settings.models.footer", () => ctx.slots.register({
+    name: "settings.models.footer",
+    id: "dsh-cloud-routing",
+    order: 10,
+    locale: NS
+  }, CloudModelRoutingFooter)), "dsh-cloud: models footer routing");
   ctx.effect(() => ctx.slots.inject("sidebar.session.row.badge", () => ctx.slots.register({
     name: "sidebar.session.row.badge",
     id: "dsh-cloud-session-badge",

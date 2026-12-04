@@ -7,6 +7,7 @@
     <title>更新</title>
     <link rel="stylesheet" href="../shared/dsh-webui-tokens.css">
     <link rel="stylesheet" href="update-dialog.css">
+    <link rel="stylesheet" href="feedback.css">
     <link rel="stylesheet" href="update-center.css">
   </head>
   <body class="update-dialog update-center">
@@ -41,9 +42,8 @@
         <label class="pref-row">
           <span class="pref-label">更新代理</span>
           <input id="proxy" class="text-field" type="text" inputmode="url" spellcheck="false" autocomplete="off"
-            placeholder="http://127.0.0.1:7890" aria-describedby="proxy-error proxy-hint">
+            placeholder="http://127.0.0.1:7890" aria-describedby="proxy-hint">
         </label>
-        <p id="proxy-error" class="pref-hint pref-error" role="alert" hidden></p>
         <p id="proxy-hint" class="pref-hint">留空跟随系统代理。用于更新与组件下载，只支持普通 HTTP 代理；修改后会重新检查更新。</p>
         <label class="pref-row toggle">
           <span class="pref-label">有新版本时在后台自动下载</span>
@@ -53,7 +53,9 @@
 
       <div id="actions"></div>
     </main>
+    <script src="../shared/dom.js"></script>
     <script src="../shared/release-notes.js"></script>
+    <script src="feedback.js"></script>
     <script src="update-center.js"></script>
   </body>
 </html>

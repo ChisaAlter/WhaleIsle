@@ -1840,10 +1840,10 @@ export function WorkspaceBrowser({
           </>
         )}
       >
-        {sessionDeleteError !== null && <Toast text={sessionDeleteError} holdMs={null} dismissLabel={t('close')} onDone={() => { setSessionDeleteError(null) }} />}
+        {sessionDeleteError !== null && <Toast tone="error" text={sessionDeleteError} holdMs={null} dismissLabel={t('close')} onDone={() => { setSessionDeleteError(null) }} />}
       </Modal>
       <SessionSelectionDialogs selection={selection} />
-      {directoryActionError !== null && <Toast text={directoryActionError} holdMs={null} dismissLabel={t('close')} onDone={dismissDirectoryActionFailure} />}
+      {directoryActionError !== null && <Toast tone="error" text={directoryActionError} holdMs={null} dismissLabel={t('close')} onDone={dismissDirectoryActionFailure} />}
 
     </div>
   )

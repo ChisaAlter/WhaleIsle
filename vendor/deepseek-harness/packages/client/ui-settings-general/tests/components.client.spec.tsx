@@ -239,17 +239,18 @@ it('reports a failed developer-tool write and allows retry', async () => {
 
 describe('current version', () => {
   it.each([
-    ['Harness version: 1.2.3-rc.4', en],
-    ['Harness 版本：1.2.3-rc.4', zh],
-  ])('renders the localized release label %s', (expected, dictionary) => {
-    vi.stubEnv('DSH_CLIENT_VERSION', '1.2.3-rc.4')
+    ['Harness version', '1.2.3-rc.4', en],
+    ['Harness 版本', '1.2.3-rc.4', zh],
+  ])('renders the localized release label %s', (expectedLabel, expectedVersion, dictionary) => {
+    vi.stubEnv('DSH_CLIENT_VERSION', expectedVersion)
     const translate: TriggerContentProps['t'] = (key, params) => {
       let text = (dictionary as Record<string, string>)[key] ?? key
       for (const [name, value] of Object.entries(params ?? {})) text = text.replace(`{${name}}`, String(value))
       return text
     }
     render(<CurrentVersionRow {...kit} t={translate} />)
-    expect(screen.getByText(expected)).toBeTruthy()
+    expect(screen.getByText(expectedLabel)).toBeTruthy()
+    expect(screen.getByText(expectedVersion)).toBeTruthy()
     expect(screen.queryByRole('button')).toBeNull()
   })
 
@@ -323,6 +324,9 @@ describe('Host release change confirmation', () => {
 })
 
 
+const selectedText = (control: HTMLElement) =>
+  control.querySelector('[data-dsh-motion-part="current"]')?.textContent ?? control.textContent
+
 it('shows channel load errors and waits for an explicit selection to settle', async () => {
   let state: { state?: DesktopChannelState; failed: boolean; pending?: 'stable' } = { failed: false }
   const pending = Promise.withResolvers<undefined>()
@@ -336,18 +340,18 @@ it('shows channel load errors and waits for an explicit selection to settle', as
   expect(screen.getByRole('alert').textContent).toBe(en['desktop.channel.readError'])
   state = { failed: false, state: { channel: null, packagedChannel: 'nightly', changing: false, error: 'format' } }
   view.rerender(<DesktopChannelRow {...props} useChannel={bindSnapshotSelector(createSnapshotStore(state))} />)
-  expect(control.textContent).toContain('Configuration unavailable')
+  expect(selectedText(control)).toContain('Configuration unavailable')
   fireEvent.click(control)
   fireEvent.click(screen.getByRole('menuitem', { name: 'Stable' }))
   expect(select).toHaveBeenCalledWith('stable')
   state = { ...state, pending: 'stable' }
   view.rerender(<DesktopChannelRow {...props} useChannel={bindSnapshotSelector(createSnapshotStore(state))} />)
-  expect(control.textContent).toBe('Stable')
+  expect(selectedText(control)).toBe('Configuration unavailable')
   expect(control.getAttribute('aria-busy')).toBe('true')
   pending.resolve(undefined)
   state = { failed: false, state: { channel: 'stable', packagedChannel: 'nightly', changing: false } }
   view.rerender(<DesktopChannelRow {...props} useChannel={bindSnapshotSelector(createSnapshotStore(state))} />)
-  expect(control.textContent).toBe('Stable')
+  expect(selectedText(control)).toBe('Stable')
   fireEvent.click(control)
   fireEvent.keyDown(document, { key: 'Escape' })
   await waitFor(() => { expect(screen.queryByRole('menu')).toBeNull() })
@@ -359,7 +363,7 @@ it('shows channel load errors and waits for an explicit selection to settle', as
   expect(control.hasAttribute('disabled')).toBe(true)
   state = { ...state, state: { ...state.state!, changing: false } }
   view.rerender(<DesktopChannelRow {...props} useChannel={bindSnapshotSelector(createSnapshotStore(state))} />)
-  await waitFor(() => { expect(control.textContent).toBe('Development') })
+  await waitFor(() => { expect(selectedText(control)).toBe('Development') })
 })
 
 it('keeps the failure toast after Settings unmounts and rolls back the remounted selector', async () => {
@@ -372,16 +376,16 @@ it('keeps the failure toast after Settings unmounts and rolls back the remounted
   const toast = render(<DesktopChannelToast openConfiguration={() => {}} {...kit} t={t} useChannel={useChannel}
     dismiss={(sequence) => { source.dismissNotice(sequence) }} />)
   try {
-    await waitFor(() => { expect(screen.getByRole('button', { name: 'Update channel' }).textContent).toBe('Development') })
+    await waitFor(() => { expect(selectedText(screen.getByRole('button', { name: 'Update channel' }))).toBe('Development') })
     fireEvent.click(screen.getByRole('button', { name: 'Update channel' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Stable' }))
-    expect(screen.getByRole('button', { name: 'Update channel' }).textContent).toBe('Stable')
+    expect(selectedText(screen.getByRole('button', { name: 'Update channel' }))).toBe('Development')
     expect(screen.getByRole('button', { name: 'Update channel' }).getAttribute('aria-busy')).toBe('true')
     row.unmount()
     reply.resolve({ kind: 'failed', state, reason: 'permission' })
     await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('Could not save: permission denied') })
     render(<DesktopChannelRow {...kit} t={t} useChannel={useChannel} select={select} />)
-    expect(screen.getByRole('button', { name: 'Update channel' }).textContent).toBe('Development')
+    expect(selectedText(screen.getByRole('button', { name: 'Update channel' }))).toBe('Development')
   } finally { source.dispose(); toast.unmount() }
 })
 
@@ -432,4 +436,17 @@ it('labels uncertain settings saves without claiming they were not written', () 
 it('does not describe a saved selection that failed to apply as unsaved', () => {
   expect(zh['desktop.channel.result.apply']).toBe('设置保存异常')
   expect(en['desktop.channel.result.apply']).toBe('Settings save error')
+})
+
+it('aligns autoStartDesktop and features copy with dropdown options and Wisle naming', () => {
+  expect(zh['autoStartDesktop.description']).toContain(zh['autoStartDesktop.direct'])
+  expect(zh['autoStartDesktop.description']).toContain(zh['autoStartDesktop.launcher'])
+  expect(zh['autoStartDesktop.description']).not.toMatch(/^(是|否)：/)
+  expect(en['autoStartDesktop.description']).toContain(en['autoStartDesktop.direct'])
+  expect(en['autoStartDesktop.description']).toContain(en['autoStartDesktop.launcher'])
+  expect(en['autoStartDesktop.description']).not.toContain('Yes opens')
+  expect(zh['features.intro']).toContain('Wisle')
+  expect(zh['features.intro']).not.toContain('Harness')
+  expect(en['features.intro']).toContain('Wisle')
+  expect(en['features.intro']).not.toContain('Harness')
 })

@@ -187,3 +187,18 @@ export function noticeText(notice: ManagerNotice, t: Translate): string {
     }
   }
 }
+
+/** Semantic Toast tone matching one manager notice outcome. */
+export function noticeTone(notice: ManagerNotice): 'success' | 'warning' | 'error' {
+  switch (notice.kind) {
+    case 'restart':
+    case 'overridden':
+    case 'cancelled':
+      return 'warning'
+    case 'refresh-failed':
+    case 'failed':
+      return 'error'
+    case 'install':
+      return notice.outcome === 'done' ? 'success' : notice.outcome === 'failed' ? 'error' : 'warning'
+  }
+}

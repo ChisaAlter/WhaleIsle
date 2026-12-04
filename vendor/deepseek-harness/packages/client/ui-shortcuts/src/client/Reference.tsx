@@ -1,6 +1,10 @@
 /** Searchable editable shortcut reference and its General Settings row. */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Button, IconCloseOutlineRegular, IconRefreshOutlineRegular, Modal, ShortcutKeys, Tooltip, Toast, focusWithoutRing, isBehindModal } from '@deepseek-ai/dsh-client-ui-primitives'
+import clsx from 'clsx'
+import {
+  Button, IconCloseOutlineRegular, IconRefreshOutlineRegular, IconSearchOutlineRegular, Input,
+  Modal, ShortcutKeys, Tooltip, Toast, focusWithoutRing, isBehindModal,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ObservableSnapshot, PropsStore } from '@deepseek-ai/dsh-client-store'
@@ -60,8 +64,8 @@ export function ShortcutsRow({ actions, t, useCatalog }: PropsRuntime<'settings.
       <p className={css.settingDescription}>{t('description')}</p>
     </div>
     <Tooltip disabled={!shortcut?.keys.length} label={t('global-hint')} shortcutKeys={shortcut?.keys}>
-      <button className={css.button} type="button" aria-label={t('view')} aria-keyshortcuts={shortcut?.aria}
-        onClick={() => { actions.open() }}>{t('view')}</button>
+      <Button className={css.button} variant="outline" shape="pill" type="button" aria-label={t('view')} aria-keyshortcuts={shortcut?.aria}
+        onClick={() => { actions.open() }}>{t('view')}</Button>
     </Tooltip>
   </div>
 }
@@ -169,13 +173,19 @@ export function ShortcutReference({
         </button>
       </header>
       <div className={css.searchRow}>
-        <div className={css.searchField} role="search" aria-label={t('search')}>
-          <svg className={css.searchIcon} width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-            <path d="M10.28 5.86536C10.28 3.41381 8.29245 1.42644 5.84094 1.42627C3.38929 1.42627 1.40186 3.4137 1.40186 5.86536C1.40203 8.31686 3.38939 10.3044 5.84094 10.3044C8.29234 10.3043 10.2799 8.31676 10.28 5.86536ZM11.4174 5.86536C11.4172 8.94498 8.92057 11.4416 5.84094 11.4418C2.76117 11.4418 0.263843 8.94509 0.263672 5.86536C0.263672 2.78548 2.76106 0.288086 5.84094 0.288086C8.92067 0.288258 11.4174 2.78559 11.4174 5.86536Z" fill="currentColor" />
-            <path d="M13.7372 12.9078L12.9323 13.7127L9.9732 10.7536L10.7781 9.94867L13.7372 12.9078Z" fill="currentColor" />
-          </svg>
-          <input ref={search} data-modal-autofocus className={css.search} type="search" aria-label={t('search')}
-            placeholder={t('search')} value={query} onChange={(event) => { actions.search(event.target.value) }} />
+        <div className={css.searchWrap} role="search" aria-label={t('search')}>
+          <Input
+            ref={search}
+            variant="form"
+            className={clsx(css.searchField, query !== '' && css.searchFieldClearable)}
+            icon={<IconSearchOutlineRegular size={14} />}
+            data-modal-autofocus
+            type="search"
+            aria-label={t('search')}
+            placeholder={t('search')}
+            value={query}
+            onChange={(event) => { actions.search(event.target.value) }}
+          />
           {query !== '' && <button type="button" className={css.clearSearch} aria-label={t('clear-search')}
             onClick={() => { actions.search(''); search.current?.focus() }}><IconCloseOutlineRegular size={10} /></button>}
         </div>
@@ -208,10 +218,12 @@ export function ShortcutReference({
         {matches.length === 0 && <p className={css.hint} role="status">{t('empty')}</p>}
       </div>
       <footer className={css.footer} data-dsh-modal-footer="">
-        <button type="button" className={css.resetAll} disabled={busy || config.status !== 'ready' || modifiedCount === 0}
+        <Button type="button" variant="ghost" size="sm" shape="pill" className={css.resetAll}
+          icon={<IconRefreshOutlineRegular size={12} />}
+          disabled={busy || config.status !== 'ready' || modifiedCount === 0}
           onClick={(event) => { event.currentTarget.focus(); setTarget(null); setResetRevision(config.revision) }}>
-          <IconRefreshOutlineRegular size={12} />{t('reset-all')}
-        </button>
+          {t('reset-all')}
+        </Button>
         {modifiedCount > 0 && <span className={css.modifiedCount}>{t('modified-count', { count: modifiedCount })}</span>}
       </footer>
     </div>
@@ -219,10 +231,9 @@ export function ShortcutReference({
   <Modal open={open && resetRevision !== null} title={t('reset-title')} description={t('reset-description')}
     closeLabel={t('close-confirmation')} onClose={() => { if (!busy) setResetRevision(null) }}
     footer={<>
-      <Button data-modal-autofocus disabled={busy} onClick={() => { setResetRevision(null) }}>{t('cancel')}</Button>
-      <Button variant="primary" disabled={busy || config.status !== 'ready'} loading={busy} onClick={() => { void resetAll() }}>{t('reset')}</Button>
+      <Button variant="outline" shape="pill" data-modal-autofocus disabled={busy} onClick={() => { setResetRevision(null) }}>{t('cancel')}</Button>
+      <Button variant="primary" shape="pill" disabled={busy || config.status !== 'ready'} loading={busy} onClick={() => { void resetAll() }}>{t('reset')}</Button>
     </>} />
-  {toast !== null && <Toast key={toast.seq} text={toast.text} onDone={dismissToast}
-    icon={<ShortcutIcon kind={toast.error ? 'error' : 'success'} className={toast.error ? css.toastError : css.toastSuccess} />} />}
+  {toast !== null && <Toast key={toast.seq} tone={toast.error ? 'error' : 'success'} text={toast.text} onDone={dismissToast} />}
   </>
 }

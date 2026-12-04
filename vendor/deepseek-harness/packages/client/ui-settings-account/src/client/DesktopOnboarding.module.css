@@ -337,7 +337,7 @@
   width: 24px;
   height: 24px;
   border: 2px solid var(--dsw-alias-onboarding-checkbox-border);
-  border-radius: 6px;
+  border-radius: var(--dsw-radius-sm);
   background: transparent;
   color: var(--dsw-alias-label-primary-foreground);
   pointer-events: none;

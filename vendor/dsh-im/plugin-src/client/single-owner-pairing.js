@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { ActionButton, ConfirmDialog } from './feedback.js';
+import { Input } from '@deepseek-ai/dsh-client-ui-primitives';
+import { ActionButton, ConfirmDialog, FeedbackToast } from './feedback.js';
 import { h, localizeText } from './i18n.js';
 
 export const SINGLE_OWNER_ACCESS_CHANNEL = '/dsh-im';
@@ -147,8 +148,18 @@ export function SingleOwnerPairingPanel({
   const [busyKey, setBusyKey] = React.useState('');
   const [codeInputs, setCodeInputs] = React.useState({});
   const [feedback, setFeedback] = React.useState(null);
+  const [feedbackSequence, setFeedbackSequence] = React.useState(0);
   const [revokeTarget, setRevokeTarget] = React.useState(null);
   const mountedRef = React.useRef(true);
+
+  const pushFeedback = React.useCallback((next) => {
+    if (!next) {
+      setFeedback(null);
+      return;
+    }
+    setFeedbackSequence((current) => current + 1);
+    setFeedback(next);
+  }, []);
 
   React.useEffect(() => {
     mountedRef.current = true;
@@ -173,13 +184,13 @@ export function SingleOwnerPairingPanel({
       setBots(list);
       setPassiveLoadError('');
       if (manual) {
-        setFeedback({ tone: 'success', text: '配对状态已刷新。' });
+        pushFeedback({ tone: 'success', text: '配对状态已刷新。' });
       }
     } catch (error) {
       if (!mountedRef.current || signal?.aborted) return;
       const message = error instanceof Error ? error.message : String(error);
       if (manual) {
-        setFeedback({ tone: 'error', text: message });
+        pushFeedback({ tone: 'error', text: message });
       } else {
         setPassiveLoadError(message);
       }
@@ -224,11 +235,11 @@ export function SingleOwnerPairingPanel({
         await loadStatus({ manual: false });
       }
       setPassiveLoadError('');
-      setFeedback({ tone: 'success', text: successText });
+      pushFeedback({ tone: 'success', text: successText });
       return true;
     } catch (error) {
       if (!mountedRef.current) return false;
-      setFeedback({
+      pushFeedback({
         tone: 'error',
         text: error instanceof Error ? error.message : String(error),
       });
@@ -270,7 +281,7 @@ export function SingleOwnerPairingPanel({
     event.preventDefault();
     const rawCode = cleanText(codeInputs[bot.botId] ?? '').toUpperCase();
     if (!/^[A-Z0-9]{4,12}$/.test(rawCode)) {
-      setFeedback({ tone: 'error', text: '请输入 4-12 位字母或数字配对短码。' });
+      pushFeedback({ tone: 'error', text: '请输入 4-12 位字母或数字配对短码。' });
       return;
     }
     const ok = await runMutation(
@@ -326,19 +337,25 @@ export function SingleOwnerPairingPanel({
         '仅允许唯一已配对主人在私聊中使用鲸鱼娘；界面仅展示脱敏称呼与配对短码，不暴露原始平台 ID。'),
     ),
     h(ActionButton, {
+      variant: 'outline',
+      size: 'sm',
+      shape: 'pill',
       className: 'dim-pairingRefreshBtn',
       'data-pairing-action': 'refresh',
       loading: refreshing,
+      feedback: refreshing ? '刷新中…' : undefined,
+      'aria-label': refreshing ? '刷新中…' : '刷新',
       disabled: busyKey !== '',
       onClick: () => { void loadStatus({ manual: true }); },
     }, '刷新'),
   ),
   feedback
-    ? h('p', {
-        className: `dim-pairingFeedback dim-pairingFeedback--${feedback.tone}`,
-        'data-pairing-feedback': feedback.tone,
-        role: 'status',
-      }, feedback.text)
+    ? h(FeedbackToast, {
+        text: feedback.text,
+        tone: feedback.tone === 'success' ? 'success' : 'error',
+        holdMs: feedback.tone === 'success' ? 4000 : null,
+        sequence: feedbackSequence,
+      })
     : null,
   loading
     ? h('p', { className: 'dim-pairingHint' }, '正在读取单人配对状态…')
@@ -426,8 +443,9 @@ export function SingleOwnerPairingPanel({
                     className: 'dim-pairingCodeForm',
                     onSubmit: (event) => { void handleApproveCode(event, bot); },
                   },
-                  h('input', {
+                  h(Input, {
                     type: 'text',
+                    variant: 'form',
                     className: 'dim-pairingCodeInput',
                     'aria-label': '配对短码',
                     placeholder: '输入私聊收到的配对短码',
@@ -459,15 +477,20 @@ export function SingleOwnerPairingPanel({
       h('p', null,
         `撤销「${revokeTarget.owner.displayName}」后，该账号将立即失去此机器人的鲸鱼娘访问权限，后续需重新私聊并在此批准配对短码。`),
       h('div', { className: 'dim-viewActions' },
-        h('button', {
-          type: 'button',
+        h(ActionButton, {
+          variant: 'outline',
+          size: 'sm',
+          shape: 'pill',
           disabled: busyKey !== '',
           onClick: () => setRevokeTarget(null),
         }, '取消'),
-        h('button', {
-          type: 'button',
+        h(ActionButton, {
+          variant: 'outline',
+          size: 'sm',
+          shape: 'pill',
           'data-kind': 'danger',
           'data-pairing-action': 'confirm-revoke',
+          loading: busyKey === `revoke:${revokeTarget.botId}`,
           disabled: busyKey !== '',
           onClick: () => { void handleConfirmRevoke(); },
         }, '确认撤销'),

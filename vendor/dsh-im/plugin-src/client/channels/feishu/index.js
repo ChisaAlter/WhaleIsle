@@ -1,5 +1,6 @@
 import * as React from "react";
-import { ActionButton, BusyIndicator, ConfirmDialog, FeedbackToast } from '../../feedback.js';
+import { SettingsSelect } from "@deepseek-ai/dsh-client-ui-primitives";
+import { ActionButton, ConfirmDialog, FeedbackToast } from '../../feedback.js';
 
 import { FeishuLogoGlyph } from "../../channel-logos.js";
 import { CredentialActionIcon, CredentialBindingPanel, QrActionIcon } from "../../credential-binding.js";
@@ -138,6 +139,9 @@ const Button = React.forwardRef(function Button(
   return h(ActionButton, {
     ...props,
     ref,
+    variant: kind === "primary" ? "primary" : "outline",
+    size: size === "small" || className.includes("dim-cardAction") ? "sm" : "md",
+    shape: "pill",
     type: "button",
     className: `bxf-button ${className}`.trim(),
     "data-kind": kind,
@@ -149,13 +153,13 @@ function BrandMark() {
   return h("div", { className: "bxf-brandMark" }, h(RobotIcon, { size: 34 }));
 }
 
-function Heading({ totals, onAdd, onCredential, credentialOpen, adding, busy, addButtonRef }) {
+function Heading({ totals, onAdd, onCredential, credentialOpen, adding, busy, primaryAction, addButtonRef }) {
   const hasBots = totals.configured > 0;
   return h("div", { className: "bxf-heading" },
     h("div", { className: "bxf-headingTools" },
       h("div", { className: "dim-bindActions" },
         h(Button, {
-          kind: "primary",
+          kind: primaryAction ? "primary" : "secondary",
           className: "bxf-bindButton dim-scanButton",
           onClick: onAdd,
           disabled: adding || busy,
@@ -263,7 +267,7 @@ function QrPane({ provision, now, onRefresh, onCancel, busy }) {
                   ? `用于为${botName}补全权限与回调的一次性授权二维码`
                   : grantingGroupMessages
                     ? `用于为${botName}开通群消息权限的一次性授权二维码`
-                    : "用于新增 DeepSeek Harness 飞书机器人的一次性授权二维码",
+                    : "用于新增 Wisle 飞书机器人的一次性授权二维码",
                 onError: () => setImageFailed(true),
               })
             : h("div", { className: "bxf-qrFallback dim-qrFallback" },
@@ -441,7 +445,7 @@ function RemoveConfirmation({ bot, busy, error, onConfirm, onCancel }) {
       }
     },
   },
-    h("h4", { id: titleId }, `从 DeepSeek Harness 移除“${bot.bot.name}”？`),
+    h("h4", { id: titleId }, `从 Wisle 移除“${bot.bot.name}”？`),
     h("p", { id: descriptionId },
       "此操作会停止这个机器人的连接，并删除保存在本机的接入配置和凭据。飞书开放平台中的应用不会被自动删除，其他机器人也不受影响。"),
     h("div", { className: "bxf-actions dim-viewActions" },
@@ -464,8 +468,8 @@ function GroupResponseModeEditor({
   const [authorizing, setAuthorizing] = React.useState(false);
   const [error, setError] = React.useState(null);
 
-  const change = async (event) => {
-    const next = normalizeGroupResponseMode(event.target.value);
+  const change = async (nextValue) => {
+    const next = normalizeGroupResponseMode(nextValue);
     if (next === current || saving || disabled) return;
     setSaving(true);
     setError(null);
@@ -495,17 +499,20 @@ function GroupResponseModeEditor({
     h("div", { className: "bxf-responseModeHeader dim-responseModeHeader" },
       h("span", null, "群聊响应方式"),
       null),
-    h("span", { className: "dim-controlBusy" }, h("select", {
-      className: "bxf-responseModeSelect dim-responseModeSelect",
+    h(SettingsSelect, {
+      className: "bxf-responseModeSelect",
+      variant: "block",
+      size: "sm",
       value: current,
       disabled: disabled || saving,
-      "aria-busy": saving || undefined,
+      loading: saving,
       "aria-label": "群聊响应方式",
-      onChange: (event) => { void change(event); },
-    },
-      h("option", { value: "mention" }, "仅在 @机器人时响应（推荐）"),
-      h("option", { value: "all" }, "响应所有群消息"),
-    ), h(BusyIndicator, { busy: saving })),
+      options: [
+        { id: "mention", label: "仅在 @机器人时响应（推荐）" },
+        { id: "all", label: "响应所有群消息" },
+      ],
+      onChange: (nextValue) => { void change(nextValue); },
+    }),
     h("small", { className: "bxf-responseModeHelp dim-responseModeHelp" },
       current === "mention"
         ? permissionGranted
@@ -640,7 +647,7 @@ export function BotCard({
             h(Button, {
               className: "dim-cardAction", kind: "danger", onClick: onRequestRemove,
               disabled: Boolean(busy), ref: removeButtonRef,
-              "aria-label": `从 DeepSeek Harness 移除${bot.name}`,
+              "aria-label": `从 Wisle 移除${bot.name}`,
             }, "移除接入")),
 
           summary ? h("div", { className: "bxf-healthSummary dim-cardSummary", "data-error": connection.error ? "true" : undefined },
@@ -1374,7 +1381,7 @@ export function FeishuSettingsTab({ rpcCall }) {
       if (mountedRef.current && workspaceFence.canCommitMutation(snapshotVersion)) {
         mergeSnapshot(snapshot);
       }
-      announce(`${bot.name}已从此 DeepSeek Harness 移除；飞书开放平台中的应用未被删除。`);
+      announce(`${bot.name}已从 Wisle 移除；飞书开放平台中的应用未被删除。`);
       scheduleAnimationFrame(() => addButtonRef.current?.focus(), "focus");
     } catch (error) {
       setBotError(botId, error);
@@ -1467,6 +1474,7 @@ export function FeishuSettingsTab({ rpcCall }) {
       credentialOpen,
       adding: Boolean(provision),
       busy: provisionBusy || credentialBusy,
+      primaryAction: !credentialOpen && !provision && model.bots.length > 0,
       addButtonRef,
     }),
     announcement && !removeTargetId ? h(FeedbackToast, { text: announcement }) : null,

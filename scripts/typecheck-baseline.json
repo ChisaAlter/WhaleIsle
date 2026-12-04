@@ -7890,7 +7890,6 @@
         "Parameter 'close' implicitly has an 'any' type.": 1,
         "Parameter 'label' implicitly has an 'any' type.": 4,
         "Parameter 'node' implicitly has an 'any' type.": 1,
-        "Parameter 'rect' implicitly has an 'any' type.": 1,
         "Parameter 'value' implicitly has an 'any' type.": 1
       },
       "TS7031": {
@@ -9422,9 +9421,6 @@
       }
     },
     "vendor/dsh-deepseek-tools/client/client.js": {
-      "TS18046": {
-        "'err' is of type 'unknown'.": 1
-      },
       "TS2307": {
         "Cannot find module '@deepseek-ai/dsh-client-ui-primitives' or its corresponding type declarations.": 1,
         "Cannot find module 'react' or its corresponding type declarations.": 1
@@ -9441,12 +9437,11 @@
         "Parameter 'field' implicitly has an 'any' type.": 2,
         "Parameter 'item' implicitly has an 'any' type.": 1,
         "Parameter 'label' implicitly has an 'any' type.": 1,
-        "Parameter 'n' implicitly has an 'any' type.": 2,
+        "Parameter 'n' implicitly has an 'any' type.": 1,
         "Parameter 'prev' implicitly has an 'any' type.": 1,
         "Parameter 'previous' implicitly has an 'any' type.": 1,
         "Parameter 'require' implicitly has an 'any' type.": 1,
         "Parameter 'result' implicitly has an 'any' type.": 2,
-        "Parameter 'text' implicitly has an 'any' type.": 1,
         "Parameter 'value' implicitly has an 'any' type.": 2
       },
       "TS7031": {

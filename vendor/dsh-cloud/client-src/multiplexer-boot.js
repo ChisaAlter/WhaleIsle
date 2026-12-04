@@ -28,10 +28,14 @@ function pickSpaceId(state) {
 }
 
 /**
- * Resolve local device ID for `cloud-local-target` routing.
+ * Resolve target device ID for `cloud-local-target` routing.
+ * Prefers an explicitly selected remote device when present.
  * @param {Record<string, any>} state
  */
 function pickLocalDeviceId(state) {
+  if (typeof state.targetDeviceId === 'string' && state.targetDeviceId.trim()) {
+    return state.targetDeviceId.trim();
+  }
   if (state.deviceState?.deviceId) return state.deviceState.deviceId;
   const localDev = Array.isArray(state.devices)
     ? state.devices.find((d) => Boolean(d?.isCurrent || d?.current))

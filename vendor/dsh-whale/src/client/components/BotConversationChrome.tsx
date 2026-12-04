@@ -140,14 +140,16 @@ export function BotConversationLeading({ sessionId }: BotHeaderSlotProps) {
             avatarColor={bot.avatarColor}
             name={bot.name}
             size={20}
-            radius={6}
+            radius={8}
             status={bot.dotState ?? undefined}
             paused={bot.paused}
             usageLimit={Boolean(bot.usageLimit)}
           />
-          <span className="dsh-bots-conv-pill-icon" aria-hidden="true">
-            {activeIsHome ? <IconHome size={13} /> : <IconMessageSquare size={13} />}
-          </span>
+          {!activeIsHome && (
+            <span className="dsh-bots-conv-pill-icon" aria-hidden="true">
+              <IconMessageSquare size={13} />
+            </span>
+          )}
           <span className="dsh-bots-reveal-label">
             <span className="dsh-bots-reveal-clip">
               <span className="dsh-bots-reveal-text">

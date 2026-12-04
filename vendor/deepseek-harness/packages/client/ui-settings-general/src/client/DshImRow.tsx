@@ -47,7 +47,6 @@ export function DshImRow({ t }: DshImRowProps) {
       <div className={css.rowText}>
         <div className={css.title}>{t('dshIm.title')}</div>
         <div className={css.desc}>{t('dshIm.description')}</div>
-        <div className={css.hint}>{t('dshIm.restartHint')}</div>
       </div>
       <Switch
         label={t('dshIm.title')}

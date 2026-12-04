@@ -109,6 +109,7 @@
     openSessionBtn: /** @type {HTMLButtonElement | null} */ (document.getElementById('open-session-btn')),
     actions: document.getElementById('actions'),
     toast: document.getElementById('toast'),
+    toastText: document.getElementById('toast-text'),
   };
 
   /** @type {PopupSnapshot | null} */
@@ -146,7 +147,7 @@
       clearTimeout(toastHideTimer);
       toastHideTimer = null;
     }
-    toast.textContent = message;
+    (els.toastText || toast).textContent = message;
     toast.hidden = false;
     requestAnimationFrame(() => {
       toast.setAttribute('data-visible', 'true');
