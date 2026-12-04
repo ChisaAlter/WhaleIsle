@@ -519,3 +519,86 @@ test('queued delete cannot supersede a newer rw_connect and deleting old current
     assert.equal(statusRes.json.currentId, null);
   });
 });
+
+test('delete(A) during pending or queued rw_connect(B) unbinds A cleanly on failure and lets succeeding B take over', async () => {
+  await withHarnessEnv(async ({ apply, homeDir, ctx, tools, getJson, postJson }) => {
+    const regDir = path.join(homeDir, 'remote-workspaces');
+    fs.mkdirSync(regDir, { recursive: true });
+    fs.writeFileSync(path.join(regDir, 'machines.json'), JSON.stringify({
+      list: [
+        { id: 'm-a', name: 'Host A', host: 'a.example', port: 22, username: 'alice', credentialBackend: 'windows', password: '' },
+      ],
+      currentId: null,
+    }), 'utf8');
+
+    const keyStore = new Map([['m-a', 'pw-a']]);
+    let holdPersistMode = 'normal';
+    let releasePersist = null;
+    await apply(ctx, baseConfig(), {
+      Client: makeFakeSshClient({ executed: [] }),
+      platformBackend: () => 'windows',
+      getSecret: async (key) => keyStore.get(key) || '',
+      deleteSecret: async (key) => { keyStore.delete(key); },
+      persistPassword: ({ machineId, password }) => {
+        if (holdPersistMode === 'fail-blocked') {
+          return new Promise((_resolve, reject) => {
+            releasePersist = () => reject(new Error('fixture keychain write failed'));
+          });
+        }
+        if (holdPersistMode === 'succeed-blocked') {
+          return new Promise((resolve) => {
+            releasePersist = () => {
+              keyStore.set(machineId, password);
+              resolve({ stored: 'secret', credentialBackend: 'windows', password: '', warning: '', error: '' });
+            };
+          });
+        }
+        keyStore.set(machineId, password);
+        return Promise.resolve({ stored: 'secret', credentialBackend: 'windows', password: '', warning: '', error: '' });
+      },
+    });
+
+    // Sub-case A: A is committed active -> rw_connect(B) claims pending & blocks in persistPassword ->
+    // delete(A) runs -> rw_connect(B) fails -> pool must be empty (not bound to deleted A).
+    assert.equal((await postJson('/dsh-remote/current', { id: 'm-a' })).status, 200);
+    const rwConnect = tools.get('rw_connect');
+    holdPersistMode = 'fail-blocked';
+    const pConnectFail = rwConnect.execute({ host: 'b-fail.example', username: 'bob', port: 22, password: 'pw-b' });
+    await new Promise((r) => setTimeout(r, 15));
+    const pDeleteA = postJson('/dsh-remote/machines', { action: 'delete', id: 'm-a' });
+    await new Promise((r) => setTimeout(r, 15));
+    releasePersist();
+    const [delARes] = await Promise.all([pDeleteA, assert.rejects(() => pConnectFail, /fixture keychain write failed/)]);
+    assert.equal(delARes.status, 200);
+    assert.equal(delARes.json.currentId, null);
+    const homeAfterFail = await postJson('/dsh-remote/home', {});
+    assert.equal(homeAfterFail.status, 200);
+    assert.equal(homeAfterFail.json.home, null);
+
+    // Sub-case B: Re-add A2 as current -> queue rw_connect(B2) -> delete(A2) runs ahead -> B2 still succeeds.
+    holdPersistMode = 'normal';
+    const addA2 = await postJson('/dsh-remote/machines', {
+      action: 'add',
+      host: 'a2.example',
+      username: 'alice',
+      password: 'pw-a2',
+      encryptPassword: false,
+    });
+    const a2Id = addA2.json.machine.id;
+    assert.equal((await postJson('/dsh-remote/current', { id: a2Id })).status, 200);
+
+    holdPersistMode = 'succeed-blocked';
+    const pConnectB2 = rwConnect.execute({ host: 'b2.example', username: 'bob', port: 22, password: 'pw-b2' });
+    await new Promise((r) => setTimeout(r, 15));
+    const pDeleteA2 = postJson('/dsh-remote/machines', { action: 'delete', id: a2Id });
+    await new Promise((r) => setTimeout(r, 15));
+    releasePersist();
+    const [delA2Res, resB2] = await Promise.all([pDeleteA2, pConnectB2]);
+    assert.equal(delA2Res.status, 200);
+    assert.match(resB2.text, /Connected to b2\.example/);
+    const statusAfterB2 = await getJson('/dsh-remote/status');
+    assert.equal(statusAfterB2.status, 200);
+    assert.equal(statusAfterB2.json.host, 'b2.example');
+    assert.equal(statusAfterB2.json.activeSource, 'machine');
+  });
+});

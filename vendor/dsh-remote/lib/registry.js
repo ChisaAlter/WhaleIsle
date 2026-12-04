@@ -324,9 +324,31 @@ function buildConnectedMachinePlan({ prev, rec, id, platformBackend }) {
   return { requestedBackend, prevPwKey, stagedPwKey, body }
 }
 
+function replaceMachineInCopy(machines, id, rec) {
+  let replaced = false
+  const next = machines.map((m) => {
+    if (m.id !== id) return m
+    replaced = true
+    return rec
+  })
+  if (!replaced) next.push(rec)
+  return next
+}
+
+function shouldDeletePrevPasswordKey(prev, prevPwKey, stagedPwKey, savedRec) {
+  return Boolean(
+    prev &&
+    prevPwKey &&
+    prevPwKey !== stagedPwKey &&
+    prev.credentialBackend &&
+    prev.credentialBackend !== 'plain' &&
+    savedRec.passwordSecretKey === stagedPwKey,
+  )
+}
+
 /** Upsert a machine from `rw_connect` with staged secret keys so stale writes never overwrite live credentials. */
 export async function upsertConnectedMachine({
-  machines, rec, platformBackend, secretsDir, persistPassword, deleteSecret, isStale, onCommit,
+  machines, rec, platformBackend, secretsDir, persistPassword, deleteSecret, isStale, persistRegistry, onCommit,
 }) {
   if (isStale && isStale()) return null
   const prev = machines.find((m) => m.host === rec.host && m.username === rec.username && Number(m.port) === rec.port) || null
@@ -340,11 +362,18 @@ export async function upsertConnectedMachine({
     if (stagedPwKey !== prevPwKey && hasStoredKey) await deleteSecretQuietly(stagedPwKey, secretsDir, deleteSecret)
     return null
   }
+  const nextMachines = replaceMachineInCopy(machines, id, saved.rec)
+  try {
+    if (persistRegistry) await persistRegistry(nextMachines, id)
+  } catch (err) {
+    if (stagedPwKey !== prevPwKey && hasStoredKey) await deleteSecretQuietly(stagedPwKey, secretsDir, deleteSecret)
+    throw err
+  }
   const idx = machines.findIndex((m) => m.id === id)
   if (idx >= 0) machines[idx] = saved.rec
   else machines.push(saved.rec)
   if (onCommit) onCommit(id)
-  if (prev && prevPwKey && prevPwKey !== stagedPwKey && prev.credentialBackend && prev.credentialBackend !== 'plain' && saved.rec.passwordSecretKey === stagedPwKey) {
+  if (shouldDeletePrevPasswordKey(prev, prevPwKey, stagedPwKey, saved.rec)) {
     await deleteSecretQuietly(prevPwKey, secretsDir, deleteSecret)
   }
   return id
@@ -399,10 +428,11 @@ export async function saveMachineEntry({
   const { rec, warning, warningDetail } = await buildAndPersistMachine({
     id, body, prev, requestedBackend, secretsDir, persistPassword, deleteSecret,
   })
+  const nextList = replaceMachineInCopy(machines, id, rec)
+  saveMachines(nextList, getCurrentId(), false)
   const idx = machines.findIndex((m) => m.id === id)
   if (idx >= 0) machines[idx] = rec
   else machines.push(rec)
-  saveMachines(machines, getCurrentId(), false)
   return { status: 200, rec, warning, warningDetail }
 }
 
@@ -456,6 +486,13 @@ export function clearSharedPoolState({ config, pool, autoPushWatchers, clearEphe
   }
 }
 
+function normalizeOwner(nextOwner) {
+  return {
+    kind: nextOwner?.kind || 'direct',
+    machineId: nextOwner?.machineId ?? null,
+  }
+}
+
 /**
  * Coordinate async secret lookup and active connection-pool updates so
  * slow out-of-order credential resolution cannot overwrite a newer selection.
@@ -467,22 +504,19 @@ export function createActivePoolSwitcher({
   clearActive,
 }) {
   let epoch = 0
-  let owner = { kind: 'none', machineId: null }
-  const applyOwner = (nextOwner) => {
-    owner = {
-      kind: nextOwner?.kind || 'direct',
-      machineId: nextOwner?.machineId ?? null,
-    }
-  }
+  let intentOwner = { kind: 'none', machineId: null }
+  let committedOwner = { kind: 'none', machineId: null }
   return {
-    claimEpoch(nextOwner) {
+    claimEpoch(nextOwner, options = {}) {
       epoch += 1
-      applyOwner(nextOwner)
+      const normalized = normalizeOwner(nextOwner)
+      intentOwner = normalized
+      if (options && options.committed) committedOwner = { ...normalized }
       return epoch
     },
     setOwner(expectedEpoch, nextOwner) {
       if (expectedEpoch !== epoch) return false
-      applyOwner(nextOwner)
+      intentOwner = normalizeOwner(nextOwner)
       return true
     },
     isCurrent(expectedEpoch) {
@@ -490,34 +524,46 @@ export function createActivePoolSwitcher({
     },
     invalidate() {
       epoch += 1
-      owner = { kind: 'none', machineId: null }
+      intentOwner = { kind: 'none', machineId: null }
     },
     async applyActive(expectedEpoch) {
       const myEpoch = expectedEpoch ?? ++epoch
       if (myEpoch !== epoch) return false
       const m = resolveMachine()
       if (!m || !m.host) return false
-      if (owner.kind === 'none' || owner.kind === 'pending') {
-        applyOwner({ kind: 'machine', machineId: m.id || null })
+      if (intentOwner.kind === 'none' || intentOwner.kind === 'pending') {
+        intentOwner = { kind: 'machine', machineId: m.id || null }
       }
       const secrets = await resolveSecrets(m)
       if (myEpoch !== epoch) return false
       commitActive(m, secrets)
+      committedOwner = m.id
+        ? { kind: intentOwner.kind === 'ephemeral' ? 'ephemeral' : 'machine', machineId: m.id }
+        : { kind: 'direct', machineId: null }
       return myEpoch === epoch
     },
     async clearActive(expectedEpoch) {
       const myEpoch = expectedEpoch ?? ++epoch
       if (myEpoch !== epoch) return false
-      owner = { kind: 'none', machineId: null }
+      intentOwner = { kind: 'none', machineId: null }
+      committedOwner = { kind: 'none', machineId: null }
       await clearActive()
       return myEpoch === epoch
     },
     async clearIfMachine(machineId) {
-      if (!machineId || owner.kind !== 'machine' || owner.machineId !== machineId) return false
-      const myEpoch = ++epoch
-      owner = { kind: 'none', machineId: null }
-      await clearActive()
-      return myEpoch === epoch
+      if (!machineId) return false
+      const matchesIntent = intentOwner.kind === 'machine' && intentOwner.machineId === machineId
+      const matchesCommitted = committedOwner.kind === 'machine' && committedOwner.machineId === machineId
+      if (!matchesIntent && !matchesCommitted) return false
+      if (matchesIntent) {
+        epoch += 1
+        intentOwner = { kind: 'none', machineId: null }
+      }
+      if (matchesCommitted) {
+        committedOwner = { kind: 'none', machineId: null }
+        await clearActive()
+      }
+      return true
     },
   }
 }

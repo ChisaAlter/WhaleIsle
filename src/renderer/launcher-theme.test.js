@@ -331,3 +331,90 @@ test('feedback.js preserves holdMs: null/0 notices and avoids observing document
   assert.equal(scheduledTimers.length, 1);
   assert.equal(scheduledTimers[0].ms, 4000);
 });
+
+test('feedback.js avoids visible #app-confirm modal and active controls in narrow windows, then returns to bottom-right', () => {
+  const doc = kit.createLauncherDocument();
+  const rafQueue = [];
+  const winListeners = new Map();
+  const win = {
+    innerWidth: 640,
+    innerHeight: 500,
+    addEventListener(type, fn) {
+      if (!winListeners.has(type)) winListeners.set(type, []);
+      winListeners.get(type).push(fn);
+    },
+  };
+  let mutationCb = null;
+  const sandbox = {
+    document: doc,
+    window: win,
+    MutationObserver: class {
+      constructor(cb) { if (!mutationCb) mutationCb = cb; }
+      observe() {}
+      disconnect() {}
+    },
+    ResizeObserver: class { observe() {} },
+    requestAnimationFrame: (fn) => { rafQueue.push(fn); return rafQueue.length; },
+    setTimeout: () => 1,
+    clearTimeout: () => {},
+    innerWidth: 640,
+    innerHeight: 500,
+    module: undefined,
+  };
+  sandbox.globalThis = sandbox;
+  vm.runInNewContext(`${domSrc}\n${feedbackSrc}`, sandbox);
+
+  const flushRaf = () => {
+    while (rafQueue.length) rafQueue.shift()();
+  };
+  const triggerPlacement = () => {
+    for (const fn of winListeners.get('resize') || []) fn();
+    flushRaf();
+  };
+  const installVisible = (el, rect) => {
+    el.checkVisibility = () => !el.hasAttribute('hidden');
+    el.getBoundingClientRect = () => rect;
+  };
+  const toRect = (left, top, width, height) => ({
+    left, top, width, height, right: left + width, bottom: top + height,
+  });
+
+  const n1 = win.shellFeedback.notice({ body: '确认中提示', holdMs: null });
+  const stackEl = doc.getElementById('shell-feedback-stack');
+  const toastEl = doc.querySelector('.shell-feedback-toast');
+  installVisible(toastEl, toRect(300, 420, 320, 60));
+
+  // Case 1: visible #app-confirm .modal-card overlaps default bottom-right area (top=190..490).
+  const confirmMask = doc.getElementById('app-confirm');
+  const modalCard = confirmMask.querySelector('.modal-card');
+  confirmMask.removeAttribute('hidden');
+  installVisible(modalCard, toRect(120, 190, 400, 290));
+  flushRaf();
+  assert.equal(stackEl.style.top, 'auto');
+  const bottomEdgeWithModal = win.innerHeight - Number.parseFloat(stackEl.style.bottom);
+  const maxHWithModal = Number.parseFloat(stackEl.style.maxHeight);
+  assert.equal(bottomEdgeWithModal, 182);
+  assert.equal(maxHWithModal, 158);
+
+  // Case 2: confirm closed, active panel bottom button #btn-import overlaps bottom-right area.
+  confirmMask.setAttribute('hidden', '');
+  doc.querySelectorAll('.panel.is-active').forEach((panel) => panel.classList.remove('is-active'));
+  const importPanel = doc.getElementById('panel-import');
+  importPanel.classList.add('is-active');
+  const importBtn = doc.getElementById('btn-import');
+  installVisible(importBtn, toRect(460, 430, 140, 40));
+  mutationCb([]);
+  flushRaf();
+  assert.equal(stackEl.style.top, 'auto');
+  const bottomEdgeWithBtn = win.innerHeight - Number.parseFloat(stackEl.style.bottom);
+  const maxHWithBtn = Number.parseFloat(stackEl.style.maxHeight);
+  assert.equal(bottomEdgeWithBtn, 422);
+  assert.equal(maxHWithBtn, 398);
+
+  // Case 3: obstacle outside horizontal span clears avoidance and restores CSS bottom-right docking.
+  installVisible(importBtn, toRect(40, 430, 140, 40));
+  triggerPlacement();
+  assert.equal(stackEl.style.top, undefined);
+  assert.equal(stackEl.style.bottom, undefined);
+  n1.close();
+});

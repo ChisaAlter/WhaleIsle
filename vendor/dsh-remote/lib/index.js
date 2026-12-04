@@ -921,8 +921,8 @@ export async function apply(ctx, config, deps) {
               persistPassword: writePassword,
               deleteSecret: removeSecret,
               isStale: () => !activeSwitcher.isCurrent(myEpoch),
+              persistRegistry: (nextList, id) => saveMachines(nextList, id),
               onCommit: (id) => {
-                saveMachines(machines, id)
                 store.currentId = id
                 ephemeral = null
                 activeSwitcher.setOwner(myEpoch, { kind: 'machine', machineId: id })
@@ -938,7 +938,7 @@ export async function apply(ctx, config, deps) {
           }
         } else {
           ephemeral = { id: machineId(), name: host, ...rec }
-          myEpoch = activeSwitcher.claimEpoch({ kind: 'ephemeral', machineId: ephemeral.id })
+          myEpoch = activeSwitcher.claimEpoch({ kind: 'ephemeral', machineId: ephemeral.id }, { committed: true })
           pool.setTarget({
             host, port: port || 22, username: user,
             password: rec.password, privateKeyPath: rec.privateKeyPath,
@@ -1933,7 +1933,7 @@ export async function apply(ctx, config, deps) {
         try {
           payload = parseJsonObject(await readBody(req, res))
           ephemeral = null
-          myEpoch = activeSwitcher.claimEpoch({ kind: 'direct', machineId: null })
+          myEpoch = activeSwitcher.claimEpoch({ kind: 'direct', machineId: null }, { committed: true })
           pool.setTarget({
             host: payload.host,
             port: payload.port,

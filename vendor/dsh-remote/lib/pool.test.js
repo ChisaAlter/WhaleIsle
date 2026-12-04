@@ -272,3 +272,85 @@ test('concurrent exec on Windows waits for Git Bash detection before running raw
   )
   pool.close()
 })
+
+test('SshPool.sftp reuses healthy c2 subsystem when c1 sftp fails late and shares one c2 sftp after invalidate', async () => {
+  let connIdx = 0
+  let releaseOldSftp = null
+  const sftpCallsByClient = new Map()
+  const pool = new SshPool(
+    { host: 'sftp-reuse.example', port: 22, username: 'alice', password: 'pw', hostKeyMode: 'off', commandTimeoutMs: 5000, maxOutputChars: 10000 },
+    {
+      Client: fakeClientFactory((client) => {
+        const idx = ++connIdx
+        sftpCallsByClient.set(idx, 0)
+        client.sftp = (cb) => {
+          sftpCallsByClient.set(idx, sftpCallsByClient.get(idx) + 1)
+          if (idx === 1) {
+            releaseOldSftp = () => cb(new Error('Channel open failure: open failed'))
+            return
+          }
+          const inst = new EventEmitter()
+          inst.end = () => {}
+          inst.readdir = (dir, done) => done(null, [{ filename: `${dir}:${idx}` }])
+          queueMicrotask(() => cb(null, inst))
+        }
+        client.emit('ready')
+      }),
+    },
+  )
+
+  await pool.connect()
+  const pFromC1 = pool.sftp()
+  await new Promise((r) => setTimeout(r, 10))
+  pool.invalidate()
+  const [pConcurrentA, pConcurrentB] = [pool.sftp(), pool.sftp()]
+  const [sftpA, sftpB] = await Promise.all([pConcurrentA, pConcurrentB])
+  assert.equal(sftpA, sftpB)
+  assert.equal(sftpCallsByClient.get(2), 1)
+
+  // c1's late failure resolves c2's already-healthy channel without opening a second sftp on c2.
+  releaseOldSftp()
+  const sftpFromC1 = await pFromC1
+  assert.equal(sftpFromC1, sftpA)
+  assert.equal(sftpCallsByClient.get(2), 1)
+  const entries = await sftpA.readdir('/data')
+  assert.equal(entries[0].filename, '/data:2')
+  pool.close()
+})
+
+test('concurrent SshPool.sftp during post-invalidate reconnect opens only one subsystem', async () => {
+  let connIdx = 0
+  let releaseReady2 = null
+  let c2SftpCalls = 0
+  const pool = new SshPool(
+    { host: 'sftp-inflight.example', port: 22, username: 'alice', password: 'pw', hostKeyMode: 'off', commandTimeoutMs: 5000, maxOutputChars: 10000 },
+    {
+      Client: fakeClientFactory((client) => {
+        const idx = ++connIdx
+        client.sftp = (cb) => {
+          c2SftpCalls += 1
+          const inst = new EventEmitter()
+          inst.end = () => {}
+          queueMicrotask(() => cb(null, inst))
+        }
+        if (idx === 1) {
+          client.emit('ready')
+        } else {
+          releaseReady2 = () => client.emit('ready')
+        }
+      }),
+    },
+  )
+
+  await pool.connect()
+  pool.invalidate()
+  const p1 = pool.sftp()
+  const p2 = pool.sftp()
+  assert.equal(p1, p2)
+  await new Promise((r) => setTimeout(r, 10))
+  releaseReady2()
+  const [s1, s2] = await Promise.all([p1, p2])
+  assert.equal(s1, s2)
+  assert.equal(c2SftpCalls, 1)
+  pool.close()
+})

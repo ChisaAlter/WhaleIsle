@@ -33,18 +33,149 @@
     });
   }
 
-  // Keep the bottom-right feedback stack bounded inside the viewport without
-  // overriding CSS bottom/right docking.
+  /**
+   * @param {Element} el
+   * @returns {boolean}
+   */
+  function isVisibleNode(el) {
+    if (typeof el.checkVisibility === 'function') return el.checkVisibility();
+    return !el.hasAttribute('hidden');
+  }
+
+  /**
+   * @param {Element} el
+   * @returns {boolean}
+   */
+  function isInsideFeedbackStack(el) {
+    if (typeof el.closest === 'function') return Boolean(el.closest('.shell-feedback-stack'));
+    /** @type {Element | null} */
+    let cur = el;
+    while (cur) {
+      if (cur.classList?.contains('shell-feedback-stack')) return true;
+      cur = cur.parentElement;
+    }
+    return false;
+  }
+
+  /**
+   * @param {HTMLElement} hostNode
+   * @returns {DOMRect[]}
+   */
+  function collectStackBoxes(hostNode) {
+    /** @type {DOMRect[]} */
+    const boxes = [];
+    const items = [...(hostNode.children || hostNode.childNodes || [])].filter((n) => n.nodeType === 1);
+    for (const node of items) {
+      const el = /** @type {HTMLElement} */ (node);
+      if (!isVisibleNode(el)) continue;
+      let target = el;
+      if (el.classList?.contains('shell-feedback-task')) {
+        const sub = [...(el.children || el.childNodes || [])].find((c) => c.nodeType === 1 && isVisibleNode(/** @type {Element} */ (c)));
+        if (!sub) continue;
+        target = /** @type {HTMLElement} */ (sub);
+      }
+      if (typeof target.getBoundingClientRect !== 'function') continue;
+      const rect = target.getBoundingClientRect();
+      if (rect && rect.width > 0 && rect.height > 0) boxes.push(rect);
+    }
+    return boxes;
+  }
+
+  /**
+   * @param {DOMRect[]} boxes
+   * @param {number} minTop
+   * @param {number} maxBottom
+   * @returns {Array<[number, number]>}
+   */
+  function collectObstacleIntervals(boxes, minTop, maxBottom) {
+    const modal = document.querySelector('#app-confirm:not([hidden]) .modal-card');
+    const activePage = document.querySelector('.panel.is-active') || document;
+    const controls = modal
+      ? [modal, ...document.querySelectorAll('.window-controls button')]
+      : [
+          ...activePage.querySelectorAll('header, button, input, select, textarea, summary, [role="button"], .scene .brand, .scene .status'),
+          ...document.querySelectorAll('.window-controls button, nav.tabs button'),
+        ];
+    /** @type {Array<[number, number]>} */
+    const intervals = [];
+    for (const node of controls) {
+      if (!isVisibleNode(node) || isInsideFeedbackStack(node) || typeof node.getBoundingClientRect !== 'function') continue;
+      const rect = node.getBoundingClientRect();
+      if (!rect || !rect.width || !rect.height) continue;
+      if (!boxes.some((box) => box.left < rect.right && box.right > rect.left)) continue;
+      const start = Math.max(minTop, rect.top - 8);
+      const end = Math.min(maxBottom, rect.bottom + 8);
+      if (end > start) intervals.push([start, end]);
+    }
+    return intervals.sort((a, b) => a[0] - b[0]);
+  }
+
+  /**
+   * @param {Array<[number, number]>} intervals
+   * @param {number} minTop
+   * @param {number} maxBottom
+   * @returns {Array<[number, number]>}
+   */
+  function computeFreeBands(intervals, minTop, maxBottom) {
+    /** @type {Array<[number, number]>} */
+    const bands = [];
+    let cursor = minTop;
+    for (const [start, end] of intervals) {
+      if (start > cursor) bands.push([cursor, start]);
+      cursor = Math.max(cursor, end);
+    }
+    if (cursor < maxBottom) bands.push([cursor, maxBottom]);
+    return bands;
+  }
+
+  /**
+   * @param {Array<[number, number]>} bands
+   * @param {number} renderedHeight
+   * @returns {{ start: number, end: number } | null}
+   */
+  function pickAvoidanceSlot(bands, renderedHeight) {
+    const fitting = bands
+      .filter(([start, end]) => end - start >= renderedHeight)
+      .map(([start, end]) => ({ start, end }))
+      .sort((a, b) => b.end - a.end);
+    if (fitting[0]) return fitting[0];
+    const largest = bands
+      .map(([start, end]) => ({ start, end, height: end - start }))
+      .sort((a, b) => (b.height - a.height) || (b.end - a.end))[0];
+    return largest ? { start: largest.start, end: largest.end } : null;
+  }
+
+  // Keep bottom-right docking by default, but anchor/clamp into an obstacle-free
+  // vertical band when a confirmation modal or active control intersects the stack.
   function placeStack() {
     if (!stack) return;
     stack.style.removeProperty('left');
     stack.style.removeProperty('top');
+    stack.style.removeProperty('bottom');
     stack.style.removeProperty('width');
     const hasPane = Boolean(stack.querySelector('.shell-feedback-pane:not([hidden])'));
-    const maxHeight = hasPane
+    const defaultMaxHeight = hasPane
       ? Math.max(0, innerHeight - 64)
       : Math.max(0, Math.min(Math.round(innerHeight * 0.42), innerHeight - 96));
-    stack.style.maxHeight = maxHeight + 'px';
+    stack.style.maxHeight = defaultMaxHeight + 'px';
+    const boxes = collectStackBoxes(stack);
+    if (!boxes.length) return;
+    const minTop = 24;
+    const maxBottom = Math.max(minTop, innerHeight - 20);
+    const intervals = collectObstacleIntervals(boxes, minTop, maxBottom);
+    if (!intervals.length) return;
+    const minBoxTop = Math.min(...boxes.map((b) => b.top));
+    const maxBoxBottom = Math.max(...boxes.map((b) => b.bottom));
+    const naturalHeight = stack.scrollHeight > 0 ? stack.scrollHeight : (maxBoxBottom - minBoxTop);
+    const renderedHeight = Math.min(defaultMaxHeight, Math.max(0, naturalHeight));
+    const preferredTop = Math.max(minTop, maxBottom - renderedHeight);
+    if (!intervals.some(([start, end]) => start < maxBottom && end > preferredTop)) return;
+    const bands = computeFreeBands(intervals, minTop, maxBottom);
+    const best = pickAvoidanceSlot(bands, renderedHeight);
+    if (!best) return;
+    stack.style.top = 'auto';
+    stack.style.bottom = Math.max(0, innerHeight - best.end) + 'px';
+    stack.style.maxHeight = Math.max(0, best.end - best.start) + 'px';
   }
 
   function host() {

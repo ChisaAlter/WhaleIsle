@@ -305,3 +305,82 @@ test('upsertConnectedMachine drops stale writes and cleans up newly stored secre
   assert.equal(store.get(passwordSecretId(existList[0])), 'pw-fresh')
   assert.equal(sanitizeMachine(existList[0]).passwordSecretKey, undefined)
 })
+
+test('createActivePoolSwitcher unbinds committed machine during pending switch without invalidating the newer epoch', async () => {
+  let current = { id: 'm-a', host: 'a.example', password: '' }
+  let activeConfigHost = ''
+  let activePoolHost = ''
+  let releaseSecretA = null
+  const switcher = createActivePoolSwitcher({
+    resolveMachine: () => current,
+    resolveSecrets: async (m) => {
+      if (m.id === 'm-a' && !releaseSecretA) {
+        await new Promise((resolve) => { releaseSecretA = resolve })
+      }
+      return { pw: 'secret-' + m.id, passphrase: '', proxyPassword: '' }
+    },
+    commitActive: (m) => { activeConfigHost = m.host; activePoolHost = m.host },
+    clearActive: async () => { activeConfigHost = ''; activePoolHost = '' },
+  })
+
+  // Commit A as the live pool owner.
+  const epochA = switcher.claimEpoch({ kind: 'machine', machineId: 'm-a' })
+  const applyA = switcher.applyActive(epochA)
+  await new Promise((r) => setTimeout(r, 10))
+  releaseSecretA()
+  assert.equal(await applyA, true)
+  assert.equal(activePoolHost, 'a.example')
+
+  // B starts a pending switch (not committed yet); deleting A must still unbind A from the pool
+  // without invalidating B's epoch, so if B later fails, A does not remain bound.
+  const pendingEpochB = switcher.claimEpoch({ kind: 'pending', machineId: null })
+  assert.equal(await switcher.clearIfMachine('m-a'), true)
+  assert.equal(activeConfigHost, '')
+  assert.equal(activePoolHost, '')
+  assert.equal(switcher.isCurrent(pendingEpochB), true)
+
+  // Now simulate A's in-flight applyActive before commit: clearIfMachine('m-a') cancels A's epoch.
+  releaseSecretA = null
+  const epochA2 = switcher.claimEpoch({ kind: 'machine', machineId: 'm-a' })
+  const inflightA2 = switcher.applyActive(epochA2)
+  await new Promise((r) => setTimeout(r, 10))
+  assert.equal(await switcher.clearIfMachine('m-a'), true)
+  assert.equal(switcher.isCurrent(epochA2), false)
+  releaseSecretA()
+  assert.equal(await inflightA2, false)
+  assert.equal(activePoolHost, '')
+})
+
+test('upsertConnectedMachine keeps in-memory list intact and cleans up staged key when persistRegistry throws', async () => {
+  const store = new Map([['m-1', 'pw-old']])
+  const prevRec = {
+    id: 'm-1',
+    name: 'exist.example',
+    host: 'exist.example',
+    port: 22,
+    username: 'alice',
+    password: '',
+    passwordSet: true,
+    credentialBackend: 'windows',
+  }
+  const list = [prevRec]
+
+  await assert.rejects(() => upsertConnectedMachine({
+    machines: list,
+    rec: { host: 'exist.example', port: 22, username: 'alice', password: 'pw-new-bad' },
+    platformBackend: () => 'windows',
+    secretsDir: '.',
+    persistPassword: async ({ machineId, password }) => {
+      store.set(machineId, password)
+      return { stored: 'secret', credentialBackend: 'windows', password: '', warning: '', error: '' }
+    },
+    deleteSecret: async (key) => { store.delete(key) },
+    persistRegistry: async () => { throw new Error('EACCES: atomic rename failed') },
+    onCommit: () => { throw new Error('onCommit must not run when persistRegistry fails') },
+  }), /atomic rename failed/)
+
+  assert.equal(list.length, 1)
+  assert.equal(list[0], prevRec)
+  assert.equal(store.size, 1)
+  assert.equal(store.get('m-1'), 'pw-old')
+})
