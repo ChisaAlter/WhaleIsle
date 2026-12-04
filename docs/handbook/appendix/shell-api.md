@@ -85,7 +85,7 @@
 
 ### Wisle Cloud
 
-仅向 Harness 主 frame 暴露 `window.shell.cloud` 命名空间（24 个 invoke 通道 + 1 个事件通道），用于账号登录、设备六态与 `.seal` 信任、模式 A 凭据同步、Handoff 编译接力、账单订阅配额与 Portable Bundle 迁移：
+仅向 Harness 主 frame 暴露 `window.shell.cloud` 命名空间（30 个 invoke 通道 + 1 个事件通道），用于账号登录、联邦自建节点目录与一键切换、设备六态与 `.seal` 信任、模式 A 凭据同步、Handoff 编译接力、账单订阅配额与 Portable Bundle 迁移：
 
 | API | Channel | 说明 |
 | --- | --- | --- |
@@ -114,6 +114,12 @@
 | `setSpaceSandboxConfig(payload)` | `shell:cloud-space-sandbox-config` | 配置指定 Space 云端沙箱规格（`{ spaceId?, machineSize: 's_1c2g' \| 'm_2c4g' }`）并同步状态 |
 | `exportSessionToCloud(payload)` | `shell:cloud-session-export` | 将本机 `dsh-home` 会话打包为 Bundle v1 导出至云端 Space |
 | `importSessionFromCloud(payload)` | `shell:cloud-session-import` | 从云端导入 Bundle v1 并安全校验还原为本机独立会话 |
+| `listLinkedServers()` | `shell:cloud-linked-servers-list` | 获取官方账号关联的联邦自建节点目录（在线拉取或自建节点连接时回读非敏感本地缓存） |
+| `createLinkedServer(payload)` | `shell:cloud-linked-server-create` | 在官方账号下登记自建节点并一次性返回 `oidcClientSecret` 与 `oidcEnvSnippet`（不落盘明文密钥） |
+| `updateLinkedServer(payload)` | `shell:cloud-linked-server-update` | 更新关联节点的 `name`、`serverId` 或 `allowAnyWisleUser` 访问策略 |
+| `rotateLinkedServerSecret(payload)` | `shell:cloud-linked-server-rotate-secret` | 轮换关联节点 `oidcClientSecret` 并返回最新 `.env` 片段（不落盘明文密钥） |
+| `deleteLinkedServer(payload)` | `shell:cloud-linked-server-delete` | 从官方节点目录删除关联节点并清理本地目录缓存 |
+| `switchLinkedServer(payload)` | `shell:cloud-linked-server-switch` | 一键切换至已关联的自建节点（触发 `wisle` OIDC PKCE 授权）或切回官方云 |
 
 ## Pet 角色（Codex BrowserView 宠物，feature 默认关闭）
 

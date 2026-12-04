@@ -32,6 +32,7 @@ class DshViewModelCloudTest {
         override var catalogCacheJson: String = "{}"
         override var iceConfigJson: String = ""
         override var cloudSessionJson: String = initialCloudJson
+        override var cloudLinkedServersJson: String = ""
         override fun clearLegacyHttpCredentials() {}
     }
 
@@ -85,6 +86,10 @@ class DshViewModelCloudTest {
         var onRedeemCall: (suspend (accessToken: String, code: String, spaceId: String) -> CloudRedeemResult?)? = null
         var onSandboxConfigCall: (suspend (accessToken: String, spaceId: String, machineSize: String) -> CloudSpaceSummary?)? = null
         var onLoginWithToken: (suspend (accessToken: String, spaceId: String) -> CloudSessionRecord?)? = null
+        var linkedServersEnabled: Boolean = true
+        val linkedServersDb = mutableListOf<CloudLinkedServer>()
+        var onFetchLinkedServers: (suspend (serverUrl: String, accessToken: String) -> CloudLinkedServersList?)? = null
+        val externalAuthProvidersRequested = mutableListOf<Pair<String, String>>()
 
         override suspend fun fetchServerInfo(serverUrl: String): CloudServerInfo = info
 
@@ -99,13 +104,16 @@ class DshViewModelCloudTest {
             codeChallengeMethod: String,
             state: String,
             scope: String,
-        ): CloudExternalAuthStart = CloudExternalAuthStart(
-            provider = provider,
-            name = "GitHub",
-            kind = "oauth2",
-            authorizeUrl = CloudGatewayClient.validateSafeExternalHttpUrl(externalStartUrl),
-            state = "android_s1",
-        )
+        ): CloudExternalAuthStart {
+            externalAuthProvidersRequested += serverUrl to provider
+            return CloudExternalAuthStart(
+                provider = provider,
+                name = if (provider == "wisle") "Wisle" else "GitHub",
+                kind = "oidc",
+                authorizeUrl = CloudGatewayClient.validateSafeExternalHttpUrl(externalStartUrl),
+                state = "android_s1",
+            )
+        }
 
         override suspend fun fetchBillingSummary(
             serverUrl: String,
@@ -261,6 +269,78 @@ class DshViewModelCloudTest {
 
         override suspend fun logout(serverUrl: String, accessToken: String, refreshToken: String) {
             logoutCalls++
+        }
+
+        override suspend fun fetchLinkedServers(serverUrl: String, accessToken: String): CloudLinkedServersList {
+            onFetchLinkedServers?.invoke(serverUrl, accessToken)?.let { return it }
+            return CloudLinkedServersList(
+                enabled = linkedServersEnabled,
+                issuer = if (linkedServersEnabled) serverUrl else null,
+                servers = if (linkedServersEnabled) linkedServersDb.toList() else emptyList(),
+            )
+        }
+
+        override suspend fun createLinkedServer(
+            serverUrl: String,
+            accessToken: String,
+            name: String,
+            serverOrigin: String,
+            oidcProviderId: String,
+            allowAnyWisleUser: Boolean,
+        ): CloudLinkedServerSecretResult {
+            val cleanOrigin = CloudGatewayClient.validateLinkedServerOrigin(serverOrigin)
+            val created = CloudLinkedServer(
+                id = "ls_and_${linkedServersDb.size + 1}",
+                name = name.trim(),
+                serverOrigin = cleanOrigin,
+                oidcProviderId = oidcProviderId,
+                oidcClientId = "woc_and_1",
+                redirectUri = "$cleanOrigin/api/v1/auth/external/$oidcProviderId/callback",
+                allowAnyWisleUser = allowAnyWisleUser,
+                createdAtMs = 100L,
+                updatedAtMs = 100L,
+            )
+            linkedServersDb.add(created)
+            return CloudLinkedServerSecretResult(
+                server = created,
+                oidcClientSecret = "wos_and_secret_1",
+                oidcEnvSnippet = "OIDC_CLIENT_ID=woc_and_1\nOIDC_CLIENT_SECRET=wos_and_secret_1",
+                oidcIssuer = serverUrl,
+            )
+        }
+
+        override suspend fun updateLinkedServer(
+            serverUrl: String,
+            accessToken: String,
+            id: String,
+            name: String?,
+            serverId: String?,
+            allowAnyWisleUser: Boolean?,
+        ): CloudLinkedServer {
+            val existing = linkedServersDb.first { it.id == id }
+            val updated = existing.copy(
+                name = name ?: existing.name,
+                serverId = serverId ?: existing.serverId,
+                allowAnyWisleUser = allowAnyWisleUser ?: existing.allowAnyWisleUser,
+                updatedAtMs = existing.updatedAtMs + 1,
+            )
+            val idx = linkedServersDb.indexOfFirst { it.id == id }
+            linkedServersDb[idx] = updated
+            return updated
+        }
+
+        override suspend fun rotateLinkedServerSecret(serverUrl: String, accessToken: String, id: String): CloudLinkedServerSecretResult {
+            val existing = linkedServersDb.first { it.id == id }
+            return CloudLinkedServerSecretResult(
+                server = existing,
+                oidcClientSecret = "wos_and_secret_rotated",
+                oidcEnvSnippet = "OIDC_CLIENT_ID=woc_and_1\nOIDC_CLIENT_SECRET=wos_and_secret_rotated",
+                oidcIssuer = serverUrl,
+            )
+        }
+
+        override suspend fun deleteLinkedServer(serverUrl: String, accessToken: String, id: String) {
+            linkedServersDb.removeAll { it.id == id }
         }
     }
 
@@ -1615,6 +1695,117 @@ class DshViewModelCloudTest {
         } finally {
             manualMeGate.complete(Unit)
             postRedeemMeGate.complete(Unit)
+            withContext(dispatcher) { vm.leaveComputer() }
+        }
+    }
+
+    @Test
+    fun linkedServersLifecyclePersistsNonSecretCacheSwitchesNodesClearsOnSignOutAndResistsStaleRaces() = runVmTest { dispatcher, await ->
+        val store = TestCloudStore()
+        val api = FakeCloudGatewayApi()
+        val vm = withContext(dispatcher) { DshViewModel(store = store).apply { cloudApi = api } }
+        val fetchGate = CompletableDeferred<Unit>()
+        try {
+            withContext(dispatcher) {
+                vm.signInCloudToken(OFFICIAL_WISLE_CLOUD_URL, "jwt-user-a", "space-1", autoConnect = false)
+            }
+            await(5_000L) { !vm.cloudAuthBusy && !vm.cloudLinkedServersBusy && vm.cloudLinkedServersEnabled }
+
+            // 1. Create linked server -> exposes in-memory receipt but never writes secret to EncryptedDeviceStore
+            withContext(dispatcher) {
+                vm.createCloudLinkedServer("Tokyo VPS", "https://tokyo.example.com/", allowAnyWisleUser = false)
+            }
+            await(5_000L) { !vm.cloudLinkedServersBusy && vm.cloudLinkedServers.size == 1 }
+            assertEquals("wos_and_secret_1", vm.cloudLinkedServerSecret?.oidcClientSecret)
+            assertFalse(store.cloudLinkedServersJson.contains("wos_and_secret_1"))
+            assertFalse(store.cloudLinkedServersJson.contains("OIDC_CLIENT_SECRET="))
+            assertTrue(store.cloudLinkedServersJson.contains("https://tokyo.example.com"))
+
+            // 2. Dismiss secret & update/rotate/delete work
+            withContext(dispatcher) { vm.dismissCloudLinkedServerSecret() }
+            assertNull(vm.cloudLinkedServerSecret)
+            val createdId = vm.cloudLinkedServers.first().id
+            withContext(dispatcher) { vm.updateCloudLinkedServer(createdId, allowAnyWisleUser = true) }
+            await(5_000L) { !vm.cloudLinkedServersBusy && vm.cloudLinkedServers.first().allowAnyWisleUser }
+            withContext(dispatcher) { vm.rotateCloudLinkedServerSecret(createdId) }
+            await(5_000L) { !vm.cloudLinkedServersBusy && vm.cloudLinkedServerSecret?.oidcClientSecret == "wos_and_secret_rotated" }
+            assertFalse(store.cloudLinkedServersJson.contains("wos_and_secret_rotated"))
+
+            // 3. One-click switch to linked node clears secret receipt & fires wisle OIDC external auth
+            withContext(dispatcher) { vm.switchToCloudLinkedServer("https://tokyo.example.com", "wisle") }
+            await(5_000L) { !vm.cloudAuthBusy && vm.cloudPendingAuthUrl.isNotBlank() }
+            assertNull(vm.cloudLinkedServerSecret)
+            assertEquals("https://tokyo.example.com", vm.cloudPendingSwitchOrigin)
+            assertTrue(("https://tokyo.example.com" to "wisle") in api.externalAuthProvidersRequested)
+
+            // 4. Signing into self-hosted node retains cached official directory and exposes prepareSwitchToOfficialCloud
+            api.linkedServersEnabled = false
+            withContext(dispatcher) {
+                vm.signInCloudToken("https://tokyo.example.com", "jwt-self-1", "space-1", autoConnect = false)
+            }
+            await(5_000L) { !vm.cloudAuthBusy && vm.cloudSession?.serverMode == "self-hosted" }
+            assertEquals(false, vm.cloudLinkedServersEnabled)
+            assertEquals(true, vm.cloudLinkedServersCached)
+            assertEquals(1, vm.cloudLinkedServers.size)
+            withContext(dispatcher) { vm.prepareSwitchToOfficialCloud() }
+            assertEquals(OFFICIAL_WISLE_CLOUD_URL, vm.cloudPendingSwitchOrigin)
+
+            // 5. Signing into a different official user clears previous official user's cache
+            api.linkedServersEnabled = true
+            api.linkedServersDb.clear()
+            val prevLoginFn = api.onLoginWithToken
+            api.onLoginWithToken = { token, spaceId ->
+                CloudSessionRecord(
+                    serverOrigin = OFFICIAL_WISLE_CLOUD_URL,
+                    serverMode = "official",
+                    serverDisplayName = "Wisle Cloud Official",
+                    accessToken = token,
+                    activeSpaceId = spaceId,
+                    user = CloudUserSummary(id = "u-other-99", username = "other"),
+                    spaces = listOf(CloudSpaceSummary(id = "space-1", name = "Other")),
+                )
+            }
+            withContext(dispatcher) {
+                vm.signInCloudToken(OFFICIAL_WISLE_CLOUD_URL, "jwt-user-other", "space-1", autoConnect = false)
+            }
+            await(5_000L) { !vm.cloudAuthBusy && !vm.cloudLinkedServersBusy && vm.cloudSession?.user?.id == "u-other-99" }
+            assertTrue(vm.cloudLinkedServers.isEmpty())
+            assertFalse(store.cloudLinkedServersJson.contains("https://tokyo.example.com"))
+            api.onLoginWithToken = prevLoginFn
+
+            // 6. Slow list completion after signOutCloud does not repopulate state
+            val fetchStarted = CompletableDeferred<Unit>()
+            api.onFetchLinkedServers = { _, _ ->
+                fetchStarted.complete(Unit)
+                fetchGate.await()
+                CloudLinkedServersList(
+                    enabled = true,
+                    issuer = OFFICIAL_WISLE_CLOUD_URL,
+                    servers = listOf(CloudLinkedServer(id = "ls_stale", name = "Stale", serverOrigin = "https://stale.example.com")),
+                )
+            }
+            withContext(dispatcher) { vm.refreshCloudLinkedServers() }
+            withTimeout(5_000L) { fetchStarted.await() }
+            withContext(dispatcher) { vm.signOutCloud() }
+            fetchGate.complete(Unit)
+            withContext(dispatcher) { yield() }
+            assertTrue(vm.cloudLinkedServers.isEmpty())
+            assertEquals("", store.cloudLinkedServersJson)
+
+            // 7. Re-create then delete clears item cleanly
+            api.onFetchLinkedServers = null
+            withContext(dispatcher) {
+                vm.signInCloudToken(OFFICIAL_WISLE_CLOUD_URL, "jwt-user-a", "space-1", autoConnect = false)
+            }
+            await(5_000L) { !vm.cloudAuthBusy && !vm.cloudLinkedServersBusy }
+            withContext(dispatcher) { vm.createCloudLinkedServer("Temp", "https://temp.example.com") }
+            await(5_000L) { !vm.cloudLinkedServersBusy && vm.cloudLinkedServers.size == 1 }
+            val delId = vm.cloudLinkedServers.first().id
+            withContext(dispatcher) { vm.deleteCloudLinkedServer(delId) }
+            await(5_000L) { !vm.cloudLinkedServersBusy && vm.cloudLinkedServers.isEmpty() }
+            assertNull(vm.cloudLinkedServerSecret)
+        } finally {
+            fetchGate.complete(Unit)
             withContext(dispatcher) { vm.leaveComputer() }
         }
     }

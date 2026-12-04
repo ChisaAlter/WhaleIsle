@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Main-process IPC bridge mounting the frozen 24 `shell:cloud-*` invoke
+ * Main-process IPC bridge mounting the 30 `shell:cloud-*` invoke
  * channels via `registerChannel` and pushing `shell:cloud-state-changed`
  * events to the primary Harness renderer.
  */
@@ -20,7 +20,7 @@ function requireRuntime(cloudRuntime) {
 }
 
 /**
- * Mount all frozen `shell:cloud-*` IPC channels on `registerChannel` and
+ * Mount all `shell:cloud-*` IPC channels on `registerChannel` and
  * forward `cloudRuntime.onStateChanged` snapshots to `getHarnessWebContents()`.
  * @param {{
  *   cloudRuntime: any,
@@ -127,6 +127,30 @@ function registerCloudIpc(options) {
   registerChannel({
     channel: 'shell:cloud-session-import',
     handler: async (_event, payload) => requireRuntime(cloudRuntime).importSessionFromCloud(payload),
+  });
+  registerChannel({
+    channel: 'shell:cloud-linked-servers-list',
+    handler: async () => requireRuntime(cloudRuntime).listLinkedServers(),
+  });
+  registerChannel({
+    channel: 'shell:cloud-linked-server-create',
+    handler: async (_event, payload) => requireRuntime(cloudRuntime).createLinkedServer(payload),
+  });
+  registerChannel({
+    channel: 'shell:cloud-linked-server-update',
+    handler: async (_event, payload) => requireRuntime(cloudRuntime).updateLinkedServer(payload),
+  });
+  registerChannel({
+    channel: 'shell:cloud-linked-server-rotate-secret',
+    handler: async (_event, payload) => requireRuntime(cloudRuntime).rotateLinkedServerSecret(payload),
+  });
+  registerChannel({
+    channel: 'shell:cloud-linked-server-delete',
+    handler: async (_event, payload) => requireRuntime(cloudRuntime).deleteLinkedServer(payload),
+  });
+  registerChannel({
+    channel: 'shell:cloud-linked-server-switch',
+    handler: async (_event, payload) => requireRuntime(cloudRuntime).switchLinkedServer(payload),
   });
 
   if (cloudRuntime && typeof cloudRuntime.onStateChanged === 'function') {

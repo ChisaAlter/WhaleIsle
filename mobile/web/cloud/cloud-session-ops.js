@@ -40,6 +40,7 @@ import { loadCloudSession, saveCloudSession, updateStoredCloudSpace } from './cl
  *   bundleImportText: string,
  *   bundleMessage: string,
  *   bundleError: string,
+ *   linkedServers?: import('./cloud-linked-servers.js').LinkedServersUiState | null,
  * }} CloudSessionUiForm
  * @typedef {() => { session: CloudSessionState | null, spaceId?: string }} CloudLiveStateGetter
  */
@@ -161,6 +162,72 @@ export function resetCloudSpaceUiCache(form) {
   form.machineSizeError = '';
 }
 
+/** @returns {import('./cloud-linked-servers.js').LinkedServersUiState} */
+export function createLinkedServersUiState() {
+  return {
+    key: '',
+    seq: 0,
+    actionSeq: 0,
+    loaded: false,
+    loading: false,
+    busy: false,
+    enabled: false,
+    cached: false,
+    issuer: '',
+    servers: [],
+    error: '',
+    message: '',
+    nameInput: '',
+    originInput: '',
+    allowAnyInput: false,
+    secretResult: null,
+    pendingSwitchUrl: '',
+    pendingSwitchLabel: '',
+  };
+}
+
+/** @param {import('./cloud-linked-servers.js').LinkedServersUiState} state */
+function resetLinkedServersUiState(state) {
+  if (!state || typeof state !== 'object') return;
+  state.seq = (Number(state.seq) || 0) + 1;
+  state.actionSeq = (Number(state.actionSeq) || 0) + 1;
+  state.key = '';
+  state.loaded = false;
+  state.loading = false;
+  state.busy = false;
+  state.enabled = false;
+  state.cached = false;
+  state.issuer = '';
+  state.servers = [];
+  state.error = '';
+  state.message = '';
+  state.secretResult = null;
+  state.pendingSwitchUrl = '';
+  state.pendingSwitchLabel = '';
+}
+
+/**
+ * Resolve normalized active Space metadata with synthetic fallback for minimal gateway acknowledgements.
+ * @param {CloudSpaceSummary[]} spaces
+ * @param {Record<string, any>} cloud
+ * @returns {CloudSpaceSummary | null}
+ */
+export function resolveActiveCloudSpace(spaces, cloud) {
+  const spaceId = String(cloud?.spaceId || '');
+  const matched = spaces.find((s) => s.id === spaceId) || null;
+  if (matched) return { ...matched, role: matched.role || cloud.role || 'member' };
+  if (!spaceId) return null;
+  return {
+    id: spaceId,
+    name: String(cloud?.spaceName || spaceId),
+    kind: 'personal',
+    role: String(cloud?.role || 'member'),
+    ownerUserId: '',
+    blockServerFallback: false,
+    sandboxMachineSize: 's_1c2g',
+  };
+}
+
 /**
  * @param {CloudSessionUiForm} form
  */
@@ -188,6 +255,7 @@ export function resetCloudSessionUiCache(form) {
   form.bundleImportText = '';
   form.bundleMessage = '';
   form.bundleError = '';
+  if (form.linkedServers) resetLinkedServersUiState(form.linkedServers);
 }
 
 /**

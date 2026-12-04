@@ -19,17 +19,21 @@ import {
 } from '../cloud/cloud-client.js';
 import {
   billingCacheKey,
+  createLinkedServersUiState,
   formatCloudUiError,
   isSameCloudSession,
   loadBillingSummaryState,
   mergeRefreshedSpacesPreservingPatched,
   resetCloudSessionUiCache,
   resetCloudSpaceUiCache,
+  resolveActiveCloudSpace,
   runCloudBundleExport,
   runCloudBundleImport,
   runSpaceSandboxConfigUpdate,
   runSubscriptionRedeem,
 } from '../cloud/cloud-session-ops.js';
+import { applyLinkedSwitchForm } from '../cloud/cloud-linked-servers.js';
+import { mountLinkedServersSection } from '../cloud/cloud-linked-servers-panel.js';
 import {
   buildCloudSummaryLabels,
   downloadExportedBundleJson,
@@ -52,7 +56,7 @@ import { descNode, ghostButton, groupNode, hairRow, primaryButton, sectionNode, 
  * @typedef {import('../cloud/cloud-store.js').CloudSpaceSummary} CloudSpaceSummary
  * @typedef {import('../cloud/cloud-api.js').CloudAuthProvider} CloudAuthProvider
  * @typedef {import('../cloud/cloud-api.js').CloudBillingSummary} CloudBillingSummary
- * @typedef {{ busy?: boolean, onConnect?: (spaceId?: string) => Promise<void> | void }} CloudDockHandlers
+ * @typedef {{ busy?: boolean, onConnect?: (spaceId?: string) => Promise<void> | void, hasSession?: boolean }} CloudDockHandlers
  */
 
 const form = {
@@ -99,6 +103,8 @@ const form = {
   bundleImportText: '',
   bundleMessage: '',
   bundleError: '',
+  switchLoginOpen: false,
+  linkedServers: createLinkedServersUiState(),
 };
 
 /**
@@ -212,10 +218,10 @@ export function renderCloudDock(handlers = {}) {
   head.append(titleWrap, badge);
   card.append(head);
 
-  if (session) {
+  if (session && !form.switchLoginOpen) {
     renderSignedInCard(card, session, { busy, onConnect: handlers.onConnect });
   } else {
-    renderSignedOutCard(card, { busy, onConnect: handlers.onConnect });
+    renderSignedOutCard(card, { busy, onConnect: handlers.onConnect, hasSession: Boolean(session) });
   }
 
   cloudDockEl.append(card);
@@ -315,6 +321,7 @@ function renderSignedInCard(card, session, { busy = false, onConnect }) {
       });
       clearCloudSession(localStorage, { keepServer: true });
       resetCloudUiSessionCache();
+      form.switchLoginOpen = false;
       form.error = '';
       form.expanded = false;
       setToast('已退出 Wisle 云端账号', { tone: 'info' });
@@ -446,6 +453,7 @@ async function handleCloudLoginSubmit(onConnect) {
     form.password = '';
     form.token = '';
     form.expanded = false;
+    form.switchLoginOpen = false;
     form.submitting = false;
     renderCloudDock({ busy: false, onConnect });
     await onConnect?.(sessionPatch.activeSpaceId);
@@ -460,11 +468,14 @@ async function handleCloudLoginSubmit(onConnect) {
  * @param {HTMLElement} card
  * @param {CloudDockHandlers} handlers
  */
-function renderSignedOutCard(card, { busy = false, onConnect }) {
+function renderSignedOutCard(card, { busy = false, onConnect, hasSession = false }) {
   const lead = document.createElement('div');
   lead.className = 'cloud-meta';
   lead.textContent = '支持官方云或自建 Wisle-Cloud，不经过本机电脑也能随时对话与审批。';
   card.append(lead);
+  if (hasSession && form.switchLoginOpen) {
+    card.append(ghostButton('返回当前节点', () => { form.switchLoginOpen = false; renderCloudDock({ busy, onConnect }); }));
+  }
 
   const toggle = document.createElement('button');
   toggle.type = 'button';
@@ -604,20 +615,7 @@ export function renderCloudDetailsSection({
   }
 
   if (session) {
-    const activeSpaceRaw = spaces.find((/** @type {CloudSpaceSummary} */ s) => s.id === cloud.spaceId) || null;
-    const activeSpace = activeSpaceRaw
-      ? { ...activeSpaceRaw, role: activeSpaceRaw.role || cloud.role || 'member' }
-      : (cloud.spaceId
-        ? {
-          id: String(cloud.spaceId),
-          name: String(cloud.spaceName || cloud.spaceId),
-          kind: 'personal',
-          role: String(cloud.role || 'member'),
-          ownerUserId: '',
-          blockServerFallback: false,
-          sandboxMachineSize: 's_1c2g',
-        }
-        : null);
+    const activeSpace = resolveActiveCloudSpace(spaces, cloud);
     const currentSpaceId = String(cloud.spaceId || '');
     const getLiveState = () => getLiveCloudState(String(state.cloud?.spaceId || ''));
     if (form.billingKey && form.billingKey !== billingCacheKey(session, currentSpaceId)) resetCloudSpaceUiCache(form);
@@ -689,6 +687,10 @@ export function renderCloudDetailsSection({
           onToast: setToast,
         });
       },
+    });
+    mountLinkedServersSection({
+      options, ui: settingsUi, session, state: form.linkedServers, getLiveState, onRefresh, onToast: setToast,
+      onPrepareSwitch: (prep) => { applyLinkedSwitchForm(form, prep); onDisconnect?.(); },
     });
   }
 
