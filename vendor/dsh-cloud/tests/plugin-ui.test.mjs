@@ -422,7 +422,7 @@ test('vendor/dsh-cloud host plugin, package manifest, cordis patch, and browser 
     ['settings.models.provider-card.extras', { kind: 'list', scope: 'root' }],
     ['settings.models.footer', { kind: 'list', scope: 'root' }],
     ['sidebar.session.row.badge', { kind: 'list', scope: 'root' }],
-    ['conversation.hero.options', { kind: 'list', scope: 'session' }],
+    ['conversation.hero.options', { kind: 'list', scope: 'session-maybe' }],
     ['conversation.session.header.actions', { kind: 'list', scope: 'session' }],
   ]);
   const registered = [];
@@ -2059,5 +2059,158 @@ test('Machine Switcher ignores stale SSH switch completion after user chooses an
 
   assert.equal(store.getSnapshot().executionTarget, 'cloud-sandbox');
   assert.equal(workspacePickCount, 0);
+  store.dispose();
+});
+
+test('Machine Switcher rebinds blank session on cloud switch with rollback on failure, clears SSH on This PC, and triggers direct folder pick', async () => {
+  const fetchCalls = [];
+  let createOutcome = { ok: true, value: { sessionId: 'cloud:sp-rebind:ses-cloud-1' } };
+  const openedSessions = [];
+  const createdWorkspaces = [];
+  const openedWorkspaces = [];
+  let selectedDir = 'D:\\repos\\fresh-app';
+
+  const h = createUiHarness({
+    signedIn: true,
+    serverMode: 'official',
+    user: { id: 'u-rebind' },
+    activeSpaceId: 'sp-rebind',
+    spaces: [{ spaceId: 'sp-rebind', name: 'Rebind Space' }],
+    devices: [{ deviceId: 'dev-remote', name: 'Remote Box', status: 'active', online: true }],
+    executionTarget: 'local',
+    proxyBaseUrl: 'http://127.0.0.1:41000/spaces/sp-rebind',
+  });
+  h.reactMock.useEffect = (fn) => { fn(); };
+
+  const loaded = await loadClientWithMocks(h, {
+    shell: { hostname: 'MY-DESKTOP' },
+    fetch: async (url, opts) => {
+      fetchCalls.push([url, opts?.method || 'GET', opts?.body || '']);
+      if (url === '/api/dsh-remote/machines') {
+        return {
+          ok: true,
+          json: async () => ({
+            currentId: 'ssh-1',
+            machines: [{ id: 'ssh-1', name: 'Build Host', host: '10.0.0.2', port: 22, username: 'dev' }],
+          }),
+        };
+      }
+      if (url === '/api/dsh-remote/status') {
+        return { ok: true, json: async () => ({ connected: true, machineId: 'ssh-1', host: '10.0.0.2' }) };
+      }
+      if (url === '/api/dsh-remote/current') {
+        return { ok: true, json: async () => ({ ok: true }) };
+      }
+      return { ok: false, json: async () => ({}) };
+    },
+  });
+
+  const store = loaded.createCloudStore({ cloudApi: h.cloudApi });
+  await store.start();
+  const useCloudState = () => store.getSnapshot();
+  const HeroTarget = loaded.createHeroTargetSelector({
+    cloudStore: store,
+    useCloudState,
+    getSessions: () => ({
+      create: async (payload) => {
+        createdWorkspaces.push(payload);
+        return createOutcome;
+      },
+    }),
+    getWorkspaces: () => ({
+      list: { getSnapshot: () => ({ items: [{ workspaceId: 'lw-1', path: 'D:\\repo' }] }) },
+      create: async ({ path: dir }) => ({ workspaceId: `ws-${dir}` }),
+    }),
+    getUiWorkspace: () => ({
+      selectDirectory: async () => selectedDir,
+      openWorkspace: async (wsId) => { openedWorkspaces.push(wsId); },
+      openSession: (sid) => { openedSessions.push(sid); },
+    }),
+  });
+  const t = (k, v) => translateCloud('zh', k, v);
+
+  // 1) Switching from active blank local session to Cloud Sandbox when create fails -> rolls back executionTarget & shows toast.
+  createOutcome = { ok: false, error: { code: 'CARRIER_LOST', message: 'cloud unreachable' } };
+  let tree = h.renderTree(HeroTarget, { t, sessionId: 'loc-blank-1', openWithDraft: (id) => openedSessions.push(id) });
+  findAll(tree, (n) => n.props['data-cloud-target-selector'] === 'true')[0].props.onClick();
+  await new Promise((r) => setTimeout(r, 15));
+  tree = h.renderTree(HeroTarget, { t, sessionId: 'loc-blank-1', openWithDraft: (id) => openedSessions.push(id) });
+  await findAll(tree, (n) => n.props['data-menu-id'] === 'cloud-sandbox')[0].props.onClick();
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(store.getSnapshot().executionTarget, 'local');
+  tree = h.renderTree(HeroTarget, { t, sessionId: 'loc-blank-1', openWithDraft: (id) => openedSessions.push(id) });
+  assert.match(textOf(findAll(tree, (n) => n.props['data-toast-tone'] === 'error')[0]), /cloud unreachable/);
+
+  // 2) Switching to Cloud Sandbox when create succeeds -> creates cloud session and hands to openWithDraft.
+  createOutcome = { ok: true, value: { sessionId: 'cloud:sp-rebind:ses-cloud-1' } };
+  findAll(tree, (n) => n.props['data-cloud-target-selector'] === 'true')[0].props.onClick();
+  tree = h.renderTree(HeroTarget, { t, sessionId: 'loc-blank-1', openWithDraft: (id) => openedSessions.push(id) });
+  await findAll(tree, (n) => n.props['data-menu-id'] === 'cloud-sandbox')[0].props.onClick();
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(store.getSnapshot().executionTarget, 'cloud-sandbox');
+  assert.deepEqual(openedSessions, ['cloud:sp-rebind:ses-cloud-1']);
+  assert.equal(store.getSnapshot().sessionTargets['cloud:sp-rebind:ses-cloud-1'], 'cloud-sandbox');
+
+  // 3) Selecting "This PC" clears active SSH via POST /api/dsh-remote/current { id: '' } and rebinds away from cloud session.
+  createOutcome = { ok: true, value: { sessionId: 'loc-fresh-2' } };
+  findAll(tree, (n) => n.props['data-cloud-target-selector'] === 'true')[0].props.onClick();
+  tree = h.renderTree(HeroTarget, { t, sessionId: 'cloud:sp-rebind:ses-cloud-1', openWithDraft: (id) => openedSessions.push(id) });
+  await findAll(tree, (n) => n.props['data-menu-id'] === 'local')[0].props.onClick();
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(fetchCalls.some((c) => c[0] === '/api/dsh-remote/current' && JSON.parse(c[2]).id === ''), true);
+  assert.equal(store.getSnapshot().executionTarget, 'local');
+  assert.equal(openedSessions.at(-1), 'loc-fresh-2');
+
+  // 4) Clicking "Open folder..." launches direct selectDirectory -> create -> openWorkspace.
+  findAll(tree, (n) => n.props['data-cloud-target-selector'] === 'true')[0].props.onClick();
+  tree = h.renderTree(HeroTarget, { t, sessionId: 'loc-fresh-2' });
+  await findAll(tree, (n) => n.props['data-cloud-open-folder'] === 'true')[0].props.onClick({ preventDefault() {}, stopPropagation() {} });
+  await new Promise((r) => setTimeout(r, 15));
+  assert.deepEqual(openedWorkspaces, ['ws-D:\\repos\\fresh-app']);
+  store.dispose();
+});
+
+test('ModelSyncExtras surfaces space-only synced credential automatically and keeps scope selector visible on switch', async () => {
+  const h = createUiHarness({
+    signedIn: true,
+    serverMode: 'official',
+    user: { id: 'u-space-sync' },
+    activeSpaceId: 'sp-shared',
+    spaces: [{ spaceId: 'sp-shared', name: 'Shared Space' }],
+    syncedCredentials: [
+      { id: 'cred-openai-space', provider: 'openai', scope: 'space', enabled: true },
+    ],
+  });
+  const loaded = await loadClientWithMocks(h);
+  const store = loaded.createCloudStore({ cloudApi: h.cloudApi });
+  await store.start();
+  const useCloudState = () => store.getSnapshot();
+  const Extras = loaded.createModelSyncExtras({ cloudStore: store, useCloudState });
+  const t = (k, v) => translateCloud('zh', k, v);
+
+  // Space-only sync opens with scope='space', Switch checked=true, and scope selector visible.
+  let tree = h.renderTree(Extras, { provider: { id: 'openai' }, t });
+  const sw = findAll(tree, (n) => n.type === 'button' && n.props.role === 'switch')[0];
+  assert.equal(sw.props['aria-checked'], true);
+  const sel = findAll(tree, (n) => n.type === 'select')[0];
+  assert.ok(sel);
+  assert.equal(sel.props.value, 'space');
+
+  // Switching selector to unsynced 'personal' keeps scope selector mounted so user can toggle back.
+  sel.props.onChange('personal');
+  tree = h.renderTree(Extras, { provider: { id: 'openai' }, t });
+  assert.equal(findAll(tree, (n) => n.type === 'button' && n.props.role === 'switch')[0].props['aria-checked'], false);
+  const selAfter = findAll(tree, (n) => n.type === 'select')[0];
+  assert.ok(selAfter);
+  assert.equal(selAfter.props.value, 'personal');
+
+  // Switching back to 'space' and turning off disables the space credential.
+  selAfter.props.onChange('space');
+  tree = h.renderTree(Extras, { provider: { id: 'openai' }, t });
+  await findAll(tree, (n) => n.type === 'button' && n.props.role === 'switch')[0].props.onClick();
+  const syncCall = h.apiCalls.find((c) => c[0] === 'setCredentialSync');
+  assert.equal(syncCall[1].scope, 'space');
+  assert.equal(syncCall[1].enabled, false);
+  assert.equal(syncCall[1].credentialId, 'cred-openai-space');
   store.dispose();
 });

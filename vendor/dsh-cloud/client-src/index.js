@@ -55,6 +55,9 @@ export function apply(ctx) {
   ctx.effect(installCloudStyles, 'dsh-cloud: styles');
 
   let injectedConnection = null;
+  let injectedSessions = null;
+  let injectedUiWorkspace = null;
+  let injectedWorkspaces = null;
   const t = ctx.locale.bind(NS);
   const muxBridge = bootstrapCloudMultiplexer({
     cloudStore,
@@ -69,6 +72,24 @@ export function apply(ctx) {
         void muxBridge.sync();
         return () => { injectedConnection = null; };
       }, 'dsh-cloud: connection');
+    });
+    ctx.inject(['sessions'], (scope) => {
+      scope.effect(() => {
+        injectedSessions = scope.sessions || safeGetService(scope, 'sessions');
+        return () => { injectedSessions = null; };
+      }, 'dsh-cloud: sessions');
+    });
+    ctx.inject(['uiWorkspace'], (scope) => {
+      scope.effect(() => {
+        injectedUiWorkspace = scope.uiWorkspace || safeGetService(scope, 'uiWorkspace');
+        return () => { injectedUiWorkspace = null; };
+      }, 'dsh-cloud: uiWorkspace');
+    });
+    ctx.inject(['workspaces'], (scope) => {
+      scope.effect(() => {
+        injectedWorkspaces = scope.workspaces || safeGetService(scope, 'workspaces');
+        return () => { injectedWorkspaces = null; };
+      }, 'dsh-cloud: workspaces');
     });
     ctx.inject(['accountUi'], (scope) => {
       scope.effect(() => deepseekStore.bindAccountUi(scope.accountUi || safeGetService(scope, 'accountUi')), 'dsh-cloud: accountUi');
@@ -110,7 +131,14 @@ export function apply(ctx) {
   const ModelSyncExtras = createModelSyncExtras({ cloudStore, useCloudState });
   const CloudModelRoutingFooter = createCloudModelRoutingFooter({ cloudStore, useCloudState });
   const CloudSessionRowBadge = createSessionRowBadge({ useCloudState });
-  const HeroTargetSelector = createHeroTargetSelector({ cloudStore, useCloudState });
+  const HeroTargetSelector = createHeroTargetSelector({
+    cloudStore,
+    useCloudState,
+    getConnection: () => injectedConnection || safeGetService(ctx, 'connection'),
+    getSessions: () => injectedSessions || safeGetService(ctx, 'sessions'),
+    getUiWorkspace: () => injectedUiWorkspace || safeGetService(ctx, 'uiWorkspace'),
+    getWorkspaces: () => injectedWorkspaces || safeGetService(ctx, 'workspaces'),
+  });
   const CloudSessionHeaderActions = createSessionHandoffActions({ cloudStore, useCloudState });
 
   ctx.effect(() => ctx.slots.inject('settings.launcher', () => {

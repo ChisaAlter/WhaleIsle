@@ -384,3 +384,86 @@ test('upsertConnectedMachine keeps in-memory list intact and cleans up staged ke
   assert.equal(store.size, 1)
   assert.equal(store.get('m-1'), 'pw-old')
 })
+
+test('saveMachineEntry stages all three secrets and rolls back cleanly without deleting old credentials when saveMachines fails', async () => {
+  const { saveMachineEntry } = await import('./registry.js')
+  const store = new Map([
+    ['m-edit', 'old-pw'],
+    ['m-edit.passphrase', 'old-pp'],
+    ['m-edit.proxy-password', 'old-px'],
+  ])
+  const orig = {
+    id: 'm-edit',
+    name: 'Prod',
+    host: 'prod.example',
+    port: 22,
+    username: 'alice',
+    password: '',
+    passwordSet: true,
+    passphrase: '',
+    passphraseSet: true,
+    credentialBackend: 'windows',
+    proxy: { host: 'jump.example', port: 22, username: 'bastion', password: '', passwordSet: true },
+  }
+  const machines = [orig]
+
+  // Sub-case A: Updating password, passphrase, and removing jump proxy when saveMachines throws must preserve ALL old secrets.
+  await assert.rejects(() => saveMachineEntry({
+    machines,
+    body: {
+      id: 'm-edit',
+      host: 'prod.example',
+      port: 22,
+      username: 'alice',
+      password: 'new-pw',
+      passphrase: 'new-pp',
+      proxy: null,
+      encryptPassword: true,
+    },
+    secretsDir: '.',
+    platformBackend: () => 'windows',
+    persistPassword: async ({ machineId, password }) => {
+      store.set(machineId, password)
+      return { stored: 'secret', credentialBackend: 'windows', password: '', warning: '', error: '' }
+    },
+    deleteSecret: async (key) => { store.delete(key) },
+    getCurrentId: () => 'm-edit',
+    saveMachines: () => { throw new Error('disk full') },
+  }), /disk full/)
+
+  assert.equal(machines.length, 1)
+  assert.equal(machines[0], orig)
+  assert.equal(store.size, 3)
+  assert.equal(store.get('m-edit'), 'old-pw')
+  assert.equal(store.get('m-edit.passphrase'), 'old-pp')
+  assert.equal(store.get('m-edit.proxy-password'), 'old-px')
+
+  // Sub-case B: Synchronous persistRegistry in upsertConnectedMachine commits in-memory state in the same turn without microtask interleaving.
+  let diskSnapshot = null
+  const syncedList = [{
+    id: 'm-sync', host: 'sync.example', port: 22, username: 'bob',
+    credentialBackend: 'windows', password: '', passwordSet: true, workspace: '',
+  }]
+  const syncKeys = new Map([['m-sync', 'pw-v1']])
+  await upsertConnectedMachine({
+    machines: syncedList,
+    rec: { host: 'sync.example', port: 22, username: 'bob', password: 'pw-v2' },
+    platformBackend: () => 'windows',
+    secretsDir: '.',
+    persistPassword: async ({ machineId, password }) => {
+      syncKeys.set(machineId, password)
+      return { stored: 'secret', credentialBackend: 'windows', password: '', warning: '', error: '' }
+    },
+    deleteSecret: async (key) => { syncKeys.delete(key) },
+    persistRegistry: (nextList, id) => {
+      diskSnapshot = { list: structuredClone(nextList), currentId: id }
+      queueMicrotask(() => {
+        // Simulates a queued writer observing memory only AFTER atomic disk+memory commit.
+        assert.equal(syncedList[0].passwordSecretKey, diskSnapshot.list[0].passwordSecretKey)
+      })
+    },
+  })
+  assert.equal(syncKeys.has('m-sync'), false)
+  assert.equal(syncKeys.get(passwordSecretId(diskSnapshot.list[0])), 'pw-v2')
+  assert.equal(syncKeys.get(passwordSecretId(syncedList[0])), 'pw-v2')
+})

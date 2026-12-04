@@ -255,35 +255,82 @@ describe('Toast', () => {
     if (background !== null) expect(background.inert).toBe(false)
   })
 
-  it('docks bottom-right without inline top override while keeping modal controls unblocked and maxHeight bounded', async () => {
-    render(<section><Modal open title="Add connection" closeLabel="Close connection" onClose={() => {}}
-      footer={<button>Cancel connection</button>}><input aria-label="Connection name" /></Modal>
-    <Toast text="A connection name is required" holdMs={null} onDone={() => {}} actions={[{ label: 'Dismiss validation', onClick: () => {} }]} /></section>)
-    await settle()
-    const notice = screen.getByRole('alert')
-    const stack = notice.parentElement!
-    expect(stack.style.top).toBe('')
-    expect(Number.parseFloat(stack.style.maxHeight)).toBeLessThanOrEqual(Math.max(0, window.innerHeight - 96))
-    expect(screen.getByRole('button', { name: 'Close connection' })).toHaveProperty('disabled', false)
-    expect(screen.getByRole('button', { name: 'Cancel connection' })).toHaveProperty('disabled', false)
-    fireEvent(window, new Event('resize'))
-    await settle()
-    expect(stack.style.top).toBe('')
+  it('avoids overlapping modal header/footer geometrically while docking bottom-right when clear', async () => {
+    let headerTop = 96
+    let footerTop = 736
+    let modalHorizontalStart = 420
+    let modalHorizontalWidth = 480
+    const measured = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.hasAttribute('data-dsh-modal-header')) return new DOMRect(modalHorizontalStart, headerTop, modalHorizontalWidth, 62)
+      if (this.hasAttribute('data-dsh-modal-footer')) return new DOMRect(modalHorizontalStart, footerTop, modalHorizontalWidth, 36)
+      if (this.hasAttribute('data-dsh-toast')) return new DOMRect(580, 680, 420, 64)
+      return new DOMRect()
+    })
+    const height = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute('data-dsh-toast-stack') ? 64 : 0
+    })
+    try {
+      render(<section><Modal open title="Add connection" closeLabel="Close connection" onClose={() => {}}
+        footer={<button>Cancel connection</button>}><input aria-label="Connection name" /></Modal>
+      <Toast text="A connection name is required" holdMs={null} onDone={() => {}} actions={[{ label: 'Dismiss validation', onClick: () => {} }]} /></section>)
+      await settle()
+      const notice = screen.getByRole('alert')
+      const stack = notice.parentElement!
+      const bottomEdge = window.innerHeight - Number.parseFloat(stack.style.bottom)
+      const limit = Number.parseFloat(stack.style.maxHeight)
+      expect(bottomEdge).toBeLessThanOrEqual(footerTop - 8)
+      expect(bottomEdge - limit).toBeGreaterThanOrEqual(headerTop + 62 + 8)
+      expect(screen.getByRole('button', { name: 'Close connection' })).toHaveProperty('disabled', false)
+      expect(screen.getByRole('button', { name: 'Cancel connection' })).toHaveProperty('disabled', false)
+      headerTop = 360
+      footerTop = 480
+      fireEvent(window, new Event('resize'))
+      await settle()
+      const resizedBottom = window.innerHeight - Number.parseFloat(stack.style.bottom)
+      const resizedLimit = Number.parseFloat(stack.style.maxHeight)
+      expect(resizedBottom).toBeLessThanOrEqual(headerTop - 8)
+      expect(resizedBottom - resizedLimit).toBeGreaterThanOrEqual(24)
+      modalHorizontalStart = 20
+      modalHorizontalWidth = 220
+      fireEvent(window, new Event('resize'))
+      await settle()
+      expect(stack.style.top).toBe('')
+      expect(stack.style.bottom).toBe('')
+    } finally { measured.mockRestore(); height.mockRestore() }
   })
 
-  it('keeps simultaneous notices stacked without top override over a custom dialog header', async () => {
-    render(<section><Modal open headless title="Shortcuts" onClose={() => {}}>
-      <header data-dsh-modal-header=""><button>Close shortcuts</button></header>
-      <input aria-label="Search shortcuts" />
-    </Modal>
-    <Toast text="Saved" tone="success" onDone={() => {}} actions={[{ label: 'Dismiss result', onClick: () => {} }]} />
-    <Toast text="Conflict" holdMs={null} onDone={() => {}} actions={[{ label: 'Dismiss conflict', onClick: () => {} }]} /></section>)
-    await settle()
-    const notices = screen.getAllByRole('alert')
-    const stack = notices[0]!.parentElement!
-    expect(stack.style.top).toBe('')
-    expect(notices.every(notice => !notice.inert)).toBe(true)
-    expect(screen.getByRole('textbox', { name: 'Search shortcuts' })).toBeTruthy()
+  it('keeps simultaneous notices free of custom dialog header overlap and adjusts on height resize', async () => {
+    let contentHeight = 100
+    const measured = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.hasAttribute('data-dsh-modal-header')) return new DOMRect(480, 620, 480, 140)
+      if (this.hasAttribute('data-dsh-toast')) return new DOMRect(580, 768 - contentHeight - 20, 420, contentHeight)
+      return new DOMRect()
+    })
+    const height = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute('data-dsh-toast-stack') ? contentHeight : 0
+    })
+    try {
+      render(<section><Modal open headless title="Shortcuts" onClose={() => {}}>
+        <header data-dsh-modal-header=""><button>Close shortcuts</button></header>
+        <input aria-label="Search shortcuts" />
+      </Modal>
+      <Toast text="Saved" tone="success" onDone={() => {}} actions={[{ label: 'Dismiss result', onClick: () => {} }]} />
+      <Toast text="Conflict" holdMs={null} onDone={() => {}} actions={[{ label: 'Dismiss conflict', onClick: () => {} }]} /></section>)
+      await settle()
+      const notices = screen.getAllByRole('alert')
+      const stack = notices[0]!.parentElement!
+      const bottomEdge = window.innerHeight - Number.parseFloat(stack.style.bottom)
+      const limit = Number.parseFloat(stack.style.maxHeight)
+      expect(bottomEdge).toBeLessThanOrEqual(620 - 8)
+      expect(limit).toBeGreaterThanOrEqual(contentHeight)
+      expect(notices.every(notice => !notice.inert)).toBe(true)
+      expect(screen.getByRole('textbox', { name: 'Search shortcuts' })).toBeTruthy()
+      contentHeight = 180
+      fireEvent(window, new Event('resize'))
+      await settle()
+      expect(window.innerHeight - Number.parseFloat(stack.style.bottom)).toBeLessThanOrEqual(620 - 8)
+      expect(Number.parseFloat(stack.style.maxHeight)).toBeGreaterThanOrEqual(contentHeight)
+    } finally { measured.mockRestore(); height.mockRestore() }
   })
 
   it('gives an editor sibling notice ownership before its enclosing settings dialog', async () => {

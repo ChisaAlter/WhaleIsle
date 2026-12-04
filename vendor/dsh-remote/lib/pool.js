@@ -18,6 +18,12 @@ export function resolveAgentSocket(env = process.env, platform = process.platfor
   return env.SSH_AUTH_SOCK || (platform === 'win32' ? '\\\\.\\pipe\\openssh-ssh-agent' : '')
 }
 
+function endSftpQuietly(sftp) {
+  if (sftp && typeof sftp.end === 'function') {
+    try { sftp.end() } catch { /* Discard SFTP closed during target or connection transition. */ }
+  }
+}
+
 export class SshPool {
   constructor(config, opts = {}) {
     this.config = config
@@ -678,18 +684,21 @@ export class SshPool {
           c.sftp((err, sftp) => {
             if (err) return handleSftpErr(c, err)
             if (this.targetEpoch !== expectedTargetEpoch) {
-              if (sftp && typeof sftp.end === 'function') try { sftp.end() } catch { /* ignore */ }
+              endSftpQuietly(sftp)
               return reject(new Error('ssh target changed during sftp open'))
             }
             if (this.client !== c) {
-              if (sftp && typeof sftp.end === 'function') try { sftp.end() } catch { /* ignore */ }
+              endSftpQuietly(sftp)
               if (retried) return reject(new Error('ssh sftp failed: connection replaced during sftp open'))
               retried = true
-              return resolve(this._reusableSftp(expectedTargetEpoch, pending) || retryOnFresh())
+              const live = this._reusableSftp(expectedTargetEpoch, pending)
+              if (live) return resolve(live)
+              this._adoptSftpPending(pending, expectedTargetEpoch, this.client)
+              return retryOnFresh()
             }
             const existingOnClient = this._reusableSftp(expectedTargetEpoch, pending, c)
             if (existingOnClient) {
-              if (sftp && typeof sftp.end === 'function') try { sftp.end() } catch { /* ignore */ }
+              endSftpQuietly(sftp)
               return resolve(existingOnClient)
             }
             this._sftpEpoch = this.epoch

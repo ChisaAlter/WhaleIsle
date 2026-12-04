@@ -416,5 +416,84 @@ test('feedback.js avoids visible #app-confirm modal and active controls in narro
   triggerPlacement();
   assert.equal(stackEl.style.top, undefined);
   assert.equal(stackEl.style.bottom, undefined);
+  assert.equal(stackEl.dataset.avoidGutter, undefined);
+
+  // Case 4 (860x560 narrow window): tall modal blocks ALL vertical bands [24..536] -> moves into side gutter cleanly.
+  win.innerWidth = 860;
+  win.innerHeight = 560;
+  sandbox.innerWidth = 860;
+  sandbox.innerHeight = 560;
+  confirmMask.removeAttribute('hidden');
+  installVisible(toastEl, toRect(520, 480, 318, 58));
+  installVisible(modalCard, toRect(240, 24, 380, 512));
+  triggerPlacement();
+  assert.equal(stackEl.dataset.avoidGutter, 'true');
+  assert.equal(stackEl.style.right, '20px');
+  assert.equal(Number.parseFloat(stackEl.style.width), 212);
+  assert.equal(Number.parseFloat(stackEl.style.bottom), 20);
   n1.close();
+});
+
+test('feedback.js reschedules placement on document scroll events', () => {
+  const doc = kit.createLauncherDocument();
+  const docListeners = new Map();
+  const rawDocAdd = typeof doc.addEventListener === 'function' ? doc.addEventListener.bind(doc) : null;
+  doc.addEventListener = (type, fn, opts) => {
+    if (!docListeners.has(type)) docListeners.set(type, []);
+    docListeners.get(type).push(fn);
+    if (rawDocAdd) rawDocAdd(type, fn, opts);
+  };
+  const rafQueue = [];
+  const win = {
+    innerWidth: 640,
+    innerHeight: 500,
+    addEventListener() {},
+    setTimeout: () => 1,
+    clearTimeout: () => {},
+  };
+  const sandbox = {
+    window: win,
+    document: doc,
+    console,
+    MutationObserver: class { observe() {} },
+    ResizeObserver: class { observe() {} },
+    requestAnimationFrame: (fn) => { rafQueue.push(fn); return rafQueue.length; },
+    setTimeout: win.setTimeout,
+    clearTimeout: win.clearTimeout,
+    innerWidth: 640,
+    innerHeight: 500,
+  };
+  vm.runInNewContext(`${domSrc}\n${feedbackSrc}`, sandbox);
+  const flushRaf = () => {
+    while (rafQueue.length > 0) {
+      const fn = rafQueue.shift();
+      fn();
+    }
+  };
+  doc.querySelectorAll('.panel.is-active').forEach((panel) => panel.classList.remove('is-active'));
+  const importPanel = doc.getElementById('panel-import');
+  importPanel.classList.add('is-active');
+  const importBtn = doc.getElementById('btn-import');
+  let btnRect = { top: 40, left: 420, right: 600, bottom: 80, width: 180, height: 40 };
+  importBtn.getBoundingClientRect = () => btnRect;
+  importBtn.checkVisibility = () => true;
+
+  const n = win.shellFeedback.notice({ body: '滚动重排测试', holdMs: null });
+  const stackEl = doc.getElementById('shell-feedback-stack');
+  const toastEl = doc.querySelector('.shell-feedback-toast');
+  toastEl.getBoundingClientRect = () => ({ top: 424, left: 360, right: 620, bottom: 480, width: 260, height: 56 });
+  toastEl.checkVisibility = () => true;
+  flushRaf();
+  assert.equal(stackEl.style.bottom, undefined);
+
+  const scrollHandlers = docListeners.get('scroll') || [];
+  assert.ok(scrollHandlers.length >= 1, 'feedback.js should register capture scroll listener');
+  btnRect = { top: 440, left: 420, right: 600, bottom: 484, width: 180, height: 44 };
+  for (const fn of scrollHandlers) fn();
+  flushRaf();
+
+  const movedBottom = Number.parseFloat(stackEl.style.bottom);
+  const bottomEdgeAfterScroll = win.innerHeight - movedBottom;
+  assert.ok(Number.isFinite(movedBottom) && bottomEdgeAfterScroll <= 440 - 8, `expected scroll trigger to raise stack above scrolled button, got bottom=${movedBottom}`);
+  n.close();
 });

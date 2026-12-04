@@ -26,6 +26,12 @@
   padding: 2px;
 }
 
+.stack[data-dsh-avoid-gutter] .toast {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
 .toast {
   position: relative;
   left: auto;

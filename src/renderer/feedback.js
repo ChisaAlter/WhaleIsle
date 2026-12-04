@@ -83,11 +83,9 @@
 
   /**
    * @param {DOMRect[]} boxes
-   * @param {number} minTop
-   * @param {number} maxBottom
-   * @returns {Array<[number, number]>}
+   * @returns {DOMRect[]}
    */
-  function collectObstacleIntervals(boxes, minTop, maxBottom) {
+  function collectObstacleRects(boxes) {
     const modal = document.querySelector('#app-confirm:not([hidden]) .modal-card');
     const activePage = document.querySelector('.panel.is-active') || document;
     const controls = modal
@@ -96,13 +94,28 @@
           ...activePage.querySelectorAll('header, button, input, select, textarea, summary, [role="button"], .scene .brand, .scene .status'),
           ...document.querySelectorAll('.window-controls button, nav.tabs button'),
         ];
-    /** @type {Array<[number, number]>} */
-    const intervals = [];
+    /** @type {DOMRect[]} */
+    const rects = [];
     for (const node of controls) {
       if (!isVisibleNode(node) || isInsideFeedbackStack(node) || typeof node.getBoundingClientRect !== 'function') continue;
       const rect = node.getBoundingClientRect();
       if (!rect || !rect.width || !rect.height) continue;
       if (!boxes.some((box) => box.left < rect.right && box.right > rect.left)) continue;
+      rects.push(rect);
+    }
+    return rects;
+  }
+
+  /**
+   * @param {DOMRect[]} rects
+   * @param {number} minTop
+   * @param {number} maxBottom
+   * @returns {Array<[number, number]>}
+   */
+  function rectsToIntervals(rects, minTop, maxBottom) {
+    /** @type {Array<[number, number]>} */
+    const intervals = [];
+    for (const rect of rects) {
       const start = Math.max(minTop, rect.top - 8);
       const end = Math.min(maxBottom, rect.bottom + 8);
       if (end > start) intervals.push([start, end]);
@@ -145,14 +158,46 @@
     return largest ? { start: largest.start, end: largest.end } : null;
   }
 
+  /**
+   * @param {DOMRect[]} obstacleRects
+   * @param {number} minTop
+   * @param {number} maxBottom
+   * @param {number} renderedHeight
+   * @returns {{ side?: 'left' | 'right', gutter?: number, end?: number, maxHeight: number } | null}
+   */
+  function pickGutterOrActionAvoidance(obstacleRects, minTop, maxBottom, renderedHeight) {
+    const minLeft = Math.min(...obstacleRects.map((r) => r.left));
+    const maxRight = Math.max(...obstacleRects.map((r) => r.right));
+    const rightGutter = Math.max(0, innerWidth - 20 - (maxRight + 8));
+    if (rightGutter >= 140) {
+      return { side: 'right', gutter: rightGutter, maxHeight: Math.max(0, maxBottom - minTop) };
+    }
+    const leftGutter = Math.max(0, (minLeft - 8) - 20);
+    if (leftGutter >= 140) {
+      return { side: 'left', gutter: leftGutter, maxHeight: Math.max(0, maxBottom - minTop) };
+    }
+    const actions = document.querySelector('#app-confirm:not([hidden]) .modal-actions');
+    if (actions && isVisibleNode(actions) && typeof actions.getBoundingClientRect === 'function') {
+      const actionRect = actions.getBoundingClientRect();
+      if (actionRect && actionRect.width && actionRect.height) {
+        const slot = pickAvoidanceSlot(computeFreeBands(rectsToIntervals([actionRect], minTop, maxBottom), minTop, maxBottom), renderedHeight);
+        if (slot) return { end: slot.end, maxHeight: Math.max(0, slot.end - slot.start) };
+      }
+    }
+    return null;
+  }
+
   // Keep bottom-right docking by default, but anchor/clamp into an obstacle-free
-  // vertical band when a confirmation modal or active control intersects the stack.
+  // vertical band (or side gutter if the modal fills the full viewport height).
   function placeStack() {
     if (!stack) return;
     stack.style.removeProperty('left');
+    stack.style.removeProperty('right');
     stack.style.removeProperty('top');
     stack.style.removeProperty('bottom');
     stack.style.removeProperty('width');
+    stack.style.removeProperty('max-width');
+    delete stack.dataset.avoidGutter;
     const hasPane = Boolean(stack.querySelector('.shell-feedback-pane:not([hidden])'));
     const defaultMaxHeight = hasPane
       ? Math.max(0, innerHeight - 64)
@@ -162,20 +207,45 @@
     if (!boxes.length) return;
     const minTop = 24;
     const maxBottom = Math.max(minTop, innerHeight - 20);
-    const intervals = collectObstacleIntervals(boxes, minTop, maxBottom);
-    if (!intervals.length) return;
+    const obstacleRects = collectObstacleRects(boxes);
+    if (!obstacleRects.length) return;
+    const intervals = rectsToIntervals(obstacleRects, minTop, maxBottom);
     const minBoxTop = Math.min(...boxes.map((b) => b.top));
     const maxBoxBottom = Math.max(...boxes.map((b) => b.bottom));
     const naturalHeight = stack.scrollHeight > 0 ? stack.scrollHeight : (maxBoxBottom - minBoxTop);
     const renderedHeight = Math.min(defaultMaxHeight, Math.max(0, naturalHeight));
     const preferredTop = Math.max(minTop, maxBottom - renderedHeight);
     if (!intervals.some(([start, end]) => start < maxBottom && end > preferredTop)) return;
-    const bands = computeFreeBands(intervals, minTop, maxBottom);
-    const best = pickAvoidanceSlot(bands, renderedHeight);
-    if (!best) return;
+    const best = pickAvoidanceSlot(computeFreeBands(intervals, minTop, maxBottom), renderedHeight);
+    if (best) {
+      stack.style.top = 'auto';
+      stack.style.bottom = Math.max(0, innerHeight - best.end) + 'px';
+      stack.style.maxHeight = Math.max(0, best.end - best.start) + 'px';
+      return;
+    }
+    const fallback = pickGutterOrActionAvoidance(obstacleRects, minTop, maxBottom, renderedHeight);
+    if (!fallback) return;
     stack.style.top = 'auto';
-    stack.style.bottom = Math.max(0, innerHeight - best.end) + 'px';
-    stack.style.maxHeight = Math.max(0, best.end - best.start) + 'px';
+    if (fallback.side === 'right' && fallback.gutter) {
+      stack.dataset.avoidGutter = 'true';
+      stack.style.right = '20px';
+      stack.style.left = 'auto';
+      stack.style.bottom = '20px';
+      stack.style.width = fallback.gutter + 'px';
+      stack.style.maxWidth = fallback.gutter + 'px';
+      stack.style.maxHeight = fallback.maxHeight + 'px';
+    } else if (fallback.side === 'left' && fallback.gutter) {
+      stack.dataset.avoidGutter = 'true';
+      stack.style.left = '20px';
+      stack.style.right = 'auto';
+      stack.style.bottom = '20px';
+      stack.style.width = fallback.gutter + 'px';
+      stack.style.maxWidth = fallback.gutter + 'px';
+      stack.style.maxHeight = fallback.maxHeight + 'px';
+    } else if (typeof fallback.end === 'number') {
+      stack.style.bottom = Math.max(0, innerHeight - fallback.end) + 'px';
+      stack.style.maxHeight = fallback.maxHeight + 'px';
+    }
   }
 
   function host() {
@@ -195,6 +265,7 @@
       });
       window.addEventListener('resize', schedulePlacement);
       document.addEventListener('toggle', schedulePlacement, true);
+      document.addEventListener('scroll', schedulePlacement, true);
     }
     return stack;
   }

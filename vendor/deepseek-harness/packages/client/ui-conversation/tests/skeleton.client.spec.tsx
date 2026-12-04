@@ -1348,7 +1348,7 @@ describe('ConversationRoot resident composer', () => {
     expect(b.slotCalls).toContain('conversation.hero.options')
   })
 
-  it('seats the New Session options between the workspace selector and agent-preset chip, and only for a Session', () => {
+  it('seats the New Session options between the workspace selector and agent-preset chip, including on cold start', () => {
     const b = mount(sessionSnapshotOf({ blank: true }))
     const chip = within(b.view.container).getByRole('button', { name: '选择工作区' })
     const preset = within(b.view.container).getByTestId('view-conversation.hero.agentPreset')
@@ -1356,7 +1356,8 @@ describe('ConversationRoot resident composer', () => {
     expect(options.parentElement?.previousElementSibling).toBe(chip)
     expect(options.parentElement?.nextElementSibling).toBe(preset)
 
-    const optionsCall = b.heroOptionsOwner() as { onOpenWorkspacePicker?: () => void } | undefined
+    const optionsCall = b.heroOptionsOwner() as { sessionId?: SessionId; onOpenWorkspacePicker?: () => void } | undefined
+    expect(optionsCall?.sessionId).toBe(SID)
     expect(typeof optionsCall?.onOpenWorkspacePicker).toBe('function')
     expect((b.pickerOwner() as { open?: boolean }).open).toBe(false)
     act(() => { optionsCall?.onOpenWorkspacePicker?.() })
@@ -1364,7 +1365,18 @@ describe('ConversationRoot resident composer', () => {
 
     const cold = mount(sessionSnapshotOf(), [], undefined, { sessionId: undefined })
     expect(cold.slotCalls).toContain('conversation.hero.agentPreset')
-    expect(cold.slotCalls).not.toContain('conversation.hero.options')
+    expect(cold.slotCalls).toContain('conversation.hero.options')
+    const coldCall = cold.heroOptionsOwner() as { sessionId?: SessionId; onOpenWorkspacePicker?: () => void } | undefined
+    expect(coldCall?.sessionId).toBeUndefined()
+    expect(typeof coldCall?.onOpenWorkspacePicker).toBe('function')
+
+    const cloudSession = mount(
+      { ...sessionSnapshotOf({ blank: true }), id: sid('cloud:sp-1:ses-1') },
+      [{ ...sessionSummaryOf(), id: sid('cloud:sp-1:ses-1'), cwd: '/workspace' }],
+      [],
+      { sessionId: sid('cloud:sp-1:ses-1') },
+    )
+    expect(cloudSession.view.getByRole('textbox').getAttribute('aria-disabled')).not.toBe('true')
   })
 
   it('hands the New Session options the draft-carrying open', () => {

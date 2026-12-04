@@ -38,9 +38,9 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 ));
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-// ../../src/shared/cloud-multiplexer/id-routing.js
+// ../../Users/48818/.gemini/antigravity/brain/cb967852-1a6f-431b-be99-edae078cc607/scratch/wt-overhaul-merge/src/shared/cloud-multiplexer/id-routing.js
 var require_id_routing = __commonJS({
-  "../../src/shared/cloud-multiplexer/id-routing.js"(exports, module2) {
+  "../../Users/48818/.gemini/antigravity/brain/cb967852-1a6f-431b-be99-edae078cc607/scratch/wt-overhaul-merge/src/shared/cloud-multiplexer/id-routing.js"(exports, module2) {
     "use strict";
     var CLOUD_ID_PREFIX = "cloud:";
     var CLOUD_EVENT_ID_PREFIX = "cloud::";
@@ -519,9 +519,9 @@ var require_id_routing = __commonJS({
   }
 });
 
-// ../../src/shared/cloud-multiplexer/wire-rewriter.js
+// ../../Users/48818/.gemini/antigravity/brain/cb967852-1a6f-431b-be99-edae078cc607/scratch/wt-overhaul-merge/src/shared/cloud-multiplexer/wire-rewriter.js
 var require_wire_rewriter = __commonJS({
-  "../../src/shared/cloud-multiplexer/wire-rewriter.js"(exports, module2) {
+  "../../Users/48818/.gemini/antigravity/brain/cb967852-1a6f-431b-be99-edae078cc607/scratch/wt-overhaul-merge/src/shared/cloud-multiplexer/wire-rewriter.js"(exports, module2) {
     "use strict";
     var {
       isPlainRecord,
@@ -750,9 +750,9 @@ var require_wire_rewriter = __commonJS({
   }
 });
 
-// ../../src/shared/cloud-multiplexer/stream-utils.js
+// ../../Users/48818/.gemini/antigravity/brain/cb967852-1a6f-431b-be99-edae078cc607/scratch/wt-overhaul-merge/src/shared/cloud-multiplexer/stream-utils.js
 var require_stream_utils = __commonJS({
-  "../../src/shared/cloud-multiplexer/stream-utils.js"(exports, module2) {
+  "../../Users/48818/.gemini/antigravity/brain/cb967852-1a6f-431b-be99-edae078cc607/scratch/wt-overhaul-merge/src/shared/cloud-multiplexer/stream-utils.js"(exports, module2) {
     "use strict";
     var { isPlainRecord } = require_id_routing();
     function rpcError(code, message, details = {}) {
@@ -1006,9 +1006,9 @@ var require_stream_utils = __commonJS({
   }
 });
 
-// ../../src/shared/cloud-multiplexer/events-mux.js
+// ../../Users/48818/.gemini/antigravity/brain/cb967852-1a6f-431b-be99-edae078cc607/scratch/wt-overhaul-merge/src/shared/cloud-multiplexer/events-mux.js
 var require_events_mux = __commonJS({
-  "../../src/shared/cloud-multiplexer/events-mux.js"(exports, module2) {
+  "../../Users/48818/.gemini/antigravity/brain/cb967852-1a6f-431b-be99-edae078cc607/scratch/wt-overhaul-merge/src/shared/cloud-multiplexer/events-mux.js"(exports, module2) {
     "use strict";
     var {
       decodeCloudEventId,
@@ -1472,9 +1472,9 @@ var require_events_mux = __commonJS({
   }
 });
 
-// ../../src/shared/cloud-multiplexer/workspace-aggregator.js
+// ../../Users/48818/.gemini/antigravity/brain/cb967852-1a6f-431b-be99-edae078cc607/scratch/wt-overhaul-merge/src/shared/cloud-multiplexer/workspace-aggregator.js
 var require_workspace_aggregator = __commonJS({
-  "../../src/shared/cloud-multiplexer/workspace-aggregator.js"(exports, module2) {
+  "../../Users/48818/.gemini/antigravity/brain/cb967852-1a6f-431b-be99-edae078cc607/scratch/wt-overhaul-merge/src/shared/cloud-multiplexer/workspace-aggregator.js"(exports, module2) {
     "use strict";
     var { isPlainRecord } = require_id_routing();
     var { rewriteValueToVirtual } = require_wire_rewriter();
@@ -1752,9 +1752,9 @@ var require_workspace_aggregator = __commonJS({
   }
 });
 
-// ../../src/shared/cloud-multiplexer/aggregators.js
+// ../../Users/48818/.gemini/antigravity/brain/cb967852-1a6f-431b-be99-edae078cc607/scratch/wt-overhaul-merge/src/shared/cloud-multiplexer/aggregators.js
 var require_aggregators = __commonJS({
-  "../../src/shared/cloud-multiplexer/aggregators.js"(exports, module2) {
+  "../../Users/48818/.gemini/antigravity/brain/cb967852-1a6f-431b-be99-edae078cc607/scratch/wt-overhaul-merge/src/shared/cloud-multiplexer/aggregators.js"(exports, module2) {
     "use strict";
     var {
       extractTargetFromCall,
@@ -2257,9 +2257,9 @@ var require_aggregators = __commonJS({
   }
 });
 
-// ../../src/shared/cloud-multiplexer/transport-mux.js
+// ../../Users/48818/.gemini/antigravity/brain/cb967852-1a6f-431b-be99-edae078cc607/scratch/wt-overhaul-merge/src/shared/cloud-multiplexer/transport-mux.js
 var require_transport_mux = __commonJS({
-  "../../src/shared/cloud-multiplexer/transport-mux.js"(exports, module2) {
+  "../../Users/48818/.gemini/antigravity/brain/cb967852-1a6f-431b-be99-edae078cc607/scratch/wt-overhaul-merge/src/shared/cloud-multiplexer/transport-mux.js"(exports, module2) {
     "use strict";
     var {
       createIdRouter,
@@ -2564,9 +2564,9 @@ var require_transport_mux = __commonJS({
   }
 });
 
-// ../../src/shared/cloud-multiplexer/upload-mux.js
+// ../../Users/48818/.gemini/antigravity/brain/cb967852-1a6f-431b-be99-edae078cc607/scratch/wt-overhaul-merge/src/shared/cloud-multiplexer/upload-mux.js
 var require_upload_mux = __commonJS({
-  "../../src/shared/cloud-multiplexer/upload-mux.js"(exports, module2) {
+  "../../Users/48818/.gemini/antigravity/brain/cb967852-1a6f-431b-be99-edae078cc607/scratch/wt-overhaul-merge/src/shared/cloud-multiplexer/upload-mux.js"(exports, module2) {
     "use strict";
     var { createIdRouter } = require_id_routing();
     var RELATIVE_DUMMY_ORIGIN = "http://wisle-upload.invalid";
@@ -2674,9 +2674,9 @@ var require_upload_mux = __commonJS({
   }
 });
 
-// ../../src/shared/cloud-multiplexer/index.js
+// ../../Users/48818/.gemini/antigravity/brain/cb967852-1a6f-431b-be99-edae078cc607/scratch/wt-overhaul-merge/src/shared/cloud-multiplexer/index.js
 var require_cloud_multiplexer = __commonJS({
-  "../../src/shared/cloud-multiplexer/index.js"(exports, module2) {
+  "../../Users/48818/.gemini/antigravity/brain/cb967852-1a6f-431b-be99-edae078cc607/scratch/wt-overhaul-merge/src/shared/cloud-multiplexer/index.js"(exports, module2) {
     "use strict";
     var {
       HOST_GLOBAL_NAMESPACES,
@@ -2777,7 +2777,7 @@ var require_cloud_multiplexer = __commonJS({
   }
 });
 
-// client-src/index.js
+// ../../Users/48818/.gemini/antigravity/brain/cb967852-1a6f-431b-be99-edae078cc607/scratch/wt-overhaul-merge/vendor/dsh-cloud/client-src/index.js
 var index_exports = {};
 __export(index_exports, {
   NS: () => NS,
@@ -2801,7 +2801,7 @@ __export(index_exports, {
 module.exports = __toCommonJS(index_exports);
 var React8 = __toESM(require("react"), 1);
 
-// client-src/locales.js
+// ../../Users/48818/.gemini/antigravity/brain/cb967852-1a6f-431b-be99-edae078cc607/scratch/wt-overhaul-merge/vendor/dsh-cloud/client-src/locales.js
 var NS = "dsh-cloud";
 var zh = Object.freeze({
   "launcher.menu": "\u8D26\u53F7\u4E0E\u8BBE\u7F6E\u83DC\u5355",
@@ -3023,6 +3023,7 @@ var zh = Object.freeze({
   "machine.remoteOffline": "\u79BB\u7EBF",
   "machine.sshLabel": "SSH",
   "machine.sshSelectFailed": "\u5207\u6362\u8FDC\u7A0B\u5DE5\u4F5C\u533A\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5 SSH \u673A\u5668\u72B6\u6001",
+  "machine.switchFailed": "\u5207\u6362\u6267\u884C\u76EE\u6807\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u4E91\u7AEF\u8FDE\u63A5\u540E\u91CD\u8BD5",
   "account.spaceActive": "\u5F53\u524D",
   "handoff.toLocal": "\u5728\u672C\u5730\u7F16\u8BD1\u8FD0\u884C / \u540C\u6B65\u5230\u672C\u5730 Worktree",
   "handoff.toCloud": "\u63A5\u529B\u5230\u4E91\u7AEF\u6C99\u7BB1",
@@ -3277,6 +3278,7 @@ var en = Object.freeze({
   "machine.remoteOffline": "Offline",
   "machine.sshLabel": "SSH",
   "machine.sshSelectFailed": "Failed to switch remote workspace. Check SSH machine status.",
+  "machine.switchFailed": "Failed to switch execution target. Check cloud connection and retry.",
   "account.spaceActive": "Active",
   "handoff.toLocal": "Run / Sync to Local Worktree",
   "handoff.toCloud": "Handoff to Cloud Sandbox",
@@ -3312,7 +3314,7 @@ var en = Object.freeze({
   "common.retry": "Retry"
 });
 
-// client-src/styles.js
+// ../../Users/48818/.gemini/antigravity/brain/cb967852-1a6f-431b-be99-edae078cc607/scratch/wt-overhaul-merge/vendor/dsh-cloud/client-src/styles.js
 var STYLE_ID = "dsh-cloud";
 var CSS = `
 .dshc-launcherLayer { position: relative; flex: none; display: flex; align-items: center; width: 100%; min-width: 0; }
@@ -3666,7 +3668,7 @@ function installCloudStyles() {
   return () => style.remove();
 }
 
-// client-src/cloud-store-normalize.js
+// ../../Users/48818/.gemini/antigravity/brain/cb967852-1a6f-431b-be99-edae078cc607/scratch/wt-overhaul-merge/vendor/dsh-cloud/client-src/cloud-store-normalize.js
 var EXECUTION_TARGETS = Object.freeze([
   "local",
   "cloud-sandbox",
@@ -4229,7 +4231,7 @@ function mergeCloudState(prev, raw) {
   return next;
 }
 
-// client-src/cloud-store.js
+// ../../Users/48818/.gemini/antigravity/brain/cb967852-1a6f-431b-be99-edae078cc607/scratch/wt-overhaul-merge/vendor/dsh-cloud/client-src/cloud-store.js
 var AUTH_OVERRIDE_METHODS = /* @__PURE__ */ new Set(["setServer", "signInPassword", "signOut"]);
 function extractResultErrorMessage(method, result) {
   const rawMsg = typeof result?.error === "string" ? result.error : result?.error?.message || `${method} failed`;
@@ -4882,7 +4884,7 @@ function createCloudStore(options = {}) {
   };
 }
 
-// client-src/deepseek-account-store.js
+// ../../Users/48818/.gemini/antigravity/brain/cb967852-1a6f-431b-be99-edae078cc607/scratch/wt-overhaul-merge/vendor/dsh-cloud/client-src/deepseek-account-store.js
 var ACTIVE_ATTEMPT_PHASES = /* @__PURE__ */ new Set(["initializing", "waiting-browser", "exchanging", "committing"]);
 function createEmptyDeepSeekState() {
   return {
@@ -5301,10 +5303,10 @@ function createDeepSeekAccountStore(options = {}) {
   };
 }
 
-// client-src/multiplexer-boot.js
+// ../../Users/48818/.gemini/antigravity/brain/cb967852-1a6f-431b-be99-edae078cc607/scratch/wt-overhaul-merge/vendor/dsh-cloud/client-src/multiplexer-boot.js
 var import_cloud_multiplexer = __toESM(require_cloud_multiplexer(), 1);
 
-// client-src/harness-rpc-backend.js
+// ../../Users/48818/.gemini/antigravity/brain/cb967852-1a6f-431b-be99-edae078cc607/scratch/wt-overhaul-merge/vendor/dsh-cloud/client-src/harness-rpc-backend.js
 var nextIdCounter = 0;
 function trimTrailingSlashes(url) {
   return String(url || "").replace(/\/+$/, "");
@@ -5767,7 +5769,7 @@ function createHarnessRpcBackend({
   };
 }
 
-// client-src/multiplexer-boot.js
+// ../../Users/48818/.gemini/antigravity/brain/cb967852-1a6f-431b-be99-edae078cc607/scratch/wt-overhaul-merge/vendor/dsh-cloud/client-src/multiplexer-boot.js
 var { createWisleCloudMultiplexer, decodeCloudId } = import_cloud_multiplexer.default;
 function pickSpaceId(state) {
   if (state.activeSpaceId) return state.activeSpaceId;
@@ -6044,7 +6046,7 @@ function bootstrapCloudMultiplexer(options = {}) {
   };
 }
 
-// client-src/CloudLauncher.js
+// ../../Users/48818/.gemini/antigravity/brain/cb967852-1a6f-431b-be99-edae078cc607/scratch/wt-overhaul-merge/vendor/dsh-cloud/client-src/CloudLauncher.js
 var React = __toESM(require("react"), 1);
 var Primitives = __toESM(require("@deepseek-ai/dsh-client-ui-primitives"), 1);
 var import_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primitives");
@@ -6323,12 +6325,12 @@ function createCloudNotices({ useCloudState }) {
   };
 }
 
-// client-src/CloudAccountSection.js
+// ../../Users/48818/.gemini/antigravity/brain/cb967852-1a6f-431b-be99-edae078cc607/scratch/wt-overhaul-merge/vendor/dsh-cloud/client-src/CloudAccountSection.js
 var React5 = __toESM(require("react"), 1);
 var Primitives4 = __toESM(require("@deepseek-ai/dsh-client-ui-primitives"), 1);
 var import_dsh_client_ui_primitives4 = require("@deepseek-ai/dsh-client-ui-primitives");
 
-// client-src/CloudAccountSignedOut.js
+// ../../Users/48818/.gemini/antigravity/brain/cb967852-1a6f-431b-be99-edae078cc607/scratch/wt-overhaul-merge/vendor/dsh-cloud/client-src/CloudAccountSignedOut.js
 var React2 = __toESM(require("react"), 1);
 var Primitives2 = __toESM(require("@deepseek-ai/dsh-client-ui-primitives"), 1);
 var import_dsh_client_ui_primitives2 = require("@deepseek-ai/dsh-client-ui-primitives");
@@ -6750,7 +6752,7 @@ function CloudServerModal({ open, onClose, state, cloudStore, t }) {
   return h2(CloudServerDialog, { open, onClose, state, cloudStore, t });
 }
 
-// client-src/CloudLinkedServersPanel.js
+// ../../Users/48818/.gemini/antigravity/brain/cb967852-1a6f-431b-be99-edae078cc607/scratch/wt-overhaul-merge/vendor/dsh-cloud/client-src/CloudLinkedServersPanel.js
 var React3 = __toESM(require("react"), 1);
 var import_dsh_client_ui_primitives3 = require("@deepseek-ai/dsh-client-ui-primitives");
 var h3 = React3.createElement;
@@ -7097,7 +7099,7 @@ function CloudLinkedServersPanel({ state, cloudStore, t }) {
   );
 }
 
-// client-src/SafeToast.js
+// ../../Users/48818/.gemini/antigravity/brain/cb967852-1a6f-431b-be99-edae078cc607/scratch/wt-overhaul-merge/vendor/dsh-cloud/client-src/SafeToast.js
 var React4 = __toESM(require("react"), 1);
 var Primitives3 = __toESM(require("@deepseek-ai/dsh-client-ui-primitives"), 1);
 var h4 = React4.createElement;
@@ -7120,7 +7122,7 @@ function SafeToast({ text, tone, holdMs = 4500, onDone }) {
   );
 }
 
-// client-src/CloudAccountSection.js
+// ../../Users/48818/.gemini/antigravity/brain/cb967852-1a6f-431b-be99-edae078cc607/scratch/wt-overhaul-merge/vendor/dsh-cloud/client-src/CloudAccountSection.js
 var h5 = React5.createElement;
 var isComponentType3 = (comp) => typeof comp === "function" || typeof comp === "object" && comp !== null && "$$typeof" in comp;
 var FALLBACK_DEEPSEEK_STATE2 = Object.freeze({
@@ -8373,7 +8375,7 @@ function createCloudAccountSection({
   };
 }
 
-// client-src/ModelSyncExtras.js
+// ../../Users/48818/.gemini/antigravity/brain/cb967852-1a6f-431b-be99-edae078cc607/scratch/wt-overhaul-merge/vendor/dsh-cloud/client-src/ModelSyncExtras.js
 var React6 = __toESM(require("react"), 1);
 var Primitives5 = __toESM(require("@deepseek-ai/dsh-client-ui-primitives"), 1);
 var import_dsh_client_ui_primitives5 = require("@deepseek-ai/dsh-client-ui-primitives");
@@ -8527,7 +8529,10 @@ function createModelSyncExtras({ cloudStore, useCloudState }) {
   return function ModelSyncExtras({ provider, t }) {
     const state = useCloudState();
     const providerId = providerKeyOf(provider);
-    const [scope, setScope] = React6.useState("personal");
+    const [selectedScope, setSelectedScope] = React6.useState(
+      /** @type {'personal' | 'space' | null} */
+      null
+    );
     const [secretPromptOpen, setSecretPromptOpen] = React6.useState(false);
     const [feedback, setFeedback] = React6.useState(
       /** @type {{ seq: number, kind: 'ok' | 'error', text: string } | null} */
@@ -8542,10 +8547,13 @@ function createModelSyncExtras({ cloudStore, useCloudState }) {
       return null;
     }
     const creds = Array.isArray(state.syncedCredentials) ? state.syncedCredentials : [];
-    const matching = creds.find(
-      (item) => item && item.provider === providerId && (item.scope || "personal") === scope
-    );
-    const enabled = matching ? matching.enabled !== false : false;
+    const providerCreds = creds.filter((item) => item && item.provider === providerId && item.enabled !== false);
+    const personalSynced = providerCreds.some((item) => (item.scope || "personal") === "personal");
+    const spaceSynced = providerCreds.some((item) => item.scope === "space");
+    const hasAnySynced = personalSynced || spaceSynced;
+    const scope = selectedScope ?? (personalSynced ? "personal" : spaceSynced ? "space" : "personal");
+    const matching = providerCreds.find((item) => (item.scope || "personal") === scope) || null;
+    const enabled = Boolean(matching);
     const disableSync = async () => {
       setFeedback(null);
       const res = await cloudStore.setCredentialSync({
@@ -8605,7 +8613,7 @@ function createModelSyncExtras({ cloudStore, useCloudState }) {
         h6(
           "div",
           { className: "dshc-extrasControls" },
-          enabled || secretPromptOpen ? h6(import_dsh_client_ui_primitives5.SettingsSelect, {
+          hasAnySynced || secretPromptOpen || selectedScope !== null ? h6(import_dsh_client_ui_primitives5.SettingsSelect, {
             size: "sm",
             variant: "inline",
             portal: true,
@@ -8615,7 +8623,7 @@ function createModelSyncExtras({ cloudStore, useCloudState }) {
               { id: "space", label: t("modelSync.scopeSpace") }
             ],
             onChange: (next) => {
-              setScope(next);
+              setSelectedScope(next);
               setFeedback(null);
             },
             "aria-label": t("modelSync.scopeLabel")
@@ -8711,7 +8719,7 @@ function createCloudModelRoutingFooter({ cloudStore, useCloudState }) {
   };
 }
 
-// client-src/HybridExecutionUi.js
+// ../../Users/48818/.gemini/antigravity/brain/cb967852-1a6f-431b-be99-edae078cc607/scratch/wt-overhaul-merge/vendor/dsh-cloud/client-src/HybridExecutionUi.js
 var React7 = __toESM(require("react"), 1);
 var Primitives6 = __toESM(require("@deepseek-ai/dsh-client-ui-primitives"), 1);
 var import_dsh_client_ui_primitives6 = require("@deepseek-ai/dsh-client-ui-primitives");
@@ -8855,8 +8863,85 @@ function openSettingsSection(sectionId) {
     }, 30);
   }
 }
-function createHeroTargetSelector({ cloudStore, useCloudState }) {
-  return function HeroTargetSelector({ t, onOpenWorkspacePicker }) {
+async function requestSshSelection(machineId, fallbackError) {
+  let errMsg = "";
+  try {
+    const res = await fetch("/api/dsh-remote/current", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: machineId })
+    });
+    let body = null;
+    try {
+      body = res && typeof res.json === "function" ? await res.json() : null;
+    } catch {
+      body = null;
+    }
+    if (!res || !res.ok || body && body.ok === false) {
+      errMsg = typeof body?.error === "string" && body.error.trim() ? body.error.trim() : fallbackError;
+    }
+  } catch (err) {
+    errMsg = err && typeof err === "object" && typeof err.message === "string" && err.message.trim() ? err.message.trim() : fallbackError;
+  }
+  return errMsg ? { ok: false, error: errMsg } : { ok: true, error: "" };
+}
+function resolveLocalWorkspaceId(workspacesSvc) {
+  const snap = workspacesSvc?.list?.getSnapshot?.();
+  const items = Array.isArray(snap?.items) ? snap.items : [];
+  const localItem = items.find((item) => item && typeof item.workspaceId === "string" && !decodeCloudId2(item.workspaceId));
+  return localItem ? localItem.workspaceId : "";
+}
+function needsTargetSessionRebind({ nextTarget, nextDeviceId, prevTarget, prevDeviceId, sessionId, state }) {
+  if (nextTarget === "cloud-sandbox") {
+    return !sessionId || !decodeCloudId2(sessionId) || state?.sessionTargets?.[sessionId] !== "cloud-sandbox";
+  }
+  if (nextTarget === "cloud-local-target") {
+    return !sessionId || !decodeCloudId2(sessionId) || state?.sessionTargets?.[sessionId] !== "cloud-local-target" || nextDeviceId !== prevDeviceId;
+  }
+  return Boolean(sessionId && decodeCloudId2(sessionId)) || prevTarget !== "local" && Boolean(sessionId);
+}
+async function createBoundBlankSession({ nextTarget, sessionsSvc, uiWorkspaceSvc, workspacesSvc, connectionSvc }) {
+  if (nextTarget === "local") {
+    const localWsId = resolveLocalWorkspaceId(workspacesSvc);
+    if (localWsId && typeof sessionsSvc?.create === "function") {
+      const res = await sessionsSvc.create({ workspaceId: localWsId });
+      return res?.ok && res?.value?.sessionId ? { attempted: true, ok: true, sessionId: res.value.sessionId } : { attempted: true, ok: false, error: res?.error?.message || "" };
+    }
+    if (typeof uiWorkspaceSvc?.openNoDirectory === "function") {
+      await uiWorkspaceSvc.openNoDirectory();
+      return { attempted: true, ok: true, sessionId: "" };
+    }
+  }
+  if (typeof sessionsSvc?.create === "function") {
+    const res = await sessionsSvc.create({});
+    return res?.ok && res?.value?.sessionId ? { attempted: true, ok: true, sessionId: res.value.sessionId } : { attempted: true, ok: false, error: res?.error?.message || "" };
+  }
+  if (typeof connectionSvc?.rpc?.call === "function") {
+    const res = await connectionSvc.rpc.call("/api", "session/create", { args: {} });
+    return res?.ok && res?.value?.sessionId ? { attempted: true, ok: true, sessionId: res.value.sessionId } : { attempted: true, ok: false, error: res?.error?.message || "" };
+  }
+  return { attempted: false, ok: true, sessionId: "" };
+}
+async function openPickedFolderDirectly({ uiWorkspaceSvc, workspacesSvc }) {
+  const picker = typeof uiWorkspaceSvc?.selectDirectory === "function" ? () => uiWorkspaceSvc.selectDirectory() : typeof uiWorkspaceSvc?.pickDirectory === "function" ? () => uiWorkspaceSvc.pickDirectory() : null;
+  if (!picker || typeof workspacesSvc?.create !== "function") return { handled: false };
+  const chosenPath = await picker();
+  if (!chosenPath || typeof chosenPath !== "string") return { handled: true, cancelled: true };
+  const created = await workspacesSvc.create({ path: chosenPath });
+  if (created?.workspaceId && typeof uiWorkspaceSvc?.openWorkspace === "function") {
+    await uiWorkspaceSvc.openWorkspace(created.workspaceId);
+  }
+  return { handled: true, cancelled: false };
+}
+function createHeroTargetSelector({
+  cloudStore,
+  useCloudState,
+  getConnection,
+  getSessions,
+  getUiWorkspace,
+  getWorkspaces
+}) {
+  return function HeroTargetSelector({ t, sessionId, openWithDraft, onOpenWorkspacePicker }) {
     const state = useCloudState();
     const hasDesktopShell = Boolean(getDesktopShell());
     const [open, setOpen] = React7.useState(false);
@@ -8931,15 +9016,81 @@ function createHeroTargetSelector({ cloudStore, useCloudState }) {
       triggerDotClass = "dshc-machineDot dshc-machineDotOnline";
       selectedTopId = `ssh:${activeSshMachine.id}`;
     }
-    const handleOpenFolder = (event) => {
+    const clearActiveSsh = async (seq) => {
+      if (!canFetch || !sshConnectedId && !remoteCurrentId) return true;
+      const cleared = await requestSshSelection("", t("machine.sshSelectFailed"));
+      if (seq !== selectionSeqRef.current) return false;
+      if (!cleared.ok) {
+        setSshError(cleared.error);
+        void refreshRemoteMachines();
+        return false;
+      }
+      setSshError("");
+      setRemoteCurrentId("");
+      setRemoteStatus((prev) => prev ? { ...prev, connected: false, machineId: "" } : prev);
+      void refreshRemoteMachines();
+      return true;
+    };
+    const rebindTargetSession = async ({ nextTarget, nextDeviceId, prevTarget, prevDeviceId, seq }) => {
+      if (!needsTargetSessionRebind({ nextTarget, nextDeviceId, prevTarget, prevDeviceId, sessionId, state })) return;
+      const sessionsSvc = getSessions?.();
+      const uiWorkspaceSvc = getUiWorkspace?.();
+      const workspacesSvc = getWorkspaces?.();
+      const connectionSvc = getConnection?.();
+      let outcome;
+      try {
+        outcome = await createBoundBlankSession({
+          nextTarget,
+          sessionsSvc,
+          uiWorkspaceSvc,
+          workspacesSvc,
+          connectionSvc
+        });
+      } catch (err) {
+        outcome = {
+          attempted: true,
+          ok: false,
+          error: err && typeof err === "object" && typeof err.message === "string" ? err.message : ""
+        };
+      }
+      if (seq !== selectionSeqRef.current) return;
+      if (!outcome.attempted) return;
+      if (!outcome.ok) {
+        cloudStore.setExecutionTarget(prevTarget, { targetDeviceId: prevDeviceId });
+        setSshError(outcome.error || t("machine.switchFailed"));
+        return;
+      }
+      setSshError("");
+      if (outcome.sessionId) {
+        cloudStore.recordSessionTarget(outcome.sessionId, nextTarget);
+        if (typeof openWithDraft === "function") openWithDraft(outcome.sessionId);
+        else uiWorkspaceSvc?.openSession?.(outcome.sessionId);
+      }
+    };
+    const handleOpenFolder = async (event) => {
       event?.preventDefault?.();
       event?.stopPropagation?.();
-      selectionSeqRef.current += 1;
+      const seq = ++selectionSeqRef.current;
       setOpen(false);
       if (state.signedIn && activeTarget !== "local") {
         cloudStore.setExecutionTarget("local");
       }
-      openWorkspacePickerFlow(onOpenWorkspacePicker);
+      const uiWorkspaceSvc = getUiWorkspace?.();
+      const workspacesSvc = getWorkspaces?.();
+      const canDirectPick = Boolean(
+        (typeof uiWorkspaceSvc?.selectDirectory === "function" || typeof uiWorkspaceSvc?.pickDirectory === "function") && typeof workspacesSvc?.create === "function"
+      );
+      if (!canDirectPick) {
+        openWorkspacePickerFlow(onOpenWorkspacePicker);
+        void clearActiveSsh(seq);
+        return;
+      }
+      if (!await clearActiveSsh(seq) || seq !== selectionSeqRef.current) return;
+      try {
+        await openPickedFolderDirectly({ uiWorkspaceSvc, workspacesSvc });
+      } catch (err) {
+        setSshError(err && typeof err === "object" && typeof err.message === "string" && err.message.trim() ? err.message.trim() : t("machine.switchFailed"));
+      }
     };
     const otherSubItems = [];
     for (const dev of otherCloudDevices) {
@@ -9044,9 +9195,11 @@ function createHeroTargetSelector({ cloudStore, useCloudState }) {
               onPointerDown: (e) => {
                 e?.stopPropagation?.();
               },
-              onClick: handleOpenFolder,
+              onClick: (e) => {
+                void handleOpenFolder(e);
+              },
               onKeyDown: (e) => {
-                if (e?.key === "Enter" || e?.key === " ") handleOpenFolder(e);
+                if (e?.key === "Enter" || e?.key === " ") void handleOpenFolder(e);
               }
             },
             t("machine.openFolder")
@@ -9067,6 +9220,8 @@ function createHeroTargetSelector({ cloudStore, useCloudState }) {
     ];
     const handleSelect = async (itemId) => {
       const seq = ++selectionSeqRef.current;
+      const prevTarget = activeTarget;
+      const prevDeviceId = String(state.targetDeviceId || "");
       setOpen(false);
       if (itemId === "cloud-sandbox") {
         if (!state.signedIn) {
@@ -9074,15 +9229,19 @@ function createHeroTargetSelector({ cloudStore, useCloudState }) {
           return;
         }
         cloudStore.setExecutionTarget("cloud-sandbox");
+        await rebindTargetSession({ nextTarget: "cloud-sandbox", nextDeviceId: "", prevTarget, prevDeviceId, seq });
         return;
       }
       if (itemId === "local") {
+        if (!await clearActiveSsh(seq)) return;
         cloudStore.setExecutionTarget("local");
+        await rebindTargetSession({ nextTarget: "local", nextDeviceId: "", prevTarget, prevDeviceId, seq });
         return;
       }
       if (typeof itemId === "string" && itemId.startsWith("cloud-dev:")) {
         const devId = itemId.slice("cloud-dev:".length);
         cloudStore.setExecutionTarget("cloud-local-target", { targetDeviceId: devId });
+        await rebindTargetSession({ nextTarget: "cloud-local-target", nextDeviceId: devId, prevTarget, prevDeviceId, seq });
         return;
       }
       if (typeof itemId === "string" && itemId.startsWith("ssh:")) {
@@ -9093,33 +9252,16 @@ function createHeroTargetSelector({ cloudStore, useCloudState }) {
         };
         const startCtx = snapshotCtx(state);
         if (canFetch) {
-          let errMsg = "";
-          try {
-            const res = await fetch("/api/dsh-remote/current", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ id: machineId })
-            });
-            let body = null;
-            try {
-              body = res && typeof res.json === "function" ? await res.json() : null;
-            } catch {
-              body = null;
-            }
-            if (!res || !res.ok || body && body.ok === false) {
-              errMsg = typeof body?.error === "string" && body.error.trim() ? body.error.trim() : t("machine.sshSelectFailed");
-            }
-          } catch (err) {
-            errMsg = err && typeof err === "object" && typeof err.message === "string" && err.message.trim() ? err.message.trim() : t("machine.sshSelectFailed");
-          }
+          const switched = await requestSshSelection(machineId, t("machine.sshSelectFailed"));
           if (seq !== selectionSeqRef.current) return;
-          if (errMsg) {
-            setSshError(errMsg);
+          if (!switched.ok) {
+            setSshError(switched.error);
             void refreshRemoteMachines();
             return;
           }
           setSshError("");
           setRemoteCurrentId(machineId);
+          setRemoteStatus((prev) => ({ ...prev || {}, connected: true, machineId }));
         }
         const latestState = cloudStore.getSnapshot();
         if (seq !== selectionSeqRef.current || snapshotCtx(latestState) !== startCtx) return;
@@ -9584,7 +9726,7 @@ function createSessionHandoffActions({ cloudStore, useCloudState }) {
   };
 }
 
-// client-src/index.js
+// ../../Users/48818/.gemini/antigravity/brain/cb967852-1a6f-431b-be99-edae078cc607/scratch/wt-overhaul-merge/vendor/dsh-cloud/client-src/index.js
 var name = "dsh-cloud";
 var inject = ["slots", "locale"];
 function hasSlotSpec(slots, key) {
@@ -9608,6 +9750,9 @@ function apply(ctx) {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), "dsh-cloud: dictionaries");
   ctx.effect(installCloudStyles, "dsh-cloud: styles");
   let injectedConnection = null;
+  let injectedSessions = null;
+  let injectedUiWorkspace = null;
+  let injectedWorkspaces = null;
   const t = ctx.locale.bind(NS);
   const muxBridge = bootstrapCloudMultiplexer({
     cloudStore,
@@ -9623,6 +9768,30 @@ function apply(ctx) {
           injectedConnection = null;
         };
       }, "dsh-cloud: connection");
+    });
+    ctx.inject(["sessions"], (scope) => {
+      scope.effect(() => {
+        injectedSessions = scope.sessions || safeGetService(scope, "sessions");
+        return () => {
+          injectedSessions = null;
+        };
+      }, "dsh-cloud: sessions");
+    });
+    ctx.inject(["uiWorkspace"], (scope) => {
+      scope.effect(() => {
+        injectedUiWorkspace = scope.uiWorkspace || safeGetService(scope, "uiWorkspace");
+        return () => {
+          injectedUiWorkspace = null;
+        };
+      }, "dsh-cloud: uiWorkspace");
+    });
+    ctx.inject(["workspaces"], (scope) => {
+      scope.effect(() => {
+        injectedWorkspaces = scope.workspaces || safeGetService(scope, "workspaces");
+        return () => {
+          injectedWorkspaces = null;
+        };
+      }, "dsh-cloud: workspaces");
     });
     ctx.inject(["accountUi"], (scope) => {
       scope.effect(() => deepseekStore.bindAccountUi(scope.accountUi || safeGetService(scope, "accountUi")), "dsh-cloud: accountUi");
@@ -9662,7 +9831,14 @@ function apply(ctx) {
   const ModelSyncExtras = createModelSyncExtras({ cloudStore, useCloudState });
   const CloudModelRoutingFooter = createCloudModelRoutingFooter({ cloudStore, useCloudState });
   const CloudSessionRowBadge = createSessionRowBadge({ useCloudState });
-  const HeroTargetSelector = createHeroTargetSelector({ cloudStore, useCloudState });
+  const HeroTargetSelector = createHeroTargetSelector({
+    cloudStore,
+    useCloudState,
+    getConnection: () => injectedConnection || safeGetService(ctx, "connection"),
+    getSessions: () => injectedSessions || safeGetService(ctx, "sessions"),
+    getUiWorkspace: () => injectedUiWorkspace || safeGetService(ctx, "uiWorkspace"),
+    getWorkspaces: () => injectedWorkspaces || safeGetService(ctx, "workspaces")
+  });
   const CloudSessionHeaderActions = createSessionHandoffActions({ cloudStore, useCloudState });
   ctx.effect(() => ctx.slots.inject("settings.launcher", () => {
     const childDeclared = hasSlotSpec(ctx.slots, "settings.launcher.action");

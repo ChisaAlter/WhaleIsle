@@ -602,3 +602,89 @@ test('delete(A) during pending or queued rw_connect(B) unbinds A cleanly on fail
     assert.equal(statusAfterB2.json.activeSource, 'machine');
   });
 });
+
+test('/dsh-remote/workspace and /dsh-remote/mirror anchor validation and persistence to committed owner and reject 409 on mid-flight switch', async () => {
+  await withHarnessEnv(async ({ apply, homeDir, ctx, postJson }) => {
+    const regDir = path.join(homeDir, 'remote-workspaces');
+    fs.mkdirSync(regDir, { recursive: true });
+    fs.writeFileSync(path.join(regDir, 'machines.json'), JSON.stringify({
+      list: [
+        { id: 'm-a', name: 'Host A', host: 'a.example', port: 22, username: 'alice', credentialBackend: 'windows', password: '' },
+        { id: 'm-b', name: 'Host B', host: 'b.example', port: 22, username: 'bob', credentialBackend: 'windows', password: '' },
+      ],
+      currentId: null,
+    }), 'utf8');
+
+    let holdSecretB = true;
+    let releaseSecretB = null;
+    let releaseStatA = null;
+    class SftpRaceClient extends EventEmitter {
+      connect() { queueMicrotask(() => this.emit('ready')); }
+      end() {}
+      destroy() {}
+      exec(_cmd, opts, cb) {
+        if (typeof opts === 'function') cb = opts;
+        const stream = new EventEmitter();
+        stream.stderr = new EventEmitter();
+        stream.end = () => {};
+        stream.destroy = () => {};
+        queueMicrotask(() => {
+          stream.emit('data', Buffer.from('ok\n'));
+          stream.emit('close', 0, null);
+        });
+        cb(null, stream);
+      }
+      sftp(cb) {
+        cb(null, {
+          on() {},
+          end() {},
+          stat(targetPath, done) {
+            if (targetPath === '/from-a-midflight') {
+              releaseStatA = () => done(null, { isDirectory: () => true });
+              return;
+            }
+            done(null, { isDirectory: () => true });
+          },
+        });
+      }
+    }
+
+    await apply(ctx, baseConfig(), {
+      Client: SftpRaceClient,
+      getSecret: (key) => {
+        if (key === 'm-a') return Promise.resolve('pw-a');
+        if (key === 'm-b' && holdSecretB) return new Promise((resolve) => { releaseSecretB = () => resolve('pw-b'); });
+        if (key === 'm-b') return Promise.resolve('pw-b');
+        return Promise.resolve('');
+      },
+    });
+
+    // 1) A is committed active; start switch to B (holds in getSecret), meanwhile /dsh-remote/workspace validates on A ->
+    //    must persist '/work-a' onto A's record (NOT B!).
+    assert.equal((await postJson('/dsh-remote/current', { id: 'm-a' })).status, 200);
+    const pSwitchB = postJson('/dsh-remote/current', { id: 'm-b' });
+    await new Promise((r) => setTimeout(r, 15));
+    const wsDuringPending = await postJson('/dsh-remote/workspace', { path: '/work-a' });
+    assert.equal(wsDuringPending.status, 200);
+
+    // 2) Now start /dsh-remote/mirror while B finishes switching onto pool -> must return 409 superseded.
+    releaseSecretB();
+    assert.equal((await pSwitchB).status, 200);
+    const diskMid = JSON.parse(fs.readFileSync(path.join(regDir, 'machines.json'), 'utf8'));
+    const recA = diskMid.list.find((m) => m.id === 'm-a');
+    const recB = diskMid.list.find((m) => m.id === 'm-b');
+    assert.equal(recA.workspace, '/work-a');
+    assert.equal(recB.workspace || '', '');
+
+    // Also verify /dsh-remote/mirror aborts with 409 if pool target switches while sftp.stat is in flight.
+    holdSecretB = false;
+    assert.equal((await postJson('/dsh-remote/current', { id: 'm-a' })).status, 200);
+    const pMirrorRace = postJson('/dsh-remote/mirror', { path: '/from-a-midflight' });
+    await new Promise((r) => setTimeout(r, 15));
+    await postJson('/dsh-remote/current', { id: 'm-b' });
+    releaseStatA();
+    const mirrorRes = await pMirrorRace;
+    assert.equal(mirrorRes.status, 409);
+    assert.equal(mirrorRes.json.superseded, true);
+  });
+});

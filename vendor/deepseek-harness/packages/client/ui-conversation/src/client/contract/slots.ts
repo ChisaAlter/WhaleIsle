@@ -305,8 +305,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
     'conversation.hero.brand.mark': { kind: 'single'; scope: 'root'; owner: HeroBrandMarkOwnerProps }
     /** Agent-preset control staged for a New Session. */
     'conversation.hero.agentPreset': { kind: 'single'; scope: 'session-maybe'; owner: HeroAgentPresetOwnerProps }
-    /** Compact options in the New Session row right after the workspace selector and before agent-preset; rendered only with a Session. */
-    'conversation.hero.options': { kind: 'list'; scope: 'session'; owner: HeroOptionsOwnerProps }
+    /** Compact options in the New Session row right after the workspace selector and before agent-preset; rendered with or without a Session. */
+    'conversation.hero.options': { kind: 'list'; scope: 'session-maybe'; owner: HeroOptionsOwnerProps }
     /**
      * Full-width entries above the composer card; fixed overlays must portal to the document body
      * because the docked composer contains them.
@@ -401,7 +401,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
         'conversation.hero.brand.mark': { kind: 'single'; scope: 'root' }
         'conversation.hero.workspace': { kind: 'single'; scope: 'root' }
         'conversation.hero.agentPreset': { kind: 'single'; scope: 'session-maybe' }
-        'conversation.hero.options': { kind: 'list'; scope: 'session' }
+        'conversation.hero.options': { kind: 'list'; scope: 'session-maybe' }
       }
       inject: ConversationInjected
       locale: 'conversation'
@@ -853,6 +853,8 @@ export type ComposerAttachmentsProps =
 /** Owner share common to blank-session Workspace pickers. */
 /** Owner share of the New Session row's compact options. */
 export interface HeroOptionsOwnerProps {
+  /** Currently active Session when a blank Session exists; undefined on cold start. */
+  sessionId?: SessionId | undefined
   /** Open another Session in place of this blank one, carrying its typed draft and staged images. */
   openWithDraft: (sessionId: SessionId) => void
   /** Open the workspace directory picker anchored to the workspace chip. */

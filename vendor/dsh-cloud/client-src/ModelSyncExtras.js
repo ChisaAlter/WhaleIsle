@@ -197,7 +197,7 @@ export function createModelSyncExtras({ cloudStore, useCloudState }) {
   return function ModelSyncExtras({ provider, t }) {
     const state = useCloudState();
     const providerId = providerKeyOf(provider);
-    const [scope, setScope] = React.useState('personal');
+    const [selectedScope, setSelectedScope] = React.useState(/** @type {'personal' | 'space' | null} */ (null));
     const [secretPromptOpen, setSecretPromptOpen] = React.useState(false);
     const [feedback, setFeedback] = React.useState(/** @type {{ seq: number, kind: 'ok' | 'error', text: string } | null} */ (null));
     const feedbackSeqRef = React.useRef(0);
@@ -211,10 +211,13 @@ export function createModelSyncExtras({ cloudStore, useCloudState }) {
     }
 
     const creds = Array.isArray(state.syncedCredentials) ? state.syncedCredentials : [];
-    const matching = creds.find(
-      (item) => item && item.provider === providerId && (item.scope || 'personal') === scope,
-    );
-    const enabled = matching ? matching.enabled !== false : false;
+    const providerCreds = creds.filter((item) => item && item.provider === providerId && item.enabled !== false);
+    const personalSynced = providerCreds.some((item) => (item.scope || 'personal') === 'personal');
+    const spaceSynced = providerCreds.some((item) => item.scope === 'space');
+    const hasAnySynced = personalSynced || spaceSynced;
+    const scope = selectedScope ?? (personalSynced ? 'personal' : (spaceSynced ? 'space' : 'personal'));
+    const matching = providerCreds.find((item) => (item.scope || 'personal') === scope) || null;
+    const enabled = Boolean(matching);
 
     const disableSync = async () => {
       setFeedback(null);
@@ -280,7 +283,7 @@ export function createModelSyncExtras({ cloudStore, useCloudState }) {
         h(
           'div',
           { className: 'dshc-extrasControls' },
-          (enabled || secretPromptOpen)
+          (hasAnySynced || secretPromptOpen || selectedScope !== null)
             ? h(SettingsSelect, {
               size: 'sm',
               variant: 'inline',
@@ -291,7 +294,7 @@ export function createModelSyncExtras({ cloudStore, useCloudState }) {
                 { id: 'space', label: t('modelSync.scopeSpace') },
               ],
               onChange: (next) => {
-                setScope(next);
+                setSelectedScope(next);
                 setFeedback(null);
               },
               'aria-label': t('modelSync.scopeLabel'),

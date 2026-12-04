@@ -72,6 +72,13 @@ button.danger > .shell-button-overlay { color: var(--dsw-alias-state-error-prima
   animation: shell-feedback-spin 700ms linear infinite;
 }
 
+.shell-feedback-stack[data-avoid-gutter] .shell-feedback-toast,
+.shell-feedback-stack[data-avoid-gutter] .shell-feedback-pane {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
 .shell-feedback-toast,
 .shell-feedback-pane,
 .shell-feedback-task-summary {
@@ -298,6 +305,13 @@ button.danger > .shell-button-overlay { color: var(--dsw-alias-state-error-prima
 }
 @keyframes shell-feedback-fade { to { opacity: 0; visibility: hidden; } }
 @keyframes shell-feedback-spin { to { transform: rotate(360deg); } }
+.shell-feedback-stack[data-avoid-gutter] .shell-feedback-toast,
+.shell-feedback-stack[data-avoid-gutter] .shell-feedback-pane {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .shell-feedback-toast, .shell-feedback-pane { animation: none; }
   .shell-feedback-transient { animation: shell-feedback-fade 1000ms ease var(--dsh-toast-hold, 3000ms) forwards; }

@@ -354,3 +354,55 @@ test('concurrent SshPool.sftp during post-invalidate reconnect opens only one su
   assert.equal(c2SftpCalls, 1)
   pool.close()
 })
+
+test('SshPool.sftp discards late c1 success after replacement without resolving undefined and fulfills via c2', async () => {
+  let connectCount = 0
+  let cb1 = null
+  let sftp1EndCalls = 0
+  let c2SftpCalls = 0
+  const sftp2 = new EventEmitter()
+  sftp2.realpath = (_p, cb) => cb(null, '/work:2')
+  sftp2.end = () => {}
+
+  const pool = new SshPool(
+    { host: 'remote.example', port: 22, username: 'alice', password: 'pw', hostKeyMode: 'off', commandTimeoutMs: 5000 },
+    {
+      Client: fakeClientFactory((client) => {
+        connectCount++
+        const idx = connectCount
+        client.sftp = (cb) => {
+          if (idx === 1) {
+            cb1 = cb
+            return
+          }
+          c2SftpCalls++
+          queueMicrotask(() => cb(null, sftp2))
+        }
+        client.emit('ready')
+      }),
+    },
+  )
+
+  await pool.connect()
+  const pFromC1 = pool.sftp()
+  await new Promise((r) => setTimeout(r, 10))
+  assert.equal(typeof cb1, 'function')
+
+  pool.invalidate()
+  await pool.connect()
+
+  const sftp1 = new EventEmitter()
+  sftp1.end = () => { sftp1EndCalls++ }
+  cb1(null, sftp1)
+
+  const resolved = await pFromC1
+  assert.equal(typeof resolved?.realpath, 'function')
+  assert.equal(await resolved.realpath('/x'), '/work:2')
+  assert.equal(sftp1EndCalls, 1)
+  assert.equal(c2SftpCalls, 1)
+
+  const reused = await pool.sftp()
+  assert.equal(reused, resolved)
+  assert.equal(c2SftpCalls, 1)
+  pool.close()
+})

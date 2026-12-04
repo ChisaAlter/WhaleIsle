@@ -230,6 +230,7 @@ export const zh = Object.freeze({
   'machine.remoteOffline': '离线',
   'machine.sshLabel': 'SSH',
   'machine.sshSelectFailed': '切换远程工作区失败，请检查 SSH 机器状态',
+  'machine.switchFailed': '切换执行目标失败，请检查云端连接后重试',
   'account.spaceActive': '当前',
 
   'handoff.toLocal': '在本地编译运行 / 同步到本地 Worktree',
@@ -494,6 +495,7 @@ export const en = Object.freeze({
   'machine.remoteOffline': 'Offline',
   'machine.sshLabel': 'SSH',
   'machine.sshSelectFailed': 'Failed to switch remote workspace. Check SSH machine status.',
+  'machine.switchFailed': 'Failed to switch execution target. Check cloud connection and retry.',
   'account.spaceActive': 'Active',
 
   'handoff.toLocal': 'Run / Sync to Local Worktree',
