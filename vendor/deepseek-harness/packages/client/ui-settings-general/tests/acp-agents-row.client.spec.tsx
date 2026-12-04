@@ -59,19 +59,19 @@ describe('AcpAgentsRow', () => {
     })
   })
 
-  it('shows the restart hint in both locales', async () => {
+  it('shows localized copy without a per-row restart hint in both locales', async () => {
     ;(window as Window & { shell?: unknown }).shell = {
       getConfig: async () => ({ acpAgentsEnabled: false }),
       saveConfig: async () => ({}),
     }
     mount(zh)
     expect(screen.getByText('外部智能体（ACP）')).toBeTruthy()
-    expect(screen.getByText('切换后会自动重启 Harness。')).toBeTruthy()
+    expect(screen.queryByText(/自动重启 Harness/)).toBeNull()
 
     cleanup()
     mount()
     expect(screen.getByText('External agents (ACP)')).toBeTruthy()
-    expect(screen.getByText('Toggling restarts the Harness automatically.')).toBeTruthy()
+    expect(screen.queryByText(/restarts the Harness/)).toBeNull()
   })
 
   it('stays off when the desktop config cannot be read', async () => {

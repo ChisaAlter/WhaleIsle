@@ -121,7 +121,7 @@ export function BotTemplatesDialog({ open, onClose }: BotTemplatesDialogProps) {
           </button>
         </div>
 
-        <div style={{ padding: '12px 24px', borderBottom: '1px solid var(--dsw-alias-border-l1)', display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+        <div style={{ padding: '12px 24px', borderBottom: '0.5px solid var(--dsw-alias-border-l1)', display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
           <div className="dsh-bots-search-box" style={{ margin: 0, width: 240, flexShrink: 0 }}>
             <IconSearch size={14} />
             <input
@@ -158,7 +158,7 @@ export function BotTemplatesDialog({ open, onClose }: BotTemplatesDialogProps) {
             <div
               style={{
                 width: isNarrow ? '100%' : 360,
-                borderRight: isNarrow ? 'none' : '1px solid var(--dsw-alias-border-l1)',
+                borderRight: isNarrow ? 'none' : '0.5px solid var(--dsw-alias-border-l1)',
                 overflowY: 'auto',
                 padding: 12,
                 display: 'flex',
@@ -199,7 +199,7 @@ export function BotTemplatesDialog({ open, onClose }: BotTemplatesDialogProps) {
                           style={{
                             fontSize: 12,
                             lineHeight: '18px',
-                            color: 'var(--dsw-alias-label-tertiary)',
+                            color: 'var(--dsw-alias-label-secondary)',
                             marginTop: 2,
                             display: '-webkit-box',
                             WebkitLineClamp: 2,
@@ -252,7 +252,7 @@ export function BotTemplatesDialog({ open, onClose }: BotTemplatesDialogProps) {
 
                   {selected.firstChat && (
                     <div className="dsh-bots-modal-card">
-                      <div style={{ fontSize: 12, lineHeight: '18px', fontWeight: 600, color: 'var(--dsw-alias-label-tertiary)' }}>
+                      <div style={{ fontSize: 12, lineHeight: '18px', fontWeight: 600, color: 'var(--dsw-alias-label-secondary)' }}>
                         {tr('bots.templates.firstChat', 'What it does first')}
                       </div>
                       <div style={{ fontSize: 13, lineHeight: '20px' }}>{selected.firstChat}</div>
@@ -261,7 +261,7 @@ export function BotTemplatesDialog({ open, onClose }: BotTemplatesDialogProps) {
 
                   {(selected.example?.length ?? 0) > 0 && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                      <div style={{ fontSize: 12, lineHeight: '18px', fontWeight: 600, color: 'var(--dsw-alias-label-tertiary)' }}>
+                      <div style={{ fontSize: 12, lineHeight: '18px', fontWeight: 600, color: 'var(--dsw-alias-label-secondary)' }}>
                         {locale === 'zh-CN' ? '示例报告' : 'Example'}
                       </div>
                       <div className="dsh-bots-modal-card" style={{ gap: 6 }}>
@@ -275,13 +275,13 @@ export function BotTemplatesDialog({ open, onClose }: BotTemplatesDialogProps) {
                   )}
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    <div style={{ fontSize: 12, lineHeight: '18px', fontWeight: 600, color: 'var(--dsw-alias-label-tertiary)' }}>
+                    <div style={{ fontSize: 12, lineHeight: '18px', fontWeight: 600, color: 'var(--dsw-alias-label-secondary)' }}>
                       {tr('bots.templates.comesWith', 'Comes with')}
                     </div>
 
                     {(selected.skills?.length ?? 0) > 0 && (
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 13, lineHeight: '20px' }}>
-                        <IconWrench size={14} style={{ color: 'var(--dsw-alias-label-tertiary)' }} />
+                        <IconWrench size={14} style={{ color: 'var(--dsw-alias-label-secondary)' }} />
                         <span style={{ color: 'var(--dsw-alias-label-secondary)' }}>
                           {tr('settings.bots.skills.title', 'Skills')}:
                         </span>
@@ -295,13 +295,13 @@ export function BotTemplatesDialog({ open, onClose }: BotTemplatesDialogProps) {
 
                     {(selected.schedules?.length ?? 0) > 0 && (
                       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 13, lineHeight: '20px' }}>
-                        <IconCalendar size={14} style={{ color: 'var(--dsw-alias-label-tertiary)', marginTop: 3 }} />
+                        <IconCalendar size={14} style={{ color: 'var(--dsw-alias-label-secondary)', marginTop: 3 }} />
                         <div>
                           <div style={{ color: 'var(--dsw-alias-label-secondary)' }}>
                             {locale === 'zh-CN' ? '定时计划（默认关闭，可随时开启）' : 'Schedules (off by default)'}
                           </div>
                           {selected.schedules?.map((sched) => (
-                            <div key={sched.id} style={{ fontSize: 12, lineHeight: '18px', color: 'var(--dsw-alias-label-tertiary)', marginTop: 2 }}>
+                            <div key={sched.id} style={{ fontSize: 12, lineHeight: '18px', color: 'var(--dsw-alias-label-secondary)', marginTop: 2 }}>
                               {sched.when}{sched.what ? ` · ${sched.what}` : ''}
                             </div>
                           ))}
@@ -311,13 +311,13 @@ export function BotTemplatesDialog({ open, onClose }: BotTemplatesDialogProps) {
 
                     {(selected.events?.length ?? 0) > 0 && (
                       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 13, lineHeight: '20px' }}>
-                        <IconZap size={14} style={{ color: 'var(--dsw-alias-label-tertiary)', marginTop: 3 }} />
+                        <IconZap size={14} style={{ color: 'var(--dsw-alias-label-secondary)', marginTop: 3 }} />
                         <div>
                           <div style={{ color: 'var(--dsw-alias-label-secondary)' }}>
                             {locale === 'zh-CN' ? '事件触发（首次对话中配置）' : 'Event triggers (set up in first chat)'}
                           </div>
                           {selected.events?.map((ev) => (
-                            <div key={ev.id} style={{ fontSize: 12, lineHeight: '18px', color: 'var(--dsw-alias-label-tertiary)', marginTop: 2 }}>
+                            <div key={ev.id} style={{ fontSize: 12, lineHeight: '18px', color: 'var(--dsw-alias-label-secondary)', marginTop: 2 }}>
                               {ev.name}
                             </div>
                           ))}
@@ -327,7 +327,7 @@ export function BotTemplatesDialog({ open, onClose }: BotTemplatesDialogProps) {
 
                     {(selected.connectors?.length ?? 0) > 0 && (
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 13, lineHeight: '20px' }}>
-                        <IconPlug size={14} style={{ color: 'var(--dsw-alias-label-tertiary)' }} />
+                        <IconPlug size={14} style={{ color: 'var(--dsw-alias-label-secondary)' }} />
                         <span style={{ color: 'var(--dsw-alias-label-secondary)' }}>
                           {tr('bots.connectors.tab', 'Connectors')}:
                         </span>

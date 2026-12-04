@@ -3,9 +3,10 @@
 
 .row {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 16px 0;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 0;
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
 }
 
@@ -15,12 +16,12 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding-right: 48px;
+  padding-right: 32px;
 }
 
 .title {
   font-size: 14px;
-  font-weight: 400;
+  font-weight: 500;
   line-height: 22px;
   color: var(--dsw-alias-label-primary);
 }
@@ -33,22 +34,24 @@
 }
 
 .controls {
+  flex: none;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 12px;
+  gap: 10px;
 }
 
 .pickers {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px 14px;
 }
 
 .picker {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
+  align-items: center;
+  gap: 8px;
 }
 
 .pickerLabel {
@@ -59,5 +62,5 @@
 }
 
 .picker button {
-  min-width: 88px;
+  min-width: 76px;
 }

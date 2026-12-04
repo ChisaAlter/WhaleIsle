@@ -857,6 +857,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
         : <p id={`${props.provider}-retry-failure`} className={styles['error']}>{retryFailure.message}</p>}
       <EditorFooter
         t={t}
+        size={props.credentialOnly === true ? 'md' : 'sm'}
         busy={busy}
         submitDisabled={disabled || layout === 'unknown'
           || (props.credentialOnly !== true && modelFailure !== undefined)

@@ -56,12 +56,12 @@ export const zh = {
   'progress.upToDate': '已是最新',
   'progress.pulledFrom': '已从 {upstream} 更新 {branch}',
   'progress.synced': '{branch} 已同步。',
-  // Titlebar action labels stay English in both locales.
-  'action.commit': 'Commit',
+  // Most titlebar action labels stay English across locales; Commit and Publish are localized.
+  'action.commit': '提交',
   'action.commitPush': 'Commit & push',
   'action.push': 'Push',
   'action.pull': 'Pull',
-  'action.publish': 'Publish repository',
+  'action.publish': '发布仓库',
   'action.init': '初始化 Git',
   'action.init.busy': 'Initializing...',
   'settings.titlebarGit.title': '标题栏 Git 操作',

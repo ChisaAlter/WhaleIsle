@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { SettingsSelect } from '@deepseek-ai/dsh-client-ui-primitives';
 import { ActionButton, FeedbackToast, ConfirmDialog } from '../../feedback.js';
 
 import { WhatsappLogoGlyph } from '../../channel-logos.js';
@@ -54,6 +55,8 @@ export function WhatsappAccessSettings({ account, busy = false, onSave }) {
   const policy = accessPolicyFor(account);
   const sourceNumbers = policy.allowedNumbers.join('\n');
   const helpId = React.useId();
+  const modeId = React.useId();
+  const numbersId = React.useId();
   const [accessMode, setAccessMode] = React.useState(policy.accessMode);
   const [allowedNumbers, setAllowedNumbers] = React.useState(sourceNumbers);
   const [error, setError] = React.useState(null);
@@ -63,6 +66,15 @@ export function WhatsappAccessSettings({ account, busy = false, onSave }) {
     setAllowedNumbers(sourceNumbers);
     setError(null);
   }, [policy.accessMode, sourceNumbers]);
+
+  const dirty = accessMode !== policy.accessMode || allowedNumbers.trim() !== sourceNumbers.trim();
+
+  const discard = () => {
+    if (busy) return;
+    setAccessMode(policy.accessMode);
+    setAllowedNumbers(sourceNumbers);
+    setError(null);
+  };
 
   const save = async (event) => {
     event.preventDefault();
@@ -105,21 +117,27 @@ export function WhatsappAccessSettings({ account, busy = false, onSave }) {
             h('span', { className: 'dwa-accessTooltipItem' },
               h('strong', null, '开放响应模式'),
               h('span', null, '响应所有私聊、已绑定账号自己发出的群聊消息，以及其他群成员的提及或回复。')))))),
-    h('label', { className: 'dwa-accessField' },
-      h('span', null, '模式'),
-      h('select', {
+    h('div', { className: 'dwa-accessField' },
+      h('label', { htmlFor: modeId }, '模式'),
+      h(SettingsSelect, {
+        id: modeId,
+        variant: 'block',
+        size: 'sm',
         value: accessMode,
         disabled: busy,
         'aria-label': 'WhatsApp 访问模式',
-        onChange: (event) => { setAccessMode(event.target.value); setError(null); },
-      },
-      h('option', { value: 'self-only' }, '仅自己模式（默认）'),
-      h('option', { value: 'private-allowlist' }, '指定联系人模式'),
-      h('option', { value: 'open' }, '开放响应模式'))),
+        options: [
+          { id: 'self-only', label: '仅自己模式（默认）' },
+          { id: 'private-allowlist', label: '指定联系人模式' },
+          { id: 'open', label: '开放响应模式' },
+        ],
+        onChange: (nextMode) => { setAccessMode(nextMode); setError(null); },
+      })),
     allowlistEnabled
-      ? h('label', { className: 'dwa-accessField' },
-          h('span', null, '允许私聊的 WhatsApp 电话号码'),
+      ? h('div', { className: 'dwa-accessField' },
+          h('label', { htmlFor: numbersId }, '允许私聊的 WhatsApp 电话号码'),
           h('textarea', {
+            id: numbersId,
             value: allowedNumbers,
             disabled: busy,
             rows: 3,
@@ -133,13 +151,28 @@ export function WhatsappAccessSettings({ account, busy = false, onSave }) {
       ? h('p', { className: 'dwa-accessWarning', role: 'status' },
           '白名单为空；保存后将只接受自聊消息。')
       : null,
-    error ? h(FeedbackToast, { text: error, tone: "error" }) : null,
-    h('div', { className: 'dwa-accessActions' },
-      h(ActionButton, {
-        type: 'submit',
-        className: 'ddt-button',
-        'data-kind': 'secondary',
-        disabled: busy, loading: busy, }, '保存访问设置')));
+    error ? h(FeedbackToast, { text: error, tone: 'error' }) : null,
+    (dirty || busy)
+      ? h('div', { className: 'dwa-accessActions' },
+          h(ActionButton, {
+            type: 'button',
+            variant: 'ghost',
+            size: 'sm',
+            shape: 'pill',
+            disabled: busy,
+            onClick: discard,
+          }, '放弃'),
+          h(ActionButton, {
+            type: 'submit',
+            variant: 'primary',
+            size: 'sm',
+            shape: 'pill',
+            className: 'ddt-button',
+            'data-kind': 'primary',
+            disabled: busy,
+            loading: busy,
+          }, '保存访问设置'))
+      : null);
 }
 
 const Button = React.forwardRef(function Button(
@@ -149,6 +182,9 @@ const Button = React.forwardRef(function Button(
   return h(ActionButton, {
     ...props,
     ref,
+    variant: kind === 'primary' ? 'primary' : 'outline',
+    size: className.includes('dim-cardAction') ? 'sm' : 'md',
+    shape: 'pill',
     type: 'button',
     className: `ddt-button ${className}`.trim(),
     'data-kind': kind,
@@ -176,12 +212,12 @@ function connectionTestNotice(value) {
   return value?.testMessage ? '连接检查完成，但测试消息发送失败。' : null;
 }
 
-function Heading({ totals, busy, onAdd, addButtonRef }) {
+function Heading({ totals, busy, primaryAction, onAdd, addButtonRef }) {
   return h('div', { className: 'ddt-heading' },
     h('div', { className: 'ddt-tools' },
       h('div', { className: 'dim-bindActions' },
         h(Button, {
-          kind: 'primary',
+          kind: primaryAction ? 'primary' : 'secondary',
           className: 'dim-scanButton',
           onClick: onAdd,
           disabled: busy,
@@ -262,7 +298,7 @@ export function ProvisionView({ provision, busy, onRetry, onClose }) {
     h('h3', null, starting ? '正在生成 WhatsApp 二维码' : '已扫码，正在连接 WhatsApp'),
     h('p', null, starting
       ? '正在建立安全的关联设备会话。'
-      : '关联设备正在接入 DeepSeek Harness。'));
+      : '关联设备正在接入 Wisle。'));
   }
   const error = provision.error ?? {
     code: 'WHATSAPP_PROVISION_FAILED',
@@ -280,7 +316,7 @@ export function ProvisionView({ provision, busy, onRetry, onClose }) {
 
 function RemoveConfirmation({ account, busy, error, feedbackSequence, onConfirm, onCancel }) {
   return h(ConfirmDialog, { className: 'ddt-confirm dim-confirm', role: 'alertdialog', onClose: onCancel, busy: Boolean(busy), error, feedbackSequence },
-    h('strong', null, `从 DeepSeek Harness 移除“${account.bot.name}”？`),
+    h('strong', null, `从 Wisle 移除“${account.bot.name}”？`),
     h('p', null, '这会停止消息连接，并删除本机保存的 WhatsApp 关联设备和会话映射。'),
     h('div', { className: 'ddt-actions dim-viewActions' },
       h(Button, { onClick: onCancel, disabled: busy }, '保留机器人'),
@@ -652,6 +688,7 @@ export function WhatsappSettingsTab({ rpcCall }) {
   h(Heading, {
     totals: model.totals,
     busy,
+    primaryAction: !provision && model.bots.length > 0,
     onAdd: () => void startProvisioning(false),
     addButtonRef,
   }),

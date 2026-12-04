@@ -151,7 +151,7 @@ export function BotHoverCard({
       </div>
 
       {needsYouItems.length > 0 && (
-        <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--dsw-alias-border-l1)' }}>
+        <div style={{ marginTop: 12, paddingTop: 10, borderTop: '0.5px solid var(--dsw-alias-border-l1)' }}>
           <div style={{ fontSize: 12, lineHeight: '18px', fontWeight: 600, color: 'var(--dsw-alias-state-warn-label)', marginBottom: 6 }}>
             {tr('bots.items.needsYou', 'Needs you')} ({needsYouItems.length})
           </div>
@@ -192,7 +192,7 @@ export function BotHoverCard({
       )}
 
       {recentLines.length > 0 && (
-        <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--dsw-alias-border-l1)' }}>
+        <div style={{ marginTop: 12, paddingTop: 10, borderTop: '0.5px solid var(--dsw-alias-border-l1)' }}>
           <div style={{ fontSize: 12, lineHeight: '18px', fontWeight: 600, color: 'var(--dsw-alias-label-tertiary)', marginBottom: 4 }}>
             {tr('bots.activity.tab', 'Activity')}
           </div>

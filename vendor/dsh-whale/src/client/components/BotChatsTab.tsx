@@ -31,6 +31,7 @@ import {
   type BotWorkerRow,
 } from '../store/rpc';
 import { BotChevron, BotDisclosure } from './BotDisclosure';
+import { SettingsSelect } from './Primitives';
 import { useAnchoredPopoverDismiss } from './useAnchoredPopoverDismiss';
 import {
   IconExternalLink,
@@ -1255,15 +1256,20 @@ export function BotChatsTab({ bot }: BotChatsTabProps) {
               </label>
               <label className="dsh-bots-field">
                 <span className="dsh-bots-muted">{zh ? '编队角色' : 'Crew role'}</span>
-                <select
-                  className="dsh-bots-select"
+                <SettingsSelect
+                  aria-label={zh ? '编队角色' : 'Crew role'}
+                  variant="block"
+                  size="md"
+                  align="start"
+                  fallbackClassName="dsh-bots-select"
                   value={adoptRole}
-                  onChange={(e) => setAdoptRole(e.target.value)}
-                >
-                  <option value="crew">{zh ? '执行船员 (crew)' : 'Crew'}</option>
-                  <option value="reviewer">{zh ? '审校员 (reviewer)' : 'Reviewer'}</option>
-                  <option value="researcher">{zh ? '调研员 (researcher)' : 'Researcher'}</option>
-                </select>
+                  options={[
+                    { id: 'crew', label: zh ? '执行船员 (crew)' : 'Crew' },
+                    { id: 'reviewer', label: zh ? '审校员 (reviewer)' : 'Reviewer' },
+                    { id: 'researcher', label: zh ? '调研员 (researcher)' : 'Researcher' },
+                  ]}
+                  onChange={(next) => setAdoptRole(next)}
+                />
               </label>
             </div>
             <div className="dsh-bots-modal-footer" style={{ justifyContent: 'flex-end' }}>

@@ -41,6 +41,7 @@ export function CatalogFeedback({ status, populated, onRetry, t }: CatalogFeedba
         <Button variant="outline" size="sm" onClick={() => { void onRetry() }}>{t('list.retry')}</Button>
       </div>
       : <Toast
+        tone="error"
         text={t('list.error')}
         holdMs={null}
         actions={[{ label: t('list.retry'), onClick: () => { void onRetry() } }]}

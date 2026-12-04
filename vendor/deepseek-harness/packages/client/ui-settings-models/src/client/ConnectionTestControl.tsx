@@ -87,6 +87,7 @@ export function ConnectionTestControl(props: ConnectionTestControlProps): ReactN
       <span className={styles['buttonAnchor']}>
         <Button
           size="sm"
+          shape="pill"
           variant="outline"
           loading={testing}
           feedback={testing ? t('testingConnection') : undefined}

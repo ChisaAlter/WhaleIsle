@@ -1,23 +1,5 @@
-.section {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-  max-width: 720px;
+.page {
   color: var(--dsw-alias-label-primary);
-}
-
-.title {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 500;
-  line-height: 24px;
-}
-
-.intro {
-  margin: 0;
-  font-size: 14px;
-  color: var(--dsw-alias-label-tertiary);
-  line-height: 22px;
 }
 
 /* Cards, not rows: a preset is a thing you pick, and the description is the
@@ -51,11 +33,11 @@
 }
 
 .card {
-  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
-  border-radius: var(--dsw-radius-xl);
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
   display: flex;
   flex-direction: column;
-  background: var(--dsw-alias-settings-card-fill);
+  background: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-1));
   transition: border-color var(--ds-motion-duration-popover) var(--ds-ease-in-out), background var(--ds-motion-duration-popover) var(--ds-ease-in-out);
 }
 
@@ -87,56 +69,9 @@
   }
 }
 
-.brokenBadge {
-  border-radius: 999px;
-  corner-shape: round;
-  padding: 1px 8px;
-  font-size: 11px;
-  line-height: 17px;
-  white-space: nowrap;
-  font-weight: 500;
-  background: var(--dsw-alias-state-error-primary);
-  color: var(--dsw-alias-bg-layer-3);
-}
-
-/* The discovery-reported reason, verbatim: it names the rows and the fix.
-   A real element rather than a generated tooltip, for two reasons: generated
-   content joins the card's accessible text, where this would repeat what the
-   alert already carries, and a tooltip is one `nowrap` line while this names
-   package specifiers one per line. */
-.brokenTip {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  z-index: 1;
-  width: max-content;
-  max-width: 100%;
-  padding: 6px 8px;
-  border-radius: var(--dsw-radius-sm);
-  background: var(--dsw-alias-label-primary);
-  color: var(--dsw-alias-bg-layer-3);
-  font-size: 11px;
-  font-weight: 400;
-  line-height: 1.5;
-  text-align: left;
-  white-space: pre-line;
-  overflow-wrap: anywhere;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--ds-transition-duration-fast) var(--ds-ease-in-out);
-}
-
-/* Focusing the card reveals it too: a broken card keeps its place in the tab
-   order (`aria-disabled`, not `disabled`), so this is the keyboard path to a
-   reason the card face no longer shows. */
-.cardMain:focus-visible .brokenTip {
-  opacity: 1;
-}
-
-@media (hover: hover) {
-  .brokenBadge:hover .brokenTip {
-    opacity: 1;
-  }
+.brokenBadgeWrap {
+  display: inline-flex;
+  align-items: center;
 }
 
 .cardMain[aria-disabled='true'] {
@@ -189,7 +124,7 @@
   flex-direction: column;
   gap: 12px;
   padding: 14px 16px 12px;
-  border-radius: var(--dsw-radius-xl) var(--dsw-radius-xl) 0 0;
+  border-radius: var(--dsw-radius-md) var(--dsw-radius-md) 0 0;
 }
 
 .cardMain:disabled {
@@ -328,60 +263,22 @@
   }
 }
 
-/* Icon-only actions: the label rides `data-tip` so the row stays quiet until
-   someone reaches for it. */
+/* Icon-only actions wrapped in Tooltip so the label sits cleanly outside the row. */
+.toolAnchor {
+  display: inline-flex;
+  flex: none;
+}
+
 .iconButton {
   width: 28px;
   height: 28px;
-  position: relative;
-  appearance: none;
-  border: 0;
-  border-radius: var(--dsw-radius-sm);
-  padding: 6px;
-  background: none;
+  padding: 0;
   color: var(--dsw-alias-label-tertiary);
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
 }
 
 @media (hover: hover) {
   .iconButton:hover {
-    background: var(--dsw-alias-bg-layer-1);
     color: var(--dsw-alias-label-primary);
-  }
-}
-
-.iconButton:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-  outline-offset: -1px;
-}
-
-.iconButton::after {
-  content: attr(data-tip);
-  position: absolute;
-  bottom: calc(100% + 6px);
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 3px 8px;
-  border-radius: var(--dsw-radius-sm);
-  background: var(--dsw-alias-label-primary);
-  color: var(--dsw-alias-bg-layer-3);
-  font-size: 11px;
-  line-height: 17px;
-  white-space: nowrap;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity .12s;
-}
-
-.iconButton:focus-visible::after {
-  opacity: 1;
-}
-
-@media (hover: hover) {
-  .iconButton:hover::after {
-    opacity: 1;
   }
 }
 
@@ -408,40 +305,10 @@
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
 }
 
-/* The conversational authoring entry, after the card grid. Dashed like the
-   Models page's add affordances: it reads as a place a preset will appear,
-   not a command. */
 .creatorButton {
-  box-sizing: border-box;
   align-self: stretch;
-  display: flex;
-  align-items: center;
   justify-content: center;
-  gap: 6px;
   height: 44px;
-  border: 1px dashed var(--dsw-alias-border-l3);
-  border-radius: var(--dsw-radius-lg);
-  font: inherit;
-  font-size: 14px;
-  line-height: 22px;
-  background: transparent;
-  color: var(--dsw-alias-label-primary);
-  cursor: pointer;
-}
-
-@media (hover: hover) {
-  .creatorButton:hover:not(:disabled) {
-    background: var(--dsw-alias-interactive-bg-hover);
-  }
-}
-
-.creatorButton:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.sectionHeader {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  border-style: dashed;
+  border-radius: var(--dsw-radius-md);
 }

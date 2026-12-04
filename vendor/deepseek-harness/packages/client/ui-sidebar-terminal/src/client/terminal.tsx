@@ -67,7 +67,7 @@ export function TerminalBody({ useTabInfo, useTerminal, useTheme, view, t }: Ter
         {ended && newTerminal}
       </div>}
       {state.info !== undefined && <TerminalScreen state={state} model={model} visible={tab.visible} label={t('title')} theme={theme} />}
-      {notice !== undefined && <Toast key={notice} text={t('failed', { message: notice })} holdMs={null}
+      {notice !== undefined && <Toast key={notice} tone="error" text={t('failed', { message: notice })} holdMs={null}
         dismissLabel={t('dismissFeedback')} onDone={() => { setNotice(undefined) }}
         {...(ended ? {} : { actions: [{ label: t(state.info === undefined ? 'retry' : 'reconnect'), onClick: () => { setNotice(undefined); if (state.info === undefined) void model.refresh(); else model.connect() } }] })} />}
     </section>

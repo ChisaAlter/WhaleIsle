@@ -893,14 +893,13 @@
   padding: 0 16px 0 20px;
 }
 
-/* Plugin options share the row, pushed to its right edge. */
+/* Plugin options sit right after the workspace selector. */
 .heroOptions {
   display: flex;
   flex: none;
   align-items: center;
   gap: 2px;
   min-width: 0;
-  margin-left: auto;
 }
 
 .heroOptions:empty {

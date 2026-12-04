@@ -344,7 +344,7 @@ async function base() {
       'conversation.session.panel.section.actions': { kind: 'keyed', scope: 'session' },
       'conversation.session.panel.environment.row': { kind: 'list', scope: 'session' },
       'conversation.session.panel.indicator': { kind: 'list', scope: 'session', inline: true },
-      'conversation.hero.options': { kind: 'list', scope: 'session' },
+      'conversation.hero.options': { kind: 'list', scope: 'session-maybe' },
       'conversation.input.dock': { kind: 'list', scope: 'session' },
       'conversation.input.left': { kind: 'list', scope: 'session' },
       'shell.overlay': { kind: 'list', scope: 'root' },
@@ -421,7 +421,7 @@ async function fixture() {
     assert(isChangesFace(value))
     return value
   }
-  const worktree = (sessionId: SessionId): WorktreeToggleInjected => {
+  const worktree = (sessionId: SessionId | undefined): WorktreeToggleInjected => {
     const value = worktreeInject(sessionId as never)
     assert(isWorktreeFace(value))
     return value
@@ -494,6 +494,17 @@ describe('mountForgePanel registration', () => {
     expect(f.entry('sidebar.session.row.trailing', SessionRowForge)).toMatchObject({ options: { id: 'forge-panel.row', order: 10 }, locale: NS })
     expect(f.entry('sidebar.session.row.hover', SessionHoverForge)).toMatchObject({ options: { id: 'forge-panel.row', order: 20 }, locale: NS })
     expect(f.notice()).toBeNull()
+    await f.dispose()
+  })
+
+  it('provides an inert worktree face when conversation.hero.options mounts without a Session', async () => {
+    const f = await fixture()
+    const coldWorktree = f.worktree(undefined)
+    expect(coldWorktree.hooks.panel.getSnapshot()).toEqual({ state: null, disconnected: false })
+    expect(await coldWorktree.request(null, null)).toBe('failed')
+    expect(await coldWorktree.cancel()).toBe(false)
+    expect(await coldWorktree.bases('', new AbortController().signal)).toMatchObject({ ok: false })
+    expect(f.streams).toHaveLength(0)
     await f.dispose()
   })
 

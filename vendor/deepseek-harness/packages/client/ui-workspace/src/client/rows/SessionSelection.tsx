@@ -278,7 +278,7 @@ export function SessionSelectionDialogs({ selection }: { selection: SessionSelec
       </div>
     </Modal>
     {/* Sessions leaving the list confirm a clean run; only failures need a notice. */}
-    {result !== null && resultVisible && result.failures.length > 0 && <Toast text={resultText}
+    {result !== null && resultVisible && result.failures.length > 0 && <Toast tone="error" text={resultText}
       holdMs={null} dismissLabel={t('close')} onDone={selection.dismissResult} />}
   </>)
 }

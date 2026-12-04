@@ -1,12 +1,21 @@
-/* Feature-contributed rows own their chrome and separators; the section
- * strips the trailing separator wherever the column ends. */
+/* Feature-contributed rows own their separators; the section wraps them in
+ * a unified card and strips the trailing separator wherever the column ends. */
 
-.section {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
+.page {
+  color: var(--dsw-alias-label-primary);
 }
 
-.section > :global([data-slot='settings.features.item']) > :last-child {
+.card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-1));
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  padding: 0 16px;
+  overflow: hidden;
+}
+
+.card > :global([data-slot='settings.features.item']) > :last-child {
   border-bottom: none;
 }

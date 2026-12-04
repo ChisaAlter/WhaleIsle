@@ -88,9 +88,10 @@ var {
   IconAgentPresetOutlineRegular
 } = primitives;
 var rankByName2 = typeof primitives.rankByName === "function" ? primitives.rankByName : fallbackRankByName;
-function Button({ loading, disabled, icon, ...props }) {
+function Button({ loading, disabled, icon, shape = "pill", ...props }) {
   return h(HostButton, {
     ...props,
+    shape,
     disabled: Boolean(disabled || loading),
     "aria-busy": loading || props["aria-busy"],
     icon: loading ? h(StateDot, { state: "ongoing", size: 14 }) : icon
@@ -120,6 +121,77 @@ var IconPlusOutline162 = primitives.IconPlusOutline16 ?? primitives.IconPlusOutl
 var IconRefreshOutline162 = primitives.IconRefreshOutline16 ?? primitives.IconRefreshOutlineRegular ?? EmptyIcon;
 var IconSettingsOutline162 = primitives.IconSettingsOutline16 ?? primitives.IconSettingsOutlineRegular ?? EmptyIcon;
 var IconTrashOutline162 = primitives.IconTrashOutline16 ?? primitives.IconTrashOutlineRegular ?? EmptyIcon;
+var SettingsDirtyBar2 = primitives.SettingsDirtyBar ?? function NativeSettingsDirtyBar({
+  dirty,
+  visible,
+  message = "\u6709\u672A\u4FDD\u5B58\u7684\u66F4\u6539",
+  discardLabel = "\u653E\u5F03",
+  saveLabel = "\u4FDD\u5B58\u66F4\u6539",
+  onDiscard,
+  onSave,
+  busy = false,
+  disabled = false,
+  saveDisabled = false,
+  className
+}) {
+  const shown = visible ?? dirty ?? false;
+  if (!shown) return null;
+  return h(
+    "div",
+    {
+      className: ["dsh-acp-dirty-bar", className].filter(Boolean).join(" "),
+      role: "region",
+      "aria-label": typeof message === "string" ? message : saveLabel
+    },
+    h(
+      "div",
+      { className: "dsh-acp-dirty-bar-status" },
+      h(StateDot, { state: "warning", size: 8 }),
+      h("span", { className: "dsh-acp-dirty-bar-msg" }, message)
+    ),
+    h(
+      "div",
+      { className: "dsh-acp-dirty-bar-actions" },
+      onDiscard !== void 0 ? h(
+        Button,
+        { variant: "ghost", size: "sm", shape: "pill", disabled: disabled || busy, onClick: onDiscard },
+        discardLabel
+      ) : null,
+      h(
+        Button,
+        {
+          variant: "primary",
+          size: "sm",
+          shape: "pill",
+          loading: busy,
+          disabled: disabled || saveDisabled,
+          onClick: onSave
+        },
+        saveLabel
+      )
+    )
+  );
+};
+function StarIcon({ filled = false, size = 14, className }) {
+  return h(
+    "svg",
+    {
+      width: size,
+      height: size,
+      viewBox: "0 0 16 16",
+      fill: filled ? "currentColor" : "none",
+      stroke: "currentColor",
+      strokeWidth: "1.3",
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+      className,
+      "aria-hidden": true
+    },
+    h("path", {
+      d: "M8 1.95L9.68 6.04L14.09 6.37L10.71 9.23L11.76 13.53L8 11.20L4.24 13.53L5.29 9.23L1.91 6.37L6.32 6.04L8 1.95Z"
+    })
+  );
+}
 var FlipText2 = primitives.FlipText ?? (({ text, ...props }) => h("span", props, text));
 var usePresence2 = primitives.usePresence ?? ((open) => ({ mounted: open, state: open ? "open" : "closed" }));
 
@@ -342,7 +414,7 @@ function editableModelOptions(model) {
 
 // client-src/locale.js
 var zh = {
-  nav: "Agent",
+  nav: "Agent \u7BA1\u7406",
   "delegate.child": "\u5916\u90E8\u5B50\u4EE3\u7406",
   "delegate.running": "\u8FD0\u884C\u4E2D",
   "delegate.waiting_approval": "\u7B49\u5F85\u5BA1\u6279",
@@ -358,7 +430,7 @@ var zh = {
   "subagent.desc": "\u5F00\u542F\u540E\uFF0C\u5176\u4ED6\u6A21\u578B\u53EF\u901A\u8FC7\u5B50\u4EE3\u7406\u59D4\u6D3E\u81EA\u52A8\u8C03\u7528\u6B64 Agent \u6267\u884C\u540E\u53F0\u4EFB\u52A1\u3002",
   "subagent.descDisabled": "\u8BF7\u5148\u542F\u7528\u6B64 Agent\uFF0C\u518D\u8BBE\u7F6E\u662F\u5426\u5141\u8BB8\u5176\u4F5C\u4E3A\u5B50\u4EE3\u7406\u88AB\u5176\u4ED6\u6A21\u578B\u8C03\u7528\u3002",
   "subagent.badge": "\u5B50\u4EE3\u7406",
-  "page.title": "Agent \u4E0E\u8D26\u53F7\u7BA1\u7406",
+  "page.title": "Agent \u7BA1\u7406",
   "page.subtitle": "\u7BA1\u7406\u672C\u5730 CLI \u667A\u80FD\u4F53\uFF08Claude Code\u3001Codex\u3001Antigravity\u3001Devin\uFF09\u7684\u8D26\u53F7\u767B\u5F55\u3001OAuth \u6388\u6743\u3001\u591A\u8D26\u53F7\u5B9E\u4F8B\u3001API \u5BC6\u94A5\u4E0E\u53EF\u7528\u6A21\u578B\u3002",
   "page.addInstance": "\u6DFB\u52A0\u8D26\u53F7 / Agent",
   "page.refresh": "\u5237\u65B0\u72B6\u6001",
@@ -381,6 +453,9 @@ var zh = {
   "action.continue": "\u7EE7\u7EED",
   "action.saveCredentials": "\u4FDD\u5B58\u5BC6\u94A5\u5E76\u751F\u6548",
   "action.saveRuntime": "\u4FDD\u5B58\u914D\u7F6E",
+  "dirty.message": "\u6709\u672A\u4FDD\u5B58\u7684\u66F4\u6539",
+  "dirty.discard": "\u653E\u5F03",
+  "dirty.save": "\u4FDD\u5B58\u66F4\u6539",
   "action.addAccount": "\u65B0\u5EFA\u540C\u7C7B\u578B\u8D26\u53F7",
   "action.reset": "\u6062\u590D\u9ED8\u8BA4",
   "action.delete": "\u5220\u9664\u5B9E\u4F8B",
@@ -397,8 +472,12 @@ var zh = {
   "account.reveal": "\u70B9\u51FB\u663E\u793A/\u9690\u85CF\u5B8C\u6574\u90AE\u7BB1",
   "account.notLoggedIn": "\u5F53\u524D\u672A\u767B\u5F55\u8D26\u53F7",
   "models.searchPh": "\u641C\u7D22\u6A21\u578B\u540D\u79F0\u6216 ID\u2026",
-  "models.addPh": "\u8F93\u5165\u65B0\u6A21\u578B ID\uFF08\u53EF\u9009\uFF1Amodel-id | \u663E\u793A\u540D\u79F0\uFF09",
+  "models.addPh": "\u8F93\u5165\u6A21\u578B ID\uFF08\u53EF\u9009\uFF1Aid | \u540D\u79F0\uFF09",
   "models.addBtn": "\u6DFB\u52A0\u6A21\u578B",
+  "preset.desc.claude-code": "Anthropic Claude Code (ACP registry: claude-acp)\uFF0C\u652F\u6301 Claude OAuth \u767B\u5F55\u4E0E API Key / \u81EA\u5B9A\u4E49 Base URL",
+  "preset.desc.codex": "OpenAI Codex (ACP registry: codex-acp)\uFF0C\u652F\u6301 ChatGPT Pro/Plus \u767B\u5F55\u3001\u8BBE\u5907\u7801\u4E0E API Key",
+  "preset.desc.antigravity": "Google DeepMind Antigravity ACP (registry-managed agy_acp_server)\uFF0C\u652F\u6301 Google OAuth \u6D4F\u89C8\u5668\u767B\u5F55\u4E0E Gemini API Key",
+  "preset.desc.devin": "Cognition Devin CLI (devin acp)\uFF0C\u652F\u6301 Devin OAuth \u8D26\u53F7\u767B\u5F55\u4E0E 130+ \u591A\u5382\u5546\u6A21\u578B",
   "models.syncBtn": "\u4ECE CLI \u540C\u6B65\u6A21\u578B",
   "models.count": "\u5DF2\u542F\u7528 {enabled} / \u5171 {total} \u4E2A\u6A21\u578B",
   "models.showAll": "\u5168\u90E8\u542F\u7528",
@@ -488,14 +567,14 @@ var zh = {
   "warning.groupLoad": "{name} \u52A0\u8F7D\u5931\u8D25\uFF1A{message}",
   "error.sessionInUse": "\u5F53\u524D\u4F1A\u8BDD\u6B63\u5728\u8FD0\u884C\u6216\u88AB\u5360\u7528\uFF0C\u8BF7\u7A0D\u540E\u5207\u6362\u6A21\u578B\u3002",
   "error.action": "\u6A21\u578B\u5207\u6362\u5931\u8D25\uFF1A{message}",
-  "error.settingsNav": "\u8BF7\u4ECE\u201C\u8BBE\u7F6E \u2192 Agent\u201D\u6253\u5F00\u8D26\u53F7\u7BA1\u7406\u3002",
+  "error.settingsNav": "\u8BF7\u4ECE\u201C\u8BBE\u7F6E \u2192 Agent \u7BA1\u7406\u201D\u6253\u5F00\u8D26\u53F7\u7BA1\u7406\u3002",
   "error.rpc": "\u8BF7\u6C42\u5931\u8D25",
   "error.clipboard": "\u65E0\u6CD5\u590D\u5236\u5230\u526A\u8D34\u677F\uFF0C\u8BF7\u624B\u52A8\u590D\u5236\u94FE\u63A5\u3002",
   "action.reload": "\u91CD\u65B0\u52A0\u8F7D",
   "action.back": "\u8FD4\u56DE"
 };
 var en = {
-  nav: "Agent",
+  nav: "Agents",
   "delegate.child": "External subagent",
   "delegate.running": "Running",
   "delegate.waiting_approval": "Approval needed",
@@ -511,7 +590,7 @@ var en = {
   "subagent.desc": "When enabled, other models can delegate background tasks to this Agent as a subagent.",
   "subagent.descDisabled": "Enable this Agent first before allowing other models to invoke it as a subagent.",
   "subagent.badge": "Subagent",
-  "page.title": "Agents & Accounts",
+  "page.title": "Agents",
   "page.subtitle": "Manage local CLI coding agents (Claude Code, Codex, Antigravity, Devin), OAuth sign-in, multi-account instances, API keys, and models.",
   "page.addInstance": "Add Account / Agent",
   "page.refresh": "Refresh",
@@ -534,6 +613,9 @@ var en = {
   "action.continue": "Continue",
   "action.saveCredentials": "Save Credentials",
   "action.saveRuntime": "Save Settings",
+  "dirty.message": "Unsaved changes",
+  "dirty.discard": "Discard",
+  "dirty.save": "Save Changes",
   "action.addAccount": "Add Another Account",
   "action.reset": "Reset Default",
   "action.delete": "Delete Instance",
@@ -550,8 +632,12 @@ var en = {
   "account.reveal": "Click to reveal/hide full email",
   "account.notLoggedIn": "Not signed in",
   "models.searchPh": "Search model name or ID\u2026",
-  "models.addPh": "Add custom model ID (or model-id | Display Name)",
+  "models.addPh": "Model ID (or id | Name)",
   "models.addBtn": "Add Model",
+  "preset.desc.claude-code": "Anthropic Claude Code (ACP registry: claude-acp), supports OAuth & API Key / custom Base URL",
+  "preset.desc.codex": "OpenAI Codex (ACP registry: codex-acp), supports ChatGPT Pro/Plus sign-in, device code & API Key",
+  "preset.desc.antigravity": "Google DeepMind Antigravity ACP (registry-managed agy_acp_server), supports Google OAuth & Gemini API Key",
+  "preset.desc.devin": "Cognition Devin CLI (devin acp), supports Devin OAuth sign-in & 130+ multi-vendor models",
   "models.syncBtn": "Sync from CLI",
   "models.count": "{enabled} enabled / {total} total models",
   "models.showAll": "Enable All",
@@ -641,7 +727,7 @@ var en = {
   "warning.groupLoad": "{name} failed to load: {message}",
   "error.sessionInUse": "This session is currently busy. Try switching models once the turn finishes.",
   "error.action": "Model operation failed: {message}",
-  "error.settingsNav": "Open Settings \u2192 Agent to manage accounts.",
+  "error.settingsNav": "Open Settings \u2192 Agents to manage accounts.",
   "error.rpc": "RPC error",
   "error.clipboard": "Unable to copy to clipboard. Please copy the link manually.",
   "action.reload": "Reload",
@@ -655,17 +741,17 @@ var SETTINGS_CSS = `
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: 980px;
-  padding: 6px 0 32px;
+  max-width: 720px;
+  padding: 0 0 24px;
   color: var(--dsw-alias-label-primary);
-  gap: 14px;
+  gap: 20px;
 }
 .dsh-acp-header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  padding-bottom: 12px;
+  padding-bottom: 14px;
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
 }
 .dsh-acp-header-copy {
@@ -677,16 +763,17 @@ var SETTINGS_CSS = `
 }
 .dsh-acp-title {
   margin: 0;
-  font-size: 16px;
-  line-height: 24px;
+  font-size: 18px;
+  line-height: 26px;
   font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--dsw-alias-label-primary);
 }
 .dsh-acp-subtitle {
   margin: 0;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--dsw-alias-label-tertiary);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-secondary);
 }
 .dsh-acp-header-actions {
   display: flex;
@@ -694,42 +781,13 @@ var SETTINGS_CSS = `
   gap: 8px;
   flex-shrink: 0;
 }
-.dsh-acp-banner-stack {
-  position: fixed;
-  right: 18px;
-  bottom: 18px;
-  z-index: 1100;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 8px;
-  max-width: 360px;
-}
-.dsh-acp-banner {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  max-width: 100%;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
-  padding: 9px 12px;
-  border-radius: 8px;
-  font-size: 12px;
-  line-height: 18px;
-  background: var(--dsw-alias-bg-layer-2, rgba(24, 24, 27, 0.96));
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  color: var(--dsw-alias-label-primary);
-}
-.dsh-acp-banner[data-error="true"] {
-  color: var(--dsw-alias-state-error-primary, #ef4444);
-  border-color: rgba(239, 68, 68, 0.35);
-}
 .dsh-acp-modal-error {
   margin: 0;
   padding: 8px 10px;
-  border-radius: 8px;
-  border: 0.5px solid rgba(239, 68, 68, 0.35);
-  background: rgba(239, 68, 68, 0.08);
-  color: var(--dsw-alias-state-error-primary, #ef4444);
+  border-radius: var(--dsw-radius-sm);
+  border: 0.5px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 35%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 8%, transparent);
+  color: var(--dsw-alias-state-error-primary);
   font-size: 12px;
   line-height: 17px;
   overflow-wrap: anywhere;
@@ -737,9 +795,10 @@ var SETTINGS_CSS = `
 .dsh-acp-store-issue {
   margin: 12px 0;
   padding: 12px;
-  border: 1px solid rgba(239, 68, 68, 0.35);
-  border-radius: 8px;
-  color: var(--dsw-alias-state-error-primary, #ef4444);
+  border: 0.5px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 35%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 6%, transparent);
+  border-radius: var(--dsw-radius-sm);
+  color: var(--dsw-alias-state-error-primary);
   font-size: 14px;
   line-height: 20px;
   overflow-wrap: anywhere;
@@ -774,25 +833,25 @@ var SETTINGS_CSS = `
   justify-content: space-between;
   gap: 10px;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: var(--dsw-radius-md);
   cursor: pointer;
-  border: 1px solid var(--dsw-alias-border-l2, rgba(128, 128, 128, 0.2));
-  background: var(--dsw-alias-bg-layer-2, rgba(128, 128, 128, 0.05));
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-2));
   text-align: left;
   min-width: 0;
-  transition: background 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+  transition: background var(--ds-transition-duration-fast) var(--ds-ease-in-out), border-color var(--ds-transition-duration-fast) var(--ds-ease-in-out), box-shadow var(--ds-transition-duration-fast) var(--ds-ease-in-out);
 }
 .dsh-acp-rail-item:hover {
   background: var(--dsw-alias-interactive-bg-hover);
 }
 .dsh-acp-rail-item:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary, #3b82f6);
+  outline: 2px solid var(--dsw-alias-state-business-primary);
   outline-offset: 2px;
 }
 .dsh-acp-rail-item[data-selected="true"] {
-  background: var(--dsw-alias-interactive-bg-active, rgba(128, 128, 128, 0.1));
-  border-color: var(--dsw-alias-label-primary, rgba(128, 128, 128, 0.45));
-  box-shadow: 0 0 0 0.5px var(--dsw-alias-label-primary, rgba(128, 128, 128, 0.25));
+  background: var(--dsw-alias-interactive-bg-active);
+  border-color: var(--dsw-alias-border-l4);
+  box-shadow: 0 0 0 0.5px var(--dsw-alias-border-l3);
 }
 .dsh-acp-rail-item-main {
   display: flex;
@@ -833,14 +892,17 @@ var SETTINGS_CSS = `
   width: 100%;
   min-width: 0;
 }
+.dsh-acp-detail[data-dirty="true"] {
+  padding-bottom: 64px;
+}
 .dsh-acp-card {
   display: flex;
   flex-direction: column;
   gap: 12px;
   padding: 14px 16px;
-  border-radius: 12px;
+  border-radius: var(--dsw-radius-md);
   border: 0.5px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-layer-2, rgba(128, 128, 128, 0.05));
+  background: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-2));
   min-width: 0;
   box-sizing: border-box;
 }
@@ -896,18 +958,18 @@ var SETTINGS_CSS = `
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px;
-  padding-top: 10px;
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  padding-top: 12px;
+  border-top: 0.5px solid var(--dsw-alias-border-l1);
 }
 .dsh-acp-cmd-bar {
   display: block;
   width: 100%;
   box-sizing: border-box;
   padding: 6px 10px;
-  border-radius: 6px;
-  background: var(--dsw-alias-bg-layer-3, rgba(128, 128, 128, 0.1));
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  font-family: var(--dsw-font-family-mono, monospace);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-markdown-code-block, var(--dsw-alias-bg-layer-3));
+  border: 0.5px solid var(--dsw-alias-border-l1);
+  font-family: var(--ds-font-family-code);
   font-size: 11px;
   line-height: 16px;
   color: var(--dsw-alias-label-secondary);
@@ -920,10 +982,9 @@ var SETTINGS_CSS = `
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-layer-3, rgba(128, 128, 128, 0.06));
+  padding: 12px 0 0;
+  border-top: 0.5px solid var(--dsw-alias-border-l1);
+  background: transparent;
 }
 .dsh-acp-subagent-row[data-disabled="true"] {
   opacity: 0.65;
@@ -952,30 +1013,30 @@ var SETTINGS_CSS = `
   align-items: center;
   gap: 4px;
   padding: 1px 7px;
-  border-radius: 999px;
+  border-radius: var(--dsw-radius-button-sm, 14px);
   font-size: 11px;
   line-height: 16px;
   font-weight: 500;
   white-space: nowrap;
   flex-shrink: 0;
   color: var(--dsw-alias-label-secondary);
-  background: var(--dsw-alias-bg-layer-3, rgba(128, 128, 128, 0.1));
+  background: var(--dsw-alias-interactive-bg-hover);
   border: 0.5px solid var(--dsw-alias-border-l2);
 }
 .dsh-acp-badge[data-tone="success"] {
-  color: #10b981;
-  background: rgba(16, 185, 129, 0.12);
-  border-color: rgba(16, 185, 129, 0.3);
+  color: var(--dsw-alias-state-success-primary);
+  background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 12%, transparent);
+  border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 30%, transparent);
 }
 .dsh-acp-badge[data-tone="warning"] {
-  color: #d97706;
-  background: rgba(245, 158, 11, 0.12);
-  border-color: rgba(245, 158, 11, 0.3);
+  color: var(--dsw-alias-state-warn-label);
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 12%, transparent);
+  border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 30%, transparent);
 }
 .dsh-acp-badge[data-tone="plan"] {
-  color: var(--dsw-alias-state-business-primary, #3b82f6);
-  background: rgba(59, 130, 246, 0.12);
-  border-color: rgba(59, 130, 246, 0.3);
+  color: var(--dsw-alias-state-business-primary);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);
+  border-color: color-mix(in srgb, var(--dsw-alias-state-business-primary) 30%, transparent);
 }
 
 /* Account Info Grid */
@@ -983,10 +1044,9 @@ var SETTINGS_CSS = `
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 12px;
-  border-radius: 10px;
-  background: var(--dsw-alias-bg-layer-3, rgba(128, 128, 128, 0.06));
-  border: 0.5px solid var(--dsw-alias-border-l2);
+  padding: 12px 0 0;
+  border-top: 0.5px solid var(--dsw-alias-border-l1);
+  background: transparent;
 }
 .dsh-acp-account-row {
   display: flex;
@@ -1008,16 +1068,16 @@ var SETTINGS_CSS = `
   font-weight: 600;
   color: var(--dsw-alias-label-primary);
   cursor: pointer;
-  padding: 2px 6px;
-  border-radius: 6px;
-  background: var(--dsw-alias-bg-layer-2, rgba(128, 128, 128, 0.08));
-  border: 0.5px dashed var(--dsw-alias-border-l2);
+  padding: 2px 8px;
+  border-radius: var(--dsw-radius-sm);
+  background: transparent;
+  border: 0.5px solid var(--dsw-alias-border-l2);
 }
 .dsh-acp-account-email:hover {
   background: var(--dsw-alias-interactive-bg-hover);
 }
 .dsh-acp-account-email:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary, #3b82f6);
+  outline: 2px solid var(--dsw-alias-state-business-primary);
   outline-offset: 2px;
 }
 .dsh-acp-account-msg {
@@ -1037,19 +1097,19 @@ var SETTINGS_CSS = `
   flex-direction: column;
   gap: 3px;
   padding: 9px 11px;
-  border-radius: 8px;
-  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-sm);
+  border: 0.5px solid var(--dsw-alias-border-l2);
   background: transparent;
   cursor: pointer;
   text-align: left;
-  transition: background 120ms ease, border-color 120ms ease;
+  transition: background var(--ds-transition-duration-fast) var(--ds-ease-in-out), border-color var(--ds-transition-duration-fast) var(--ds-ease-in-out);
 }
 .dsh-acp-auth-method-card:hover {
   background: var(--dsw-alias-interactive-bg-hover);
 }
 .dsh-acp-auth-method-card[data-active="true"] {
-  border-color: var(--dsw-alias-label-primary);
-  background: var(--dsw-alias-interactive-bg-active, rgba(128, 128, 128, 0.08));
+  border-color: var(--dsw-alias-border-l4);
+  background: var(--dsw-alias-interactive-bg-active);
 }
 .dsh-acp-auth-method-title {
   font-size: 12px;
@@ -1069,9 +1129,9 @@ var SETTINGS_CSS = `
   flex-direction: column;
   gap: 10px;
   padding: 12px;
-  border-radius: 10px;
-  border: 1px solid rgba(59, 130, 246, 0.35);
-  background: rgba(59, 130, 246, 0.06);
+  border-radius: var(--dsw-radius-md);
+  border: 0.5px solid color-mix(in srgb, var(--dsw-alias-state-business-primary) 35%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 6%, transparent);
 }
 .dsh-acp-flow-top {
   display: flex;
@@ -1092,13 +1152,13 @@ var SETTINGS_CSS = `
   display: inline-flex;
   align-items: center;
   padding: 4px 10px;
-  border-radius: 6px;
-  font-family: var(--dsw-font-family-mono, monospace);
+  border-radius: var(--dsw-radius-sm);
+  font-family: var(--ds-font-family-code);
   font-size: 15px;
   font-weight: 700;
   letter-spacing: 1px;
-  background: var(--dsw-alias-bg-layer-3, rgba(128, 128, 128, 0.14));
-  border: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-markdown-code-block, var(--dsw-alias-bg-layer-3));
+  border: 0.5px solid var(--dsw-alias-border-l2);
   color: var(--dsw-alias-label-primary);
 }
 .dsh-acp-flow-url-row {
@@ -1111,10 +1171,10 @@ var SETTINGS_CSS = `
   flex: 1;
   min-width: 180px;
   padding: 5px 8px;
-  border-radius: 6px;
-  font-family: var(--dsw-font-family-mono, monospace);
+  border-radius: var(--dsw-radius-sm);
+  font-family: var(--ds-font-family-code);
   font-size: 11px;
-  background: var(--dsw-alias-bg-layer-3, rgba(128, 128, 128, 0.1));
+  background: var(--dsw-alias-markdown-code-block, var(--dsw-alias-bg-layer-3));
   border: 0.5px solid var(--dsw-alias-border-l2);
   color: var(--dsw-alias-label-secondary);
   overflow: hidden;
@@ -1126,60 +1186,64 @@ var SETTINGS_CSS = `
   overflow-y: auto;
   margin: 0;
   padding: 6px 8px;
-  border-radius: 6px;
-  background: var(--dsw-alias-bg-layer-3, rgba(128, 128, 128, 0.14));
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-markdown-code-block, var(--dsw-alias-bg-layer-3));
   border: 0.5px solid var(--dsw-alias-border-l2);
-  font-family: var(--dsw-font-family-mono, monospace);
+  font-family: var(--ds-font-family-code);
   font-size: 11px;
   line-height: 15px;
   color: var(--dsw-alias-label-secondary);
   white-space: pre-wrap;
 }
+.dsh-acp-flow-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dsh-acp-flow-inline-input {
+  flex: 1;
+  min-width: 0;
+}
 .dsh-acp-flow-callback {
-  display: grid;
-  gap: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
 }
-input.dsh-acp-raw-input {
+.dsh-acp-flow-callback-field {
   width: 100%;
-  box-sizing: border-box;
-  padding: 5px 8px;
-  border-radius: 6px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-layer-1, rgba(128, 128, 128, 0.08));
-  color: var(--dsw-alias-label-primary);
-  font-size: 12px;
-}
-input.dsh-acp-raw-input:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary, #3b82f6);
-  outline-offset: 1px;
 }
 
 /* Models Manager */
 .dsh-acp-models-toolbar {
-  display: flex;
-  align-items: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;
-  flex-wrap: wrap;
+  align-items: center;
 }
 .dsh-acp-models-toolbar-input {
-  flex: 1;
-  min-width: 180px;
+  min-width: 0;
+}
+.dsh-acp-models-toolbar-input:first-child {
+  grid-column: 1 / -1;
 }
 .dsh-acp-models-list {
   display: flex;
   flex-direction: column;
   max-height: 290px;
   overflow-y: auto;
-  border-radius: 8px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-top: 0.5px solid var(--dsw-alias-border-l1);
+}
+.dsh-acp-models-list:empty {
+  display: none;
 }
 .dsh-acp-model-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 7px 10px;
-  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  padding: 8px 0;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l1);
 }
 .dsh-acp-model-row:last-child {
   border-bottom: none;
@@ -1195,16 +1259,29 @@ input.dsh-acp-raw-input:focus-visible {
   flex: 1;
 }
 .dsh-acp-star-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
   border: none;
+  border-radius: var(--dsw-radius-sm);
   background: transparent;
   cursor: pointer;
-  font-size: 14px;
-  line-height: 1;
-  padding: 2px 4px;
   color: var(--dsw-alias-label-tertiary);
+  transition: background var(--ds-transition-duration-fast) var(--ds-ease-in-out), color var(--ds-transition-duration-fast) var(--ds-ease-in-out);
+}
+.dsh-acp-star-btn:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+.dsh-acp-star-btn:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 1px;
 }
 .dsh-acp-star-btn[data-fav="true"] {
-  color: #f59e0b;
+  color: var(--dsw-alias-state-warn-primary);
 }
 .dsh-acp-model-name {
   font-size: 12.5px;
@@ -1215,7 +1292,7 @@ input.dsh-acp-raw-input:focus-visible {
   white-space: nowrap;
 }
 .dsh-acp-model-id {
-  font-family: var(--dsw-font-family-mono, monospace);
+  font-family: var(--ds-font-family-code);
   font-size: 11px;
   color: var(--dsw-alias-label-tertiary);
   overflow: hidden;
@@ -1242,6 +1319,9 @@ input.dsh-acp-raw-input:focus-visible {
   font-size: 12px;
   color: var(--dsw-alias-label-secondary);
 }
+.dsh-acp-field-full {
+  grid-column: 1 / -1;
+}
 .dsh-acp-field-label {
   font-size: 12px;
   line-height: 16px;
@@ -1253,8 +1333,8 @@ input.dsh-acp-raw-input:focus-visible {
   min-width: 0;
   min-height: 36px;
   padding: 7px 10px;
-  border: 1px solid var(--dsw-alias-border-l4);
-  border-radius: 8px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-sm);
   color: var(--dsw-alias-label-primary);
   background: var(--dsw-alias-bg-layer-1);
   font: inherit;
@@ -1277,13 +1357,54 @@ input.dsh-acp-raw-input:focus-visible {
   grid-template-columns: minmax(130px, 1fr) minmax(160px, 1.5fr) auto;
   gap: 8px;
   align-items: center;
+  scroll-margin-bottom: 88px;
 }
 .dsh-acp-meta-line {
-  font-family: var(--dsw-font-family-mono, monospace);
+  font-family: var(--ds-font-family-code);
   font-size: 11px;
   line-height: 16px;
   color: var(--dsw-alias-label-tertiary);
   word-break: break-all;
+}
+.dsh-acp-dirty-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: var(--dsw-radius-md);
+  background: color-mix(in srgb, var(--dsw-alias-bg-layer-3) 94%, transparent);
+  backdrop-filter: var(--dsw-menu-backdrop-filter);
+  --dsw-elevation-stroke-color: var(--dsw-alias-border-l2);
+  box-shadow: 0 0 0 0.5px var(--dsw-elevation-stroke-color), var(--dsw-shadow-lv2);
+}
+html[data-dsh-skin="codex"] .dsh-acp-dirty-bar,
+html[data-dsh-skin="claude"] .dsh-acp-dirty-bar {
+  backdrop-filter: none;
+}
+.dsh-acp-dirty-bar-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.dsh-acp-dirty-bar-msg {
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+}
+.dsh-acp-dirty-bar-actions {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
 }
 .dsh-acp-modal-footer {
   display: flex;
@@ -1305,21 +1426,21 @@ input.dsh-acp-raw-input:focus-visible {
   align-items: center;
   gap: 9px;
   padding: 11px 12px;
-  border-radius: 8px;
-  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-sm);
+  border: 0.5px solid var(--dsw-alias-border-l2);
   background: transparent;
   cursor: pointer;
   text-align: left;
   font: inherit;
   color: var(--dsw-alias-label-primary);
-  transition: background 120ms ease, border-color 120ms ease;
+  transition: background var(--ds-transition-duration-fast) var(--ds-ease-in-out), border-color var(--ds-transition-duration-fast) var(--ds-ease-in-out);
 }
 .dsh-acp-provider-card:hover {
   background: var(--dsw-alias-interactive-bg-hover);
 }
 .dsh-acp-provider-card[data-selected="true"] {
-  border-color: var(--dsw-alias-label-primary);
-  background: var(--dsw-alias-interactive-bg-active, rgba(128, 128, 128, 0.08));
+  border-color: var(--dsw-alias-border-l4);
+  background: var(--dsw-alias-interactive-bg-active);
 }
 .dsh-acp-provider-icon {
   position: relative;
@@ -1329,12 +1450,12 @@ input.dsh-acp-raw-input:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 5px;
-  background: var(--dsw-alias-interactive-bg-active, rgba(128, 128, 128, 0.1));
+  border-radius: var(--dsw-radius-xs, 4px);
+  background: var(--dsw-alias-interactive-bg-active);
   overflow: hidden;
 }
 .dsh-acp-provider-icon-letter {
-  font-family: var(--dsw-font-family-mono, monospace);
+  font-family: var(--ds-font-family-code);
   font-size: 10px;
   font-weight: 600;
   color: var(--dsw-alias-label-secondary);
@@ -1348,7 +1469,7 @@ input.dsh-acp-raw-input:focus-visible {
   background: var(--dsw-alias-bg-layer-2, transparent);
   filter: brightness(0);
 }
-html[data-ds-theme-source="dark"] .dsh-acp-provider-icon img {
+body[data-ds-dark-theme] .dsh-acp-provider-icon img {
   filter: brightness(0) invert(1);
 }
 .dsh-acp-provider-name {
@@ -1366,19 +1487,9 @@ html[data-ds-theme-source="dark"] .dsh-acp-provider-icon img {
 }
 .dsh-acp-showmore {
   align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  border: none;
-  background: transparent;
-  padding: 2px 0;
-  font: inherit;
-  font-size: 12px;
-  color: var(--dsw-alias-label-tertiary);
-  cursor: pointer;
 }
-.dsh-acp-showmore:hover {
-  color: var(--dsw-alias-label-secondary);
+.dsh-acp-showmore svg {
+  transition: transform var(--ds-transition-duration-fast) var(--ds-ease-in-out);
 }
 .dsh-acp-showmore[data-open="true"] svg {
   transform: rotate(180deg);
@@ -1781,10 +1892,11 @@ var PICKER_CSS = `
   flex: 1;
 }
 .dsh-acp-ms-fav-star {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
   color: var(--dsw-alias-state-warn-primary);
-  font-size: 11px;
-  line-height: 1;
 }
 .dsh-acp-ms-option-name {
   font-weight: 500;
@@ -2038,12 +2150,12 @@ var PICKER_CSS = `
 `;
 var DELEGATION_CSS = `
 .dsh-acp-child { margin: 4px 0; min-width: 0; color: var(--dsw-alias-label-primary); container-type: inline-size; }
-.dsh-acp-child-open { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; height: 40px; padding: 4px 6px; border: 0; border-radius: 6px; background: transparent; color: inherit; text-align: left; cursor: pointer; font-family: inherit; font-size: 13px; font-weight: 400; line-height: 20px; white-space: nowrap; }
+.dsh-acp-child-open { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; height: 40px; padding: 4px 6px; border: 0; border-radius: var(--dsw-radius-sm, 8px); background: transparent; color: inherit; text-align: left; cursor: pointer; font-family: inherit; font-size: 13px; font-weight: 400; line-height: 20px; white-space: nowrap; }
 .dsh-acp-child-open:hover { background: var(--dsw-alias-interactive-bg-hover); }
 .dsh-acp-child-open:focus-visible { outline: 2px solid var(--dsw-alias-label-primary); outline-offset: 2px; }
 .dsh-acp-child-icon { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; flex-shrink: 0; }
 .dsh-acp-child-icon img { display: block; width: 16px; height: 16px; object-fit: contain; filter: brightness(0); }
-html[data-ds-theme-source="dark"] .dsh-acp-child-icon img { filter: brightness(0) invert(1); }
+body[data-ds-dark-theme] .dsh-acp-child-icon img { filter: brightness(0) invert(1); }
 .dsh-acp-child-identity { display: flex; flex-direction: column; justify-content: center; flex: 0 1 176px; min-width: 0; }
 .dsh-acp-child-agent { overflow: hidden; text-overflow: ellipsis; font-weight: 500; line-height: 17px; }
 .dsh-acp-child-model { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 14px; }
@@ -2119,6 +2231,7 @@ function buildDraftForAgent(agent) {
     credDraft,
     envBaseline: Object.keys(agent.env || {}),
     runtimeDraft: {
+      agentId: agent.id || "",
       name: agent.name || "",
       badge: agent.badge || "ACP",
       // undefined = field untouched -> keep persisted command; '' = the user
@@ -2130,6 +2243,95 @@ function buildDraftForAgent(agent) {
       envRows: envEntries
     }
   };
+}
+function isEnvRowsDirty(envRows, agentEnv) {
+  const baseEntries = Object.entries(agentEnv || {});
+  const draftRows = Array.isArray(envRows) ? envRows : [];
+  if (draftRows.length !== baseEntries.length) return true;
+  return draftRows.some((row, idx) => {
+    const [baseKey, baseVal] = baseEntries[idx];
+    return row.key !== baseKey || row.value !== String(baseVal ?? "");
+  });
+}
+function hasDirtyCreds(methods, env, credDraft) {
+  return (methods || []).some(
+    (m) => (m.fields || []).some((f) => (credDraft?.[f.key] ?? "") !== (env[f.key] || ""))
+  );
+}
+function computeRuntimeDirtyFields(selectedAgent, runtimeDraft, env) {
+  const draft = runtimeDraft || {};
+  const envDirty = isEnvRowsDirty(draft.envRows, env);
+  const nameDirty = (draft.name ?? "") !== (selectedAgent.name || "");
+  const badgeDirty = (draft.badge ?? "") !== (selectedAgent.badge || "ACP");
+  const commandDirty = draft.command !== void 0 && draft.command !== (selectedAgent.command ?? "");
+  const argsDirty = (draft.argsText ?? "") !== joinArgsText(selectedAgent.args);
+  const profileDirDirty = (draft.profileDir ?? "") !== (selectedAgent.profileDir || "");
+  const permissionDirty = (draft.permissionPolicy ?? "ask") !== (selectedAgent.permissionPolicy || "ask");
+  const runtimeDirty = nameDirty || badgeDirty || commandDirty || argsDirty || profileDirDirty || permissionDirty || envDirty;
+  return {
+    runtimeDirty,
+    envDirty,
+    fields: { nameDirty, badgeDirty, commandDirty, argsDirty, profileDirDirty, permissionDirty, envDirty }
+  };
+}
+function computeAgentDirty({ selectedAgent, credDraft, runtimeDraft }) {
+  if (!selectedAgent) {
+    return {
+      runtimeDirty: false,
+      credsDirty: false,
+      envDirty: false,
+      isDirty: false,
+      fields: {}
+    };
+  }
+  const env = selectedAgent.env || {};
+  const credsDirty = hasDirtyCreds(selectedAgent.account?.availableMethods, env, credDraft);
+  const runtime = computeRuntimeDirtyFields(selectedAgent, runtimeDraft, env);
+  return {
+    ...runtime,
+    credsDirty,
+    isDirty: runtime.runtimeDirty || credsDirty
+  };
+}
+function findDirtyCredMethodId(availableMethods, activeAuthMethod, credDraft, selectedAgent) {
+  const methods = availableMethods || [];
+  const env = selectedAgent?.env || {};
+  const hasDirtyField = (method) => (method?.fields || []).some((f) => (credDraft?.[f.key] ?? "") !== (env[f.key] || ""));
+  const current = methods.find((m) => m.id === activeAuthMethod);
+  if (hasDirtyField(current)) return activeAuthMethod;
+  const fallback = methods.find(hasDirtyField);
+  return fallback?.id || activeAuthMethod;
+}
+function mergeCleanDraftFromAgent({
+  prevAgent,
+  nextAgent,
+  credDraft,
+  runtimeDraft,
+  envBaselineRef,
+  setCredDraft,
+  setRuntimeDraft
+}) {
+  if (!nextAgent || !prevAgent || prevAgent.id !== nextAgent.id) return;
+  const prevDirty = computeAgentDirty({ selectedAgent: prevAgent, credDraft, runtimeDraft });
+  const fresh = buildDraftForAgent(nextAgent);
+  if (!prevDirty.credsDirty) setCredDraft?.(fresh.credDraft);
+  if (!prevDirty.runtimeDirty) {
+    if (envBaselineRef) envBaselineRef.current = fresh.envBaseline;
+    setRuntimeDraft?.(fresh.runtimeDraft);
+    return;
+  }
+  const f = prevDirty.fields;
+  if (!f.envDirty && envBaselineRef) envBaselineRef.current = fresh.envBaseline;
+  setRuntimeDraft?.((cur) => ({
+    ...cur,
+    name: f.nameDirty ? cur.name : fresh.runtimeDraft.name,
+    badge: f.badgeDirty ? cur.badge : fresh.runtimeDraft.badge,
+    command: f.commandDirty ? cur.command : fresh.runtimeDraft.command,
+    argsText: f.argsDirty ? cur.argsText : fresh.runtimeDraft.argsText,
+    profileDir: f.profileDirDirty ? cur.profileDir : fresh.runtimeDraft.profileDir,
+    permissionPolicy: f.permissionDirty ? cur.permissionPolicy : fresh.runtimeDraft.permissionPolicy,
+    envRows: f.envDirty ? cur.envRows : fresh.runtimeDraft.envRows
+  }));
 }
 function patchCatalogAgent(setCatalog, agentId, patch) {
   setCatalog((cur) => {
@@ -2152,6 +2354,7 @@ async function saveAgentPatch({
   scheduleTimeout,
   mountedRef,
   setSavedFlash,
+  onSuccess,
   t
 }) {
   if (!selectedAgent) return false;
@@ -2166,6 +2369,7 @@ async function saveAgentPatch({
     });
     if (!isMounted(mountedRef)) return true;
     commitCatalog(applyCatalog, setCatalog, next);
+    onSuccess?.(next);
     if (flashKey) {
       setSavedFlash?.(flashKey);
       runTimeout(scheduleTimeout, () => setSavedFlash?.((cur) => cur === flashKey ? null : cur), 1800);
@@ -2336,12 +2540,15 @@ async function saveApiKeyCredentials({
   setBanner,
   applyCatalog,
   setCatalog,
+  setCredDraft,
+  setRuntimeDraft,
+  envBaselineRef,
   scheduleTimeout,
   mountedRef,
   setSavedFlash,
   t
 }) {
-  if (!selectedAgent) return;
+  if (!selectedAgent) return false;
   setBusyAction?.("save-creds");
   setBanner?.(null);
   try {
@@ -2351,14 +2558,27 @@ async function saveApiKeyCredentials({
       credentials: credDraft,
       onlySaveCredentials: true
     });
-    if (!isMounted(mountedRef)) return;
-    if (res?.catalog) commitCatalog(applyCatalog, setCatalog, res.catalog);
+    if (!isMounted(mountedRef)) return true;
+    if (res?.catalog) {
+      commitCatalog(applyCatalog, setCatalog, res.catalog);
+      const savedAgent = res.catalog.agents?.find((a) => a.id === selectedAgent.id);
+      if (savedAgent) {
+        const fresh = buildDraftForAgent(savedAgent);
+        setCredDraft?.(fresh.credDraft);
+        if (setRuntimeDraft) {
+          if (envBaselineRef) envBaselineRef.current = fresh.envBaseline;
+          setRuntimeDraft((cur) => ({ ...cur, envRows: fresh.runtimeDraft.envRows }));
+        }
+      }
+    }
     setSavedFlash?.("save-creds");
     runTimeout(scheduleTimeout, () => setSavedFlash?.((cur) => cur === "save-creds" ? null : cur), 1800);
+    return true;
   } catch (err) {
     if (isMounted(mountedRef)) {
       setBanner?.({ error: true, text: t("saveFailed", { message: err?.message || String(err) }) });
     }
+    return false;
   } finally {
     if (isMounted(mountedRef)) setBusyAction?.("");
   }
@@ -2456,31 +2676,49 @@ function mergeRuntimeEnv({ runtimeDraft, selectedAgent, envBaseline }) {
   return mergedEnv;
 }
 async function saveRuntimeAndEnv(ctx) {
-  const { selectedAgent, runtimeDraft, envBaselineRef, setRuntimeDraft, mountedRef } = ctx;
-  if (!selectedAgent) return;
+  const { selectedAgent, runtimeDraft, envBaselineRef, setRuntimeDraft, setCredDraft } = ctx;
+  if (!selectedAgent) return false;
   const mergedEnv = mergeRuntimeEnv({
     runtimeDraft,
     selectedAgent,
     envBaseline: envBaselineRef?.current || []
   });
   const command = runtimeDraft.command === void 0 ? selectedAgent.command : runtimeDraft.command.trim();
-  const saved = await saveAgentPatch({
+  const patch = {
+    name: runtimeDraft.name.trim() || selectedAgent.name,
+    badge: runtimeDraft.badge.trim() || selectedAgent.badge,
+    command,
+    args: splitArgsText(runtimeDraft.argsText),
+    profileDir: runtimeDraft.profileDir.trim(),
+    permissionPolicy: runtimeDraft.permissionPolicy,
+    env: mergedEnv
+  };
+  return saveAgentPatch({
     ...ctx,
     flashKey: "save-runtime",
-    patch: {
-      name: runtimeDraft.name.trim() || selectedAgent.name,
-      badge: runtimeDraft.badge.trim() || selectedAgent.badge,
-      command,
-      args: splitArgsText(runtimeDraft.argsText),
-      profileDir: runtimeDraft.profileDir.trim(),
-      permissionPolicy: runtimeDraft.permissionPolicy,
-      env: mergedEnv
+    patch,
+    onSuccess: (next) => {
+      const savedAgent = next?.agents?.find((a) => a.id === selectedAgent.id);
+      if (savedAgent) {
+        const fresh = buildDraftForAgent(savedAgent);
+        setRuntimeDraft?.(fresh.runtimeDraft);
+        if (envBaselineRef) envBaselineRef.current = fresh.envBaseline;
+        setCredDraft?.(fresh.credDraft);
+        return;
+      }
+      setRuntimeDraft?.({
+        agentId: selectedAgent.id || "",
+        name: patch.name || "",
+        badge: patch.badge || "ACP",
+        command: void 0,
+        argsText: joinArgsText(patch.args),
+        profileDir: patch.profileDir || "",
+        permissionPolicy: patch.permissionPolicy || "ask",
+        envRows: Object.entries(mergedEnv).map(([k, v]) => createEnvRow(k, String(v ?? "")))
+      });
+      if (envBaselineRef) envBaselineRef.current = Object.keys(mergedEnv);
     }
   });
-  if (saved && isMounted(mountedRef)) {
-    setRuntimeDraft?.((cur) => ({ ...cur, command: void 0 }));
-    if (envBaselineRef) envBaselineRef.current = Object.keys(mergedEnv);
-  }
 }
 async function createRegistryInstance({
   addModal,
@@ -2585,6 +2823,67 @@ async function createAccountInstance(ctx) {
     if (isMounted(mountedRef)) setBusyAction?.("");
   }
 }
+function syncCatalogDrafts({ catalogRef, selectedIdRef, draftsRef, envBaselineRef, setCredDraft, setRuntimeDraft, next }) {
+  const prevAgents = catalogRef.current?.agents || [];
+  const nextAgents = next?.agents || [];
+  const curId = selectedIdRef.current;
+  const prevAgent = prevAgents.find((a) => a.id === curId) || prevAgents[0] || null;
+  const nextAgent = nextAgents.find((a) => a.id === curId) || nextAgents[0] || null;
+  mergeCleanDraftFromAgent({
+    prevAgent,
+    nextAgent,
+    credDraft: draftsRef.current.credDraft,
+    runtimeDraft: draftsRef.current.runtimeDraft,
+    envBaselineRef,
+    setCredDraft,
+    setRuntimeDraft
+  });
+  catalogRef.current = next;
+}
+async function saveAgentPendingChanges({
+  selectedAgent,
+  dirtyState,
+  busyAction,
+  actionCtx,
+  runtimeDraft,
+  envBaselineRef,
+  setRuntimeDraft,
+  setCredDraft,
+  availableMethods,
+  activeAuthMethod,
+  credDraft,
+  mountedRef
+}) {
+  if (!selectedAgent || !dirtyState.isDirty || busyAction) return;
+  if (dirtyState.runtimeDirty) {
+    const ok = await saveRuntimeAndEnv({
+      ...actionCtx,
+      runtimeDraft,
+      envBaselineRef,
+      setRuntimeDraft,
+      setCredDraft: dirtyState.credsDirty ? void 0 : setCredDraft
+    });
+    if (!ok || !mountedRef.current) return;
+  }
+  if (dirtyState.credsDirty) {
+    const credMethodId = findDirtyCredMethodId(availableMethods, activeAuthMethod, credDraft, selectedAgent);
+    await saveApiKeyCredentials({
+      ...actionCtx,
+      activeAuthMethod: credMethodId,
+      setCredDraft,
+      setRuntimeDraft,
+      envBaselineRef
+    });
+  }
+}
+function discardAgentPendingChanges({ selectedAgent, busyAction, envBaselineRef, setRuntimeDraft, setCredDraft, pushBanner }) {
+  if (!selectedAgent || busyAction) return;
+  const fresh = buildDraftForAgent(selectedAgent);
+  envBaselineRef.current = fresh.envBaseline;
+  setRuntimeDraft(fresh.runtimeDraft);
+  setCredDraft(fresh.credDraft);
+  pushBanner(null);
+}
 
 // client-src/settings-auth-card.js
 function renderAccountIdentitySummary({ account, revealEmail, setRevealEmail, t }) {
@@ -2618,14 +2917,15 @@ function renderAccountActionButtons({ selectedAgent, account, busyAction, onStar
       {
         variant: "primary",
         size: "sm",
+        shape: "pill",
         loading: busyAction === "login",
         disabled: !selectedAgent.binaryFound,
         onClick: () => void onStartLogin(Boolean(account?.authenticated))
       },
       account?.authenticated ? t("action.relogin") : t("action.login")
     ),
-    account?.authenticated ? h(Button, { variant: "outline", size: "sm", loading: busyAction === "reauth", onClick: () => void onReauth() }, t("action.reauth")) : null,
-    account?.authenticated ? h(Button, { variant: "outline", size: "sm", loading: busyAction === "logout", onClick: () => void onLogout() }, t("action.logout")) : null
+    account?.authenticated ? h(Button, { variant: "outline", size: "sm", shape: "pill", loading: busyAction === "reauth", onClick: () => void onReauth() }, t("action.reauth")) : null,
+    account?.authenticated ? h(Button, { variant: "outline", size: "sm", shape: "pill", loading: busyAction === "logout", onClick: () => void onLogout() }, t("action.logout")) : null
   );
 }
 function renderAccountStatusBox(props) {
@@ -2648,7 +2948,7 @@ function renderTerminalAuthForm({ flowInteraction, terminalDraft, setTerminalDra
     h(
       "form",
       {
-        className: "dsh-acp-flow-callback",
+        className: "dsh-acp-flow-inline",
         onSubmit: (event) => {
           event.preventDefault();
           const data = terminalDraft;
@@ -2658,16 +2958,20 @@ function renderTerminalAuthForm({ flowInteraction, terminalDraft, setTerminalDra
 ` });
         }
       },
-      h("input", {
-        className: "dsh-acp-raw-input",
-        type: "text",
-        value: terminalDraft,
-        autoComplete: "off",
-        placeholder: t("login.terminalPh"),
-        "aria-label": t("login.terminalPh"),
-        onChange: (e) => setTerminalDraft(e.target.value)
-      }),
-      h(Button, { type: "submit", variant: "outline", size: "sm", disabled: !terminalDraft }, t("action.continue"))
+      h(
+        "div",
+        { className: "dsh-acp-flow-inline-input" },
+        h(Input, {
+          variant: "form",
+          type: "text",
+          value: terminalDraft,
+          autoComplete: "off",
+          placeholder: t("login.terminalPh"),
+          "aria-label": t("login.terminalPh"),
+          onChange: (e) => setTerminalDraft(e.target.value)
+        })
+      ),
+      h(Button, { type: "submit", variant: "outline", size: "sm", shape: "pill", disabled: !terminalDraft }, t("action.continue"))
     )
   );
 }
@@ -2688,9 +2992,9 @@ function renderCredentialsAuthForm({ flowInteraction, flowCredDraft, setFlowCred
       (field) => h(
         "label",
         { key: field.name, className: "dsh-acp-field" },
-        h("span", null, field.label || field.name),
-        h("input", {
-          className: "dsh-acp-raw-input",
+        h("span", { className: "dsh-acp-field-label" }, field.label || field.name),
+        h(Input, {
+          variant: "form",
           type: field.secret ? "password" : "text",
           value: flowCredDraft[field.name] ?? "",
           autoComplete: "off",
@@ -2698,7 +3002,11 @@ function renderCredentialsAuthForm({ flowInteraction, flowCredDraft, setFlowCred
         })
       )
     ),
-    h(Button, { type: "submit", variant: "outline", size: "sm" }, t("action.connect"))
+    h(
+      "div",
+      { className: "dsh-acp-card-actions dsh-acp-field-full" },
+      h(Button, { type: "submit", variant: "outline", size: "sm", shape: "pill" }, t("action.connect"))
+    )
   );
 }
 function renderAuthFlowPanel({
@@ -2743,6 +3051,7 @@ function renderAuthFlowPanel({
         {
           variant: "outline",
           size: "sm",
+          shape: "pill",
           loading: busyAction === "cancel-flow",
           onClick: () => void onCancelFlow()
         },
@@ -2753,10 +3062,10 @@ function renderAuthFlowPanel({
       "div",
       { className: "dsh-acp-flow-url-row" },
       h("div", { className: "dsh-acp-flow-url", title: flowUrl }, flowUrl),
-      h(Button, { variant: "primary", size: "sm", onClick: () => void onOpenLoginUrl() }, t("action.openBrowser")),
+      h(Button, { variant: "primary", size: "sm", shape: "pill", onClick: () => void onOpenLoginUrl() }, t("action.openBrowser")),
       h(
         Button,
-        { variant: "outline", size: "sm", onClick: () => void onCopyLoginUrl() },
+        { variant: "outline", size: "sm", shape: "pill", onClick: () => void onCopyLoginUrl() },
         copiedUrl ? t("action.copied") : t("action.copyUrl")
       )
     ) : null,
@@ -2773,10 +3082,10 @@ function renderAuthFlowPanel({
       },
       h(
         "label",
-        { className: "dsh-acp-field" },
-        h("span", null, t("login.callbackHint")),
-        h("input", {
-          className: "dsh-acp-raw-input",
+        { className: "dsh-acp-field dsh-acp-flow-callback-field" },
+        h("span", { className: "dsh-acp-field-label" }, t("login.callbackHint")),
+        h(Input, {
+          variant: "form",
           type: "url",
           value: callbackDraft,
           autoComplete: "off",
@@ -2789,6 +3098,7 @@ function renderAuthFlowPanel({
           type: "submit",
           variant: "outline",
           size: "sm",
+          shape: "pill",
           loading: busyAction === "complete-flow",
           disabled: !callbackDraft.trim()
         },
@@ -2797,8 +3107,14 @@ function renderAuthFlowPanel({
     ) : null
   );
 }
-function renderCredentialFieldsBox({ fields, credDraft, setCredDraft, savedFlash, busyAction, idPrefix, onSaveCredentials, t }) {
+function renderCredentialFieldsBox({ fields, credDraft, setCredDraft, idPrefix, isDirty, onSavePending }) {
   if (!fields || fields.length === 0) return null;
+  const handleKeyDown = (e) => {
+    if (e.key === "Enter" && !e.nativeEvent?.isComposing && isDirty) {
+      e.preventDefault();
+      void onSavePending?.();
+    }
+  };
   return h(
     "div",
     { className: "dsh-acp-account-box" },
@@ -2817,25 +3133,11 @@ function renderCredentialFieldsBox({ fields, credDraft, setCredDraft, savedFlash
             type: field.secret ? "password" : "text",
             value: credDraft[field.key] ?? "",
             placeholder: field.placeholder || "",
-            onChange: (e) => setCredDraft({ ...credDraft, [field.key]: e.target.value })
+            onChange: (e) => setCredDraft({ ...credDraft, [field.key]: e.target.value }),
+            onKeyDown: handleKeyDown
           })
         );
       })
-    ),
-    h(
-      "div",
-      { style: { display: "flex", justifyContent: "flex-end" } },
-      h(
-        Button,
-        {
-          variant: "primary",
-          size: "sm",
-          icon: savedFlash === "save-creds" ? h(IconCheckOutlineRegular, { size: 14 }) : void 0,
-          loading: busyAction === "save-creds",
-          onClick: () => void onSaveCredentials()
-        },
-        savedFlash === "save-creds" ? t("action.savedDone") : t("action.saveCredentials")
-      )
     )
   );
 }
@@ -2879,6 +3181,24 @@ function renderAccountAuthCard(props) {
 }
 
 // client-src/settings-config-cards.js
+var BUILTIN_PRESET_DESC_KEYS = {
+  "claude-code": "preset.desc.claude-code",
+  codex: "preset.desc.codex",
+  antigravity: "preset.desc.antigravity",
+  devin: "preset.desc.devin"
+};
+function resolveAgentDescription(selectedAgent, t) {
+  const key = BUILTIN_PRESET_DESC_KEYS[selectedAgent?.baseAgentId || selectedAgent?.id];
+  if (key) {
+    const localized = t(key);
+    if (localized && localized !== key) return localized;
+  }
+  return selectedAgent?.description || "";
+}
+function scrollEnvRowClearOfDirtyBar(node) {
+  if (typeof requestAnimationFrame !== "function" || !node?.scrollIntoView) return;
+  requestAnimationFrame(() => node.scrollIntoView({ block: "nearest" }));
+}
 function resolveAgentStatusBadge(selectedAgent, account, t) {
   if (!selectedAgent.binaryFound) return t("status.missing");
   if (account?.authenticated) return t("status.authenticated");
@@ -2911,10 +3231,20 @@ function renderSubagentToggleRow({ selectedAgent, busyAction, onToggleSubagent, 
     })
   );
 }
-function renderOverviewHeaderCard({ selectedAgent, account, busyAction, onTestAndSync, onAddAccount, onOpenConfirmDelete, onToggleSubagent, t }) {
+function formatCommandPreview(selectedAgent) {
   const joinedArgs = joinArgsText(selectedAgent.args);
-  const cmdTitle = selectedAgent.binaryPath ? `${selectedAgent.binaryPath} ${joinedArgs}` : `$ ${selectedAgent.command} ${joinedArgs}`;
-  const cmdDisplay = selectedAgent.binaryPath ? `$ ${selectedAgent.command} ${joinedArgs} \xB7 ${selectedAgent.binaryPath}` : `$ ${selectedAgent.command} ${joinedArgs}`;
+  const rawCommand = String(selectedAgent.command || "").trim();
+  const binaryPath = String(selectedAgent.binaryPath || "").trim();
+  const cmdParts = [rawCommand, joinedArgs].filter(Boolean).join(" ");
+  if (!cmdParts && !binaryPath) return null;
+  const cmdLine = cmdParts ? `$ ${cmdParts}` : `$ ${binaryPath}`;
+  return {
+    title: binaryPath ? [binaryPath, joinedArgs].filter(Boolean).join(" ") : cmdLine,
+    display: binaryPath && cmdParts ? `${cmdLine} \xB7 ${binaryPath}` : cmdLine
+  };
+}
+function renderOverviewHeaderCard({ selectedAgent, account, busyAction, onTestAndSync, onAddAccount, onOpenConfirmDelete, onToggleSubagent, t }) {
+  const commandPreview = formatCommandPreview(selectedAgent);
   const statusBadge = resolveAgentStatusBadge(selectedAgent, account, t);
   return h(
     "div",
@@ -2942,10 +3272,10 @@ function renderOverviewHeaderCard({ selectedAgent, account, busyAction, onTestAn
           // CLI credential probes and ACP `authenticate` are separate trust paths.
           !account?.authenticated && selectedAgent.acpAuthedAt ? h("span", { className: "dsh-acp-badge", "data-tone": "success" }, t("status.acpAuthed")) : null
         ),
-        h("p", { className: "dsh-acp-card-desc" }, selectedAgent.description || "")
+        h("p", { className: "dsh-acp-card-desc" }, resolveAgentDescription(selectedAgent, t))
       )
     ),
-    h("div", { className: "dsh-acp-cmd-bar", title: cmdTitle }, cmdDisplay),
+    commandPreview ? h("div", { className: "dsh-acp-cmd-bar", title: commandPreview.title }, commandPreview.display) : null,
     renderSubagentToggleRow({ selectedAgent, busyAction, onToggleSubagent, t }),
     h(
       "div",
@@ -2958,6 +3288,7 @@ function renderOverviewHeaderCard({ selectedAgent, account, busyAction, onTestAn
           {
             variant: "outline",
             size: "sm",
+            shape: "pill",
             loading: busyAction === `test:${selectedAgent.id}`,
             onClick: () => void onTestAndSync(selectedAgent)
           },
@@ -2968,6 +3299,7 @@ function renderOverviewHeaderCard({ selectedAgent, account, busyAction, onTestAn
           {
             variant: "outline",
             size: "sm",
+            shape: "pill",
             icon: h(IconPlusOutline162, { size: 14 }),
             onClick: onAddAccount
           },
@@ -2982,6 +3314,7 @@ function renderOverviewHeaderCard({ selectedAgent, account, busyAction, onTestAn
           {
             variant: "outline",
             size: "sm",
+            shape: "pill",
             icon: h(IconTrashOutline162, { size: 14 }),
             onClick: onOpenConfirmDelete
           },
@@ -3013,7 +3346,7 @@ function renderModelRow({ model, onToggleFavorite, onToggleVisible, t }) {
           "aria-pressed": Boolean(model.favorite),
           onClick: () => void onToggleFavorite(model.id)
         },
-        model.favorite ? "\u2605" : "\u2606"
+        h(StarIcon, { filled: Boolean(model.favorite), size: 14 })
       ),
       h("span", { className: "dsh-acp-model-name" }, model.name || model.id),
       shouldShowModelSubId(model.name, model.id) ? h("span", { className: "dsh-acp-model-id" }, model.id) : null,
@@ -3073,18 +3406,19 @@ function renderModelsManagerCard({
             className: "dsh-acp-actions-slot",
             style: { visibility: (selectedAgent.hiddenModels || []).length > 0 ? "visible" : "hidden" }
           },
-          h(Button, { variant: "outline", size: "sm", onClick: () => void onSetAllHidden([]) }, t("models.showAll"))
+          h(Button, { variant: "outline", size: "sm", shape: "pill", onClick: () => void onSetAllHidden([]) }, t("models.showAll"))
         ),
         h(
           "span",
           { className: "dsh-acp-actions-slot", style: { visibility: enabledCount > 0 ? "visible" : "hidden" } },
-          h(Button, { variant: "outline", size: "sm", onClick: () => void onSetAllHidden(allModels.map((m) => m.id)) }, t("models.hideAll"))
+          h(Button, { variant: "outline", size: "sm", shape: "pill", onClick: () => void onSetAllHidden(allModels.map((m) => m.id)) }, t("models.hideAll"))
         ),
         h(
           Button,
           {
             variant: "outline",
             size: "sm",
+            shape: "pill",
             icon: h(IconRefreshOutline162, { size: 14 }),
             loading: busyAction === `test:${selectedAgent.id}`,
             onClick: () => void onTestAndSync(selectedAgent)
@@ -3129,6 +3463,7 @@ function renderModelsManagerCard({
         {
           variant: "outline",
           size: "sm",
+          shape: "pill",
           icon: h(IconPlusOutline162, { size: 14 }),
           disabled: !newModelInput.trim(),
           onClick: () => void onAddCustomModel()
@@ -3145,11 +3480,12 @@ function renderModelsManagerCard({
     )
   );
 }
-function renderEnvRowsEditor({ runtimeDraft, setRuntimeDraft, t }) {
-  const updateRow = (idx, patch) => {
+function renderEnvRowsEditor({ runtimeDraft, setRuntimeDraft, isDirty, onEnterSave, t }) {
+  const updateRow = (idx, patch, target) => {
     const nextRows = [...runtimeDraft.envRows];
     nextRows[idx] = { ...nextRows[idx], ...patch };
     setRuntimeDraft({ ...runtimeDraft, envRows: nextRows });
+    if (!isDirty) scrollEnvRowClearOfDirtyBar(target?.closest?.(".dsh-acp-env-row"));
   };
   return h(
     "div",
@@ -3163,8 +3499,18 @@ function renderEnvRowsEditor({ runtimeDraft, setRuntimeDraft, t }) {
         {
           variant: "outline",
           size: "sm",
+          shape: "pill",
           icon: h(IconPlusOutline162, { size: 14 }),
-          onClick: () => setRuntimeDraft({ ...runtimeDraft, envRows: [...runtimeDraft.envRows, createEnvRow()] })
+          onClick: (e) => {
+            const card = e?.currentTarget?.closest?.(".dsh-acp-card");
+            setRuntimeDraft({ ...runtimeDraft, envRows: [...runtimeDraft.envRows, createEnvRow()] });
+            if (typeof requestAnimationFrame === "function" && card?.querySelectorAll) {
+              requestAnimationFrame(() => {
+                const rows = card.querySelectorAll(".dsh-acp-env-row");
+                rows?.[rows.length - 1]?.scrollIntoView?.({ block: "nearest" });
+              });
+            }
+          }
         },
         t("env.addRow")
       )
@@ -3182,7 +3528,8 @@ function renderEnvRowsEditor({ runtimeDraft, setRuntimeDraft, t }) {
             value: row.key,
             placeholder: t("env.keyPh"),
             "aria-label": t("env.keyPh"),
-            onChange: (e) => updateRow(idx, { key: e.target.value })
+            onChange: (e) => updateRow(idx, { key: e.target.value }, e.currentTarget),
+            onKeyDown: onEnterSave
           }),
           h(Input, {
             variant: "form",
@@ -3190,19 +3537,20 @@ function renderEnvRowsEditor({ runtimeDraft, setRuntimeDraft, t }) {
             value: row.value,
             placeholder: t("env.valPh"),
             "aria-label": t("env.valPh"),
-            onChange: (e) => updateRow(idx, { value: e.target.value })
+            onChange: (e) => updateRow(idx, { value: e.target.value }, e.currentTarget),
+            onKeyDown: onEnterSave
           }),
           h(
             Button,
             {
               variant: "outline",
               size: "sm",
+              shape: "pill",
               title: t("env.removeRow"),
               "aria-label": t("env.removeRow"),
               icon: h(IconTrashOutline162, { size: 14 }),
               onClick: () => setRuntimeDraft({ ...runtimeDraft, envRows: runtimeDraft.envRows.filter((_, i) => i !== idx) })
-            },
-            ""
+            }
           )
         )
       )
@@ -3214,10 +3562,9 @@ function renderRuntimeEnvCard({
   runtimeDraft,
   setRuntimeDraft,
   permissionOptions,
-  savedFlash,
-  busyAction,
   idPrefix,
-  onSaveRuntimeAndEnv,
+  isDirty,
+  onSavePending,
   t
 }) {
   const nameId = `${idPrefix}-runtime-name`;
@@ -3226,6 +3573,12 @@ function renderRuntimeEnvCard({
   const argsId = `${idPrefix}-runtime-args`;
   const profileDirId = `${idPrefix}-runtime-profile-dir`;
   const permissionId = `${idPrefix}-runtime-permission`;
+  const onEnterSave = (e) => {
+    if (e.key === "Enter" && !e.nativeEvent?.isComposing && isDirty) {
+      e.preventDefault();
+      void onSavePending?.();
+    }
+  };
   return h(
     "div",
     { className: "dsh-acp-card" },
@@ -3246,7 +3599,13 @@ function renderRuntimeEnvCard({
         "div",
         { className: "dsh-acp-field" },
         h("label", { className: "dsh-acp-field-label", htmlFor: nameId }, t("field.name")),
-        h(Input, { id: nameId, variant: "form", value: runtimeDraft.name, onChange: (e) => setRuntimeDraft({ ...runtimeDraft, name: e.target.value }) })
+        h(Input, {
+          id: nameId,
+          variant: "form",
+          value: runtimeDraft.name,
+          onChange: (e) => setRuntimeDraft({ ...runtimeDraft, name: e.target.value }),
+          onKeyDown: onEnterSave
+        })
       ),
       h(
         "div",
@@ -3256,31 +3615,45 @@ function renderRuntimeEnvCard({
           id: commandId,
           variant: "form",
           value: runtimeDraft.command ?? selectedAgent?.command ?? "",
-          onChange: (e) => setRuntimeDraft({ ...runtimeDraft, command: e.target.value })
+          onChange: (e) => setRuntimeDraft({ ...runtimeDraft, command: e.target.value }),
+          onKeyDown: onEnterSave
         })
       ),
       h(
         "div",
         { className: "dsh-acp-field" },
         h("label", { className: "dsh-acp-field-label", htmlFor: badgeId }, t("field.badge")),
-        h(Input, { id: badgeId, variant: "form", value: runtimeDraft.badge, onChange: (e) => setRuntimeDraft({ ...runtimeDraft, badge: e.target.value }) })
+        h(Input, {
+          id: badgeId,
+          variant: "form",
+          value: runtimeDraft.badge,
+          onChange: (e) => setRuntimeDraft({ ...runtimeDraft, badge: e.target.value }),
+          onKeyDown: onEnterSave
+        })
       ),
       h(
         "div",
         { className: "dsh-acp-field" },
         h("label", { className: "dsh-acp-field-label", htmlFor: argsId }, t("field.args")),
-        h(Input, { id: argsId, variant: "form", value: runtimeDraft.argsText, onChange: (e) => setRuntimeDraft({ ...runtimeDraft, argsText: e.target.value }) })
+        h(Input, {
+          id: argsId,
+          variant: "form",
+          value: runtimeDraft.argsText,
+          onChange: (e) => setRuntimeDraft({ ...runtimeDraft, argsText: e.target.value }),
+          onKeyDown: onEnterSave
+        })
       ),
       h(
         "div",
-        { className: "dsh-acp-field" },
+        { className: "dsh-acp-field dsh-acp-field-full" },
         h("label", { className: "dsh-acp-field-label", htmlFor: profileDirId }, t("field.profileDir")),
         h(Input, {
           id: profileDirId,
           variant: "form",
           value: runtimeDraft.profileDir,
           placeholder: t("field.profileDirPh"),
-          onChange: (e) => setRuntimeDraft({ ...runtimeDraft, profileDir: e.target.value })
+          onChange: (e) => setRuntimeDraft({ ...runtimeDraft, profileDir: e.target.value }),
+          onKeyDown: onEnterSave
         })
       )
     ),
@@ -3297,22 +3670,7 @@ function renderRuntimeEnvCard({
         onChange: (val) => setRuntimeDraft({ ...runtimeDraft, permissionPolicy: val })
       })
     ),
-    renderEnvRowsEditor({ runtimeDraft, setRuntimeDraft, t }),
-    h(
-      "div",
-      { style: { display: "flex", justifyContent: "flex-end", marginTop: "4px" } },
-      h(
-        Button,
-        {
-          variant: "primary",
-          size: "sm",
-          icon: savedFlash === "save-runtime" ? h(IconCheckOutlineRegular, { size: 14 }) : void 0,
-          loading: busyAction === "save",
-          onClick: () => void onSaveRuntimeAndEnv()
-        },
-        savedFlash === "save-runtime" ? t("action.savedDone") : t("action.saveRuntime")
-      )
-    )
+    renderEnvRowsEditor({ runtimeDraft, setRuntimeDraft, isDirty, onEnterSave, t })
   );
 }
 
@@ -3359,10 +3717,10 @@ function renderDeleteResetModal({ confirmDelete, selectedAgent, busyAction, onCl
       footer: h(
         "div",
         { className: "dsh-acp-modal-footer" },
-        h(Button, { variant: "outline", size: "sm", onClick: onClose }, t("modal.cancel")),
+        h(Button, { variant: "outline", size: "sm", shape: "pill", onClick: onClose }, t("modal.cancel")),
         h(
           Button,
-          { variant: "primary", size: "sm", loading: busyAction === "delete", onClick: () => void onConfirm() },
+          { variant: "primary", size: "sm", shape: "pill", loading: busyAction === "delete", onClick: () => void onConfirm() },
           selectedAgent.builtin ? t("action.reset") : t("action.delete")
         )
       )
@@ -3389,8 +3747,8 @@ function renderAddAgentModal({ addModal, setAddModal, registryAgents, registryCa
       footer: h(
         "div",
         { className: "dsh-acp-modal-footer" },
-        h(Button, { variant: "outline", size: "sm", onClick: () => setAddModal(null) }, t("modal.cancel")),
-        h(Button, { variant: "primary", size: "sm", loading: busyAction === "create-instance", onClick: () => void onCreate() }, t("modal.create"))
+        h(Button, { variant: "outline", size: "sm", shape: "pill", onClick: () => setAddModal(null) }, t("modal.cancel")),
+        h(Button, { variant: "primary", size: "sm", shape: "pill", loading: busyAction === "create-instance", onClick: () => void onCreate() }, t("modal.create"))
       )
     },
     h(
@@ -3409,9 +3767,11 @@ function renderAddAgentModal({ addModal, setAddModal, registryAgents, registryCa
           )
         ),
         h(
-          "button",
+          Button,
           {
-            type: "button",
+            variant: "outline",
+            size: "sm",
+            shape: "pill",
             className: "dsh-acp-showmore",
             "data-open": addModal.showMore ? "true" : void 0,
             "aria-expanded": Boolean(addModal.showMore),
@@ -3553,18 +3913,19 @@ function renderAgentRailItem({ agent, idx, agents, railItemRefs, isSelected, bus
 }
 function renderBannerStack({ probeAuthAction, banner, rpc, setProbeAuthAction, setBanner, mountedRef, t }) {
   if (!probeAuthAction && !banner) return null;
+  const warnIcon = IconWarningOutlineRegular ? h(IconWarningOutlineRegular) : void 0;
   return h(
-    "div",
-    { className: "dsh-acp-banner-stack" },
-    probeAuthAction ? h(
-      "div",
-      { className: "dsh-acp-banner", role: "status" },
-      h("span", null, probeAuthAction.message || t("login.waitingBrowser")),
-      h(
-        Button,
+    Fragment,
+    null,
+    probeAuthAction ? h(Toast, {
+      key: `probe:${probeAuthAction.agentId}:${probeAuthAction.elicitationId}`,
+      text: probeAuthAction.message || t("login.waitingBrowser"),
+      tone: void 0,
+      holdMs: null,
+      dismissLabel: t("modal.close"),
+      actions: [
         {
-          variant: "outline",
-          size: "sm",
+          label: t("login.openBrowser"),
           onClick: async () => {
             try {
               await rpc("agent/auth-action/accept", { id: probeAuthAction.agentId, elicitationId: probeAuthAction.elicitationId });
@@ -3573,19 +3934,19 @@ function renderBannerStack({ probeAuthAction, banner, rpc, setProbeAuthAction, s
               if (mountedRef.current) setBanner({ error: true, text: error?.message || String(error) });
             }
           }
-        },
-        t("login.openBrowser")
-      )
-    ) : null,
-    banner ? h(
-      "div",
-      {
-        className: "dsh-acp-banner",
-        role: banner.error ? "alert" : "status",
-        "data-error": banner.error ? "true" : void 0
-      },
-      h("span", null, banner.text)
-    ) : null
+        }
+      ],
+      onDone: () => setProbeAuthAction(null)
+    }) : null,
+    banner ? h(Toast, {
+      key: `${banner.error ? "err" : "ok"}:${banner.seq ?? banner.text}`,
+      text: banner.text,
+      tone: banner.tone ?? (banner.error ? "error" : "success"),
+      icon: banner.error ? warnIcon : void 0,
+      holdMs: banner.error ? null : 3e3,
+      dismissLabel: t("modal.close"),
+      onDone: () => setBanner(null)
+    }) : null
   );
 }
 function deriveFlowMeta(activeFlow) {
@@ -3701,11 +4062,178 @@ function useSettingsEffects({
       if (timerId !== null) clearTimeout(timerId);
     };
   }, [flowActive, selectedAgent?.id, rpc, applyCatalog]);
-  useEffect(() => {
-    if (!banner || banner.error) return void 0;
-    const timer = setTimeout(() => setBanner(null), 4500);
-    return () => clearTimeout(timer);
-  }, [banner]);
+}
+function renderSettingsDetailStack({
+  selectedAgent,
+  account,
+  busyAction,
+  availableMethods,
+  activeAuthMethod,
+  setActiveAuthMethod,
+  currentMethodDef,
+  revealEmail,
+  setRevealEmail,
+  activeFlow,
+  flowMeta,
+  copiedUrl,
+  terminalDraft,
+  setTerminalDraft,
+  flowCredDraft,
+  setFlowCredDraft,
+  callbackDraft,
+  setCallbackDraft,
+  credDraft,
+  setCredDraft,
+  idPrefix,
+  dirtyState,
+  savePendingChanges,
+  discardPendingChanges,
+  actionCtx,
+  allModels,
+  filteredModels,
+  enabledCount,
+  modelQuery,
+  setModelQuery,
+  newModelInput,
+  setNewModelInput,
+  runtimeDraft,
+  setRuntimeDraft,
+  permissionOptions,
+  toggleSubagent,
+  toggleWithRollback,
+  addCustomModel,
+  toggleModelFavorite,
+  toggleModelVisible,
+  cancelLoginFlow,
+  openLoginUrl,
+  copyLoginUrl,
+  completeLoginFlow,
+  setAddModal,
+  setConfirmDelete,
+  setProbeAuthAction,
+  pushBanner,
+  setBusyAction,
+  applyCatalog,
+  registerCleanup,
+  mountedRef,
+  rpc,
+  t
+}) {
+  if (!selectedAgent) return null;
+  const savingBusy = busyAction === "save" || busyAction === "save-creds";
+  return h(
+    Fragment,
+    null,
+    h(
+      "div",
+      {
+        className: "dsh-acp-detail",
+        role: "tabpanel",
+        "data-dirty": dirtyState.isDirty ? "true" : "false"
+      },
+      renderOverviewHeaderCard({
+        selectedAgent,
+        account,
+        busyAction,
+        t,
+        onToggleSubagent: toggleSubagent,
+        onTestAndSync: (agent) => testAndSyncAgent({
+          agent,
+          rpc,
+          setBusyAction,
+          setBanner: pushBanner,
+          setProbeAuthAction,
+          applyCatalog,
+          registerCleanup,
+          mountedRef,
+          t
+        }),
+        onAddAccount: () => setAddModal({ baseAgentId: selectedAgent.baseAgentId, name: `${selectedAgent.name} #2`, command: selectedAgent.command, showMore: false, registryQuery: "", error: null }),
+        onOpenConfirmDelete: () => setConfirmDelete(true)
+      }),
+      renderAccountAuthCard({
+        selectedAgent,
+        account,
+        availableMethods,
+        activeAuthMethod,
+        setActiveAuthMethod,
+        currentMethodDef,
+        revealEmail,
+        setRevealEmail,
+        busyAction,
+        activeFlow,
+        ...flowMeta,
+        copiedUrl,
+        terminalDraft,
+        setTerminalDraft,
+        flowCredDraft,
+        setFlowCredDraft,
+        callbackDraft,
+        setCallbackDraft,
+        credDraft,
+        setCredDraft,
+        idPrefix,
+        isDirty: dirtyState.isDirty,
+        onSavePending: savePendingChanges,
+        t,
+        onStartLogin: (forceNewToken) => startLoginFlow({ ...actionCtx, forceNewToken }),
+        onReauth: () => reauthLoginFlow(actionCtx),
+        onLogout: () => logoutAgent(actionCtx),
+        onCancelFlow: cancelLoginFlow,
+        onOpenLoginUrl: openLoginUrl,
+        onCopyLoginUrl: copyLoginUrl,
+        onRespondFlow: (response) => respondLoginFlow({ ...actionCtx, response }),
+        onCompleteFlow: completeLoginFlow
+      }),
+      renderModelsManagerCard({
+        selectedAgent,
+        allModels,
+        filteredModels,
+        enabledCount,
+        modelQuery,
+        setModelQuery,
+        newModelInput,
+        setNewModelInput,
+        busyAction,
+        onSetAllHidden: (hiddenIds) => toggleWithRollback("hiddenModels", selectedAgent.hiddenModels || [], hiddenIds),
+        onTestAndSync: (agent) => testAndSyncAgent({
+          agent,
+          rpc,
+          setBusyAction,
+          setBanner: pushBanner,
+          setProbeAuthAction,
+          applyCatalog,
+          registerCleanup,
+          mountedRef,
+          t
+        }),
+        onAddCustomModel: addCustomModel,
+        onToggleFavorite: toggleModelFavorite,
+        onToggleVisible: toggleModelVisible,
+        t
+      }),
+      renderRuntimeEnvCard({
+        selectedAgent,
+        runtimeDraft,
+        setRuntimeDraft,
+        permissionOptions,
+        idPrefix,
+        isDirty: dirtyState.isDirty,
+        onSavePending: savePendingChanges,
+        t
+      })
+    ),
+    h(SettingsDirtyBar2, {
+      dirty: dirtyState.isDirty,
+      message: t("dirty.message"),
+      discardLabel: t("dirty.discard"),
+      saveLabel: t("dirty.save"),
+      busy: savingBusy,
+      disabled: Boolean(busyAction) && !savingBusy,
+      onDiscard: discardPendingChanges,
+      onSave: () => void savePendingChanges()
+    })
+  );
 }
 function AgentsSettingsSection({ rpc, t }) {
   const [catalog, setCatalog] = useState(null);
@@ -3724,6 +4252,7 @@ function AgentsSettingsSection({ rpc, t }) {
   const [modelQuery, setModelQuery] = useState("");
   const [newModelInput, setNewModelInput] = useState("");
   const [runtimeDraft, setRuntimeDraft] = useState({
+    agentId: "",
     name: "",
     badge: "",
     command: void 0,
@@ -3741,9 +4270,24 @@ function AgentsSettingsSection({ rpc, t }) {
   const railItemRefs = useRef([]);
   const mountedRef = useRef(true);
   const catalogSeqRef = useRef(0);
+  const bannerSeqRef = useRef(0);
+  const catalogRef = useRef(catalog);
+  catalogRef.current = catalog;
+  const selectedIdRef = useRef(selectedId);
+  selectedIdRef.current = selectedId;
+  const draftsRef = useRef({ credDraft, runtimeDraft });
+  draftsRef.current = { credDraft, runtimeDraft };
   const timersRef = useRef(/* @__PURE__ */ new Set());
   const cleanupsRef = useRef(/* @__PURE__ */ new Set());
   const copiedTimerRef = useRef(null);
+  const pushBanner = useCallback((next) => {
+    if (!next) {
+      setBanner(null);
+      return;
+    }
+    bannerSeqRef.current += 1;
+    setBanner({ ...next, seq: bannerSeqRef.current });
+  }, []);
   useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -3773,6 +4317,15 @@ function AgentsSettingsSection({ rpc, t }) {
   const applyCatalog = useCallback((next, expectedSeq) => {
     if (!mountedRef.current || !next) return catalogSeqRef.current;
     if (expectedSeq !== void 0 && catalogSeqRef.current !== expectedSeq) return catalogSeqRef.current;
+    syncCatalogDrafts({
+      catalogRef,
+      selectedIdRef,
+      draftsRef,
+      envBaselineRef,
+      setCredDraft,
+      setRuntimeDraft,
+      next
+    });
     catalogSeqRef.current += 1;
     setCatalog(next);
     return catalogSeqRef.current;
@@ -3783,16 +4336,25 @@ function AgentsSettingsSection({ rpc, t }) {
       if (mountedRef.current) setLoading(true);
       const next = await rpc("catalog", { refreshAccounts });
       if (mountedRef.current && reqSeq === catalogSeqRef.current) {
+        syncCatalogDrafts({
+          catalogRef,
+          selectedIdRef,
+          draftsRef,
+          envBaselineRef,
+          setCredDraft,
+          setRuntimeDraft,
+          next
+        });
         setCatalog(next);
       }
     } catch (err) {
       if (mountedRef.current && reqSeq === catalogSeqRef.current) {
-        setBanner({ error: true, text: t("loadFailed", { message: err?.message || String(err) }) });
+        pushBanner({ error: true, text: t("loadFailed", { message: err?.message || String(err) }) });
       }
     } finally {
       if (mountedRef.current && reqSeq === catalogSeqRef.current) setLoading(false);
     }
-  }, [rpc, t]);
+  }, [rpc, pushBanner, t]);
   const agents = catalog?.agents || [];
   const selectedAgent = useMemo(() => agents.find((a) => a.id === selectedId) || agents[0] || null, [agents, selectedId]);
   const activeFlow = selectedAgent?.authFlow;
@@ -3837,7 +4399,7 @@ function AgentsSettingsSection({ rpc, t }) {
     catalogSeqRef,
     mountedRef,
     banner,
-    setBanner
+    setBanner: pushBanner
   });
   const actionCtx = {
     selectedAgent,
@@ -3845,7 +4407,7 @@ function AgentsSettingsSection({ rpc, t }) {
     credDraft,
     rpc,
     setBusyAction,
-    setBanner,
+    setBanner: pushBanner,
     applyCatalog,
     catalogSeqRef,
     scheduleTimeout,
@@ -3895,7 +4457,7 @@ function AgentsSettingsSection({ rpc, t }) {
       if (flowMeta.flowNeedsConsent && !await respondLoginFlow({ ...actionCtx, response: { type: "browser", action: "accept" } })) return;
       await rpc("agent/open-url", { url: flowMeta.flowUrl });
     } catch (err) {
-      if (mountedRef.current) setBanner({ error: true, text: t("saveFailed", { message: err?.message || String(err) }) });
+      if (mountedRef.current) pushBanner({ error: true, text: t("saveFailed", { message: err?.message || String(err) }) });
     }
   };
   const copyLoginUrl = async () => {
@@ -3903,7 +4465,7 @@ function AgentsSettingsSection({ rpc, t }) {
     try {
       await copyTextToClipboard(flowMeta.flowUrl);
     } catch {
-      if (mountedRef.current) setBanner({ error: true, text: t("error.clipboard") });
+      if (mountedRef.current) pushBanner({ error: true, text: t("error.clipboard") });
       return;
     }
     if (!mountedRef.current) return;
@@ -3922,7 +4484,7 @@ function AgentsSettingsSection({ rpc, t }) {
       const next = await rpc("agent/login/cancel", { id: selectedAgent.id });
       if (mountedRef.current) applyCatalog(next);
     } catch (err) {
-      if (mountedRef.current) setBanner({ error: true, text: t("saveFailed", { message: err?.message || String(err) }) });
+      if (mountedRef.current) pushBanner({ error: true, text: t("saveFailed", { message: err?.message || String(err) }) });
     } finally {
       if (mountedRef.current) setBusyAction("");
     }
@@ -3936,7 +4498,7 @@ function AgentsSettingsSection({ rpc, t }) {
       if (res?.catalog) applyCatalog(res.catalog);
       setCallbackDraft("");
     } catch (err) {
-      if (mountedRef.current) setBanner({ error: true, text: t("saveFailed", { message: err?.message || String(err) }) });
+      if (mountedRef.current) pushBanner({ error: true, text: t("saveFailed", { message: err?.message || String(err) }) });
     } finally {
       if (mountedRef.current) setBusyAction("");
     }
@@ -3950,7 +4512,7 @@ function AgentsSettingsSection({ rpc, t }) {
       applyCatalog(next);
       if (!selectedAgent.builtin && next?.agents?.[0]) setSelectedId(next.agents[0].id);
     } catch (err) {
-      if (mountedRef.current) setBanner({ error: true, text: t("saveFailed", { message: err?.message || String(err) }) });
+      if (mountedRef.current) pushBanner({ error: true, text: t("saveFailed", { message: err?.message || String(err) }) });
     } finally {
       if (mountedRef.current) {
         setBusyAction("");
@@ -3966,10 +4528,50 @@ function AgentsSettingsSection({ rpc, t }) {
   const enabledCount = allModels.filter((m) => !m.hidden).length;
   const filteredModels = useMemo(() => filterAgentModels(allModels, modelQuery), [allModels, modelQuery]);
   const registryCards = buildRegistryCards(registryAgents, addModal?.registryQuery);
+  const isDraftSynced = Boolean(selectedAgent && runtimeDraft.agentId === selectedAgent.id);
+  const effectiveCredDraft = useMemo(
+    () => isDraftSynced || !selectedAgent ? credDraft : buildDraftForAgent(selectedAgent).credDraft,
+    [isDraftSynced, selectedAgent, credDraft]
+  );
+  const effectiveRuntimeDraft = useMemo(
+    () => isDraftSynced || !selectedAgent ? runtimeDraft : buildDraftForAgent(selectedAgent).runtimeDraft,
+    [isDraftSynced, selectedAgent, runtimeDraft]
+  );
+  const updateRuntimeDraft = (next) => {
+    const val = typeof next === "function" ? next(effectiveRuntimeDraft) : next;
+    setRuntimeDraft(selectedAgent ? { ...val, agentId: selectedAgent.id } : val);
+  };
+  const updateCredDraft = (next) => {
+    if (!isDraftSynced && selectedAgent) {
+      const fresh = buildDraftForAgent(selectedAgent);
+      envBaselineRef.current = fresh.envBaseline;
+      setRuntimeDraft(fresh.runtimeDraft);
+    }
+    setCredDraft(next);
+  };
+  const dirtyState = useMemo(
+    () => computeAgentDirty({ selectedAgent, credDraft: effectiveCredDraft, runtimeDraft: effectiveRuntimeDraft }),
+    [selectedAgent, effectiveCredDraft, effectiveRuntimeDraft]
+  );
+  const discardPendingChanges = () => discardAgentPendingChanges({ selectedAgent, busyAction, envBaselineRef, setRuntimeDraft, setCredDraft, pushBanner });
+  const savePendingChanges = () => saveAgentPendingChanges({
+    selectedAgent,
+    dirtyState,
+    busyAction,
+    actionCtx: { ...actionCtx, credDraft: effectiveCredDraft },
+    runtimeDraft: effectiveRuntimeDraft,
+    envBaselineRef,
+    setRuntimeDraft,
+    setCredDraft,
+    availableMethods,
+    activeAuthMethod,
+    credDraft: effectiveCredDraft,
+    mountedRef
+  });
   return h(
     "div",
     { className: "dsh-acp-settings" },
-    renderBannerStack({ probeAuthAction, banner, rpc, setProbeAuthAction, setBanner, mountedRef, t }),
+    renderBannerStack({ probeAuthAction, banner, rpc, setProbeAuthAction, setBanner: pushBanner, mountedRef, t }),
     h(
       "div",
       { className: "dsh-acp-header" },
@@ -3977,8 +4579,8 @@ function AgentsSettingsSection({ rpc, t }) {
       h(
         "div",
         { className: "dsh-acp-header-actions" },
-        h(Button, { variant: "outline", size: "sm", icon: h(IconRefreshOutline162, { size: 14 }), disabled: loading, onClick: () => void loadCatalog(true) }, t("page.refresh")),
-        h(Button, { variant: "primary", size: "sm", icon: h(IconPlusOutline162, { size: 14 }), onClick: () => setAddModal({ baseAgentId: selectedAgent?.baseAgentId || "claude-code", name: "", command: "", showMore: false, registryQuery: "", error: null }) }, t("page.addInstance"))
+        h(Button, { variant: "outline", size: "sm", shape: "pill", icon: h(IconRefreshOutline162, { size: 14 }), disabled: loading, onClick: () => void loadCatalog(true) }, t("page.refresh")),
+        h(Button, { variant: "primary", size: "sm", shape: "pill", icon: h(IconPlusOutline162, { size: 14 }), onClick: () => setAddModal({ baseAgentId: selectedAgent?.baseAgentId || "claude-code", name: "", command: "", showMore: false, registryQuery: "", error: null }) }, t("page.addInstance"))
       )
     ),
     ...(catalog?.storeIssues || []).map(
@@ -4008,7 +4610,7 @@ function AgentsSettingsSection({ rpc, t }) {
                 nextVal: val,
                 rpc,
                 setBusyAction,
-                setBanner,
+                setBanner: pushBanner,
                 applyCatalog,
                 catalogSeqRef,
                 scheduleTimeout,
@@ -4019,102 +4621,62 @@ function AgentsSettingsSection({ rpc, t }) {
           })
         )
       ),
-      selectedAgent ? h(
-        "div",
-        { className: "dsh-acp-detail", role: "tabpanel" },
-        renderOverviewHeaderCard({
-          selectedAgent,
-          account,
-          busyAction,
-          t,
-          onToggleSubagent: toggleSubagent,
-          onTestAndSync: (agent) => testAndSyncAgent({
-            agent,
-            rpc,
-            setBusyAction,
-            setBanner,
-            setProbeAuthAction,
-            applyCatalog,
-            registerCleanup,
-            mountedRef,
-            t
-          }),
-          onAddAccount: () => setAddModal({ baseAgentId: selectedAgent.baseAgentId, name: `${selectedAgent.name} #2`, command: selectedAgent.command, showMore: false, registryQuery: "", error: null }),
-          onOpenConfirmDelete: () => setConfirmDelete(true)
-        }),
-        renderAccountAuthCard({
-          selectedAgent,
-          account,
-          availableMethods,
-          activeAuthMethod,
-          setActiveAuthMethod,
-          currentMethodDef,
-          revealEmail,
-          setRevealEmail,
-          busyAction,
-          activeFlow,
-          ...flowMeta,
-          copiedUrl,
-          terminalDraft,
-          setTerminalDraft,
-          flowCredDraft,
-          setFlowCredDraft,
-          callbackDraft,
-          setCallbackDraft,
-          credDraft,
-          setCredDraft,
-          savedFlash,
-          idPrefix,
-          t,
-          onStartLogin: (forceNewToken) => startLoginFlow({ ...actionCtx, forceNewToken }),
-          onReauth: () => reauthLoginFlow(actionCtx),
-          onLogout: () => logoutAgent(actionCtx),
-          onCancelFlow: cancelLoginFlow,
-          onOpenLoginUrl: openLoginUrl,
-          onCopyLoginUrl: copyLoginUrl,
-          onRespondFlow: (response) => respondLoginFlow({ ...actionCtx, response }),
-          onCompleteFlow: completeLoginFlow,
-          onSaveCredentials: () => saveApiKeyCredentials(actionCtx)
-        }),
-        renderModelsManagerCard({
-          selectedAgent,
-          allModels,
-          filteredModels,
-          enabledCount,
-          modelQuery,
-          setModelQuery,
-          newModelInput,
-          setNewModelInput,
-          busyAction,
-          onSetAllHidden: (hiddenIds) => toggleWithRollback("hiddenModels", selectedAgent.hiddenModels || [], hiddenIds),
-          onTestAndSync: (agent) => testAndSyncAgent({
-            agent,
-            rpc,
-            setBusyAction,
-            setBanner,
-            setProbeAuthAction,
-            applyCatalog,
-            registerCleanup,
-            mountedRef,
-            t
-          }),
-          onAddCustomModel: addCustomModel,
-          onToggleFavorite: toggleModelFavorite,
-          onToggleVisible: toggleModelVisible,
-          t
-        }),
-        renderRuntimeEnvCard({
-          selectedAgent,
-          runtimeDraft,
-          setRuntimeDraft,
-          permissionOptions,
-          savedFlash,
-          busyAction,
-          idPrefix,
-          t,
-          onSaveRuntimeAndEnv: () => saveRuntimeAndEnv({ ...actionCtx, runtimeDraft, envBaselineRef, setRuntimeDraft })
-        })
-      ) : null
+      renderSettingsDetailStack({
+        selectedAgent,
+        account,
+        busyAction,
+        availableMethods,
+        activeAuthMethod,
+        setActiveAuthMethod,
+        currentMethodDef,
+        revealEmail,
+        setRevealEmail,
+        activeFlow,
+        flowMeta,
+        copiedUrl,
+        terminalDraft,
+        setTerminalDraft,
+        flowCredDraft,
+        setFlowCredDraft,
+        callbackDraft,
+        setCallbackDraft,
+        credDraft: effectiveCredDraft,
+        setCredDraft: updateCredDraft,
+        idPrefix,
+        dirtyState,
+        savePendingChanges,
+        discardPendingChanges,
+        actionCtx: { ...actionCtx, credDraft: effectiveCredDraft },
+        allModels,
+        filteredModels,
+        enabledCount,
+        modelQuery,
+        setModelQuery,
+        newModelInput,
+        setNewModelInput,
+        runtimeDraft: effectiveRuntimeDraft,
+        setRuntimeDraft: updateRuntimeDraft,
+        permissionOptions,
+        toggleSubagent,
+        toggleWithRollback,
+        addCustomModel,
+        toggleModelFavorite,
+        toggleModelVisible,
+        cancelLoginFlow,
+        openLoginUrl,
+        copyLoginUrl,
+        completeLoginFlow,
+        setAddModal,
+        setConfirmDelete,
+        setProbeAuthAction,
+        pushBanner,
+        setBusyAction,
+        applyCatalog,
+        registerCleanup,
+        mountedRef,
+        rpc,
+        t
+      })
     ),
     renderDeleteResetModal({ confirmDelete, selectedAgent, busyAction, onClose: () => setConfirmDelete(false), onConfirm: deleteOrResetAgent, t }),
     renderAddAgentModal({
@@ -4131,7 +4693,7 @@ function AgentsSettingsSection({ rpc, t }) {
         registryAgents,
         rpc,
         setBusyAction,
-        setBanner,
+        setBanner: pushBanner,
         applyCatalog,
         setSelectedId,
         setAddModal,
@@ -4616,7 +5178,7 @@ function renderPickerModelRow({
       h(
         "span",
         { className: "dsh-acp-ms-option-copy" },
-        model.favorite ? h("span", { className: "dsh-acp-ms-fav-star", "aria-hidden": true }, "\u2605") : null,
+        model.favorite ? h("span", { className: "dsh-acp-ms-fav-star", "aria-hidden": true }, h(StarIcon, { filled: true, size: 12 })) : null,
         h("span", { className: "dsh-acp-ms-option-name" }, parsed.title),
         routeBadge
       ),
@@ -4996,7 +5558,7 @@ function usePickerEffects({
       }).catch((error) => {
         if (active) {
           toastSeq.current += 1;
-          setToast({ seq: toastSeq.current, text: error?.message || String(error) });
+          setToast({ seq: toastSeq.current, text: error?.message || String(error), tone: "error" });
         }
       });
     }
@@ -5254,7 +5816,7 @@ function createPickerActions({
     if (!mountedRef.current) return;
     toastSeq.current += 1;
     const text = error?.code === "session/writer-held" ? t("error.sessionInUse") : t("error.action", { message: `${error?.code || "error"}: ${error?.message || String(error)}` });
-    setToast({ seq: toastSeq.current, text });
+    setToast({ seq: toastSeq.current, text, tone: "error" });
   };
   const submitSelection = (selection, category = null) => {
     if (busy) return;
@@ -5368,8 +5930,9 @@ function buildToastElement({ toast, failedAction, setFailedAction, setToast, act
   return h(Toast, {
     key: toast.seq,
     text: toast.text,
+    tone: toast.tone ?? "error",
     icon: IconWarningOutlineRegular ? h(IconWarningOutlineRegular) : void 0,
-    holdMs: toast.catalog === true ? null : void 0,
+    holdMs: null,
     dismissLabel: t("modal.close"),
     actions: buildToastActions(
       { ...toast, reloadLabel: t("action.reload"), retryLabel: t("action.retry") },
@@ -5433,7 +5996,12 @@ function AgentModelSelect(props) {
     const text = buildLoadToastText(state, t);
     if (text !== "") {
       toastSeq.current += 1;
-      setToast({ seq: toastSeq.current, text, catalog: true });
+      setToast({
+        seq: toastSeq.current,
+        text,
+        catalog: true,
+        tone: state?.error != null ? "error" : "warning"
+      });
     } else {
       setToast((current) => current?.catalog === true ? null : current);
     }
@@ -5532,7 +6100,7 @@ function AgentModelSelect(props) {
   const pushToast = (text) => {
     setFailedAction(null);
     toastSeq.current += 1;
-    setToast({ seq: toastSeq.current, text });
+    setToast({ seq: toastSeq.current, text, tone: "error" });
   };
   const exitDetail = () => {
     setDetailPane(null);
@@ -5745,6 +6313,7 @@ function AgentSessionOptions({ sessionId, directory, rpc, openAgentSettings, t, 
       Button,
       {
         size: "sm",
+        shape: "pill",
         disabled: locked,
         icon: h(IconSettingsOutline162, { size: 14 }),
         onClick: () => {

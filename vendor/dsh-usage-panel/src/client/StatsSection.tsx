@@ -32,12 +32,12 @@ export type Freshness = 'loading' | 'fresh' | 'stale' | 'fallback' | 'error'
  * The Magpie gateway ledger carries the calls/range the all-time numbers cover;
  * the log path states the fork-deduped in+out rule. `title` carries the file.
  */
-function sourceNote(overview: Overview, t: I18n['t']): { text: string; title?: string } {
+function sourceNote(overview: Overview, t: I18n['t'], emptyLocalSessions: boolean): { text: string; title?: string } {
   const coverage = overview.coverage
   const magpie = coverage ? coverage.magpie : undefined
   if (coverage && coverage.source === 'magpie' && magpie) {
     return {
-      text: t('source.magpie', {
+      text: t(emptyLocalSessions ? 'source.magpieEmpty' : 'source.magpie', {
         calls: magpie.calls,
         from: magpie.from === null ? '—' : dayKeyUTC(magpie.from),
         to: magpie.to === null ? '—' : dayKeyUTC(magpie.to),
@@ -174,7 +174,8 @@ function StatsContent({ rpc, i18n: baseI18n, settingsRows }: StatsSectionProps):
   } else if (error) {
     subText = t('status.error', { msg: error })
   }
-  const source = data ? sourceNote(data, t) : null
+  const emptyLocalSessions = data !== null && isUsageEmpty(data)
+  const source = data ? sourceNote(data, t, emptyLocalSessions) : null
 
   let body: JSX.Element
   if (!data && !error) {
@@ -188,16 +189,21 @@ function StatsContent({ rpc, i18n: baseI18n, settingsRows }: StatsSectionProps):
     body = (
       <div className="dsw-ust-empty" role="alert">
         <div>{t('status.error', { msg: error })}</div>
-        <Button size="sm" variant="ghost" onClick={() => load(true)} disabled={loading} loading={loading}>
+        <Button size="sm" variant="outline" onClick={() => load(true)} disabled={loading} loading={loading}>
           {t('billing.retry')}
         </Button>
       </div>
     )
   } else if (data && isUsageEmpty(data)) {
+    const magpieCalls = data.coverage.source === 'magpie' ? data.coverage.magpie?.calls : undefined
     body = (
       <div className="dsw-ust-empty">
-        <div className="dsw-ust-empty-title">{t('empty.title')}</div>
-        <div>{t('empty.hint')}</div>
+        <div className="dsw-ust-empty-title">
+          {magpieCalls ? t('empty.localTitle') : t('empty.title')}
+        </div>
+        <div>
+          {magpieCalls ? t('empty.localHint', { calls: magpieCalls }) : t('empty.hint')}
+        </div>
       </div>
     )
   } else {
@@ -230,12 +236,6 @@ function StatsContent({ rpc, i18n: baseI18n, settingsRows }: StatsSectionProps):
       <Tooltip tip={heatTip} />
       <div className="dsw-ust-head">
         <div className="dsw-ust-head-title">
-          <svg className="dsw-ust-page-icon" width={16} height={16} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" aria-hidden="true">
-            <path d="M3 13V9.5" />
-            <path d="M8 13V5.5" />
-            <path d="M13 13V3" />
-            <path d="M2 13.5h12" />
-          </svg>
           <div>
             <h2>{t('nav.label')}</h2>
             {subText ? <div className="dsw-ust-sub">{subText}</div> : null}
@@ -244,7 +244,15 @@ function StatsContent({ rpc, i18n: baseI18n, settingsRows }: StatsSectionProps):
               <div className="dsw-ust-repair">
                 <div className="dsw-ust-repair-row">
                   <span className="dsw-ust-repair-hint">{t('status.repairHint', { count: data.coverage.failedSessionIds.length })}</span>
-                  <Button size="sm" className="dsw-ust-more" onClick={repairFirst} disabled={repairing} loading={repairing}>
+                  <Button
+                    size="sm"
+                    className="dsw-ust-more"
+                    onClick={repairFirst}
+                    disabled={repairing}
+                    loading={repairing}
+                    feedback={repairing ? t('status.repairLoading') : undefined}
+                    aria-label={repairing ? t('status.repairLoading') : t('status.repair')}
+                  >
                     {t('status.repair')}
                   </Button>
                 </div>
@@ -274,6 +282,8 @@ function StatsContent({ rpc, i18n: baseI18n, settingsRows }: StatsSectionProps):
             onClick={() => load(true)}
             disabled={loading}
             loading={loading}
+            feedback={loading ? t('refresh.loading') : undefined}
+            aria-label={loading ? t('refresh.loading') : t('refresh.button')}
             title={t('refresh.title')}
             icon={
               <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -293,7 +303,7 @@ function StatsContent({ rpc, i18n: baseI18n, settingsRows }: StatsSectionProps):
         <Toast
           key={repairFeedback.id}
           text={repairFeedback.text}
-          tone={repairFeedback.success ? 'success' : undefined}
+          tone={repairFeedback.success ? 'success' : 'error'}
           holdMs={repairFeedback.success ? undefined : null}
           dismissLabel={t('billing.close')}
           onDone={() => setRepairFeedback(null)}

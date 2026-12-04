@@ -89,7 +89,7 @@ function RenameForm({ request, renameSession, onSettle, t }: {
           }
         }}
       />
-      {error !== null && <Toast text={error} holdMs={null} dismissLabel={t('close')} onDone={() => { setError(null) }} />}
+      {error !== null && <Toast tone="error" text={error} holdMs={null} dismissLabel={t('close')} onDone={() => { setError(null) }} />}
     </Modal>
   )
 }

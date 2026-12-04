@@ -9,7 +9,7 @@
  * it.
  */
 import type { ReactNode } from 'react'
-import { IconWarningOutlineRegular, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Toast } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
@@ -95,7 +95,7 @@ export function ScheduleDeleteToast({ useToast, dismiss, t }: ScheduleDeleteToas
   const key = `schedule-delete-${String(toast.seq)}`
   switch (toast.kind) {
     case 'deleteFailed':
-      return <Toast key={key} text={t('toast.deleteFailed')} icon={<IconWarningOutlineRegular />} onDone={dismiss} />
+      return <Toast key={key} tone="error" text={t('toast.deleteFailed')} onDone={dismiss} />
     case 'cleared':
       // A removal that found nothing states that instead of a zero count, and
       // without the success tone: the ended rows can leave between the
@@ -109,7 +109,7 @@ export function ScheduleDeleteToast({ useToast, dismiss, t }: ScheduleDeleteToas
           onDone={dismiss}
         />
     case 'clearFailed':
-      return <Toast key={key} text={t('toast.clearFailed')} icon={<IconWarningOutlineRegular />} onDone={dismiss} />
+      return <Toast key={key} tone="error" text={t('toast.clearFailed')} onDone={dismiss} />
     /* v8 ignore next -- the store publishes only the union's members, so the default holds no reachable statement. */
     default:
       return assertNever(toast)

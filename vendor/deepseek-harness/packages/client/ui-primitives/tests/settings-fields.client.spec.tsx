@@ -74,7 +74,7 @@ describe('SettingsValueField', () => {
   })
 
   it('hints a numeric keypad and renders a placeholder when asked', () => {
-    render(
+    const { container } = render(
       <SettingsValueField
         {...frame}
         numeric
@@ -88,6 +88,7 @@ describe('SettingsValueField', () => {
 
     expect(input.getAttribute('inputmode')).toBe('numeric')
     expect(input).toHaveProperty('placeholder', 'https://api.deepseek.com')
+    expect(container.querySelector('[class*="numeric"]')).toBeTruthy()
   })
 
   it('disables the control and its reset while the document is read-only', () => {

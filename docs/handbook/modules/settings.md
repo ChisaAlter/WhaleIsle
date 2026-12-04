@@ -12,10 +12,10 @@
 - `openSettings` / `settings-jump` 可深链到 section（如 `market`、`usage-stats`、`appearance`）。
 - 设置 → General：视觉回复开关默认关闭，保存到活动 profile，立即限制新的 HTML 预览和发布；关闭后已发布页面仍可查看。
 - 设置 → 对话：「下一句提示」开关默认打开；内置建议的生成、采纳和取消行为见 [ui-conversation](../../../vendor/deepseek-harness/packages/client/ui-conversation/README.md#next-prompt-suggestions)。
-- 设置 → Agent：默认关闭，通过「设置 → 内置功能 → 外部智能体（ACP）」（`acpAgentsEnabled`）按需开启，随包集成独立的 `dsh-acp-agents` 插件，无需从市场另装。关闭时不加载该插件，保留 Wisle 原生模型选择器与既有智能体配置；开启后重启 Harness，配置并启用智能体即可在对话新版选择器切换智能体、模型与推理选项，并在开启对应子代理开关后委派任务。默认加载插件不会自动登录账号或启用尚未配置的智能体。
-- 设置 → DeepSeek 应用接口：配置独立接口基础地址、凭据引用、TTS 默认音色与 Markdown 过滤，并分别启用 TTS、ASR、OCR。保存后 AI 工具实时出现或撤下，默认关闭；调用另行计费，ASR / OCR 会上传所选文件。搜索和网页读取复用「插件 → Web 搜索」的新版 Search / Fetch 配置，不改变原有模型和本地语音输入。详见 [接口用法](../../../vendor/dsh-deepseek-tools/README.md)。
-- 设置导航按「账户 / 通用 / 智能体 / 功能 / 其他」分组，顶部搜索框按标题、说明和分区名过滤；点结果进入对应分区（隐藏标签页会先切换），滚动到该行并短暂高亮。索引在首次输入时以 `indexOnly` 渲染各分区读取文字，覆盖市场插件的分区，面板关闭即丢弃；用量统计在此模式只提供标题和偏好行，不触发全量日志扫描。
-- 设置 → 关于：「打开运行目录」打开桌面 `dsh-home`（见 [dsh-home.md](dsh-home.md)）。  
+- 设置 → Agent（`acp-agents`，位于「智能体」分组）：默认关闭，通过「设置 → 内置功能 → 外部智能体（ACP）」（`acpAgentsEnabled`）按需开启，随包集成独立的 `dsh-acp-agents` 插件，无需从市场另装。关闭时不加载该插件，保留 Wisle 原生模型选择器与既有智能体配置；开启后重启 Harness，配置并启用智能体即可在对话新版选择器切换智能体、模型与推理选项，并在开启对应子代理开关后委派任务。默认加载插件不会自动登录账号或启用尚未配置的智能体。
+- 设置 → DeepSeek API（`deepseek-apis`，位于「智能体」分组）：配置独立接口基础地址、凭据引用、TTS 默认音色与 Markdown 过滤，并分别启用 TTS、ASR、OCR。保存后 AI 工具实时出现或撤下，默认关闭；调用另行计费，ASR / OCR 会上传所选文件。搜索和网页读取复用「插件 → Web 搜索」的新版 Search / Fetch 配置，不改变原有模型和本地语音输入。详见 [接口用法](../../../vendor/dsh-deepseek-tools/README.md)。
+- 设置导航按「账户 / 通用 / 智能体 / 连接与扩展 / 其他」分组（对应 `account` / `general` / `agent` / `features` / `other`，其中 `deepseek-apis` 与 `acp-agents` 归属 `agent` 分组），顶部搜索框按标题、说明和分区名过滤；点结果进入对应分区（隐藏标签页会先切换），滚动到该行并短暂高亮。索引在首次输入时以 `indexOnly` 渲染各分区读取文字，覆盖市场插件的分区，面板关闭即丢弃；用量统计在此模式只提供标题和偏好行，不触发全量日志扫描。
+- 设置 → 关于（`about`）：「打开目录」打开桌面 `dsh-home`（见 [dsh-home.md](dsh-home.md)）并支持一键复制路径，展示凭据存储状态与更新中心/下载线路；「相关链接」组提供「发行说明」（`https://github.com/ChisaAlter/Wisle/releases`）与「DeepSeek Harness 上游项目」（`https://github.com/deepseek-ai/deepseek-harness`）。
 - Section id 表：[../appendix/settings-sections.md](../appendix/settings-sections.md)
 
 ### 极简模式与卡顿建议

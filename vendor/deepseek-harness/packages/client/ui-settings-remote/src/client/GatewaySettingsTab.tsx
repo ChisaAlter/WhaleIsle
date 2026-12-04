@@ -1,9 +1,11 @@
-/** Settings → Remote → Gateway: status summary, connection mode, relay, ICE, and maintenance. */
+/** Settings → Remote → Gateway: status summary, connection mode, relay, ICE, maintenance, and unified dirty bar. */
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   Button, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular, IconInfoOutline16,
-  IconShieldOutline16, IconWarningOutline16, SegmentedControl, SettingsSelect, Tag, Toast,
+  IconShieldOutline16, IconWarningOutline16, Input, SegmentedControl, SettingsDirtyBar,
+  SettingsFieldRow, SettingsGroup, SettingsPage, SettingsRow, SettingsSelect, SettingsTextarea,
+  Tag, Toast,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { RemotePatch, RemoteSnapshot } from './desktop-shell.ts'
@@ -28,23 +30,24 @@ export type GatewaySettingsTabProps =
 
 type GatewayAction =
   | 'load'
-  | 'relayUrl'
-  | 'relayDefault'
-  | 'relayToken'
+  | 'batch'
   | 'relayClear'
-  | 'iceServers'
-  | 'iceServersReset'
   | 'modeLan'
   | 'modeRelay'
-  | 'port'
   | 'bind'
   | 'rotate'
 
-type ValidationError = 'port-invalid' | 'ice-invalid' | null
+type ValidationState = {
+  port: boolean
+  iceServers: boolean
+}
+
 type Notice = { id: number; text: string }
 
+const EMPTY_VALIDATION: ValidationState = { port: false, iceServers: false }
+
 /**
- * Gateway configuration tab: live status card, connection mode, relay/listener, ICE, and maintenance.
+ * Gateway configuration tab: live status card, grouped settings fields, and sticky dirty bar.
  * @param props - composed remote-tab props plus desktop inject face.
  * @returns the gateway settings page.
  */
@@ -55,8 +58,9 @@ export function GatewaySettingsTab({
   rotateRemoteToken,
 }: GatewaySettingsTabProps): ReactNode {
   const [snap, setSnap] = useState<RemoteSnapshot | null>(null)
+  const snapRef = useRef<RemoteSnapshot | null>(null)
   const [error, setError] = useState('')
-  const [validation, setValidation] = useState<ValidationError>(null)
+  const [validation, setValidation] = useState<ValidationState>(EMPTY_VALIDATION)
   const [pending, setPending] = useState<GatewayAction | null>(null)
   const [portDraft, setPortDraft] = useState('')
   const [relayUrlDraft, setRelayUrlDraft] = useState('')
@@ -77,13 +81,33 @@ export function GatewaySettingsTab({
     setNotice({ id: noticeId.current, text })
   }, [])
 
-  const applySnap = useCallback((next: RemoteSnapshot) => {
+  const draftsRef = useRef({ relayUrlDraft, relayTokenDraft, portDraft, iceServersDraft })
+  draftsRef.current = { relayUrlDraft, relayTokenDraft, portDraft, iceServersDraft }
+
+  const applySnap = useCallback((next: RemoteSnapshot, syncAll = false) => {
+    const previous = snapRef.current
+    const prevDirty = previous
+      ? deriveGatewayDirty(previous, {
+          relayUrl: draftsRef.current.relayUrlDraft,
+          relayToken: draftsRef.current.relayTokenDraft,
+          port: draftsRef.current.portDraft,
+          iceServers: draftsRef.current.iceServersDraft,
+        })
+      : null
+    snapRef.current = next
     setSnap(next)
     setError(next.error || '')
-    setValidation(null)
-    setPortDraft(String(next.port ?? 3180))
-    setRelayUrlDraft(next.relayUrl || '')
-    setIceServersDraft(formatIceServersDraft(next.iceServers))
+    if (syncAll || prevDirty === null || !prevDirty.port) {
+      setPortDraft(String(next.port ?? 3180))
+      setValidation(prev => (prev.port ? { ...prev, port: false } : prev))
+    }
+    if (syncAll || prevDirty === null || !prevDirty.relayUrl) {
+      setRelayUrlDraft(next.relayUrl || '')
+    }
+    if (syncAll || prevDirty === null || !prevDirty.iceServers) {
+      setIceServersDraft(formatIceServersDraft(next.iceServers))
+      setValidation(prev => (prev.iceServers ? { ...prev, iceServers: false } : prev))
+    }
   }, [])
 
   const load = useCallback(async () => {
@@ -95,7 +119,7 @@ export function GatewaySettingsTab({
         showNotice(t('error'))
         return
       }
-      applySnap(next)
+      applySnap(next, true)
       if (next.error) showNotice(t('statusError', { message: next.error }))
       else setNotice(null)
     } catch (caught) {
@@ -111,7 +135,11 @@ export function GatewaySettingsTab({
     void load()
   }, [load])
 
-  const save = useCallback(async (patch: RemotePatch, action: GatewayAction): Promise<boolean> => {
+  const save = useCallback(async (
+    patch: RemotePatch,
+    action: GatewayAction,
+    syncAll = false,
+  ): Promise<boolean> => {
     if (busy) return false
     setPending(action)
     setNotice(null)
@@ -122,7 +150,7 @@ export function GatewaySettingsTab({
         showNotice(t('error'))
         return false
       }
-      applySnap(next)
+      applySnap(next, syncAll)
       if (next.error) {
         showNotice(t('savedServiceError', { message: next.error }))
         return false
@@ -150,7 +178,7 @@ export function GatewaySettingsTab({
           showNotice(t('error'))
           return
         }
-        applySnap(next)
+        applySnap(next, false)
         if (next.error) showNotice(t('statusError', { message: next.error }))
       })
       .catch((caught: unknown) => {
@@ -162,7 +190,7 @@ export function GatewaySettingsTab({
   }, [applySnap, busy, rotateRemoteToken, showNotice, t])
 
   const feedback = notice ? (
-    <Toast key={notice.id} text={notice.text} holdMs={null} onDone={() => { setNotice(null) }} />
+    <Toast key={notice.id} text={notice.text} tone="error" holdMs={null} onDone={() => { setNotice(null) }} />
   ) : null
 
   const bindAddress = snap?.bindAddress || '0.0.0.0'
@@ -189,21 +217,27 @@ export function GatewaySettingsTab({
 
   if (!snap) {
     return (
-      <div className={css.page}>
+      <div className={css.root} data-dsh-remote-gateway="">
         {feedback}
-        <div className={css.emptyCard}>
-          <span className={css.desc}>{error || t('loading')}</span>
-          <Button
-            size="sm"
-            variant="outline"
-            loading={busy}
-            disabled={busy}
-            title={error || undefined}
-            onClick={() => { void load() }}
-          >
-            {t('retry')}
-          </Button>
-        </div>
+        <SettingsPage className={css.page}>
+          <SettingsGroup>
+            <SettingsRow
+              title={error || t('loading')}
+              control={(
+                <Button
+                  size="sm"
+                  variant="outline"
+                  loading={busy}
+                  disabled={busy}
+                  title={error || undefined}
+                  onClick={() => { void load() }}
+                >
+                  {t('retry')}
+                </Button>
+              )}
+            />
+          </SettingsGroup>
+        </SettingsPage>
       </div>
     )
   }
@@ -215,72 +249,97 @@ export function GatewaySettingsTab({
     port: portDraft,
     iceServers: iceServersDraft,
   })
+  const hasDirtyFields = dirty.relayUrl || dirty.relayToken || dirty.port || dirty.iceServers
   const showLegacyCleanup = snap.protocol === 'chisacode-v2' && (Boolean(snap.legacyRelayTokenSet) || legacyOpen)
+  const defaultRelayUrl = (snap.defaultRelayUrl || '').trim()
+  const atDefaultRelay = !defaultRelayUrl || relayUrlDraft.trim() === defaultRelayUrl
 
-  const submitRelayUrl = (): void => {
-    void save({ remoteRelayUrl: relayUrlDraft.trim() }, 'relayUrl')
+  const discardDrafts = (): void => {
+    if (busy) return
+    setRelayUrlDraft(snap.relayUrl || '')
+    setRelayTokenDraft('')
+    setPortDraft(String(snap.port ?? 3180))
+    setIceServersDraft(formatIceServersDraft(snap.iceServers))
+    setValidation(EMPTY_VALIDATION)
+    setError(snap.error || '')
+    setNotice(null)
   }
 
-  const submitRelayToken = (): void => {
-    const token = relayTokenDraft.trim()
-    if (!token) return
-    void save({ remoteRelayToken: token }, 'relayToken').then((saved) => {
-      if (saved) setRelayTokenDraft('')
-    })
-  }
+  const submitDirty = async (): Promise<void> => {
+    if (busy || !hasDirtyFields) return
+    const patch: RemotePatch = {}
+    let portInvalid = false
+    let iceInvalid = false
 
-  const submitPort = (): void => {
-    const port = Number(portDraft)
-    if (!Number.isInteger(port) || port < 1024 || port > 65535) {
-      setValidation('port-invalid')
-      setError(t('portInvalid'))
-      showNotice(t('portInvalid'))
+    if (dirty.relayUrl) patch.remoteRelayUrl = relayUrlDraft.trim()
+    if (dirty.relayToken) {
+      const token = relayTokenDraft.trim()
+      if (token) patch.remoteRelayToken = token
+    }
+    if (dirty.port) {
+      const port = Number(portDraft)
+      if (!Number.isInteger(port) || port < 1024 || port > 65535) {
+        portInvalid = true
+      } else {
+        patch.remotePort = port
+      }
+    }
+    if (dirty.iceServers) {
+      const parsed = parseIceServersDraft(iceServersDraft)
+      if (parsed === null) {
+        iceInvalid = true
+      } else {
+        patch.remoteIceServers = parsed
+      }
+    }
+
+    if (portInvalid || iceInvalid) {
+      setValidation({ port: portInvalid, iceServers: iceInvalid })
+      const message = portInvalid && iceInvalid
+        ? `${t('portInvalid')} ${t('iceServersInvalid')}`
+        : portInvalid ? t('portInvalid') : t('iceServersInvalid')
+      setError(message)
+      showNotice(message)
       return
     }
-    setValidation(null)
-    void save({ remotePort: port }, 'port')
+
+    setValidation(EMPTY_VALIDATION)
+    if (Object.keys(patch).length === 0) return
+    const saved = await save(patch, 'batch', true)
+    if (saved) setRelayTokenDraft('')
   }
 
-  const submitIceServers = (): void => {
-    const parsed = parseIceServersDraft(iceServersDraft)
-    if (parsed === null) {
-      setValidation('ice-invalid')
-      setError(t('iceServersInvalid'))
-      showNotice(t('iceServersInvalid'))
-      return
+  const handleEnterSave = (event: React.KeyboardEvent<HTMLInputElement>): void => {
+    if (event.key === 'Enter' && !event.nativeEvent.isComposing && !busy && hasDirtyFields) {
+      event.preventDefault()
+      void submitDirty()
     }
-    setValidation(null)
-    void save({ remoteIceServers: parsed }, 'iceServers')
   }
 
   return (
-    <div className={css.page} data-dsh-remote-gateway="">
+    <div className={css.root} data-dsh-remote-gateway="">
       {feedback}
-
-      <div className={css.statusCard} data-dsh-remote-status="">
-        <div className={css.statusLead}>
-          <div className={css.statusTitleRow}>
-            <span className={css.statusDot} data-tone={status.tone} aria-hidden="true" />
-            <span className={css.statusHeadline}>{status.headline}</span>
-            <Tag tone={status.tone === 'success' ? 'info' : 'neutral'}>{status.modeBadge}</Tag>
-          </div>
-          <div className={css.statusMeta}>{status.metaText}</div>
-        </div>
-        <Tag tone="success" className={css.e2eeTag}>
-          <IconShieldOutline16 size={14} />
-          <span>{t('statusE2ee')}</span>
-        </Tag>
-      </div>
-
-      <section className={css.group}>
-        <div className={css.groupLabel}>{t('groupConnection')}</div>
-        <div className={css.card}>
-          <div className={css.row}>
-            <div className={css.rowText}>
-              <div className={css.title}>{t('mode')}</div>
-              <div className={css.desc}>{modeHint}</div>
+      <SettingsPage className={css.page}>
+        <div className={css.statusCard} data-dsh-remote-status="">
+          <div className={css.statusLead}>
+            <div className={css.statusTitleRow}>
+              <span className={css.statusDot} data-tone={status.tone} aria-hidden="true" />
+              <span className={css.statusHeadline}>{status.headline}</span>
+              <Tag tone={status.tone === 'success' ? 'info' : 'neutral'}>{status.modeBadge}</Tag>
             </div>
-            <div className={css.rowAction}>
+            <div className={css.statusMeta}>{status.metaText}</div>
+          </div>
+          <Tag tone="success" className={css.e2eeTag}>
+            <IconShieldOutline16 size={14} />
+            <span>{t('statusE2ee')}</span>
+          </Tag>
+        </div>
+
+        <SettingsGroup title={t('groupConnection')}>
+          <SettingsRow
+            title={t('mode')}
+            description={modeHint}
+            control={(
               <SegmentedControl
                 id={modeId}
                 value={mode}
@@ -301,133 +360,98 @@ export function GatewaySettingsTab({
                   if (next !== mode) void save({ remoteMode: next }, next === 'lan' ? 'modeLan' : 'modeRelay')
                 }}
               />
-            </div>
-          </div>
-          {mode === 'lan' ? (
-            <div className={css.modeBanner} data-tone="warning" role="note">
-              <IconWarningOutline16 size={15} />
-              <span>{t('lanPlaintextWarning')}</span>
-            </div>
-          ) : relayReady ? (
-            <div className={css.modeBanner} data-tone="info">
-              <IconInfoOutline16 size={15} />
-              <span>{t('modeRelayNote')}</span>
-            </div>
-          ) : null}
-        </div>
-      </section>
-
-      <section className={css.group}>
-        <div className={css.groupLabel}>{t('groupNetwork')}</div>
-        <div className={css.card}>
-          <div className={css.field}>
-            <label htmlFor={relayUrlId} className={css.fieldLabel}>{t('relayUrl')}</label>
-            <Button
-              size="sm"
-              variant="ghost"
-              className={css.headAction}
-              disabled={busy || !snap.defaultRelayUrl}
-              loading={pending === 'relayDefault'}
-              onClick={() => {
-                const origin = snap.defaultRelayUrl || ''
-                setRelayUrlDraft(origin)
-                void save({ remoteRelayUrl: origin }, 'relayDefault')
-              }}
-            >
-              {t('relayUseDefault')}
-            </Button>
-            <div className={css.inputRow}>
-              <input
-                id={relayUrlId}
-                className={`${css.input} ${css.mono}`}
-                type="url"
-                spellCheck={false}
-                placeholder={snap.defaultRelayUrl || t('relayUrlPlaceholder')}
-                aria-label={t('relayUrl')}
-                value={relayUrlDraft}
-                disabled={busy}
-                onChange={(event) => { setRelayUrlDraft(event.target.value) }}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' && !event.nativeEvent.isComposing && !busy) {
-                    event.preventDefault()
-                    submitRelayUrl()
-                  }
-                }}
-              />
-              <Button
-                size="sm"
-                variant={dirty.relayUrl ? 'primary' : 'outline'}
-                className={css.inlineSave}
-                disabled={busy}
-                loading={pending === 'relayUrl'}
-                onClick={submitRelayUrl}
-              >
-                {t('save')}
-              </Button>
-            </div>
-            <div className={css.fieldHint}>{t('relayUrlHint')}</div>
-          </div>
-
-          {snap.protocol !== 'chisacode-v2' ? (
-            <div className={css.field}>
-              <div className={css.fieldTitleGroup}>
-                <label htmlFor={relayTokenId} className={css.fieldLabel}>{t('relayToken')}</label>
-                {snap.relayTokenSet ? <Tag tone="neutral">{t('relayTokenSet')}</Tag> : null}
+            )}
+          >
+            {mode === 'lan' ? (
+              <div className={css.modeBanner} data-tone="warning" role="note">
+                <IconWarningOutline16 size={15} />
+                <span>{t('lanPlaintextWarning')}</span>
               </div>
+            ) : relayReady ? (
+              <div className={css.modeBanner} data-tone="info">
+                <IconInfoOutline16 size={15} />
+                <span>{t('modeRelayNote')}</span>
+              </div>
+            ) : null}
+          </SettingsRow>
+        </SettingsGroup>
+
+        <SettingsGroup title={t('groupNetwork')}>
+          <SettingsFieldRow
+            label={t('relayUrl')}
+            htmlFor={relayUrlId}
+            hint={t('relayUrlHint')}
+            reset={defaultRelayUrl ? (
               <Button
                 size="sm"
                 variant="ghost"
-                className={css.headAction}
-                disabled={busy || !snap.relayTokenSet}
-                loading={pending === 'relayClear'}
-                onClick={() => {
-                  void save({ remoteRelayToken: '' }, 'relayClear').then((saved) => {
-                    if (saved) setRelayTokenDraft('')
-                  })
-                }}
+                className={css.resetButton}
+                disabled={busy || atDefaultRelay}
+                onClick={() => { setRelayUrlDraft(defaultRelayUrl) }}
               >
-                {t('relayTokenClear')}
+                {t('relayUseDefault')}
               </Button>
-              <div className={css.inputRow}>
-                <input
-                  id={relayTokenId}
-                  className={`${css.input} ${css.mono}`}
-                  type="password"
-                  autoComplete="off"
-                  spellCheck={false}
-                  placeholder={t('relayTokenPlaceholder')}
-                  aria-label={t('relayToken')}
-                  value={relayTokenDraft}
-                  disabled={busy}
-                  onChange={(event) => { setRelayTokenDraft(event.target.value) }}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' && !event.nativeEvent.isComposing && !busy && relayTokenDraft.trim()) {
-                      event.preventDefault()
-                      submitRelayToken()
-                    }
-                  }}
-                />
+            ) : undefined}
+          >
+            <Input
+              id={relayUrlId}
+              variant="form"
+              className={css.monoInput}
+              type="url"
+              spellCheck={false}
+              placeholder={snap.defaultRelayUrl || t('relayUrlPlaceholder')}
+              aria-label={t('relayUrl')}
+              value={relayUrlDraft}
+              disabled={busy}
+              onChange={(event) => { setRelayUrlDraft(event.target.value) }}
+              onKeyDown={handleEnterSave}
+            />
+          </SettingsFieldRow>
+
+          {snap.protocol !== 'chisacode-v2' ? (
+            <SettingsFieldRow
+              label={t('relayToken')}
+              htmlFor={relayTokenId}
+              badge={snap.relayTokenSet ? <Tag tone="neutral">{t('relayTokenSet')}</Tag> : undefined}
+              hint={t('relayTokenHint')}
+              reset={(
                 <Button
                   size="sm"
-                  variant={dirty.relayToken ? 'primary' : 'outline'}
-                  className={css.inlineSave}
-                  disabled={busy || !relayTokenDraft.trim()}
-                  loading={pending === 'relayToken'}
-                  onClick={submitRelayToken}
+                  variant="ghost"
+                  className={css.resetButton}
+                  disabled={busy || !snap.relayTokenSet}
+                  loading={pending === 'relayClear'}
+                  onClick={() => {
+                    void save({ remoteRelayToken: '' }, 'relayClear').then((saved) => {
+                      if (saved) setRelayTokenDraft('')
+                    })
+                  }}
                 >
-                  {t('save')}
+                  {t('relayTokenClear')}
                 </Button>
-              </div>
-              <div className={css.fieldHint}>{t('relayTokenHint')}</div>
-            </div>
+              )}
+            >
+              <Input
+                id={relayTokenId}
+                variant="form"
+                className={css.monoInput}
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder={t('relayTokenPlaceholder')}
+                aria-label={t('relayToken')}
+                value={relayTokenDraft}
+                disabled={busy}
+                onChange={(event) => { setRelayTokenDraft(event.target.value) }}
+                onKeyDown={handleEnterSave}
+              />
+            </SettingsFieldRow>
           ) : null}
 
-          <div className={css.row}>
-            <div className={css.rowText}>
-              <div className={css.title}>{t('bindScope')}</div>
-              <div className={css.desc}>{bindAddress === '127.0.0.1' ? t('bindLoopbackHint') : t('bindAll')}</div>
-            </div>
-            <div className={css.rowAction}>
+          <SettingsRow
+            title={t('bindScope')}
+            description={bindAddress === '127.0.0.1' ? t('bindLoopbackHint') : t('bindAll')}
+            control={(
               <SettingsSelect
                 align="end"
                 aria-label={t('bindScope')}
@@ -439,125 +463,87 @@ export function GatewaySettingsTab({
                   if (id !== bindAddress) void save({ remoteBindAddress: id }, 'bind')
                 }}
               />
-            </div>
-          </div>
+            )}
+          />
 
-          <div className={css.row}>
-            <div className={css.rowText}>
-              <label htmlFor={portId} className={css.title}>{t('port')}</label>
-              <div className={css.desc}>{t('portHint')}</div>
-            </div>
-            <div className={css.portControl}>
-              <input
+          <SettingsRow
+            title={<label htmlFor={portId} className={css.rowLabel}>{t('port')}</label>}
+            description={t('portHint')}
+            control={(
+              <Input
                 id={portId}
-                className={`${css.input} ${css.portInput} ${css.mono}`}
+                variant="form"
+                className={css.portInput}
                 type="number"
                 min={1024}
                 max={65535}
                 inputMode="numeric"
                 aria-label={t('port')}
-                aria-invalid={validation === 'port-invalid' || undefined}
-                title={validation === 'port-invalid' ? t('portInvalid') : undefined}
+                aria-invalid={validation.port || undefined}
+                title={validation.port ? t('portInvalid') : undefined}
                 value={portDraft}
                 disabled={busy}
                 onChange={(event) => {
                   setPortDraft(event.target.value)
-                  if (validation === 'port-invalid') setValidation(null)
+                  if (validation.port) setValidation(prev => ({ ...prev, port: false }))
                 }}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' && !event.nativeEvent.isComposing && !busy) {
-                    event.preventDefault()
-                    submitPort()
-                  }
-                }}
+                onKeyDown={handleEnterSave}
               />
+            )}
+          />
+        </SettingsGroup>
+
+        <SettingsGroup title={t('groupIce')}>
+          <SettingsFieldRow
+            label={t('iceServers')}
+            htmlFor={iceId}
+            badge={<Tag tone="neutral">{t('optionalTag')}</Tag>}
+            hint={t('iceServersShortHint')}
+            reset={(
               <Button
                 size="sm"
-                variant={dirty.port ? 'primary' : 'outline'}
-                className={css.inlineSave}
-                disabled={busy}
-                loading={pending === 'port'}
-                onClick={submitPort}
+                variant="ghost"
+                className={css.resetButton}
+                disabled={busy || !iceServersDraft.trim()}
+                onClick={() => {
+                  setIceServersDraft('')
+                  if (validation.iceServers) setValidation(prev => ({ ...prev, iceServers: false }))
+                }}
               >
-                {t('save')}
+                {t('iceServersReset')}
               </Button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className={css.group}>
-        <div className={css.groupLabel}>{t('groupIce')}</div>
-        <div className={css.card}>
-          <div className={`${css.field} ${css.iceField}`}>
-            <div className={css.fieldTitleGroup}>
-              <label htmlFor={iceId} className={css.fieldLabel}>{t('iceServers')}</label>
-              <Tag tone="neutral">{t('optionalTag')}</Tag>
-            </div>
-            <Button
-              size="sm"
-              variant="ghost"
-              className={css.headAction}
-              disabled={busy || (!iceServersDraft.trim() && !(snap.iceServers && snap.iceServers.length > 0))}
-              loading={pending === 'iceServersReset'}
-              onClick={() => {
-                setIceServersDraft('')
-                if (validation === 'ice-invalid') setValidation(null)
-                void save({ remoteIceServers: [] }, 'iceServersReset')
-              }}
-            >
-              {t('iceServersReset')}
-            </Button>
-            <textarea
+            )}
+          >
+            <SettingsTextarea
               id={iceId}
-              className={`${css.textarea} ${css.mono}`}
+              mono
               rows={3}
               spellCheck={false}
               placeholder={t('iceServersPlaceholder')}
               aria-label={t('iceServers')}
-              aria-invalid={validation === 'ice-invalid' || undefined}
-              title={validation === 'ice-invalid' ? t('iceServersInvalid') : undefined}
+              aria-invalid={validation.iceServers || undefined}
+              title={validation.iceServers ? t('iceServersInvalid') : undefined}
               value={iceServersDraft}
               disabled={busy}
               onChange={(event) => {
                 setIceServersDraft(event.target.value)
-                if (validation === 'ice-invalid') setValidation(null)
+                if (validation.iceServers) setValidation(prev => ({ ...prev, iceServers: false }))
               }}
             />
-            <div className={`${css.fieldHint} ${css.iceHint}`}>{t('iceServersShortHint')}</div>
-            <Button
-              size="sm"
-              variant={dirty.iceServers ? 'primary' : 'outline'}
-              className={`${css.inlineSave} ${css.iceSave}`}
-              disabled={busy}
-              loading={pending === 'iceServers'}
-              onClick={submitIceServers}
-            >
-              {t('save')}
-            </Button>
-          </div>
-        </div>
-      </section>
+          </SettingsFieldRow>
+        </SettingsGroup>
 
-      <section className={css.group}>
-        <div className={css.groupLabel}>{t('groupMaintenance')}</div>
-        <div className={css.card}>
-          <div className={css.row}>
-            <div className={css.rowText}>
-              <div className={css.title}>{t('lanTransport')}</div>
-              <div className={css.desc}>{t('lanTlsHint')}</div>
-            </div>
-            <div className={css.rowAction}>
-              <Tag tone="success" className={css.e2eeTag}>{t('statusE2ee')}</Tag>
-            </div>
-          </div>
+        <SettingsGroup title={t('groupMaintenance')}>
+          <SettingsRow
+            title={t('lanTransport')}
+            description={t('lanTlsHint')}
+            control={<Tag tone="success" className={css.e2eeTag}>{t('statusE2ee')}</Tag>}
+          />
 
-          <div className={css.row}>
-            <div className={css.rowText}>
-              <div className={css.title}>{t('rotateToken')}</div>
-              <div className={css.desc}>{t('rotateTokenHint')}</div>
-            </div>
-            <div className={css.rowAction}>
+          <SettingsRow
+            title={t('rotateToken')}
+            description={t('rotateTokenHint')}
+            control={(
               <Button
                 size="sm"
                 variant="outline"
@@ -568,11 +554,11 @@ export function GatewaySettingsTab({
               >
                 {t('rotateTokenConfirm')}
               </Button>
-            </div>
-          </div>
+            )}
+          />
 
           {showLegacyCleanup ? (
-            <div className={css.legacy}>
+            <div className={css.legacyRow}>
               <button
                 type="button"
                 className={css.legacyToggle}
@@ -586,7 +572,7 @@ export function GatewaySettingsTab({
               </button>
               {legacyOpen ? (
                 <div className={css.legacyBody}>
-                  <p className={css.desc}>{t('relayTokenHint')}</p>
+                  <p className={css.legacyDesc}>{t('relayTokenHint')}</p>
                   {snap.legacyRelayTokenSet ? (
                     <Button
                       size="sm"
@@ -597,13 +583,24 @@ export function GatewaySettingsTab({
                     >
                       {t('relayTokenClear')}
                     </Button>
-                  ) : <p className={css.desc}>{t('legacyEmpty')}</p>}
+                  ) : <p className={css.legacyDesc}>{t('legacyEmpty')}</p>}
                 </div>
               ) : null}
             </div>
           ) : null}
-        </div>
-      </section>
+        </SettingsGroup>
+
+        <SettingsDirtyBar
+          dirty={hasDirtyFields}
+          message={t('dirtyMessage')}
+          discardLabel={t('discardChanges')}
+          saveLabel={t('saveChanges')}
+          busy={pending === 'batch'}
+          disabled={busy && pending !== 'batch'}
+          onDiscard={discardDrafts}
+          onSave={() => { void submitDirty() }}
+        />
+      </SettingsPage>
     </div>
   )
 }

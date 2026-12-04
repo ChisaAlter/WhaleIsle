@@ -6,7 +6,7 @@
  */
 import { useRef } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render } from '@testing-library/react'
+import { act, cleanup, render } from '@testing-library/react'
 import { useAnchoredMaxHeight } from '../src/useAnchoredMaxHeight.ts'
 
 afterEach(() => {
@@ -54,5 +54,43 @@ describe('useAnchoredMaxHeight', () => {
     stubBottom(300)
     const { getByTestId } = render(<Probe cap={100} />)
     expect(getByTestId('probe').dataset.maxHeight).toBe('100')
+  })
+
+  it('re-clamps immediately when ResizeObserver detects anchor or layout shifts', () => {
+    const callbacks: ResizeObserverCallback[] = []
+    const observe = vi.fn()
+    const disconnect = vi.fn()
+    class FakeResizeObserver {
+      constructor(cb: ResizeObserverCallback) { callbacks.push(cb) }
+      observe = observe
+      unobserve = vi.fn()
+      disconnect = disconnect
+    }
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver)
+    try {
+      stubBottom(500)
+      const { getByTestId, unmount } = render(
+        <div data-composer-card="">
+          <Probe cap={400} />
+        </div>,
+      )
+      expect(getByTestId('probe').dataset.maxHeight).toBe('400')
+      expect(observe).toHaveBeenCalled()
+      const observed = observe.mock.calls.map(call => call[0])
+      expect(observed).toContain(document.documentElement)
+      expect(observed.some(el => el instanceof Element && el.hasAttribute('data-composer-card'))).toBe(true)
+
+      // Terminal drawer opens and shifts composer + overlay anchor upward.
+      stubBottom(200)
+      act(() => {
+        callbacks.forEach(cb => { cb([], {} as ResizeObserver) })
+      })
+      expect(getByTestId('probe').dataset.maxHeight).toBe('188')
+
+      unmount()
+      expect(disconnect).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

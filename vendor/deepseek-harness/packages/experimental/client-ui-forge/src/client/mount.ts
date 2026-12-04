@@ -17,7 +17,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type {} from '@deepseek-ai/dsh-experimental-client-ui-forge/remote'
 import type { ForgeReviewThread } from '@deepseek-ai/dsh-experimental-forge/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { RemoteResult, TypertRemoteContribution } from '@deepseek-ai/dsh-typert-protocol'
+import { RemoteError, type RemoteResult, type TypertRemoteContribution } from '@deepseek-ai/dsh-typert-protocol'
 import type {
   ForgeChangeRequestListState, ForgeChangeRequestStatesFrame, ForgeExtensionState, ForgePanelState,
 } from '../types.ts'
@@ -48,7 +48,7 @@ import type { SessionListInjected } from './session-list.ts'
 import { SessionHoverForge } from './SessionHoverForge.tsx'
 import { SessionRowForge } from './SessionRowForge.tsx'
 import {
-  createNoticeSource, createPanelSource, createStreamSource, foldStates, pageVisibility, type PanelSource, type PanelStream,
+  createNoticeSource, createPanelSource, createStreamSource, foldStates, pageVisibility, type PanelSnapshot, type PanelSource, type PanelStream,
 } from './source.ts'
 import { numberOf, type ChangeRequestEntry } from './status.ts'
 import type { WorktreeRequestResult } from './WorktreeNameDialog.tsx'
@@ -441,7 +441,19 @@ function registerUi(ctx: Context): void {
       },
     }
   }
-  const worktreeFace = (sessionId: SessionId): WorktreeToggleInjected => {
+  const emptyPanelSnapshot: PanelSnapshot = { state: null, disconnected: false }
+  const emptyPanelObservable: HostObservable<PanelSnapshot> = {
+    getSnapshot: () => emptyPanelSnapshot,
+    subscribe: () => () => {},
+  }
+  const emptyWorktreeFace: WorktreeToggleInjected = {
+    hooks: { panel: emptyPanelObservable },
+    request: async () => 'failed',
+    cancel: async () => false,
+    bases: async () => ({ ok: false, error: new RemoteError('gateway/bad-request', 'No active session', {}) }),
+  }
+  const worktreeFace = (sessionId: SessionId | undefined): WorktreeToggleInjected => {
+    if (sessionId === undefined) return emptyWorktreeFace
     const store = storesOf(sessionId)
     return {
       hooks: { panel: store.panel.hooks.panel },

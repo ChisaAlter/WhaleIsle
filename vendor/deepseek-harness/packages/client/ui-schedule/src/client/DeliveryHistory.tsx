@@ -136,6 +136,7 @@ export function DeliveryHistory({
   const hasRecords = page !== undefined && page.records.length > 0
   return <div className={css.deliveryHistory} aria-busy={loading}>
     {failure !== undefined && !failureDismissed && <Toast
+      tone="error"
       text={t(failure.key)}
       holdMs={null}
       actions={[{ label: t(failure.key === 'delivery.cursorError' ? 'delivery.refresh' : 'delivery.retry'), onClick: () => { void load(failure.before) } }]}

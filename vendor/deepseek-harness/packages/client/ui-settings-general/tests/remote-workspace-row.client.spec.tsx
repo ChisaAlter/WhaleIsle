@@ -59,19 +59,19 @@ describe('RemoteWorkspaceRow', () => {
     })
   })
 
-  it('shows the restart hint in both locales', async () => {
+  it('shows localized copy without a per-row restart hint in both locales', async () => {
     ;(window as Window & { shell?: unknown }).shell = {
       getConfig: async () => ({ remoteWorkspaceEnabled: true }),
       saveConfig: async () => ({}),
     }
     mount(zh)
     expect(screen.getByText('远程工作区（SSH）')).toBeTruthy()
-    expect(screen.getByText('切换后会自动重启 Harness。')).toBeTruthy()
+    expect(screen.queryByText(/自动重启 Harness/)).toBeNull()
 
     cleanup()
     mount()
     expect(screen.getByText('Remote workspaces (SSH)')).toBeTruthy()
-    expect(screen.getByText('Toggling restarts the Harness automatically.')).toBeTruthy()
+    expect(screen.queryByText(/restarts the Harness/)).toBeNull()
   })
 
   it('stays on when the desktop config cannot be read', async () => {

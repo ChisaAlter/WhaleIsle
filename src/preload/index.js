@@ -62,10 +62,38 @@ function subscribe(renderer, channel) {
   };
 }
 
+/**
+ * Read host platform, architecture, and hostname safely under Electron sandboxed preloads
+ * where Node built-ins such as `os` may be unavailable.
+ */
+function resolveHostPlatformInfo() {
+  let hostname = '';
+  let arch = process.arch || '';
+  try {
+    const os = require('os');
+    if (typeof os.hostname === 'function') {
+      hostname = os.hostname() || '';
+    }
+    if (!arch && typeof os.arch === 'function') {
+      arch = os.arch() || '';
+    }
+  } catch {
+    // Sandboxed Electron preload omits Node's os module; fall back to env vars below.
+  }
+  if (!hostname) {
+    hostname = process.env.COMPUTERNAME || process.env.HOSTNAME || process.env.HOST || '';
+  }
+  return {
+    platform: process.platform,
+    arch,
+    hostname,
+  };
+}
+
 /** @param {Electron.IpcRenderer} renderer */
 function windowApi(renderer) {
   return {
-    platform: process.platform,
+    ...resolveHostPlatformInfo(),
     windowAction: send(renderer, 'shell:window'),
     getWindowState: invoke(renderer, 'shell:window-state'),
     onWindowState: subscribe(renderer, 'shell:window-state'),

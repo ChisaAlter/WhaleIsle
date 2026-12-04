@@ -12,6 +12,7 @@ import { formatCost } from '../../shared/pricing.ts'
 import { useBillingSettings } from '../hooks.ts'
 import type { RpcLike } from '../ctx.ts'
 import type { I18n } from '../locales.ts'
+import { SettingsSelect } from '@deepseek-ai/dsh-client-ui-primitives'
 import { MoreRankModal } from './MoreRankModal.tsx'
 import * as React from 'react'
 
@@ -37,13 +38,21 @@ export function SessionsCard({ sessions, i18n, rpc }: SessionsCardProps): JSX.El
           <h3>{t('sessions.title')}</h3>
           <span className="dsw-ust-card-sub">{t('sessions.sub')}</span>
         </div>
-        <label className="dsw-ust-sort">
+        <div className="dsw-ust-sort">
           <span>{t('sort.by')}</span>
-          <select value={sort} onChange={(e) => setSort(e.target.value as 'tokens' | 'cost')}>
-            <option value="tokens">{t('sort.tokens')}</option>
-            <option value="cost">{t('sort.cost')}</option>
-          </select>
-        </label>
+          <SettingsSelect
+            variant="inline"
+            size="sm"
+            align="end"
+            aria-label={t('sort.by')}
+            value={sort}
+            options={[
+              { id: 'tokens', label: t('sort.tokens') },
+              { id: 'cost', label: t('sort.cost') },
+            ]}
+            onChange={(id) => setSort(id as 'tokens' | 'cost')}
+          />
+        </div>
       </div>
       <div className="dsw-ust-table-head">
         <span className="dsw-ust-th-rank">#</span>

@@ -34,7 +34,7 @@ import type { CommandContribution, CommandDecoration, CommandUiContract } from '
 import type { CommandDescriptor } from './directory.ts'
 import { CommandDirectory } from './directory.ts'
 import { PopupSelectController } from './popup.ts'
-import { builtinRowFace, sectionRows } from './presentation.ts'
+import { builtinRowFace, extensionRowIcon, sectionRows } from './presentation.ts'
 import { claimToken } from './resolution.ts'
 import type { TokenSegment } from './popup.ts'
 
@@ -229,9 +229,14 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
     const seen = new Set<string>()
     for (const c of list) {
       seen.add(c.name)
+      const face = builtinRowFace(c, this.t)
+      const icon = face === undefined ? extensionRowIcon(c) : undefined
       rows.push({
         name: c.name,
-        ...(builtinRowFace(c, this.t) ?? { description: c.description }),
+        ...(face ?? {
+          description: c.description,
+          ...(icon === undefined ? {} : { icon }),
+        }),
         ...(c.input !== undefined ? { hint: c.input.hint } : {}),
       })
     }

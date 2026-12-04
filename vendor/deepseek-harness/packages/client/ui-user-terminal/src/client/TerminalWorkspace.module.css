@@ -6,6 +6,7 @@
   min-height: 0;
   height: 100%;
   overflow: hidden;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font-family: var(--dsw-font-family-terminal, var(--ds-font-family-code));
@@ -22,17 +23,23 @@
   touch-action: none;
 }
 
+.headerBar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  height: 32px;
+  padding: 0 8px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l1);
+}
+
 .toolbar {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  z-index: 2;
+  position: relative;
+  z-index: 3;
   display: inline-flex;
   align-items: center;
   overflow: hidden;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-bg-base);
+  border-radius: var(--dsw-radius-sm);
 }
 
 .action {

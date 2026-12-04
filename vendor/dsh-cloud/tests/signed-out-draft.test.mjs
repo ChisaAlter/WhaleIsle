@@ -175,11 +175,21 @@ test('CloudAccountSection opens Private Server modal for self-hosted URL & conne
 
   const originInput = h.findAll(tree, (n) => n.type === 'input' && n.props['aria-label'] === '服务器地址')[0];
   assert.ok(originInput);
+  assert.equal(originInput.props.variant, 'form');
   assert.equal(originInput.props.value, '');
+  const emailInput = h.findAll(tree, (n) => n.type === 'input' && n.props['aria-label'] === '邮箱')[0];
+  const passwordInput = h.findAll(tree, (n) => n.type === 'input' && n.props['aria-label'] === '密码')[0];
+  assert.equal(emailInput?.props.variant, 'form');
+  assert.equal(passwordInput?.props.variant, 'form');
+  // Clean empty origin hides standalone test-server button
+  assert.equal(h.findAll(tree, (n) => n.props['data-cloud-action'] === 'test-server').length, 0);
   originInput.props.onChange({ target: { value: 'http://94.103.170.66:8790' } });
 
   tree = h.render(AccountSection, { t });
-  await h.findAll(tree, (n) => n.props['data-cloud-action'] === 'test-server')[0].props.onClick();
+  const connectBtn = h.findAll(tree, (n) => n.props['data-cloud-action'] === 'test-server')[0];
+  assert.ok(connectBtn);
+  assert.equal(h.textOf(connectBtn), '连接');
+  await connectBtn.props.onClick();
   await new Promise((r) => setTimeout(r, 10));
   assert.equal(
     h.calls.some((c) => c[0] === 'setServer' && c[1].mode === 'self-hosted' && c[1].serverOrigin === 'http://94.103.170.66:8790' && c[1].verify === true),
@@ -187,6 +197,8 @@ test('CloudAccountSection opens Private Server modal for self-hosted URL & conne
   );
   tree = h.render(AccountSection, { t });
   assert.ok(h.findAll(tree, (n) => n.props['data-cloud-server-status'] === 'reachable')[0]);
+  // After saving matching serverOrigin, inline connect button hides again
+  assert.equal(h.findAll(tree, (n) => n.props['data-cloud-action'] === 'test-server').length, 0);
 
   store.dispose();
 });
@@ -234,7 +246,12 @@ test('CloudAccountSection renders waiting OAuth open-auth/cancel controls and sw
   tree = h.render(AccountSection, { t });
   const originInput = h.findAll(tree, (n) => n.type === 'input' && n.props['aria-label'] === '服务器地址')[0];
   assert.ok(originInput);
+  assert.equal(originInput.props.variant, 'form');
   assert.equal(originInput.props.value, '');
+  const emailInput = h.findAll(tree, (n) => n.type === 'input' && n.props['aria-label'] === '邮箱')[0];
+  const passwordInput = h.findAll(tree, (n) => n.type === 'input' && n.props['aria-label'] === '密码')[0];
+  assert.equal(emailInput?.props.variant, 'form');
+  assert.equal(passwordInput?.props.variant, 'form');
   originInput.props.onChange({ target: { value: 'https://self.wisle.dev' } });
 
   tree = h.render(AccountSection, { t });
@@ -482,4 +499,76 @@ test('cloud-store surfaces cancelSignIn failures and keeps original OAuth timeou
   } finally {
     store.dispose();
   }
+});
+
+test('CloudServerModal groups footer buttons on the right, unifies cancel labels, and styles disabled/waiting primary buttons', async () => {
+  const h = createHarness({
+    signedIn: false,
+    officialAvailable: true,
+    serverMode: 'self-hosted',
+    serverOrigin: 'https://self.wisle.dev',
+    spaces: [],
+    deviceState: { state: 'unpaired', canConnect: false },
+  });
+  const mod = await loadClient(h);
+  const store = mod.createCloudStore({ cloudApi: h.cloudApi });
+  await store.start();
+  const AccountSection = mod.createCloudAccountSection({ cloudStore: store, useCloudState: () => store.getSnapshot() });
+  const tZh = (k, v) => translateCloud('zh', k, v);
+  const tEn = (k, v) => translateCloud('en', k, v);
+
+  // Unified cancel label across Wisle and DeepSeek sign-in flows
+  assert.equal(tZh('account.oauthCancel'), '取消');
+  assert.equal(tZh('deepseek.cancel'), '取消');
+  assert.equal(tEn('account.oauthCancel'), 'Cancel');
+  assert.equal(tEn('deepseek.cancel'), 'Cancel');
+
+  // Signed-out Wisle sign-in button carries high-contrast primary class; styles cover waiting + disabled states via tokens
+  let tree = h.render(AccountSection, { t: tZh });
+  const wisleSignInBtn = h.findAll(tree, (n) => n.props['data-wisle-action'] === 'signin')[0];
+  assert.ok(wisleSignInBtn);
+  assert.match(String(wisleSignInBtn.props.className || ''), /\bdshc-btnPrimary\b/);
+
+  const stylesSource = fs.readFileSync(path.join(PLUGIN_ROOT, 'client-src', 'styles.js'), 'utf8');
+  assert.match(stylesSource, /\.dshc-btnPrimary\[aria-busy='true'\]:disabled/);
+  assert.match(stylesSource, /\.dshc-btnPrimary:disabled:not\(\[aria-busy='true'\]\)/);
+
+  // Open Private Server modal and verify [关闭] + [登录鲸屿账号] live together in modal footer (not inside <form>)
+  h.findAll(tree, (n) => n.props['data-cloud-action'] === 'open-server-modal')[0].props.onClick();
+  tree = h.render(AccountSection, { t: tZh });
+
+  const modalNode = h.findAll(tree, (n) => n.props.className === 'dshc-serverModal')[0];
+  assert.ok(modalNode);
+  const formNode = h.findAll(modalNode, (n) => n.type === 'form' && n.props.id === 'dshc-server-auth-form')[0];
+  assert.ok(formNode);
+  assert.equal(h.findAll(formNode, (n) => n.type === 'button' && n.props.type === 'submit').length, 0);
+
+  const footerTree = h.render(() => modalNode.props.footer, {});
+  const footerButtons = h.findAll(footerTree, (n) => n.type === 'button');
+  assert.deepEqual(
+    footerButtons.map((b) => h.textOf(b)),
+    ['关闭', '登录鲸屿账号'],
+  );
+  const submitBtn = footerButtons[1];
+  assert.equal(submitBtn.props.form, 'dshc-server-auth-form');
+  assert.equal(submitBtn.props.disabled, true);
+  assert.match(String(submitBtn.props.className || ''), /\bdshc-btnPrimary\b/);
+
+  // Filling credentials enables the footer submit button and triggers signInPassword
+  h.findAll(modalNode, (n) => n.type === 'input' && n.props['aria-label'] === '邮箱')[0]
+    .props.onChange({ target: { value: 'user@self.dev' } });
+  h.findAll(modalNode, (n) => n.type === 'input' && n.props['aria-label'] === '密码')[0]
+    .props.onChange({ target: { value: 'pw123' } });
+  tree = h.render(AccountSection, { t: tZh });
+  const refreshedModal = h.findAll(tree, (n) => n.props.className === 'dshc-serverModal')[0];
+  const refreshedFooter = h.render(() => refreshedModal.props.footer, {});
+  const enabledSubmit = h.findAll(refreshedFooter, (n) => n.type === 'button' && n.props.type === 'submit')[0];
+  assert.equal(enabledSubmit.props.disabled, false);
+  await enabledSubmit.props.onClick();
+  assert.equal(
+    h.calls.some((c) => c[0] === 'signInPassword' && c[1].email === 'user@self.dev' && c[1].serverOrigin === 'https://self.wisle.dev'),
+    true,
+  );
+
+  store.dispose();
 });

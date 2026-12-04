@@ -5,6 +5,13 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { createRequire } = require('node:module');
+const { gateTests, harnessDependencies } = require('../../scripts/lib/test-prerequisites.cjs');
+
+const HARNESS_DEPS = harnessDependencies();
+const gatedTest = gateTests(test, HARNESS_DEPS);
+const clientRequire = createRequire(path.join(__dirname, '..', '..', 'vendor', 'dsh-im', 'package.json'));
+const vendorRequire = createRequire(path.join(__dirname, '..', '..', 'vendor', 'deepseek-harness', 'package.json'));
 
 const CLIENT_BUNDLE = path.join(__dirname, '..', '..', 'vendor', 'dsh-remote', 'lib', 'client.js');
 
@@ -201,15 +208,29 @@ function remoteSettingsFixture(fetch) {
   };
 }
 
+const JSX_SLOT_PROPS = [
+  'title',
+  'description',
+  'badge',
+  'actions',
+  'action',
+  'control',
+  'children',
+  'footer',
+];
+
 function elements(node) {
   if (Array.isArray(node)) return node.flatMap(elements);
   if (!node || typeof node !== 'object' || !node.props) return [];
-  return [node, ...elements(node.props.children)];
+  return [node, ...JSX_SLOT_PROPS.flatMap((prop) => elements(node.props[prop]))];
 }
 
 function textContent(node) {
-  if (Array.isArray(node)) return node.map(textContent).join(' ');
-  if (node && typeof node === 'object') return textContent(node.props?.children);
+  if (Array.isArray(node)) return node.map(textContent).filter(Boolean).join(' ');
+  if (node && typeof node === 'object') {
+    if (!node.props) return '';
+    return JSX_SLOT_PROPS.map((prop) => textContent(node.props[prop])).filter(Boolean).join(' ');
+  }
   return node == null || typeof node === 'boolean' ? '' : String(node);
 }
 
@@ -224,6 +245,10 @@ test('dsh-remote registers bilingual dictionaries with key parity', () => {
   const dicts = ctx._locales.get('dsh-remote');
   assert.ok(dicts && dicts.zh && dicts.en, 'dsh-remote dict must ship zh and en');
   assert.deepEqual(Object.keys(dicts.zh).sort(), Object.keys(dicts.en).sort(), 'zh/en key parity');
+  assert.equal(dicts.zh['settings.nav'], '远程工作区');
+  assert.equal(dicts.zh['settings.title'], '远程工作区');
+  assert.equal(dicts.en['settings.nav'], 'Remote SSH');
+  assert.equal(dicts.en['settings.title'], 'Remote Workspaces');
 });
 
 test('dsh-remote registers the settings section and remote-flow occupants when seats declare', () => {
@@ -333,3 +358,147 @@ for (const resource of ['machines', 'status', 'forwards']) {
     assert.match(textContent(recovered), /Saved SSH canary/);
   });
 }
+
+test('dsh-remote uses short settings.nav in sidebar and full settings.title in header', () => {
+  const slotsEn = makeSlots();
+  const ctxEn = makeCtx(slotsEn);
+  ctxEn.locale = {
+    register: (ns, dicts) => { ctxEn._locales.set(ns, dicts); return () => ctxEn._locales.delete(ns); },
+    bind: (ns) => (key) => ctxEn._locales.get(ns)?.en?.[key] ?? key,
+  };
+  const mod = loadClientModule({ jsx: (type, props) => ({ type, props }) });
+  mod.apply(ctxEn);
+  slotsEn.declare('settings.section');
+  const sectionEntry = slotsEn.registrations.find((entry) => entry.options.id === 'remote-workspace');
+  assert.equal(sectionEntry.options.label(), 'Remote SSH');
+
+  const dicts = ctxEn._locales.get('dsh-remote');
+  const tEn = (key) => dicts.en[key] ?? key;
+  const treeEn = sectionEntry.component({ t: tEn });
+  const headerEn = elements(treeEn).find((el) => el.props && 'description' in el.props && 'title' in el.props);
+  assert.equal(headerEn.props.title, 'Remote Workspaces');
+});
+
+gatedTest('MachineForm auto-scrolls revealed jump-host fields into view only when toggled open', async (t) => {
+  const React = clientRequire('react');
+  const { act, createElement: h } = React;
+  const { createRoot } = clientRequire('react-dom/client');
+  const { JSDOM } = vendorRequire('jsdom');
+  const dom = new JSDOM('<!doctype html><html><head></head><body><main></main></body></html>', {
+    url: 'http://localhost',
+    pretendToBeVisual: true,
+  });
+  const globals = {
+    window: dom.window,
+    document: dom.window.document,
+    navigator: dom.window.navigator,
+    requestAnimationFrame: (cb) => { cb(); return 1; },
+    cancelAnimationFrame: () => {},
+    IS_REACT_ACT_ENVIRONMENT: true,
+  };
+  const saved = Object.fromEntries(Object.keys(globals).map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]));
+  for (const [k, v] of Object.entries(globals)) {
+    Object.defineProperty(globalThis, k, { configurable: true, writable: true, value: v });
+  }
+
+  let registration = null;
+  dom.window.__ModuleLoader__ = { load: (reg) => { registration = reg; } };
+  const apiData = {
+    '/api/dsh-remote/machines': {
+      machines: [{ id: 'm-proxy', name: 'With Proxy', host: 'app.internal', port: 22, username: 'dev', proxy: { host: 'bastion.internal', port: 22 } }],
+      currentId: null,
+    },
+    '/api/dsh-remote/status': { connected: false },
+    '/api/dsh-remote/forwards': { forwards: [] },
+    '/api/dsh-remote/ssh-config': { entries: [] },
+  };
+  vm.runInNewContext(fs.readFileSync(CLIENT_BUNDLE, 'utf8'), {
+    window: dom.window,
+    document: dom.window.document,
+    URL,
+    console,
+    fetch: async (url) => ({ status: 200, json: async () => apiData[url] }),
+  }, { filename: CLIENT_BUNDLE });
+
+  const SimpleStub = ({ children }) => h('div', null, children);
+  const primitives = {
+    Button: ({ children, loading: _loading, shape: _s, variant: _v, size: _sz, icon: _ic, ...p }) => h('button', { type: 'button', ...p }, children),
+    Input: ({ variant: _v, ...p }) => h('input', p),
+    Modal: ({ open, title, children, footer, contentClassName }) => (open ? h('div', { role: 'dialog', 'aria-label': title }, h('div', { className: contentClassName }, children), footer) : null),
+    SettingsPage: SimpleStub,
+    SettingsPageHeader: ({ title, description, actions }) => h('header', null, h('h1', null, title), h('p', null, description), actions),
+    SettingsGroup: ({ title, children }) => h('section', null, h('h2', null, title), children),
+    SettingsRow: ({ title, children, actions, control }) => h('div', null, h('span', null, title), actions, control, children),
+    SettingsSelect: ({ value, options = [], onChange, ...p }) => h('select', { ...p, value, onChange: (e) => onChange?.(e.target.value) }, options.map((o) => h('option', { key: o.id, value: o.id }, o.label))),
+    Switch: ({ checked, onChange, label }) => h('input', { type: 'checkbox', checked: Boolean(checked), 'aria-label': label, onChange: (e) => onChange?.(e.target.checked) }),
+    StateDot: () => null,
+    Tag: ({ children }) => h('span', null, children),
+    Toast: ({ text }) => h('div', { role: 'status' }, text),
+    IconCheckOutline16: () => null,
+    IconChevronDownOutline14: () => null,
+    IconChevronRightOutline14: () => null,
+    IconCopyOutline14: () => null,
+    IconEditOutline16: () => null,
+    IconPlusOutline16: () => null,
+    IconRefreshOutline16: () => null,
+    IconTrashOutline16: () => null,
+  };
+  const slots = makeSlots();
+  const ctx = makeCtx(slots);
+  const primitiveProxy = new Proxy(primitives, {
+    get: (target, prop) => (prop in target ? target[prop] : () => null),
+  });
+  const mod = registration.factory((spec) => {
+    if (spec === 'react') return React;
+    if (spec === 'react/jsx-runtime') return clientRequire('react/jsx-runtime');
+    if (spec === '@deepseek-ai/dsh-client-ui-primitives') return primitiveProxy;
+    throw new Error(`Unexpected spec ${spec}`);
+  });
+  mod.apply(ctx);
+  slots.declare('settings.section');
+  const sectionEntry = slots.registrations.find((entry) => entry.options.id === 'remote-workspace');
+  const dict = ctx._locales.get('dsh-remote').zh;
+  const tFn = (k) => dict[k] ?? k;
+
+  const scrollCalls = [];
+  dom.window.HTMLElement.prototype.scrollIntoView = function scrollIntoView(opts) {
+    scrollCalls.push({ className: this.className, opts });
+  };
+
+  const root = createRoot(dom.window.document.querySelector('main'));
+  t.after(async () => {
+    await act(async () => root.unmount());
+    dom.window.close();
+    for (const [k, desc] of Object.entries(saved)) {
+      if (desc) Object.defineProperty(globalThis, k, desc);
+      else delete globalThis[k];
+    }
+  });
+
+  await act(async () => {
+    root.render(h(sectionEntry.component, { t: tFn }));
+    await new Promise((r) => setImmediate(r));
+  });
+
+  // 1. Opening edit modal for existing proxy machine must NOT scroll proxy section on open
+  const editBtn = [...dom.window.document.querySelectorAll('button')].find((b) => b.textContent.includes('编辑'));
+  assert.ok(editBtn);
+  await act(async () => { editBtn.click(); });
+  assert.equal(scrollCalls.length, 0, 'opening edit form with existing proxy does not hijack initial scroll/focus');
+  const cancelBtn = [...dom.window.document.querySelectorAll('button')].find((b) => b.textContent === '取消');
+  await act(async () => { cancelBtn.click(); });
+
+  // 2. Opening add modal and toggling 跳板机（可选） scrolls revealed fields into view
+  const addBtn = [...dom.window.document.querySelectorAll('button')].find((b) => b.textContent.includes('添加机器'));
+  await act(async () => { addBtn.click(); });
+  assert.equal(scrollCalls.length, 0);
+  const toggleBtn = dom.window.document.querySelector('button.dshr-proxyToggle');
+  assert.ok(toggleBtn);
+  assert.equal(toggleBtn.getAttribute('aria-expanded'), 'false');
+  await act(async () => { toggleBtn.click(); });
+  assert.equal(toggleBtn.getAttribute('aria-expanded'), 'true');
+  assert.match(dom.window.document.body.textContent, /跳板主机/);
+  assert.match(dom.window.document.body.textContent, /跳板端口/);
+  assert.equal(scrollCalls.length, 1);
+  assert.equal(scrollCalls[0].className, 'dshr-formGrid');
+});

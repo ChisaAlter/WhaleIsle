@@ -64,7 +64,7 @@ function familyFor(settings: ThemeSettings, mode: 'light' | 'dark') {
 
 function tokensFor(settings: ThemeSettings, mode: 'light' | 'dark'): ThemeTokens {
   const family = familyFor(settings, mode)
-  const tokens: ThemeTokens = family.id === DEFAULT_FAMILY_ID ? {} : deriveThemeTokens(family[mode])
+  const tokens: ThemeTokens = family.id === DEFAULT_FAMILY_ID ? {} : deriveThemeTokens(family[mode], mode)
   // Same rewrite composeActive applies; the pre-plugin interval must not
   // flash the masked rail back.
   if (settings.sidebarMaskHidden) tokens[SIDEBAR_RAIL_FILL_TOKEN] = SIDEBAR_UNMASKED_FILL

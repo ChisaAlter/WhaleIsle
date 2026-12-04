@@ -7,6 +7,7 @@
  */
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, vi } from 'vitest'
+import { IconUsersOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { SidebarRightTabRegistry } from '../../ui-sidebar-right/src/client/tab-registry.ts'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SubagentAddress } from '@deepseek-ai/dsh-subagent/client'
@@ -77,8 +78,8 @@ describe('ui-agents-panel apply', () => {
     expect(definition?.id).toBe(AGENTS_ID)
     expect(definition?.priority).toBe('extension')
     expect(definition?.title('sidebar://agents')).toBe('type.label')
-    expect(definition?.guide?.map(entry => [entry.order, entry.title(), entry.description?.()]))
-      .toEqual([[40, 'guide.title', 'guide.description']])
+    expect(definition?.guide?.map(entry => [entry.order, entry.title(), entry.description?.(), entry.icon]))
+      .toEqual([[40, 'guide.title', 'guide.description', IconUsersOutlineRegular]])
     expect(b.dictionaries.get('agents')).toEqual({ zh, en })
     expect(b.registered.map(entry => [entry.name, entry.key, entry.locale, entry.component])).toEqual([
       ['sidebar.right.pane.tab', AGENTS_ID, 'agents', AgentsPanel],

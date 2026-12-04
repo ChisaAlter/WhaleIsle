@@ -13,9 +13,9 @@ export type SettingsNavGroup = 'account' | 'general' | 'agent' | 'features' | 'o
  */
 export const NAV_GROUPS: readonly { id: SettingsNavGroup; sections: readonly string[] }[] = [
   { id: 'account', sections: ['account', 'usage-stats'] },
-  { id: 'general', sections: ['general', 'appearance', 'interface', 'conversation', 'archived-sessions'] },
-  { id: 'agent', sections: ['models', 'agent-presets', 'skills', 'mcp', 'plugins', 'market'] },
-  { id: 'features', sections: ['features', 'pet', 'remote', 'remote-workspace'] },
+  { id: 'general', sections: ['general', 'appearance', 'interface', 'conversation'] },
+  { id: 'agent', sections: ['models', 'deepseek-apis', 'agent-presets', 'acp-agents', 'skills', 'mcp', 'plugins', 'market'] },
+  { id: 'features', sections: ['remote', 'remote-workspace', 'pet', 'features'] },
   { id: 'other', sections: ['about'] },
 ]
 

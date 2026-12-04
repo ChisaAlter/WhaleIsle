@@ -2,20 +2,37 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Button, SettingsSelect, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
+import {
+  Button, FishLogo, IconCopyOutline16, IconRightUpOutline14,
+  SettingsGroup, SettingsPage, SettingsPageHeader, SettingsRow, SettingsSelect,
+  Tag, Toast, Tooltip, writeClipboard,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { desktopShell, type DownloadRoute, type UpdateInfo } from './desktop-shell.ts'
 import { UpdateCenterRow } from './UpdateCenterRow.tsx'
 import css from './AboutSection.module.css'
 
 const HARNESS_URL = 'https://github.com/deepseek-ai/deepseek-harness'
-const REPO_URL = 'https://github.com/ChisaAlter/Deepseek-Harness-Desktop'
+const REPO_URL = 'https://github.com/ChisaAlter/Wisle'
 const RELEASES_URL = `${REPO_URL}/releases`
 
 const ROUTES: readonly { id: DownloadRoute; label: 'about.routeGithub' | 'about.routeCnb' }[] = [
   { id: 'github', label: 'about.routeGithub' },
   { id: 'cnb', label: 'about.routeCnb' },
 ]
+
+/** Truncate a long directory path in the middle on separator boundaries without clipping edge glyphs. */
+function truncateMiddlePath(path: string, maxLength = 44): string {
+  if (path.length <= maxLength) return path
+  const headProbe = path.slice(0, Math.min(path.length, 20))
+  const headSep = Math.max(headProbe.lastIndexOf('\\'), headProbe.lastIndexOf('/'))
+  const head = headSep > 3 ? path.slice(0, headSep + 1) : path.slice(0, 16)
+  const tailBudget = Math.max(8, maxLength - head.length - 1)
+  const tailRaw = path.slice(-tailBudget)
+  const tailSep = tailRaw.search(/[\\/]/)
+  const tail = tailSep > 0 && tailSep < tailRaw.length - 4 ? tailRaw.slice(tailSep + 1) : tailRaw
+  return `${head}…${tail}`
+}
 
 type UpdateStatus = 'idle' | 'checking' | 'none' | 'current' | 'available' | 'error' | 'download' | 'install' | 'manual'
 
@@ -52,7 +69,6 @@ export function AboutSection({ t, openDesktopUpdate }: AboutSectionProps): React
   const [homePath, setHomePath] = useState('')
   const [homeError, setHomeError] = useState('')
   const [homeBusy, setHomeBusy] = useState(false)
-  const [readError, setReadError] = useState('')
   const [credentialStorage, setCredentialStorage] = useState<'encrypted' | 'plaintext' | ''>('')
   const [busy, setBusy] = useState(false)
   const [percent, setPercent] = useState(0)
@@ -184,11 +200,9 @@ export function AboutSection({ t, openDesktopUpdate }: AboutSectionProps): React
       if (!cancelled && (config.credentialStorage === 'encrypted' || config.credentialStorage === 'plaintext')) {
         setCredentialStorage(config.credentialStorage)
       }
-      if (!cancelled) setReadError('')
     }).catch((caught: unknown) => {
       if (cancelled) return
       const message = caught instanceof Error ? caught.message : String(caught)
-      setReadError(message)
       setNotice({ id: ++noticeId.current, text: t('feedback.readError', { message }), success: false })
     })
     // The update center keeps its own schedule and state.
@@ -209,88 +223,148 @@ export function AboutSection({ t, openDesktopUpdate }: AboutSectionProps): React
     }
   }, [check, shell, t])
 
+  const copyHomePath = useCallback(async () => {
+    if (!homePath) return
+    const copied = await writeClipboard(homePath)
+    setNotice({
+      id: ++noticeId.current,
+      text: t(copied ? 'about.copyHomeOk' : 'about.copyHomeError'),
+      success: copied,
+    })
+  }, [homePath, t])
+
   const canInstall = Boolean(shell?.installUpdate || (status === 'available' && openDesktopUpdate)) && !busy && (
     Boolean(info?.assetUrl) || status === 'none' || status === 'available' || status === 'current'
   )
+  const clientVersion = process.env.DSH_CLIENT_VERSION
+  const hasRuntimeInfo = Boolean(credentialStorage || shell?.openDshHome)
 
   return (
-    <div className={css.section} title={readError ? t('feedback.readError', { message: readError }) : undefined}>
-      <h2 className={css.heading}>{t('about.nav')}</h2>
-      <p className={css.intro}>{t('about.intro')}</p>
-      <ul className={css.list}>
-        <li>
-          <div className={css.name}>{t('about.app')}</div>
-          <p className={css.meta}>{t('about.version', { version: version || '—' })}</p>
-          <p className={css.meta}>{t('about.appMeta')}</p>
-          {shell?.updateCenter ? (
-            <UpdateCenterRow center={shell.updateCenter} t={t} />
-          ) : shell ? (
-            <>
-              {shell.saveConfig ? (
-                <div className={css.route}>
-                  <span className={css.routeLabel}>{t('about.route')}</span>
-                  <SettingsSelect
-                    aria-label={t('about.route')}
-                    value={route}
-                    loading={routeBusy}
-                    disabled={busy}
-                    options={ROUTES.map(option => ({ id: option.id, label: t(option.label) }))}
-                    onChange={(id) => { void pickRoute(id === 'cnb' ? 'cnb' : 'github') }}
-                  />
-                </div>
-              ) : null}
-              <div className={css.actions}>
-                <Button variant="outline" size="sm" disabled={busy} loading={busy && status === 'checking'}
-                  title={status === 'error' ? statusCopy(t, status, info, percent) : undefined}
-                  onClick={() => { void check() }}>
-                  {t('about.checkUpdate')}
-                </Button>
-                <Button variant="primary" size="sm" disabled={!canInstall} loading={status === 'download' || (busy && status !== 'checking')}
-                  feedback={status === 'download' ? `${String(percent)}%` : undefined}
-                  title={status === 'error' ? statusCopy(t, status, info, percent) : undefined}
-                  onClick={() => { void install() }}>
-                  {t('about.installUpdate')}
-                </Button>
-              </div>
-            </>
-          ) : (
-            <p className={css.meta}>{t('about.desktopOnly')}</p>
-          )}
-          {credentialStorage ? (
-            <p
-              className={credentialStorage === 'plaintext' ? css.status : css.meta}
-              role={credentialStorage === 'plaintext' ? 'status' : undefined}
-              data-dsh-credential-storage={credentialStorage}
-            >
-              {credentialStorage === 'encrypted' ? t('about.credEncrypted') : t('about.credPlaintext')}
+    <SettingsPage className={css.page}>
+      <SettingsPageHeader title={t('about.nav')} />
+      <SettingsGroup title={t('about.group.brand')}>
+        <div className={css.brandHeader}>
+          <div className={css.brandBadge} aria-hidden="true">
+            <FishLogo size={24} />
+          </div>
+          <div className={css.brandText}>
+            <div className={css.brandTitleRow}>
+              <span className={css.name}>{t('about.app')}</span>
+              <Tag tone="neutral">{`v${version || '—'}`}</Tag>
+            </div>
+            <p className={css.brandMeta}>
+              {clientVersion ? `${t('about.appMeta')} · v${clientVersion}` : t('about.appMeta')}
             </p>
+          </div>
+        </div>
+        {shell?.updateCenter ? (
+          <UpdateCenterRow center={shell.updateCenter} t={t} />
+        ) : shell ? (
+          <div className={css.updateBlock}>
+            {shell.saveConfig ? (
+              <div className={css.route}>
+                <span className={css.routeLabel}>{t('about.route')}</span>
+                <SettingsSelect
+                  align="end"
+                  aria-label={t('about.route')}
+                  value={route}
+                  loading={routeBusy}
+                  disabled={busy}
+                  options={ROUTES.map(option => ({ id: option.id, label: t(option.label) }))}
+                  onChange={(id) => { void pickRoute(id === 'cnb' ? 'cnb' : 'github') }}
+                />
+              </div>
+            ) : null}
+            <div className={css.actions}>
+              <Button variant="outline" size="sm" disabled={busy} loading={busy && status === 'checking'}
+                title={status === 'error' ? statusCopy(t, status, info, percent) : undefined}
+                onClick={() => { void check() }}>
+                {t('about.checkUpdate')}
+              </Button>
+              <Button variant="primary" size="sm" shape="pill" disabled={!canInstall} loading={status === 'download' || (busy && status !== 'checking')}
+                feedback={status === 'download' ? `${String(percent)}%` : undefined}
+                title={status === 'error' ? statusCopy(t, status, info, percent) : undefined}
+                onClick={() => { void install() }}>
+                {t('about.installUpdate')}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className={css.updateBlock}>
+            <p className={css.meta}>{t('about.desktopOnly')}</p>
+          </div>
+        )}
+      </SettingsGroup>
+      {hasRuntimeInfo ? (
+        <SettingsGroup title={t('about.group.runtime')}>
+          {credentialStorage ? (
+            <SettingsRow
+              title={t('about.credTitle')}
+              description={credentialStorage === 'plaintext' ? t('about.credPlaintextDetail') : undefined}
+              control={(
+                <span
+                  className={css.credStatus}
+                  role={credentialStorage === 'plaintext' ? 'status' : undefined}
+                  data-dsh-credential-storage={credentialStorage}
+                >
+                  <Tag tone={credentialStorage === 'encrypted' ? 'success' : 'warning'}>
+                    {credentialStorage === 'encrypted' ? t('about.credEncrypted') : t('about.credPlaintext')}
+                  </Tag>
+                </span>
+              )}
+            />
           ) : null}
           {shell?.openDshHome ? (
-            <>
-              {homePath ? <p className={css.meta}>{t('about.homePath', { path: homePath })}</p> : null}
-              <div className={css.actions}>
-                <Button variant="outline" size="sm" loading={homeBusy}
-                  title={homeError ? t('about.openHomeError', { message: homeError }) : undefined}
-                  onClick={() => { void openHome() }}>
-                  {t('about.openHome')}
-                </Button>
-              </div>
-            </>
+            <SettingsRow
+              title={t('about.homeTitle')}
+              description={homePath ? (
+                <Tooltip label={homePath} side="bottom" maxWidth={480}>
+                  <span className={css.homePathWrap}>
+                    <span className={css.homePath} title={homePath}>{truncateMiddlePath(homePath)}</span>
+                  </span>
+                </Tooltip>
+              ) : undefined}
+              control={(
+                <div className={css.rowActions}>
+                  {homePath ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      icon={<IconCopyOutline16 />}
+                      onClick={() => { void copyHomePath() }}
+                    >
+                      {t('about.copyHome')}
+                    </Button>
+                  ) : null}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    loading={homeBusy}
+                    title={homeError ? t('about.openHomeError', { message: homeError }) : undefined}
+                    onClick={() => { void openHome() }}
+                  >
+                    {t('about.openHome')}
+                  </Button>
+                </div>
+              )}
+            />
           ) : null}
-          <a className={css.link} href={info?.releasesUrl || RELEASES_URL} target="_blank" rel="noreferrer noopener">
-            {t('about.releases')}
-          </a>
-        </li>
-        <li>
-          <a className={css.link} href={HARNESS_URL} target="_blank" rel="noreferrer noopener">
-            {t('about.harness')}
-          </a>
-        </li>
-      </ul>
+        </SettingsGroup>
+      ) : null}
+      <SettingsGroup title={t('about.group.links')}>
+        <a className={css.linkRow} href={info?.releasesUrl || RELEASES_URL} target="_blank" rel="noreferrer noopener">
+          <span className={css.linkLabel}>{t('about.releases')}</span>
+          <IconRightUpOutline14 className={css.linkIcon} aria-hidden="true" />
+        </a>
+        <a className={css.linkRow} href={HARNESS_URL} target="_blank" rel="noreferrer noopener">
+          <span className={css.linkLabel}>{t('about.harness')}</span>
+          <IconRightUpOutline14 className={css.linkIcon} aria-hidden="true" />
+        </a>
+      </SettingsGroup>
       {notice !== null && <Toast key={notice.id} text={notice.text}
-        {...notice.success ? { tone: 'success' as const } : {}}
+        tone={notice.success ? 'success' : 'error'}
         holdMs={notice.success ? 3000 : null} dismissLabel={t('close')} onDone={() => { setNotice(null) }} />}
-    </div>
+    </SettingsPage>
   )
 }
 

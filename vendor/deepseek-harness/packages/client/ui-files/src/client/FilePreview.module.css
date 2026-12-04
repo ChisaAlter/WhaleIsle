@@ -34,6 +34,10 @@
   align-items: center;
 }
 
+.crumb:has(.crumbFile) {
+  flex: 0 1 auto;
+}
+
 .crumbLabel {
   max-width: 10em;
   overflow: hidden;
@@ -42,6 +46,7 @@
 }
 
 .crumbFile {
+  max-width: none;
   color: var(--dsw-alias-label-primary);
 }
 

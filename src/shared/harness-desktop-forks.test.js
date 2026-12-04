@@ -160,24 +160,24 @@ function makeFixture(t, npmVersion = '0.1.0-rc.5') {
       'packages/client/ui-primitives/tsdown.config.ts': 'highlight.worker.ts?raw\n',
       'benchmarks/review-diff/review-diff.bench.ts': "dsh.reviewDiff.slice\nconst HIGHLIGHT_TASK_BUDGET_MS = 50\n",
       'benchmarks/review-diff/fixtures.ts': 'export function mixedHunks() {}\n',
-      'packages/client/ui-settings-mcp/src/client/McpSection.tsx': 'export const editor = () => <SettingsSelect variant="block" />\n',
-      'packages/client/ui-settings-skills/src/client/SkillsSection.tsx': 'export const filter = () => <SettingsSelect aria-label="source" />\n',
+      'packages/client/ui-settings-mcp/src/client/McpSection.tsx': 'export const editor = () => <SettingsSelect variant="block" className={`${css.dangerAction} ${css.editorModal}`} />;\nconst clean = cleanErrorText(joinValidationErrors(["a"]));\n',
+      'packages/client/ui-settings-skills/src/client/SkillsSection.tsx': 'export const filter = () => <><SettingsSelect aria-label="source" /><span className={css.actionSpacer} /></>;\nconst missingRequired = false;\n',
       'packages/client/ui-settings-general/src/client/CloseBehaviorRow.tsx': 'export const close = () => <SettingsSelect aria-label="close" />\n',
       'packages/client/ui-settings-general/src/client/AutoStartDesktopRow.tsx': 'export const autoStart = () => <SettingsSelect aria-label="auto-start" />\n',
       'packages/client/ui-settings-general/src/client/HarnessRestartRow.tsx': 'export const restart = () => <SettingsSelect aria-label="restart" />\n',
       'packages/client/ui-settings-general/src/client/AboutSection.tsx': 'export function AboutSection() { return shell.openDshHome(), config.downloadRoute }\n',
       'packages/client/ui-settings-general/src/client/SettingsRoot.module.css': '.navCell.active { background: var(--dsw-specific-sidebar-nav-item-active-accent); }\n.navIcon {\n  flex: none;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  width: 16px;\n  height: 16px;\n}\n',
       'packages/client/ui-settings-general/src/client/RemoteWorkspaceRow.tsx': 'export const remote = () => shell.saveConfig({ remoteWorkspaceEnabled: next })\n',
-      'packages/client/ui-settings-general/src/client/RemoteWorkspaceRow.module.css': '.row { display: flex; }\n',
+      'packages/client/ui-settings-general/src/client/RemoteWorkspaceRow.module.css': '.row { display: flex; padding: 14px 0; }\n.title { font-weight: 500; }\n',
       'packages/client/ui-settings-general/src/client/DshImRow.tsx': 'export const im = () => shell.saveConfig({ dshImEnabled: next })\n',
-      'packages/client/ui-settings-general/src/client/DshImRow.module.css': '.row { display: flex; }\n',
+      'packages/client/ui-settings-general/src/client/DshImRow.module.css': '.row { display: flex; padding: 14px 0; }\n.title { font-weight: 500; }\n',
       'packages/client/ui-settings-general/src/client/AcpAgentsRow.tsx': 'export const acp = () => shell.saveConfig({ acpAgentsEnabled: next })\n',
-      'packages/client/ui-settings-general/src/client/AcpAgentsRow.module.css': '.row { display: flex; }\n',
+      'packages/client/ui-settings-general/src/client/AcpAgentsRow.module.css': '.row { display: flex; padding: 14px 0; }\n.title { font-weight: 500; }\n',
       'packages/client/ui-settings-general/src/client/ProjectRow.tsx': "export const project = () => shell.saveConfig({ projectEnabled: next }) && t('project.help')\n",
-      'packages/client/ui-settings-general/src/client/ProjectRow.module.css': '.row { display: flex; }\n',
+      'packages/client/ui-settings-general/src/client/ProjectRow.module.css': '.row { display: flex; padding: 14px 0; }\n.title { font-weight: 500; }\n',
       'packages/client/ui-settings-general/src/client/ApprovalPopupRow.tsx': "export const popup = () => shell.saveConfig({ approvalPopupEnabled: next }) && t('approvalPopup.title')\n",
       'packages/client/ui-settings-general/src/client/index.ts': "import { RemoteWorkspaceRow } from './RemoteWorkspaceRow.tsx'\nimport { ProjectRow } from './ProjectRow.tsx'\nimport { DshImRow } from './DshImRow.tsx'\nimport { AcpAgentsRow } from './AcpAgentsRow.tsx'\nimport { ApprovalPopupRow } from './ApprovalPopupRow.tsx'\nleaveProjectLead\nleaveProjectPanel\n",
-      'packages/client/ui-settings-general/src/client/locales.ts': "'remoteWorkspace.title': '远程工作区（SSH）',\n'project.help': 'Project',\n'dshIm.title': '消息渠道（IM）',\n'acpAgents.title': '外部智能体（ACP）',\n'approvalPopup.title': '最小化时弹出审批窗口',\n",
+      'packages/client/ui-settings-general/src/client/locales.ts': "'remoteWorkspace.title': '远程工作区（SSH）',\n'project.help': 'Project',\n'dshIm.title': '消息渠道（IM）',\n'acpAgents.title': '外部智能体（ACP）',\n'approvalPopup.title': '最小化时弹出审批窗口',\n'features.intro': 'Wisle 后台服务',\n'pet.tab.desktop': 'Appearance & behavior',\n'pet.whaleAssistantDesc': 'under Whale',\n",
       'packages/client/ui-settings-general/src/client/desktop-shell.ts': 'remoteWorkspaceEnabled?: boolean\nprojectEnabled?: boolean\nrestartCancelled?: boolean\ndshImEnabled?: boolean\nacpAgentsEnabled?: boolean\napprovalPopupEnabled?: boolean\n',
       'packages/client/locale/src/client/LanguageRow.tsx': 'export const language = () => <SettingsSelect aria-label="language" />\n',
       'packages/client/ui-conversation/src/client/settings/EnterBehaviorRow.tsx': 'export const enter = () => <SettingsSelect aria-label="enter" />\n',
@@ -232,7 +232,7 @@ function makeFixture(t, npmVersion = '0.1.0-rc.5') {
       'packages/client/ui-theme/src/styles/wallpaper.css': 'html[data-dsh-transparent] #dsh-wallpaper::after { background: transparent }\nhtml[data-dsh-window-material] { background: transparent }\n',
       'packages/client/ui-model-selection/src/client/ModelSelect.tsx': "<FlipText className={css.triggerLabel} text={modelLabel} />\n<FlipText className={css.triggerEffort} text={effortLabel} />\n",
       'packages/client/ui-model-selection/src/client/ModelSelect.module.css': "/* FlipText's recipe root is inline-grid;\n.triggerLabel[data-dsh-motion='flip'],\n.triggerEffort[data-dsh-motion='flip'] {\n  display: var(--dsh-composer-model-text-display, inline-grid);\n}\n",
-      'packages/client/ui-chat/src/client/settings/PreferenceRow.tsx': '<FlipText className={css.selectorLabel} text={selectedLabel} />\n',
+      'packages/client/ui-chat/src/client/settings/PreferenceRow.tsx': '<SettingsSelect\n',
       'packages/client/ui-primitives/src/Menu.tsx': "const { mounted, state } = usePresence(open)\ndata-dsh-motion={contextual ? undefined : 'popover'}\ndata-state={contextual ? undefined : state}\ntrigger !== document.body\n",
       'packages/client/ui-primitives/src/DisclosureRow.tsx': 'const { mounted, state } = usePresence(open)\ndata-dsh-motion="fade"\ndata-state={state}\n',
       'packages/client/ui-input-trigger/src/client/MenuView.tsx': "const lastOpen = useRef(state)\nconst lastOpenCrumbs = useRef(crumbs)\nif (state.open) {\n  lastOpen.current = state\n  lastOpenCrumbs.current = crumbs\n}\nconst view = state.open ? state : lastOpen.current\nconst { mounted, state: motionState } = usePresence(state.open)\ndata-dsh-motion=\"popover\"\ndata-state={motionState}\n",
@@ -273,7 +273,7 @@ function makeFixture(t, npmVersion = '0.1.0-rc.5') {
       'packages/client/ui-git/tests/branch-menu.client.spec.tsx': "it('lists branches once the workspace settles so the first open already has its rows')\n",
       'packages/client/ui-chat/src/client/chat/TurnTailNodeView.tsx': 'function revealTurn() {}\nif (revealTurn(snapshot) !== data.turn) {}\n',
       'packages/client/ui-conversation/src/client/apply.ts': "selectNoDirectory: async () => { await workspaceNavigation.openNoDirectory() }\nimport { TypingFxRow } from './settings/TypingFxRow.tsx'\nctx.slots.inject('settings.appearance.item', () => {})\ntypingFx: submissionPolicy.typingFx\n",
-      'packages/client/ui-conversation/src/client/locales.ts': "'hero.noDirectory': 'No workspace folder',\n'queue.reorder': 'x',\n'queue.moveFailed': 'x',\n'settings.typingFx.title': '输入特效',\n",
+      'packages/client/ui-conversation/src/client/locales.ts': "'hero.noDirectory': 'No workspace folder',\n'queue.reorder': 'x',\n'queue.moveFailed': 'x',\n'settings.typingFx.title': '输入特效',\n'settings.peakValley.title': '官方峰谷时段',\n",
       'packages/api/workspace-controller/tsconfig.host.json': '{"references":[{"path":"../../util/home-paths"}]}\n',
       'packages/api/workspace-controller/package.json': '{"peerDependencies":{"@deepseek-ai/dsh-home-paths":"workspace:^"}}\n',
       'apps/cli/src/args.ts': "program.option('--skip-user-plugins', 'boot the shipped bundle template')\nconst { patches, skipUserPlugins, args } = opts\n",
@@ -423,7 +423,7 @@ function makeFixture(t, npmVersion = '0.1.0-rc.5') {
       'packages/client/ui-theme/src/index.ts': 'skinWallpaperEnabled\nwindowAcrylic\n',
       'packages/client/ui-theme/src/client/index.ts': 'DEFAULT_THEME_SKIN\nskin: family.skin\nskinWallpaperEnabled\nsetWindowAcrylic\n',
       'packages/client/ui-theme/src/client/settings-store.ts': 'skinWallpaperImage\nskinWallpaperEnabled\nwindowAcrylic\n',
-      'packages/client/ui-theme/src/client/locales.ts': 'wallpaper.skin\nglass.windowAcrylic\n',
+      'packages/client/ui-theme/src/client/locales.ts': "wallpaper.skin\nglass.windowAcrylic\n'library.advanced': '高级变量'\n'library.advanced': 'Advanced variables'\n'family.midnight': 'Midnight'\n'family.contrast': 'Contrast'\n",
       'packages/client/ui-theme/src/client/WallpaperRow.tsx': 'skinWallpaperImage\nwallpaper.skin\n',
       'packages/client/ui-theme/src/client/AppearanceSection.tsx': 'skinWallpaperImage\neffectiveWallpaperImage\nglass.windowAcrylic\nglass.transparentPausedByAcrylic\n',
       'packages/client/ui-theme/src/boot-theme.ts': 'lightSkin\ndata-dsh-skin\nwindowAcrylic\ndata-window-material-supported\n',
@@ -666,4 +666,41 @@ test('assertDesktopForks throws when Wave 5 dual-account decoupling or Models sl
   const contractPath = path.join(modelsRoot, ...'packages/client/ui-settings-models/src/client/slot-contract.ts'.split('/'));
   fs.writeFileSync(contractPath, "export interface ProviderCardExtrasOwnerProps { provider: unknown }\n");
   assert.throws(() => assertDesktopForks(modelsRoot, '0.1.0-rc.5'), /settings\.models\.header/);
+});
+
+test('assertDesktopForks catches regressions in Settings UI overhaul markers', (t) => {
+  const prefRoot = makeFixture(t);
+  const prefPath = path.join(prefRoot, ...'packages/client/ui-chat/src/client/settings/PreferenceRow.tsx'.split('/'));
+  fs.writeFileSync(prefPath, '<FlipText className={css.selectorLabel} text={selectedLabel} />\n');
+  assert.throws(() => assertDesktopForks(prefRoot, '0.1.0-rc.5'), /<SettingsSelect/);
+
+  const switchRoot = makeFixture(t);
+  const switchCssPath = path.join(switchRoot, ...'packages/client/ui-primitives/src/Switch.module.css'.split('/'));
+  fs.writeFileSync(switchCssPath, ".input:checked + .track {\n  background: var(--dsw-alias-state-business-primary);\n}\n");
+  assert.throws(() => assertDesktopForks(switchRoot, '0.1.0-rc.5'), /Switch\.module\.css/);
+
+  const switchBrandRoot = makeFixture(t);
+  const switchBrandCssPath = path.join(switchBrandRoot, ...'packages/client/ui-primitives/src/Switch.module.css'.split('/'));
+  fs.writeFileSync(switchBrandCssPath, ".switch[aria-checked='true'] {\n  background: var(--dsw-alias-brand-primary);\n}\n.input:checked + .track {\n  background: var(--dsw-alias-brand-primary);\n}\n");
+  assert.throws(() => assertDesktopForks(switchBrandRoot, '0.1.0-rc.5'), /Switch\.module\.css/);
+
+  const convLocalesRoot = makeFixture(t);
+  const convLocalesPath = path.join(convLocalesRoot, ...'packages/client/ui-conversation/src/client/locales.ts'.split('/'));
+  fs.writeFileSync(convLocalesPath, "'hero.noDirectory': 'No workspace folder',\n'queue.reorder': 'x',\n'queue.moveFailed': 'x',\n'settings.typingFx.title': '输入特效',\n'settings.peakValley.title': '官方峰谷时',\n");
+  assert.throws(() => assertDesktopForks(convLocalesRoot, '0.1.0-rc.5'), /ui-conversation\/src\/client\/locales\.ts/);
+
+  const generalLocalesRoot = makeFixture(t);
+  const generalLocalesPath = path.join(generalLocalesRoot, ...'packages/client/ui-settings-general/src/client/locales.ts'.split('/'));
+  fs.appendFileSync(generalLocalesPath, "'restartHint': '切换后会自动重启 Harness',\n");
+  assert.throws(() => assertDesktopForks(generalLocalesRoot, '0.1.0-rc.5'), /ui-settings-general\/src\/client\/locales\.ts/);
+
+  const themeLocalesRoot = makeFixture(t);
+  const themeLocalesPath = path.join(themeLocalesRoot, ...'packages/client/ui-theme/src/client/locales.ts'.split('/'));
+  fs.writeFileSync(themeLocalesPath, "wallpaper.skin\nglass.windowAcrylic\n'library.advanced': '高级 token'\n");
+  assert.throws(() => assertDesktopForks(themeLocalesRoot, '0.1.0-rc.5'), /ui-theme\/src\/client\/locales\.ts/);
+
+  const storeRoot = makeFixture(t);
+  const storePath = path.join(storeRoot, ...'packages/client/ui-settings-models/src/client/store.ts'.split('/'));
+  fs.appendFileSync(storePath, "\nthis.schema.hasPath(namespace.base, [...entry.settingsPath, 'models'])\n");
+  assert.throws(() => assertDesktopForks(storeRoot, '0.1.0-rc.5'), /store\.ts must not contain/);
 });

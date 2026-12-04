@@ -53,15 +53,16 @@ describe('ProjectRow', () => {
     })
   })
 
-  it('explains the feature from the help button in both locales', async () => {
+  it('explains the feature from the help button in both locales without repeating a restart hint', async () => {
     ;(window as Window & { shell?: unknown }).shell = { getConfig: async () => ({ projectEnabled: false }), saveConfig: async () => ({}) }
     mount(zh)
-    expect(screen.getByText('切换后会自动重启 Harness。')).toBeTruthy()
+    expect(screen.queryByText(/自动重启 Harness/)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Project 是什么' }))
     expect((await screen.findByRole('tooltip')).textContent).toBe(zh['project.help'])
 
     cleanup()
     mount()
+    expect(screen.queryByText(/restarts the Harness/)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'What is Project?' }))
     expect((await screen.findByRole('tooltip')).textContent).toBe(en['project.help'])
   })

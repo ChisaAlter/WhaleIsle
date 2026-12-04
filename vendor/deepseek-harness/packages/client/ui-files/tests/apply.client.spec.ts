@@ -4,6 +4,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
+import { IconFolderOpenOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { SidebarRightTabRegistry } from '../../ui-sidebar-right/src/client/tab-registry.ts'
 import { apply, inject } from '../src/client/index.ts'
 import { SidebarFilePreview } from '../src/client/FilePreview.tsx'
@@ -92,7 +93,9 @@ describe('ui-files apply', () => {
     expect(files).toMatchObject({ kind: 'files', priority: 'extension' })
     expect(file).toMatchObject({ kind: 'desktop-file', priority: 'extension', keepMounted: true })
     expect(file?.guide).toBeUndefined()
-    expect(b.tabs.guide().map(entry => entry.kind)).toEqual(['files'])
+    expect(b.tabs.guide().map(entry => [entry.kind, entry.icon])).toEqual([
+      ['files', IconFolderOpenOutlineRegular],
+    ])
     expect(b.slots.entries('sidebar.right.pane.tab').map(entry => entry.options.key)).toEqual([
       DESKTOP_FILES_ID, DESKTOP_FILE_ID,
     ])

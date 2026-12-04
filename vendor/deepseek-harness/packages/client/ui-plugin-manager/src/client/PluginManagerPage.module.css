@@ -621,7 +621,6 @@
   font-size: 13px;
   line-height: 20px;
   padding: 0 12px;
-  border-radius: var(--dsw-radius-md);
 }
 
 .addGroup {
@@ -778,33 +777,16 @@
   font-size: 13px;
 }
 
-.installField input[type='text'] {
+.installFieldInput {
   height: 40px;
   padding: 0 14px;
-  border: 0.5px solid var(--dsw-alias-border-l4);
   border-radius: var(--dsw-radius-md);
-  outline: none;
   background: var(--dsw-alias-bg-layer-3);
-  font: inherit;
+}
+
+.installField input[type='text'] {
   font-size: 13px;
-  color: var(--dsw-alias-label-primary);
-}
-
-.installField input[type='text']:focus,
-.registryCustomField:focus {
-  border-color: var(--dsw-alias-state-business-primary);
-  box-shadow: inset 0 0 0 0.5px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-}
-
-.installField input[type='text'][aria-invalid='true'],
-.registryCustomField[aria-invalid='true'] {
-  border-color: var(--dsw-alias-state-error-primary);
-  box-shadow: none;
-}
-
-.installField input[type='text'][aria-invalid='true']:focus,
-.registryCustomField[aria-invalid='true']:focus {
-  box-shadow: inset 0 0 0 0.5px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  line-height: 20px;
 }
 
 /* The guide under the field: opened by a text button, it names the npm package name and shows its example. */
@@ -1044,11 +1026,33 @@ label.registryOption {
 }
 
 .registryOption input[type='radio'] {
+  appearance: none;
+  box-sizing: border-box;
   flex: none;
   width: 16px;
   height: 16px;
   margin: 2px 0 0;
-  accent-color: var(--dsw-alias-brand-primary);
+  border: 0.5px solid var(--dsw-alias-border-l4);
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--dsw-alias-bg-layer-1);
+  cursor: inherit;
+}
+
+.registryOption input[type='radio']:checked {
+  border: 5px solid var(--dsw-alias-button-primary-fill);
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+.registryOption input[type='radio']:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  .registryOption input[type='radio'] {
+    appearance: auto;
+  }
 }
 
 .registryTitle {
@@ -1076,16 +1080,17 @@ label.registryOption {
 }
 
 .registryCustomField {
-  outline: none;
+  width: calc(100% - 26px);
   height: 32px;
   margin-left: 26px;
   padding: 0 10px;
-  border: 0.5px solid var(--dsw-alias-border-l4);
   border-radius: var(--dsw-radius-md);
   background: var(--dsw-alias-bg-layer-3);
-  font: inherit;
+}
+
+.registryCustomField input[type='text'] {
   font-size: 13px;
-  color: var(--dsw-alias-label-primary);
+  line-height: 20px;
 }
 
 /* The typed address's field, refusal, and line sit under its title, past the radio and its gap. */
@@ -1107,7 +1112,6 @@ label.registryOption {
   width: 100%;
   height: 40px;
   justify-content: center;
-  border-radius: var(--dsw-radius-md);
 }
 
 /* The installing, installed, and failed screens: a head row, the centred
@@ -1255,19 +1259,19 @@ label.registryOption {
 .wizardFoot {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 12px;
 }
 
 .footAction {
   height: 32px;
-  border-radius: var(--dsw-radius-md);
 }
 
 .detailsToggle {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  margin-right: auto;
   padding: 0;
   border: 0;
   background: none;

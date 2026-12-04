@@ -130,6 +130,7 @@ describe('GuideBody', () => {
     const files = box('files', 10), terminal = box('terminal', 20), notes = box('notes', 30)
     const b = mountGuide([files, terminal, notes], undefined, [], ['terminal:terminal-20'], true)
     const more = b.view.getByRole('button', { name: 'More tools' })
+    expect(more.textContent).toContain('Other available panels')
     const guide = b.view.container.querySelector('[data-sidebar-right-guide]')
     expect(guide?.lastElementChild?.contains(more)).toBe(true)
     expect(more.getAttribute('aria-haspopup')).toBe('menu')

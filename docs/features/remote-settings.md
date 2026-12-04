@@ -13,8 +13,8 @@
 
 **当前可用：** `REMOTE_FEATURE_ENABLED=true`；远程是否开启仍由用户控制。
 
-1. 设置 → 「远程」（`remote`）→ **网关**：选 **局域网 / 服务器**（文案区分；扫码传输都经中继）；中继主机默认内置 `ayase.cn:443`，使用 TLS。**无宿主令牌墙**。
-2. 设置 → 「远程」→ **消息渠道**：桌面内置 `@xmanrui/dsh-im` 完整 IM UI（九渠 + AI Office）；无商店品牌头。鲸鱼娘 IM 默认接入由 `whale-assistant` 卡定义：指向常驻会话，显式其他预设仍走独立会话。
+1. 设置 → 「手机远程」（`remote`）→ **网关**：选 **局域网 / 服务器**（文案区分；扫码传输都经中继）；中继主机默认内置 `ayase.cn:443`，使用 TLS。网关页面采用 `SettingsPage` + `SettingsGroup` + `SettingsRow` / `SettingsFieldRow` / `SettingsTextarea` 排布，中继主机、端口与 STUN/TURN 等草稿修改通过底部粘性 `SettingsDirtyBar` 原子「保存更改 / 放弃」（支持输入框 `Enter` 快捷提交）。**无宿主令牌墙**。
+2. 设置 → 「手机远程」→ **消息渠道**：桌面内置 `@xmanrui/dsh-im` 完整 IM UI（九渠 + AI Office）；无商店品牌头；`AgentPresetEditor` 及飞书群聊响应、Telegram / WhatsApp 访问模式下拉均统一使用 `SettingsSelect`（`variant="block"`、`size="sm"`）。鲸鱼娘 IM 默认接入由 `whale-assistant` 卡定义：指向常驻会话，显式其他预设仍走独立会话。
 3. 侧栏底部手机图标打开配对弹窗：开关 → 中继状态；中继已连接才显示扫码二维码 / 复制链接 / 刷新配对码 → 已配对设备 / 重命名 / 解除配对。
 
 ## Invariants

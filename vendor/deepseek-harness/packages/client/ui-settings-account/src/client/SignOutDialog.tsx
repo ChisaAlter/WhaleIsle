@@ -33,7 +33,7 @@ export function SignOutDialog({ running, signOut, close, t }: {
       </div>
       <p className={css.description}>{t(running === 'unknown' ? 'signOutUnknownDescription' : running ? 'signOutRunningDescription' : 'signOutDescription')}</p>
     </div>
-    {failed && failureVisible && <Toast text={t('failed')} holdMs={null} dismissLabel={t('close')}
+    {failed && failureVisible && <Toast tone="error" text={t('failed')} holdMs={null} dismissLabel={t('close')}
       onDone={() => { setFailureVisible(false) }} />}
     <div className={css.actions} data-dsh-modal-footer="">
       <Button variant="outline" className={css.secondaryButton} disabled={busy} onClick={dismiss}>{t('cancel')}</Button>

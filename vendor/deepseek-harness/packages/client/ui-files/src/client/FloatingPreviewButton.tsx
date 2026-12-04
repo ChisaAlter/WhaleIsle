@@ -2,7 +2,6 @@ import { useState, type ReactNode } from 'react'
 import {
   Button,
   IconRightUpOutline16,
-  IconWarningOutline16,
   Toast,
   Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -85,7 +84,7 @@ export function FloatingPreviewButton({
         </Button>
       </Tooltip>
       {error !== undefined && <Toast
-        text={error} icon={<IconWarningOutline16 />} holdMs={null}
+        text={error} tone="error" holdMs={null}
         dismissLabel={t('unsaved.close')}
         {...(shape.ok ? { actions: [{ label, onClick: () => { void activate(shape) } }] } : {})}
         onDone={() => { setError(undefined) }}

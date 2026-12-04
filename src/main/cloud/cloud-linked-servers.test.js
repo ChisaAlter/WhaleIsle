@@ -310,3 +310,237 @@ test('createLinkedServersOps rejects stale responses across active-session chang
     fs.rmSync(userDataDir, { recursive: true, force: true });
   }
 });
+
+test('createLinkedServersOps serializes reads and mutations to prevent stale cache overwrites', async () => {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wisle-linked-serial-'));
+  const cacheFile = path.join(userDataDir, 'cloud-linked-servers.json');
+  try {
+    let session = {
+      serverOrigin: 'https://cloud.wisle.ai',
+      accessToken: 'tok_user_serial',
+      userId: 'usr_serial',
+    };
+    const firstSrv = {
+      id: 'first',
+      name: 'First',
+      serverOrigin: 'https://first.example.com',
+      oidcProviderId: 'wisle',
+      oidcClientId: 'woc_1',
+      redirectUri: 'https://first.example.com/api/v1/auth/external/wisle/callback',
+      allowAnyWisleUser: false,
+      createdAtMs: 1,
+      updatedAtMs: 1,
+    };
+    const secondSrv = {
+      id: 'second',
+      name: 'Second',
+      serverOrigin: 'https://second.example.com',
+      oidcProviderId: 'wisle',
+      oidcClientId: 'woc_2',
+      redirectUri: 'https://second.example.com/api/v1/auth/external/wisle/callback',
+      allowAnyWisleUser: false,
+      createdAtMs: 2,
+      updatedAtMs: 2,
+    };
+    let serverDb = [firstSrv];
+    let releaseDeferred;
+    let holdNext = false;
+    const events = [];
+    const ops = createLinkedServersOps({
+      userDataDir,
+      officialOrigin: 'https://cloud.wisle.ai',
+      getActiveSession: () => session,
+      setServer: async () => ({}),
+      signInOAuth: async () => ({}),
+      signInExternalOAuth: async () => ({}),
+      fetchImpl: async (url, init) => {
+        const method = init?.method || 'GET';
+        events.push(`start:${method}`);
+        if (holdNext) {
+          holdNext = false;
+          await new Promise((resolve) => { releaseDeferred = resolve; });
+        }
+        if (method === 'POST') {
+          serverDb = [...serverDb, secondSrv];
+          events.push('end:POST');
+          return jsonRes(201, {
+            server: secondSrv,
+            oidcClientSecret: 'wos_second',
+            oidcIssuer: 'https://cloud.wisle.ai',
+            oidcEnvSnippet: 'OIDC_CLIENT_SECRET=wos_second',
+          });
+        }
+        if (method === 'PATCH') {
+          serverDb = serverDb.map((s) => (s.id === 'first' ? { ...s, name: 'Renamed First' } : s));
+          events.push('end:PATCH');
+          return jsonRes(200, { server: serverDb.find((s) => s.id === 'first') });
+        }
+        if (method === 'DELETE') {
+          serverDb = serverDb.filter((s) => s.id !== 'first');
+          events.push('end:DELETE');
+          return jsonRes(200, { deleted: true });
+        }
+        if (String(url).startsWith('https://second.example.com')) {
+          events.push('end:404');
+          return jsonRes(404, { ok: false, error: 'not linked' });
+        }
+        events.push('end:GET');
+        return jsonRes(200, {
+          enabled: true,
+          oidcIssuer: 'https://cloud.wisle.ai',
+          servers: serverDb,
+        });
+      },
+    });
+
+    // 1) Coalescing & non-blocking concurrency:
+    //    3 concurrent GETs issue only ONE HTTP GET, DELETE completes immediately without waiting behind slow GET,
+    //    and slow GET resolving afterward never overwrites cache with deleted item!
+    holdNext = true;
+    const pGetCoalesced = [ops.listLinkedServers(), ops.listLinkedServers(), ops.listLinkedServers()];
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.deepEqual(events, ['start:GET']);
+    await ops.deleteLinkedServer({ id: 'first' });
+    assert.equal(events.includes('end:DELETE'), true);
+    assert.deepEqual(JSON.parse(fs.readFileSync(cacheFile, 'utf8')).servers.map((s) => s.id), []);
+    releaseDeferred();
+    const coalescedResults = await Promise.all(pGetCoalesced);
+    assert.equal(events.filter((e) => e === 'start:GET').length, 1);
+    assert.deepEqual(coalescedResults.map((r) => r.servers.length), [0, 0, 0]);
+    assert.deepEqual(JSON.parse(fs.readFileSync(cacheFile, 'utf8')).servers.map((s) => s.id), []);
+
+    // Restore serverDb and create 'first' + 'second' for subsequent PATCH / DELETE / cross-session tests
+    serverDb = [firstSrv];
+    await ops.createLinkedServer({ name: 'Second', serverOrigin: 'https://second.example.com' });
+    assert.deepEqual(JSON.parse(fs.readFileSync(cacheFile, 'utf8')).servers.map((s) => s.id), ['second']);
+    serverDb = [firstSrv, secondSrv];
+    await ops.listLinkedServers();
+
+    // 2) Slow PATCH + concurrent GETs: GETs wait for PATCH to commit, coalesce into 1 GET, and see post-PATCH state
+    holdNext = true;
+    const pPatch = ops.updateLinkedServer({ id: 'first', name: 'Renamed First' });
+    const pGet2a = ops.listLinkedServers();
+    const pGet2b = ops.listLinkedServers();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(events.at(-1), 'start:PATCH');
+    releaseDeferred();
+    const [, get2ResA, get2ResB] = await Promise.all([pPatch, pGet2a, pGet2b]);
+    assert.equal(get2ResA.servers.find((s) => s.id === 'first')?.name, 'Renamed First');
+    assert.equal(get2ResB.servers.find((s) => s.id === 'first')?.name, 'Renamed First');
+
+    // 3) Slow DELETE + concurrent GET: deleted 'first' is never resurrected
+    holdNext = true;
+    const pDel = ops.deleteLinkedServer({ id: 'first' });
+    const pGet3 = ops.listLinkedServers();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(events.at(-1), 'start:DELETE');
+    releaseDeferred();
+    const [, get3Res] = await Promise.all([pDel, pGet3]);
+    assert.deepEqual(get3Res.servers.map((s) => s.id), ['second']);
+    assert.deepEqual(JSON.parse(fs.readFileSync(cacheFile, 'utf8')).servers.map((s) => s.id), ['second']);
+
+    // 4) clearCache() during in-flight GET prevents cleared cache from being re-written
+    holdNext = true;
+    const pGetCleared = ops.listLinkedServers();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    ops.clearCache();
+    assert.equal(fs.existsSync(cacheFile), false);
+    releaseDeferred();
+    await pGetCleared;
+    assert.equal(fs.existsSync(cacheFile), false);
+
+    // 5a) Slow GET in session A never blocks session B's concurrent GET / POST
+    let releaseSlowA = null;
+    session = { serverOrigin: 'https://cloud.wisle.ai', accessToken: 'tok_user_a', userId: 'usr_a' };
+    const crossOps = createLinkedServersOps({
+      userDataDir,
+      officialOrigin: 'https://cloud.wisle.ai',
+      getActiveSession: () => session,
+      setServer: async () => ({}),
+      signInOAuth: async () => ({}),
+      signInExternalOAuth: async () => ({}),
+      fetchImpl: async (_url, init) => {
+        const auth = init?.headers?.Authorization || init?.headers?.authorization || '';
+        const method = init?.method || 'GET';
+        if (auth === 'Bearer tok_user_a' && method === 'GET') {
+          return await new Promise((resolve) => {
+            releaseSlowA = () => resolve(jsonRes(200, { enabled: true, oidcIssuer: 'https://cloud.wisle.ai', servers: [firstSrv] }));
+          });
+        }
+        return jsonRes(200, { enabled: true, oidcIssuer: 'https://cloud.wisle.ai', servers: [secondSrv] });
+      },
+    });
+    const pHangA = crossOps.listLinkedServers();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    session = { serverOrigin: 'https://cloud.wisle.ai', accessToken: 'tok_user_b', userId: 'usr_b' };
+    const bList = await crossOps.listLinkedServers();
+    assert.deepEqual(bList.servers.map((s) => s.id), ['second']);
+    releaseSlowA();
+    await assert.rejects(
+      () => pHangA,
+      (err) => Boolean(err && typeof err === 'object' && 'code' in err && err.code === 'CLOUD_SESSION_CHANGED'),
+    );
+
+    // 5b) Switching session while queued behind slow mutation rejects queued POST without hitting B's server
+    session = { serverOrigin: 'https://cloud.wisle.ai', accessToken: 'tok_user_serial', userId: 'usr_serial' };
+    holdNext = true;
+    const postCountBeforeSwitch = events.filter((e) => e === 'start:POST').length;
+    const pPatchBeforeSwitch = ops.updateLinkedServer({ id: 'second', name: 'Will Fail' });
+    const pQueuedPost = ops.createLinkedServer({ name: 'CrossUser', serverOrigin: 'https://cross.example.com' });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    session = {
+      serverOrigin: 'https://cloud.wisle.ai',
+      accessToken: 'tok_user_b',
+      userId: 'usr_b',
+    };
+    releaseDeferred();
+    await assert.rejects(
+      () => pPatchBeforeSwitch,
+      (err) => Boolean(err && typeof err === 'object' && 'code' in err && err.code === 'CLOUD_SESSION_CHANGED'),
+    );
+    await assert.rejects(
+      () => pQueuedPost,
+      (err) => Boolean(err && typeof err === 'object' && 'code' in err && err.code === 'CLOUD_SESSION_CHANGED'),
+    );
+    assert.equal(events.filter((e) => e === 'start:POST').length, postCountBeforeSwitch);
+
+    // 6) Validation failures always reject asynchronously as Promises rather than throwing synchronously
+    await assert.rejects(
+      () => ops.createLinkedServer(/** @type {any} */ (null)),
+      (err) => Boolean(err && typeof err === 'object' && 'code' in err && err.code === 'VALIDATION_ERROR'),
+    );
+    await assert.rejects(
+      () => ops.createLinkedServer({ name: '', serverOrigin: 'not-a-url' }),
+      (err) => Boolean(err && typeof err === 'object' && 'code' in err && err.code === 'VALIDATION_ERROR'),
+    );
+
+    // 7) Signed-out calls validate fields first (VALIDATION_ERROR) before enforcing CLOUD_NOT_SIGNED_IN
+    session = null;
+    await assert.rejects(
+      () => ops.createLinkedServer({ name: '', serverOrigin: 'not-a-url' }),
+      (err) => Boolean(err && typeof err === 'object' && 'code' in err && err.code === 'VALIDATION_ERROR'),
+    );
+    await assert.rejects(
+      () => ops.updateLinkedServer({ id: '' }),
+      (err) => Boolean(err && typeof err === 'object' && 'code' in err && err.code === 'VALIDATION_ERROR'),
+    );
+    await assert.rejects(
+      () => ops.rotateLinkedServerSecret({ id: '' }),
+      (err) => Boolean(err && typeof err === 'object' && 'code' in err && err.code === 'VALIDATION_ERROR'),
+    );
+    await assert.rejects(
+      () => ops.deleteLinkedServer({ id: '' }),
+      (err) => Boolean(err && typeof err === 'object' && 'code' in err && err.code === 'VALIDATION_ERROR'),
+    );
+    await assert.rejects(
+      () => ops.createLinkedServer({ name: 'Valid', serverOrigin: 'https://valid.example.com' }),
+      (err) => Boolean(err && typeof err === 'object' && 'code' in err && err.code === 'CLOUD_NOT_SIGNED_IN'),
+    );
+    await assert.rejects(
+      () => ops.deleteLinkedServer({ id: 'srv-1' }),
+      (err) => Boolean(err && typeof err === 'object' && 'code' in err && err.code === 'CLOUD_NOT_SIGNED_IN'),
+    );
+  } finally {
+    fs.rmSync(userDataDir, { recursive: true, force: true });
+  }
+});

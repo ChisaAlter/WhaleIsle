@@ -133,6 +133,7 @@ export function AgentSessionOptions({ sessionId, directory, rpc, openAgentSettin
       Button,
       {
         size: 'sm',
+        shape: 'pill',
         disabled: locked,
         icon: h(IconSettingsOutline16, { size: 14 }),
         onClick: () => {

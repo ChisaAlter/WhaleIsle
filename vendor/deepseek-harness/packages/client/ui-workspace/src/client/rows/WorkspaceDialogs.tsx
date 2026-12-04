@@ -109,7 +109,7 @@ export function WorkspaceDialogs({ request, workspaces, renameWorkspace, deleteW
           }
         }}
       />
-      {renameError !== null && <Toast text={renameError} holdMs={null} dismissLabel={t('close')} onDone={() => { setRenameError(null) }} />}
+      {renameError !== null && <Toast tone="error" text={renameError} holdMs={null} dismissLabel={t('close')} onDone={() => { setRenameError(null) }} />}
     </Modal>
 
     <Modal
@@ -135,7 +135,7 @@ export function WorkspaceDialogs({ request, workspaces, renameWorkspace, deleteW
         </>
       )}
     >
-      {deleteError !== null && <Toast text={deleteError} holdMs={null} dismissLabel={t('close')} onDone={() => { setDeleteError(null) }} />}
+      {deleteError !== null && <Toast tone="error" text={deleteError} holdMs={null} dismissLabel={t('close')} onDone={() => { setDeleteError(null) }} />}
     </Modal>
   </>
 }

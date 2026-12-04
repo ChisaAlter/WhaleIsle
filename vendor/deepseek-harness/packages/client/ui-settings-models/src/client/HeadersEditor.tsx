@@ -122,6 +122,7 @@ export function HeadersEditor(props: HeadersEditorProps): ReactNode {
         <span className={styles['fieldLabel']}>{t('headersTitle')}</span>
         <Button
           size="sm"
+          shape="pill"
           variant="outline"
           icon={<IconPlusOutlineRegular size={14} />}
           disabled={disabled}

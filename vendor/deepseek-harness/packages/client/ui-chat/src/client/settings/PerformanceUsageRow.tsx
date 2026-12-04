@@ -30,15 +30,11 @@ const OPTIONS: readonly { id: PerformanceUsageMode; label: ChatKey }[] = [
  */
 export function PerformanceUsageRow({ usePerformanceUsage, setPerformanceUsage, t }: PerformanceUsageRowProps) {
   const mode = usePerformanceUsage(value => value)
-  const selectedLabel = mode === 'detailed'
-    ? 'settings.performance.detailed'
-    : 'settings.performance.compact'
   return (
     <PreferenceRow
       title={t('settings.performance.title')}
       description={t('settings.performance.description')}
       value={mode}
-      selectedLabel={t(selectedLabel)}
       options={OPTIONS.map(option => ({ id: option.id, label: t(option.label) }))}
       onSelect={(value) => { setPerformanceUsage(value as PerformanceUsageMode) }}
     />

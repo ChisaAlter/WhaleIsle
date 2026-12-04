@@ -180,6 +180,7 @@ test('transport-mux routes session/create and workspace/create across local, clo
     kind: 'local-daemon',
     deviceId: 'dev-win-1',
   });
+  assert.equal(hybridCreate.value.targetDeviceId, 'dev-win-1');
   assert.equal(hybridCreate.value.receivedArgs.args.request.workspaceId, 'cld-ws-1');
 
   transport.$mux.dispose();

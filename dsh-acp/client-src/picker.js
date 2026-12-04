@@ -84,7 +84,7 @@ function usePickerEffects({
         .catch((error) => {
           if (active) {
             toastSeq.current += 1;
-            setToast({ seq: toastSeq.current, text: error?.message || String(error) });
+            setToast({ seq: toastSeq.current, text: error?.message || String(error), tone: 'error' });
           }
         });
     }
@@ -368,7 +368,7 @@ function createPickerActions({
       error?.code === 'session/writer-held'
         ? t('error.sessionInUse')
         : t('error.action', { message: `${error?.code || 'error'}: ${error?.message || String(error)}` });
-    setToast({ seq: toastSeq.current, text });
+    setToast({ seq: toastSeq.current, text, tone: 'error' });
   };
   const submitSelection = (selection, category = null) => {
     if (busy) return;
@@ -486,8 +486,9 @@ function buildToastElement({ toast, failedAction, setFailedAction, setToast, act
   return h(Toast, {
     key: toast.seq,
     text: toast.text,
+    tone: toast.tone ?? 'error',
     icon: IconWarningOutlineRegular ? h(IconWarningOutlineRegular) : undefined,
-    holdMs: toast.catalog === true ? null : undefined,
+    holdMs: null,
     dismissLabel: t('modal.close'),
     actions: buildToastActions(
       { ...toast, reloadLabel: t('action.reload'), retryLabel: t('action.retry') },
@@ -562,7 +563,12 @@ export function AgentModelSelect(props) {
     const text = buildLoadToastText(state, t);
     if (text !== '') {
       toastSeq.current += 1;
-      setToast({ seq: toastSeq.current, text, catalog: true });
+      setToast({
+        seq: toastSeq.current,
+        text,
+        catalog: true,
+        tone: state?.error != null ? 'error' : 'warning',
+      });
     } else {
       setToast((current) => (current?.catalog === true ? null : current));
     }
@@ -608,7 +614,7 @@ export function AgentModelSelect(props) {
   });
   const waiting = state?.current === null && state?.status === 'loading';
   const labels = buildTriggerLabels({ state, currentChoice, currentCategory, effortLabel, waiting, t });
-  const pushToast = (text) => { setFailedAction(null); toastSeq.current += 1; setToast({ seq: toastSeq.current, text }); };
+  const pushToast = (text) => { setFailedAction(null); toastSeq.current += 1; setToast({ seq: toastSeq.current, text, tone: 'error' }); };
   const exitDetail = () => {
     setDetailPane(null);
     const focusSearch = () => searchRef.current?.focus();

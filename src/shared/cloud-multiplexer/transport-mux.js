@@ -122,6 +122,26 @@ function applyCreateChoiceToPayload(payload, choice) {
 }
 
 /**
+ * Preserve authoritative targetMode/targetDeviceId from cloud create response, falling back to `choice`.
+ * @param {unknown} rewritten
+ * @param {TargetResolverChoice} choice
+ * @returns {unknown}
+ */
+function annotateCloudCreateResult(rewritten, choice) {
+  if (!isPlainRecord(rewritten)) return rewritten;
+  const targetMode = typeof rewritten.targetMode === 'string' && rewritten.targetMode ? rewritten.targetMode : choice.mode;
+  const execTarget = isPlainRecord(rewritten.executionTarget) ? rewritten.executionTarget : null;
+  const choiceExecTarget = isPlainRecord(choice.executionTarget) ? choice.executionTarget : null;
+  const candidates = [rewritten.targetDeviceId, execTarget?.deviceId, choiceExecTarget?.deviceId, choice.targetDeviceId];
+  const targetDeviceId = candidates.find((v) => typeof v === 'string' && v) || '';
+  return {
+    ...rewritten,
+    ...(targetMode ? { targetMode } : {}),
+    ...(targetDeviceId ? { targetDeviceId } : {}),
+  };
+}
+
+/**
  * Normalize the return value from `targetResolver`.
  * @param {TargetResolverChoice | 'local' | 'cloud' | null | undefined} rawChoice
  * @param {import('./id-routing.js').TargetResolution} inferred
@@ -245,10 +265,7 @@ function createDualBackendTransport(options) {
       const res = await cloudBackend.rpc.call('/api', normalized, rawPayload, signal);
       if (!res.ok) return res;
       const rewritten = rewriteValueToVirtual(normalized, res.value, spaceId, router, 'connected');
-      if (isPlainRecord(rewritten) && choice.mode) {
-        return { ok: true, value: { ...rewritten, targetMode: choice.mode } };
-      }
-      return { ok: true, value: rewritten };
+      return { ok: true, value: annotateCloudCreateResult(rewritten, choice) };
     } catch (error) {
       return errorToRpcFailure(error, 'gateway/carrier-lost');
     }

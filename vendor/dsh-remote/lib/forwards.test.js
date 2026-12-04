@@ -464,3 +464,47 @@ test('failed persistence reports an actionable error and does not claim the defi
   assert.throws(() => manager.remove(saved.id), /写入权限/);
   assert.equal(manager.list()[0].id, saved.id);
 });
+
+test('ForwardManager.attach does not treat null/empty machineId as wildcard for machine-owned forwards', async (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'dsh-remote-fwd-scope-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const file = path.join(root, 'forwards.json')
+  const seeder = new ForwardManager(fakePool(new FakeClient()), { file })
+  const owned = seeder.define({
+    direction: 'local',
+    listenPort: 19201,
+    targetHost: '127.0.0.1',
+    targetPort: 8201,
+    autoStart: true,
+    machineId: 'saved-a',
+  })
+  const unowned = seeder.define({
+    direction: 'local',
+    listenPort: 19202,
+    targetHost: '127.0.0.1',
+    targetPort: 8202,
+    autoStart: true,
+    machineId: null,
+  })
+
+  const started = []
+  const manager = new ForwardManager(fakePool(new FakeClient()), { file })
+  manager.start = async (def) => {
+    started.push(def.id)
+    return { ok: true, active: true }
+  }
+
+  manager.attach(new FakeClient(), null)
+  assert.deepEqual(started, [unowned.id])
+  manager.detach()
+  started.length = 0
+
+  manager.attach(new FakeClient(), 'saved-b')
+  assert.deepEqual(started, [unowned.id])
+  manager.detach()
+  started.length = 0
+
+  manager.attach(new FakeClient(), 'saved-a')
+  assert.deepEqual(started, [owned.id, unowned.id])
+  manager.detach()
+})

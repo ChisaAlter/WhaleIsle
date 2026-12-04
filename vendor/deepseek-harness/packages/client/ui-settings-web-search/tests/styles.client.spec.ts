@@ -16,18 +16,14 @@ describe('WebSearchCard stylesheet', () => {
   })
 
   it('separates the sections by spacing, not hairlines', () => {
-    expect(page.match(/\.section \+ \.section \{[^}]*\}/)?.[0]).not.toContain('border')
+    expect(page.match(/\.section \{[^}]*\}/)?.[0]).not.toContain('border')
   })
 
-  it('separates the provider menu block from the panel below it by spacing, not a hairline', () => {
+  it('gives provider and billing rows SettingsGroup card padding without extra borders', () => {
     const field = page.match(/\.field \{[^}]*\}/)?.[0]
-    expect(field).toContain('padding: 8px 0 12px;')
+    expect(field).toContain('padding: 14px 16px;')
     expect(field).not.toContain('border')
     expect(page).not.toMatch(/\.field\s*\+/)
-  })
-
-  it('sets the settings below the provider menu on a gray panel', () => {
-    expect(page).toMatch(/\.panel \{[^}]*background: var\(--dsw-alias-bg-module-platform\);/)
   })
 
   it('colors the provider list notice with the error state token', () => {

@@ -118,7 +118,7 @@ function ArchiveConfirmForm({ request, stopAndArchiveSession, onSettle, t }: {
           <li key={`${entry.kind}-${String(index)}`}>{activityLine(entry, t)}</li>
         ))}
       </ul>
-      {error !== null && <Toast text={error} holdMs={null} dismissLabel={t('close')} onDone={() => { setError(null) }} />}
+      {error !== null && <Toast tone="error" text={error} holdMs={null} dismissLabel={t('close')} onDone={() => { setError(null) }} />}
     </Modal>
   )
 }

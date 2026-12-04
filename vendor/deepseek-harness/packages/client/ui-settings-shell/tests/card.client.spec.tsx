@@ -79,17 +79,19 @@ describe('ShellCard', () => {
     expect(timeout.resetField).toHaveBeenCalledWith('timeoutMs')
   })
 
-  it('keeps the save inert until something is staged, offers no discard, and writes the staged edits when saved', () => {
+  it('shows the sticky dirty bar only when edits are staged, and wires save and discard', () => {
     renderCard()
-    expect(screen.getByRole('button', { name: en.save })).toHaveProperty('disabled', true)
-    expect(screen.getAllByRole('button')).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: en.save })).toBeNull()
+    expect(screen.queryAllByRole('button')).toHaveLength(0)
     cleanup()
 
     const actions = renderCard({ dirty: true, timeoutMs: field('9000', { overridden: true }) })
     fireEvent.click(screen.getByRole('button', { name: en.save }))
-
     expect(actions.save).toHaveBeenCalledOnce()
     expect(actions.discard).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: en.discard }))
+    expect(actions.discard).toHaveBeenCalledOnce()
   })
 
   it('drops the staged edits when it leaves the page', () => {

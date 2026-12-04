@@ -8,9 +8,9 @@ import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { TestRemote, stubConfigForm } from '@deepseek-ai/dsh-client-test-runtime'
 import { apply as settingsApply, inject as settingsInject } from '@deepseek-ai/dsh-client-ui-settings/client'
 import { apply, inject, SETTINGS_NS, ThemeRuntime } from '@deepseek-ai/dsh-client-ui-theme/client'
-import type { AppearanceSectionInjected, FontSettingsInjected, ThemeSnapshot } from '@deepseek-ai/dsh-client-ui-theme/client'
+import type { AppearanceSectionInjected, ThemeSnapshot } from '@deepseek-ai/dsh-client-ui-theme/client'
 import { DEFAULT_THEME_SETTINGS, THEME_SETTINGS_NAMESPACE, ThemeSettingsSchema, type ThemeSettings } from '../src/theme-settings.ts'
-import type { createAppearanceRowStore, createFontRowStore } from '../src/client/settings-store.ts'
+import type { createAppearanceRowStore } from '../src/client/settings-store.ts'
 
 import type { Shortcuts, ShortcutContext, ShortcutFixedInput, ShortcutGesture, ShortcutPlatform } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { bindingKey, normalizeBinding, presentBinding } from '@deepseek-ai/dsh-client-shortcuts/protocol'
@@ -91,17 +91,7 @@ function faceOf(slots: SlotRegistry) {
   return { entry, instance, face }
 }
 
-/** The same choreography for the font-size row entry. */
-function fontSizeFaceOf(slots: SlotRegistry) {
-  const entry = slots.entries(ITEM_SLOT).find(e => e.options.id === 'font-size')!
-  const handle = entry.store as ReturnType<typeof createFontRowStore>
-  const instance = handle.create()
-  const face = (entry.inject as unknown as (a: typeof instance.actions) => FontSettingsInjected)(instance.actions)
-  return { entry, instance, face }
-}
-
 const declareItems = declareSlots
-const fontSettingsFaceOf = fontSizeFaceOf
 
 /** Deliver the keyboard service's arbitrated input while keeping its real catalog and bindings. */
 function fontKeyboard(ctx: Context, runtime: Shortcuts['runtime'] = 'desktop', platform: ShortcutPlatform = 'macos') {
@@ -207,17 +197,19 @@ describe('ui-theme apply', () => {
     const fiber = b.ctx.plugin({ inject: [...inject], apply })
     await fiber.await()
     const theme = b.ctx.get('theme') as ThemeRuntime
-    const { instance, face } = fontSettingsFaceOf(b.slots)
+    const { instance } = faceOf(b.slots)
 
     expect(keyboard.press()).toHaveBeenCalledOnce()
     expect(theme.getTheme().fontSizes).toEqual({ text: 15, code: 12, terminal: 14 })
     keyboard.press({ shift: true }, { region: 'editable' })
-    expect(instance.getSnapshot().fontSizes).toEqual({ text: 16, code: 13, terminal: 15 })
+    expect(theme.getTheme().fontSizes).toEqual({ text: 16, code: 13, terminal: 15 })
+    expect(instance.getSnapshot().terminalFontSize).toBe(15)
     keyboard.press({ code: 'Minus' })
-    expect(instance.getSnapshot().fontSizes).toEqual({ text: 15, code: 12, terminal: 14 })
-    face.setFontSize('text', 20)
+    expect(theme.getTheme().fontSizes).toEqual({ text: 15, code: 12, terminal: 14 })
+    theme.setFontSize('text', 20)
     keyboard.press()
     expect(theme.getTheme().fontSizes).toEqual({ text: 21, code: 13, terminal: 15 })
+    expect(instance.getSnapshot().terminalFontSize).toBe(15)
     await vi.waitFor(() => { expect(b.mutate).toHaveBeenCalledTimes(5) })
     expect(b.mutate.mock.calls.at(-1)?.[1]).toEqual([
       { op: 'set', path: ['fontSize'], value: 21 },
@@ -314,19 +306,17 @@ describe('ui-theme apply', () => {
     expect(inject).toEqual(['slots', 'locale', 'remote', 'configForms'])
   })
 
-  it('provides the service, registers localized copy, and registers the section and font-size row', async () => {
+  it('provides the service, registers localized copy, and registers only the unified Appearance section', async () => {
     const before = await bench()
     declareSlots(before.slots)
     await before.ctx.plugin({ inject: [...inject], apply }).await()
     expect(before.locale.bind(SETTINGS_NS)('appearance.title')).toBe('外观')
-    expect(before.locale.bind(SETTINGS_NS)('fontSize.text.title')).toBe('字号大小')
+    expect(before.locale.bind(SETTINGS_NS)('type.sizeTerminal')).toBe('终端字号')
     before.locale.setLocale('en')
     expect(before.locale.bind(SETTINGS_NS)('appearance.title')).toBe('Appearance')
     const entry = before.slots.entries(SECTION_SLOT).find(e => e.options.id === 'appearance')!
     expect(entry.options).toMatchObject({ id: 'appearance', order: 5 })
-    const fontEntry = before.slots.entries(ITEM_SLOT).find(e => e.options.id === 'font-size')!
-    expect(fontEntry.options).toMatchObject({ id: 'font-size', order: 5 })
-    expect(fontEntry.locale).toBe(SETTINGS_NS)
+    expect(before.slots.entries(ITEM_SLOT)).toHaveLength(0)
 
     const after = await bench()
     const fiber = after.ctx.plugin({ inject: [...inject], apply })
@@ -336,7 +326,7 @@ describe('ui-theme apply', () => {
     declareSlots(after.slots)
     await Promise.resolve()
     expect(after.slots.entries(SECTION_SLOT).some(e => e.options.id === 'appearance')).toBe(true)
-    expect(after.slots.entries(ITEM_SLOT).some(e => e.options.id === 'font-size')).toBe(true)
+    expect(after.slots.entries(ITEM_SLOT)).toHaveLength(0)
   })
 
   it('projects service snapshots into the section store and routes face writes back', async () => {
@@ -361,39 +351,23 @@ describe('ui-theme apply', () => {
     expect(b.mutate.mock.calls.at(-1)?.[1].at(-1)?.value).toBe('system')
   })
 
-  it('projects font-size snapshots into its row store and routes face writes back', async () => {
-    const b = await bench()
-    declareSlots(b.slots)
-    await b.ctx.plugin({ inject: [...inject], apply }).await()
-    const theme = b.ctx.get('theme') as ThemeRuntime
-    // An event ahead of any inject hits the unbound-actions arm.
-    theme.setFontSize('text', 16)
-
-    const { instance, face } = fontSettingsFaceOf(b.slots)
-    // The inject-time re-sync sealed the init window: the mirror is current.
-    expect(instance.getSnapshot().fontSizes.text).toBe(16)
-
-    face.setFontSize('text', 12)
-    expect(theme.getTheme().fontSizes.text).toBe(12)
-    expect(instance.getSnapshot().fontSizes.text).toBe(12)
-    await vi.waitFor(() => { expect(b.mutate).toHaveBeenCalledTimes(2) })
-  })
-
-  it('projects font snapshots into the shared font store and routes group writes by role', async () => {
+  it('projects typography snapshots into the appearance store and routes writes back', async () => {
     const b = await bench()
     declareItems(b.slots)
     await b.ctx.plugin({ inject: [...inject], apply }).await()
     const theme = b.ctx.get('theme') as ThemeRuntime
     theme.setFontFamily('code', 'Iosevka')
+    theme.setFontSize('terminal', 15)
 
-    const group = fontSettingsFaceOf(b.slots)
-    expect(group.instance.getSnapshot().fontFamilies.code).toBe('"Iosevka"')
+    const { instance, face } = faceOf(b.slots)
+    expect(instance.getSnapshot().fontFamilyCode).toBe('"Iosevka"')
+    expect(instance.getSnapshot().terminalFontSize).toBe(15)
 
-    group.face.setFontFamily('terminal', 'MesloLGS NF')
-    group.face.setFontSize('terminal', 16)
+    face.setTypography({ fontFamilyTerminal: 'MesloLGS NF', terminalFontSize: 16 })
     expect(theme.getTheme().fontFamilies).toEqual({ text: '', code: '"Iosevka"', terminal: '"MesloLGS NF"' })
-    expect(group.instance.getSnapshot().fontSizes.terminal).toBe(16)
-    await vi.waitFor(() => { expect(b.mutate).toHaveBeenCalledTimes(3) })
+    expect(theme.getTheme().fontSizes.terminal).toBe(16)
+    expect(instance.getSnapshot().terminalFontSize).toBe(16)
+    await vi.waitFor(() => { expect(b.mutate).toHaveBeenCalled() })
   })
 
   it('loads Host settings at boot, refreshes its namespace, and persists for a trusted remote page', async () => {
@@ -457,7 +431,7 @@ describe('ui-theme apply', () => {
     const host = declareSlots(b.slots)
     await b.ctx.plugin({ inject: [...inject], apply }).await()
     expect(b.slots.entries(SECTION_SLOT)).toHaveLength(1)
-    expect(b.slots.entries(ITEM_SLOT)).toHaveLength(1)
+    expect(b.slots.entries(ITEM_SLOT)).toHaveLength(0)
 
     host()
     expect(b.slots.entries(SECTION_SLOT)).toHaveLength(0)
@@ -466,16 +440,16 @@ describe('ui-theme apply', () => {
     declareSlots(b.slots)
     await Promise.resolve()
     expect(b.slots.entries(SECTION_SLOT).some(e => e.options.id === 'appearance')).toBe(true)
-    expect(b.slots.entries(ITEM_SLOT).some(e => e.options.id === 'font-size')).toBe(true)
+    expect(b.slots.entries(ITEM_SLOT)).toHaveLength(0)
   })
 
-  it('teardown removes the section, the font-size row, and the dictionaries; teardown without a declaration is quiet', async () => {
+  it('teardown removes the section and the dictionaries; teardown without a declaration is quiet', async () => {
     const b = await bench()
     declareSlots(b.slots)
     const fiber = b.ctx.plugin({ inject: [...inject], apply })
     await fiber.await()
     expect(b.slots.entries(SECTION_SLOT)).toHaveLength(1)
-    expect(b.slots.entries(ITEM_SLOT)).toHaveLength(1)
+    expect(b.slots.entries(ITEM_SLOT)).toHaveLength(0)
     await fiber.dispose()
     expect(b.slots.entries(SECTION_SLOT)).toHaveLength(0)
     expect(b.slots.entries(ITEM_SLOT)).toHaveLength(0)

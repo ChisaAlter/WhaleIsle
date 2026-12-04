@@ -272,8 +272,10 @@ describe('WebSearchCard', () => {
       'plugin-config-web-search-provider', 'plugin-config-web-search-billing',
       'plugin-config-web-fetch-provider', 'plugin-config-web-fetch-billing',
     ])
-    // The Fetch section holds its title, its provider menu block, and the billing panel.
-    expect(screen.getByRole('region', { name: en.fetchSection }).children).toHaveLength(3)
+    // The Fetch section holds its header and a SettingsGroup card containing its provider menu and billing row.
+    const fetchRegion = screen.getByRole('region', { name: en.fetchSection })
+    expect(fetchRegion.children).toHaveLength(2)
+    expect(fetchRegion.children[1]!.children).toHaveLength(2)
     expect(region(en.fetchSection).queryByRole('textbox')).toBeNull()
   })
 

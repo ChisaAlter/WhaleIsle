@@ -23,9 +23,10 @@
 - 编辑器弹窗内保存 pending 时整个 picker 禁用。
 - 组开关为乐观回显：点击立即翻转该组全部可写行的状态（不等待 frontmatter 写盘），写失败的行回退到原值并显示行内错误；批量进行中开关仍禁用。
 - 停用组不折叠分区（展开/收起只由分区头控制）。
-- 会话作用域目录读取失败（如会话历史损坏导致 Agent 无法挂载、`session-not-found`）时，自动降级为全局技能目录并显示 `sessionCatalogUnavailable` 提示，不再整页报错；全局目录也失败才显示错误视图。
+- 会话作用域目录读取失败（如会话历史损坏导致 Agent 无法挂载、`session-not-found`）时，自动降级为全局技能目录并显示 `sessionCatalogUnavailable` 提示，不再整页报错；全局目录也失败时，`SkillsSection` 在 `SettingsGroup` 内渲染统一的 `.errorCard`（`role="alert"` + 警告图标 + 错误文案 + 「重试」按钮），不叠加重复 `Toast`；非首次刷新失败才弹出带「重试」动作的 error `Toast`。
+- 单技能读取错误隔离：`SkillInventoryGateway.list()`（`packages/host/skill-inventory/src/index.ts`）逐条 `try/catch` 包裹 `view.registry.get(summary.name, view.options)`，单个损坏或缺失文件（如 `ENOENT`）只记录 `skill-inventory` warn 日志并以 `summary` 元信息回退输出，不拖垮其余健康技能条目。
 - 分区顺序 = 分组标签首现顺序，未分组区恒在最后；结果计数按技能条数（不因多分区重复计数）。
-- fork 存在性由 `src/shared/harness-desktop-forks.js` 的 `FORK_FILE_MARKERS` 钉住（`SkillsSection.tsx` 仍含 `SettingsSelect`）。
+- fork 存在性由 `src/shared/harness-desktop-forks.js` / `harness-desktop-forks-wave5.js` 的 `FORK_FILE_MARKERS` 钉住（`SkillsSection.tsx` 含 `SettingsSelect`，`skill-inventory/src/index.ts` 含逐条 `registry.get` try/catch 警告回退）。
 
 ## Allowed touch
 

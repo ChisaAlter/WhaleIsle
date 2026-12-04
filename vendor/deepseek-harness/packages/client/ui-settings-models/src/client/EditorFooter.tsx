@@ -34,6 +34,8 @@ export interface EditorFooterProps {
   submitHint?: string | undefined
   /** Dismiss label; defaults to the settings editor copy. */
   cancelLabelKey?: keyof typeof en
+  /** Button size tier; inline editors default to sm pills while modals pass md. */
+  size?: 'sm' | 'md'
   /** Dismiss the card without committing. */
   onCancel: () => void
   /** Run the card's commit. */
@@ -46,10 +48,11 @@ export interface EditorFooterProps {
  * @returns the cancel/commit row.
  */
 export function EditorFooter(props: EditorFooterProps): ReactNode {
-  const { t } = props
+  const { t, size = 'sm' } = props
   return (
     <div className={styles['editorActions']}>
       <Button
+        size={size}
         variant="outline" shape="pill"
         disabled={props.busy}
         onClick={props.onCancel}
@@ -59,7 +62,7 @@ export function EditorFooter(props: EditorFooterProps): ReactNode {
       <Tooltip label={props.submitHint ?? ''} disabled={props.submitHint === undefined || props.busy} portal side="top">
         <span className={styles['buttonAnchor']} tabIndex={props.submitDisabled && props.submitHint !== undefined ? 0 : undefined}
           aria-label={props.submitDisabled && props.submitHint !== undefined ? `${t(props.submitLabelKey)}: ${props.submitHint}` : undefined}>
-          <Button variant="primary" shape="pill" disabled={props.submitDisabled}
+          <Button size={size} variant="primary" shape="pill" disabled={props.submitDisabled}
             loading={props.busy} feedback={props.busy ? t(props.submitBusyLabelKey) : undefined} title={props.submitHint} onClick={props.onSubmit}>
             {t(props.submitLabelKey)}
           </Button>

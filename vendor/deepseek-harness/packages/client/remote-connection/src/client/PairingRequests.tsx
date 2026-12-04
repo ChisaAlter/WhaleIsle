@@ -33,6 +33,14 @@ export function PairingRequests({ useResource, useApproval, decide, t }: Pick<Re
   const [retry, setRetry] = useState(0)
   const requests = useResource<'device-pairing'>(`dsh-resource://device-pairing/requests?retry=${String(retry)}`)
   const busy = useApproval(value => value.busy)
+  const readFailed = requests.status === 'failed' || requests.status === 'none'
+  const failureKey = readFailed ? retry : null
+  const [prevFailureKey, setPrevFailureKey] = useState<number | null>(null)
+  const [errorDismissed, setErrorDismissed] = useState(false)
+  if (failureKey !== prevFailureKey) {
+    setPrevFailureKey(failureKey)
+    setErrorDismissed(false)
+  }
   const pendingRequests = requests.status === 'live' ? requests.value?.requests : undefined
   const hasRequests = pendingRequests !== undefined && pendingRequests.length > 0
   return <section className={`${card.card} ${css.section}`} aria-labelledby={title}>
@@ -45,8 +53,15 @@ export function PairingRequests({ useResource, useApproval, decide, t }: Pick<Re
       <p className={card.warning}>{t('pairing.permission')}</p>
     </div>}
     {requests.status === 'loading' && <div className={css.empty} role="status" aria-label={t('pairing.loading')}><StateDot state="ongoing" /></div>}
-    {(requests.status === 'failed' || requests.status === 'none') && <div className={css.notice}>
-      <p className={css.error} role="alert">{t('pairing.readFailed')}</p>
+    {readFailed && !errorDismissed && (
+      <Toast
+        key={retry}
+        text={t('pairing.readFailed')}
+        tone="error"
+        onDone={() => { setErrorDismissed(true) }}
+      />
+    )}
+    {readFailed && <div className={css.notice}>
       <Button variant="outline" size="sm" onClick={() => { setRetry(value => value + 1) }}>{t('pairing.retry')}</Button>
     </div>}
     {pendingRequests?.map(request => <div className={css.request} key={request.id}>

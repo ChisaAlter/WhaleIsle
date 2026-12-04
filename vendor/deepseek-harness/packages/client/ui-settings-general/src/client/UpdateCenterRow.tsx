@@ -64,7 +64,7 @@ export function UpdateCenterRow({ center, t }: { center: DesktopUpdateCenter; t:
   const primary = primaryFor(view)
   const busy = view.phase === 'checking' || view.phase === 'verifying' || view.phase === 'installing'
   return (
-    <>
+    <div className={css.updateBlock}>
       <p className={view.phase === 'error' ? css.status : css.meta} role="status" data-update-phase={view.phase}>
         {centerStatus(view, t)}
       </p>
@@ -73,10 +73,10 @@ export function UpdateCenterRow({ center, t }: { center: DesktopUpdateCenter; t:
           onClick={() => { void run('check') }}>
           {t('about.checkUpdate')}
         </Button>
-        <Button variant="primary" size="sm" onClick={() => { void run(primary.action) }}>
+        <Button variant="primary" size="sm" shape="pill" onClick={() => { void run(primary.action) }}>
           {t(primary.label)}
         </Button>
       </div>
-    </>
+    </div>
   )
 }

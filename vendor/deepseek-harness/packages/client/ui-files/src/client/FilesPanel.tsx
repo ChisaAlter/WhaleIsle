@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { Button, IconRefreshOutline16, IconWarningOutline16, Input, Toast, Tooltip, writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconRefreshOutline16, Input, Toast, Tooltip, writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import type { UseSessions } from '@deepseek-ai/dsh-client-ui-session/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -440,7 +440,7 @@ export function FilesPanel({
         )}
       </div>
       {notification !== null && <Toast key={notification.id} text={notification.text}
-        icon={<IconWarningOutline16 />} holdMs={null} dismissLabel={t('unsaved.close')}
+        tone="error" holdMs={null} dismissLabel={t('unsaved.close')}
         actions={[{ label: t('refresh'), onClick: reload }]}
         onDone={() => { setNotification(null) }} />}
     </div>

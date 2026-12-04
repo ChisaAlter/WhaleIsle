@@ -6,7 +6,8 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { WorkspaceSnapshot as WorkspaceListState } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import { bindSnapshotSelector } from '@deepseek-ai/dsh-client-test-runtime'
-import { writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Modal, writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { ReactElement } from 'react'
 
 vi.mock('@deepseek-ai/dsh-client-ui-primitives', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@deepseek-ai/dsh-client-ui-primitives')>()
@@ -24,7 +25,7 @@ import type { AppearanceSyncSnapshot } from '../src/client/settings-store.ts'
 import { listThemeFamilies } from '../src/builtin-families.ts'
 import { serializeThemeFamily, type ThemeFamily } from '../src/theme-family.ts'
 import { DEFAULT_THEME_SETTINGS, WINDOW_MATERIAL_SUPPORTED_ATTR, type ThemePreference, type WallpaperSource } from '../src/theme-settings.ts'
-import { zh } from '../src/client/locales.ts'
+import { en, zh } from '../src/client/locales.ts'
 import type { WallpaperShell } from '../src/client/wallpaper-shell.ts'
 
 afterEach(() => {
@@ -136,6 +137,8 @@ function mount(
   overrides: Partial<AppearanceSyncSnapshot> = {},
   wallpaper?: Pick<WallpaperShell, 'listWallpaperCatalog' | 'downloadWallpaper'>,
   renderSlot: AppearanceSectionComponentProps['renderSlot'] = () => null,
+  copy: Record<string, string> = COPY,
+  wrapper?: (node: ReactElement) => ReactElement,
 ) {
   const store = createAppearanceRowStore().create()
   store.actions.sync(snap({ preference, ...overrides }), 0)
@@ -164,7 +167,7 @@ function mount(
     useWorkspaces: emptyWorkspaces(),
     useStore: bindSnapshotSelector(store),
     actions: store.actions,
-    t: (key: string) => COPY[key as keyof typeof COPY] ?? key,
+    t: (key: string) => copy[key] ?? key,
     close: vi.fn(),
     renderSlot,
     setMinimalMode, setMinimalModeSuggestions,
@@ -183,7 +186,8 @@ function mount(
     setTypography,
     ...(wallpaper !== undefined ? { setWallpaperSources, setWallpaperFavorites } : {}),
   }
-  const view = render(<AppearanceSection {...props} />)
+  const tree = <AppearanceSection {...props} />
+  const view = render(wrapper !== undefined ? wrapper(tree) : tree)
   return {
     store, setMinimalMode, setMinimalModeSuggestions, setTheme, setThemeHalf, setCustomThemes, previewTheme,
     setGlassOpacity, setTerminalOpacity, setTransparentTheme, setWindowAcrylic, setSidebarMask, setWallpaper,
@@ -307,12 +311,42 @@ describe('AppearanceSection', () => {
   it('duplicates, edits advanced tokens, and cancels without writing', () => {
     const b = mount('system')
     fireEvent.click(screen.getAllByRole('button', { name: '复制' })[0]!)
-    fireEvent.click(screen.getByRole('button', { name: '高级 token' }))
+    fireEvent.click(screen.getByRole('button', { name: '高级变量' }))
     const override = screen.getAllByPlaceholderText('Auto')[0]!
     fireEvent.change(override, { target: { value: '#112233' } })
     fireEvent.click(screen.getByRole('button', { name: '取消' }))
     expect(b.setCustomThemes).not.toHaveBeenCalled()
     expect(screen.queryByRole('button', { name: '保存' })).toBeNull()
+  })
+
+  it('closes ThemeEditor on Escape without closing the enclosing Modal and clears preview', () => {
+    const onModalClose = vi.fn()
+    const b = mount('dark', {}, undefined, () => null, COPY, node => (
+      <Modal open onClose={onModalClose} title="Settings">{node}</Modal>
+    ))
+    fireEvent.click(screen.getByRole('button', { name: '创建主题' }))
+    expect(screen.getByRole('button', { name: '保存' })).toBeDefined()
+    expect(b.previewTheme).toHaveBeenCalledTimes(1)
+
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('button', { name: '保存' })).toBeNull()
+    expect(b.previewTheme).toHaveBeenLastCalledWith(null)
+    expect(onModalClose).not.toHaveBeenCalled()
+
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(onModalClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('localizes built-in theme names in English while keeping Chinese defaults', () => {
+    const b = mount('system', {}, undefined, () => null, en)
+    for (const label of ['Midnight', 'Celadon', 'Violet', 'Amber', 'Paper', 'Contrast']) {
+      expect(screen.getByText(label)).toBeDefined()
+    }
+    for (const zhLabel of ['午夜', '青瓷', '暮紫', '琥珀', '宣纸', '对比']) {
+      expect(screen.queryByText(zhLabel)).toBeNull()
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Celadon Light half' }))
+    expect(b.setThemeHalf).toHaveBeenCalledWith('light', 'celadon')
   })
 
   it('edits, exports, and deletes a custom family', async () => {
@@ -358,6 +392,7 @@ describe('AppearanceSection', () => {
       fireEvent.change(input, { target: { files: [bad] } })
     })
     expect(b.setCustomThemes).toHaveBeenCalledTimes(1)
+    expect((await screen.findByRole('alert')).textContent).toBe(COPY['library.importFailed'])
   })
 
   it('writes glass opacity and typography, including the advanced extras toggle', () => {
@@ -386,6 +421,8 @@ describe('AppearanceSection', () => {
     expect(b.setTypography).toHaveBeenCalledWith({ fontFamilyComposer: 'Georgia' })
     fireEvent.change(extras[3]!, { target: { value: 'IBM Plex Mono' } })
     expect(b.setTypography).toHaveBeenCalledWith({ fontFamilyTerminal: 'IBM Plex Mono' })
+    fireEvent.change(screen.getByLabelText('终端字号'), { target: { value: '16' } })
+    expect(b.setTypography).toHaveBeenCalledWith({ terminalFontSize: 16 })
     const throwing = {
       getItem: () => { throw new Error('denied') },
       setItem: () => { throw new Error('denied') },
@@ -401,6 +438,7 @@ describe('AppearanceSection', () => {
       fontSizeCode: 13,
       fontFamilyComposer: '',
       fontFamilyTerminal: '',
+      terminalFontSize: 13,
     })
   })
 
@@ -611,8 +649,8 @@ describe('AppearanceSection', () => {
     await screen.findByRole('dialog', { name: '浏览图库' })
     fireEvent.click(screen.getByRole('button', { name: '图源' }))
     expect(screen.getByRole('button', { name: '返回图库' })).toBeDefined()
-    expect(screen.getAllByText('必应').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('Wallhaven').length).toBeGreaterThan(0)
+    expect(within(screen.getByText('必应').parentElement!).queryAllByText('必应')).toHaveLength(1)
+    expect(within(screen.getByText('Wallhaven').parentElement!).queryAllByText('Wallhaven')).toHaveLength(1)
     fireEvent.click(screen.getByRole('button', { name: '新增图源' }))
     const addDialog = screen.getByRole('dialog', { name: '新增图源' })
     fireEvent.change(within(addDialog).getByLabelText('类型'), { target: { value: 'catalog' } })
@@ -628,6 +666,7 @@ describe('AppearanceSection', () => {
     }))
     const added = b.setWallpaperSources.mock.calls[0]![0] as { wallpaperSources: WallpaperSource[] }
     act(() => { b.store.actions.sync(snap({ wallpaperSources: added.wallpaperSources }), 1) })
+    expect(within(screen.getByText('我的').parentElement!).getByText('目录')).toBeDefined()
     fireEvent.click(within(screen.getByText('我的').parentElement!).getByRole('button', { name: '编辑' }))
     const editDialog = screen.getByRole('dialog', { name: '编辑图源' })
     fireEvent.change(within(editDialog).getByLabelText('显示名'), { target: { value: '新目录' } })

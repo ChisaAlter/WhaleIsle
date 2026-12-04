@@ -46,6 +46,7 @@ module.exports = __toCommonJS(index_exports);
 var NS = "dsh-remote";
 var zh = {
   "settings.nav": "\u8FDC\u7A0B\u5DE5\u4F5C\u533A",
+  "settings.title": "\u8FDC\u7A0B\u5DE5\u4F5C\u533A",
   "settings.summary": "\u628A SSH \u673A\u5668\u53D8\u6210\u5DE5\u4F5C\u533A\uFF1A\u672C\u5730\u955C\u50CF\u76EE\u5F55 + SFTP \u540C\u6B65 + \u8FDC\u7A0B\u6587\u4EF6\u4E0E\u547D\u4EE4\u3002",
   "settings.loading": "\u6B63\u5728\u8BFB\u53D6\u8FDC\u7A0B\u5DE5\u4F5C\u533A\u914D\u7F6E\u2026",
   "settings.loadFailed": "\u65E0\u6CD5\u8BFB\u53D6\u8FDC\u7A0B\u5DE5\u4F5C\u533A\u914D\u7F6E\uFF1A{error}\u3002\u8BF7\u91CD\u8BD5\uFF1B\u82E5\u4ECD\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u540E\u53F0\u670D\u52A1\u662F\u5426\u8FD0\u884C\u3002",
@@ -54,8 +55,11 @@ var zh = {
   "settings.none": "\u672A\u9009\u62E9\u673A\u5668",
   "settings.connected": "\u5DF2\u8FDE\u63A5",
   "settings.disconnected": "\u672A\u8FDE\u63A5",
+  "settings.host": "\u4E3B\u673A",
   "settings.workspace": "\u8FDC\u7A0B\u76EE\u5F55",
   "settings.mirror": "\u672C\u5730\u955C\u50CF",
+  "settings.copyPath": "\u590D\u5236\u8DEF\u5F84",
+  "settings.copied": "\u5DF2\u590D\u5236",
   "settings.clearCurrent": "\u53D6\u6D88\u5F53\u524D",
   "settings.cleared": "\u5DF2\u53D6\u6D88\u5F53\u524D\u8FDC\u7A0B\u673A\u5668",
   "settings.hostKeyKnown": "\u4E3B\u673A\u6307\u7EB9\u5DF2\u4FE1\u4EFB",
@@ -67,6 +71,7 @@ var zh = {
   "machines.add": "\u6DFB\u52A0\u673A\u5668",
   "machines.edit": "\u7F16\u8F91",
   "machines.delete": "\u5220\u9664",
+  "machines.deleteConfirmBtn": "\u786E\u8BA4\u5220\u9664",
   "machines.setCurrent": "\u8BBE\u4E3A\u5F53\u524D",
   "machines.current": "\u5F53\u524D",
   "machines.test": "\u6D4B\u8BD5\u8FDE\u63A5",
@@ -76,8 +81,10 @@ var zh = {
   "machines.deleteConfirm": "\u5220\u9664\u673A\u5668\u300C{name}\u300D\uFF1F\u672C\u673A\u4FDD\u5B58\u7684\u51ED\u636E\u4F1A\u4E00\u5E76\u79FB\u9664\u3002",
   "machines.deleted": "\u5DF2\u5220\u9664\u673A\u5668\u300C{name}\u300D",
   "machines.passwordSet": "\u5DF2\u5B58\u5BC6\u7801",
+  "machines.privateKey": "\u79C1\u94A5",
   "form.titleAdd": "\u6DFB\u52A0 SSH \u673A\u5668",
   "form.titleEdit": "\u7F16\u8F91 SSH \u673A\u5668",
+  "form.basic": "\u57FA\u672C\u8FDE\u63A5",
   "form.name": "\u540D\u79F0",
   "form.namePlaceholder": "\u53EF\u9009\uFF0C\u9ED8\u8BA4\u540C\u4E3B\u673A",
   "form.host": "\u4E3B\u673A",
@@ -102,6 +109,7 @@ var zh = {
   "form.workspacePlaceholder": "\u53EF\u9009\uFF0C\u5982 /srv/app",
   "form.encryptPassword": "\u5B58\u5165\u7CFB\u7EDF\u94A5\u5319\u4E32",
   "form.proxy": "\u8DF3\u677F\u673A",
+  "form.proxyOptional": "\u8DF3\u677F\u673A\uFF08\u53EF\u9009\uFF09",
   "form.proxyHost": "\u8DF3\u677F\u4E3B\u673A",
   "form.proxyPort": "\u8DF3\u677F\u7AEF\u53E3",
   "form.proxyUser": "\u8DF3\u677F\u7528\u6237\u540D",
@@ -131,6 +139,8 @@ var zh = {
   "forwards.stopped": "\u5DF2\u505C\u6B62",
   "forwards.needsMachine": "\u5148\u8BBE\u4E3A\u5F53\u524D\u673A\u5668\u518D\u7BA1\u7406\u8F6C\u53D1",
   "audit.title": "\u64CD\u4F5C\u5BA1\u8BA1",
+  "audit.rowTitle": "\u8FDC\u7A0B\u64CD\u4F5C\u8BB0\u5F55",
+  "audit.summary": "\u67E5\u770B\u6700\u8FD1 100 \u6761\u8FDC\u7A0B\u5199\u5165\u3001\u8F6C\u53D1\u4E0E\u6267\u884C\u8BB0\u5F55",
   "audit.show": "\u67E5\u770B\u5BA1\u8BA1\u65E5\u5FD7",
   "audit.hide": "\u6536\u8D77\u5BA1\u8BA1\u65E5\u5FD7",
   "audit.empty": "\u6682\u65E0\u5BA1\u8BA1\u8BB0\u5F55",
@@ -139,11 +149,13 @@ var zh = {
   "picker.rootPc": "\u6B64\u7535\u8111",
   "picker.machineEmpty": "\u6CA1\u6709\u5DF2\u4FDD\u5B58\u7684 SSH \u673A\u5668",
   "picker.machineEmptyHint": "\u5148\u5728 \u8BBE\u7F6E \u203A \u8FDC\u7A0B\u5DE5\u4F5C\u533A \u4E2D\u6DFB\u52A0\u4E00\u53F0\u673A\u5668\u3002",
+  "picker.quickAdd": "\u6DFB\u52A0 SSH \u673A\u5668",
+  "picker.openSettings": "\u524D\u5F80\u8FDC\u7A0B\u5DE5\u4F5C\u533A\u8BBE\u7F6E",
   "picker.pathPlaceholder": "\u8FDC\u7A0B\u76EE\u5F55\u7EDD\u5BF9\u8DEF\u5F84",
   "picker.home": "\u7528\u6237\u4E3B\u76EE\u5F55",
   "picker.mkdir": "\u65B0\u5EFA\u6587\u4EF6\u5939",
   "picker.mkdirName": "\u6587\u4EF6\u5939\u540D\u79F0",
-  "picker.choose": "\u9009\u7528\u6B64\u76EE\u5F55",
+  "picker.choose": "\u6253\u5F00",
   "picker.choosing": "\u5EFA\u7ACB\u955C\u50CF\u4E2D\u2026",
   "picker.loading": "\u52A0\u8F7D\u4E2D\u2026",
   "picker.empty": "\u6B64\u76EE\u5F55\u4E3A\u7A7A",
@@ -154,6 +166,7 @@ var zh = {
   "picker.listFail": "\u76EE\u5F55\u8BFB\u53D6\u5931\u8D25\uFF1A{error}",
   "picker.loadFail": "\u8FDC\u7A0B\u5DE5\u4F5C\u533A\u52A0\u8F7D\u5931\u8D25\uFF1A{error}",
   "explorer.tabTitle": "\u8FDC\u7A0B\u6587\u4EF6",
+  "explorer.guideDescription": "\u6D4F\u89C8\u5E76\u7F16\u8F91\u8FDC\u7A0B\u4E3B\u673A\u4E0A\u7684\u5DE5\u4F5C\u533A\u6587\u4EF6",
   "explorer.empty": "\u672C\u4F1A\u8BDD\u4E0D\u662F\u8FDC\u7A0B\u5DE5\u4F5C\u533A",
   "explorer.emptyHint": "\u4F1A\u8BDD\u76EE\u5F55\u4E0D\u5728\u4EFB\u4F55\u8FDC\u7A0B\u955C\u50CF\u5185\u65F6\uFF0C\u8FD9\u91CC\u4E0D\u663E\u793A\u8FDC\u7A0B\u6587\u4EF6\u3002",
   "explorer.loading": "\u52A0\u8F7D\u4E2D\u2026",
@@ -194,7 +207,8 @@ var zh = {
   "common.close": "\u5173\u95ED"
 };
 var en = {
-  "settings.nav": "Remote Workspaces",
+  "settings.nav": "Remote SSH",
+  "settings.title": "Remote Workspaces",
   "settings.summary": "Turn SSH machines into workspaces: local mirror directories with SFTP sync, remote files and commands.",
   "settings.loading": "Reading remote workspace configuration\u2026",
   "settings.loadFailed": "Could not read remote workspace configuration: {error}. Retry, then check that the background service is running.",
@@ -203,8 +217,11 @@ var en = {
   "settings.none": "No machine selected",
   "settings.connected": "Connected",
   "settings.disconnected": "Disconnected",
+  "settings.host": "Host",
   "settings.workspace": "Remote path",
   "settings.mirror": "Local mirror",
+  "settings.copyPath": "Copy path",
+  "settings.copied": "Copied",
   "settings.clearCurrent": "Clear active",
   "settings.cleared": "Active remote machine cleared",
   "settings.hostKeyKnown": "Host key trusted",
@@ -216,6 +233,7 @@ var en = {
   "machines.add": "Add machine",
   "machines.edit": "Edit",
   "machines.delete": "Delete",
+  "machines.deleteConfirmBtn": "Delete machine",
   "machines.setCurrent": "Set active",
   "machines.current": "Active",
   "machines.test": "Test connection",
@@ -225,8 +243,10 @@ var en = {
   "machines.deleteConfirm": 'Delete machine "{name}"? Locally stored credentials are removed too.',
   "machines.deleted": 'Deleted machine "{name}"',
   "machines.passwordSet": "Password saved",
+  "machines.privateKey": "Private key",
   "form.titleAdd": "Add SSH machine",
   "form.titleEdit": "Edit SSH machine",
+  "form.basic": "Basic connection",
   "form.name": "Name",
   "form.namePlaceholder": "Optional; defaults to host",
   "form.host": "Host",
@@ -251,6 +271,7 @@ var en = {
   "form.workspacePlaceholder": "Optional, e.g. /srv/app",
   "form.encryptPassword": "Store in system keychain",
   "form.proxy": "Jump host",
+  "form.proxyOptional": "Jump host (optional)",
   "form.proxyHost": "Jump host",
   "form.proxyPort": "Jump port",
   "form.proxyUser": "Jump username",
@@ -280,6 +301,8 @@ var en = {
   "forwards.stopped": "Stopped",
   "forwards.needsMachine": "Set a machine active to manage forwards",
   "audit.title": "Audit log",
+  "audit.rowTitle": "Remote activity",
+  "audit.summary": "Inspect the latest 100 remote write, forward, and exec entries",
   "audit.show": "Show audit log",
   "audit.hide": "Hide audit log",
   "audit.empty": "No audit entries yet",
@@ -288,11 +311,13 @@ var en = {
   "picker.rootPc": "This PC",
   "picker.machineEmpty": "No saved SSH machines",
   "picker.machineEmptyHint": "Add a machine first under Settings \u203A Remote Workspaces.",
+  "picker.quickAdd": "Add SSH machine",
+  "picker.openSettings": "Go to Remote Workspace Settings",
   "picker.pathPlaceholder": "Absolute remote directory path",
   "picker.home": "Home directory",
   "picker.mkdir": "New folder",
   "picker.mkdirName": "Folder name",
-  "picker.choose": "Use this directory",
+  "picker.choose": "Open",
   "picker.choosing": "Creating mirror\u2026",
   "picker.loading": "Loading\u2026",
   "picker.empty": "This directory is empty",
@@ -303,6 +328,7 @@ var en = {
   "picker.listFail": "Could not list directory: {error}",
   "picker.loadFail": "Failed to load remote workspace: {error}",
   "explorer.tabTitle": "Remote Files",
+  "explorer.guideDescription": "Browse and edit files in the remote SSH workspace",
   "explorer.empty": "This session is not a remote workspace",
   "explorer.emptyHint": "Remote files show only when the session directory sits inside a remote mirror.",
   "explorer.loading": "Loading\u2026",
@@ -440,41 +466,79 @@ function remoteCrumbs(p) {
 // plugin-src/client/styles.js
 var STYLE_ID = "dsh-remote";
 var CSS = `
-.dshr-page { display: flex; flex-direction: column; gap: 12px; padding-top: 2px; color: var(--dsw-alias-label-primary); font-size: 13px; }
-.dshr-pageTitle { margin: 0; font-size: 18px; line-height: 24px; font-weight: 600; color: var(--dsw-alias-label-primary); }
-.dshr-card { border: 1px solid var(--dsw-alias-border-l2); border-radius: 10px; background: var(--dsw-alias-bg-layer-1); padding: 12px; display: flex; flex-direction: column; gap: 10px; }
-.dshr-cardTitle { font-size: 13px; font-weight: 600; color: var(--dsw-alias-label-primary); display: flex; align-items: center; gap: 8px; }
 .dshr-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .dshr-rowBetween { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .dshr-col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .dshr-grow { flex: 1; min-width: 0; }
 .dshr-muted { color: var(--dsw-alias-label-tertiary); }
 .dshr-secondary { color: var(--dsw-alias-label-secondary); }
-.dshr-caption { color: var(--dsw-alias-label-caption, var(--dsw-alias-label-tertiary)); font-size: 12px; line-height: 18px; }
+.dshr-caption { color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }
 .dshr-error { color: var(--dsw-alias-state-error-primary); font-size: 12px; line-height: 1.5; }
 .dshr-ok { color: var(--dsw-alias-state-success-primary); font-size: 12px; }
+.dshr-warn { color: var(--dsw-alias-state-warn-primary); }
 .dshr-ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dshr-mono { font-family: var(--ds-font-family-code, var(--dsw-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace)); }
 .dshr-mono input { font-family: var(--ds-font-family-code, var(--dsw-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace)); }
-.dshr-iconBtn { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border: none; border-radius: 6px; background: transparent; color: var(--dsw-alias-label-tertiary); cursor: pointer; }
-.dshr-iconBtn:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
-.dshr-iconBtn:disabled { opacity: 0.4; cursor: not-allowed; }
+.dshr-iconBtn, button.dshr-iconBtn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: none; border-radius: var(--dsw-radius-sm); background: transparent; color: var(--dsw-alias-label-secondary); cursor: pointer; }
+.dshr-iconBtn:hover:not(:disabled), button.dshr-iconBtn:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
+.dshr-iconBtn:disabled, button.dshr-iconBtn:disabled { opacity: 0.4; cursor: not-allowed; }
 .dshr-miniSpinner { display: inline-block; width: 10px; height: 10px; box-sizing: border-box; border: 1.5px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: dshr-feedback-spin .8s linear infinite; }
 @keyframes dshr-feedback-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .dshr-miniSpinner { animation: none; } }
 
-.dshr-machineList { display: flex; flex-direction: column; gap: 6px; }
-.dshr-machine { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 8px 10px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; }
-.dshr-machine[data-current="true"] { border-color: var(--dsw-alias-brand-primary); background: var(--dsw-alias-interactive-bg-active); }
-.dshr-machineMeta { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
-.dshr-machineName { font-weight: 600; font-size: 13px; }
-.dshr-machineSub { font-size: 12px; color: var(--dsw-alias-label-tertiary); display: flex; gap: 8px; flex-wrap: wrap; }
+.dshr-statusRow { display: flex; align-items: center; gap: 8px; padding: 14px 16px; border-radius: var(--dsw-radius-md); background: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-1)); border: 0.5px solid var(--dsw-alias-border-l2); font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary); }
+.dshr-errorCard { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 14px 16px; border-radius: var(--dsw-radius-md); background: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-1)); border: 0.5px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 35%, transparent); color: var(--dsw-alias-state-error-primary); font-size: 13px; line-height: 20px; }
+.dshr-errorText { flex: 1; min-width: 200px; }
 
-.dshr-form { display: grid; grid-template-columns: 108px minmax(0, 1fr); gap: 8px 10px; align-items: center; }
+.dshr-activeHead { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 14px 16px; min-height: 52px; box-sizing: border-box; }
+.dshr-activeIdentity { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; flex: 1; }
+.dshr-activeName { font-size: 14px; line-height: 22px; font-weight: 600; color: var(--dsw-alias-label-primary); min-width: 0; }
+.dshr-rowActions { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; flex-shrink: 0; }
+.dshr-kvGrid { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px 12px; padding: 14px 16px; align-items: center; }
+@media (max-width: 520px) { .dshr-kvGrid { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
+.dshr-kvLabel { font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-tertiary); }
+.dshr-kvValueRow { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.dshr-kvValue { font-size: 12.5px; line-height: 18px; color: var(--dsw-alias-label-primary); min-width: 0; flex: 1; }
+.dshr-copyBtn, button.dshr-copyBtn { width: 28px; height: 28px; padding: 0; flex: none; color: var(--dsw-alias-label-tertiary); }
+
+.dshr-machineRowCurrent { background: var(--dsw-alias-interactive-bg-hover); }
+.dshr-badgeGroup { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.dshr-machineSubLine { display: block; max-width: 100%; }
+.dshr-dangerBtn:hover:not(:disabled), button.dshr-dangerBtn:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover-danger); color: var(--dsw-alias-state-error-primary); }
+button.dshr-dangerConfirm { background: var(--dsw-alias-state-error-primary); color: var(--dsw-alias-label-on-color); }
+button.dshr-dangerConfirm:hover:not(:disabled) { background: var(--dsw-alias-state-error-primary); opacity: 0.9; }
+
+.dshr-forwardAddRow { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px 16px; }
+.dshr-forwardPort { width: 92px; }
+.dshr-forwardHost { width: 140px; }
+.dshr-auditRow { padding: 12px 16px; }
+.dshr-audit { margin: 0; max-height: 220px; overflow-y: auto; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-markdown-code-block, var(--dsw-alias-bg-base)); padding: 10px 12px; font-family: var(--ds-font-family-code, var(--dsw-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace)); font-size: 11.5px; line-height: 1.6; color: var(--dsw-alias-label-secondary); white-space: pre-wrap; word-break: break-word; }
+.dshr-emptyState { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 28px 16px; text-align: center; color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 20px; font-weight: 500; }
+.dshr-emptyState .dshr-caption { font-weight: 400; color: var(--dsw-alias-label-secondary); }
+.dshr-emptyActions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-top: 6px; }
+
+[role='dialog'].dshr-formModal { width: min(560px, calc(100vw - 48px)); max-width: calc(100vw - 48px); max-height: 100%; }
+.dshr-formModalContent { max-height: calc(100vh - 180px); overflow-y: auto; }
+.dshr-modalForm { display: flex; flex-direction: column; gap: 16px; }
+.dshr-formSection { display: flex; flex-direction: column; gap: 10px; }
+.dshr-formSectionTitle { font-size: 12px; line-height: 18px; font-weight: 500; color: var(--dsw-alias-label-secondary); }
+.dshr-formGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; scroll-margin-bottom: 16px; }
+.dshr-formSpan2 { grid-column: 1 / -1; }
+@media (max-width: 520px) { .dshr-formGrid { grid-template-columns: minmax(0, 1fr); } }
+.dshr-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.dshr-fieldLabel { font-size: 12px; line-height: 18px; font-weight: 500; color: var(--dsw-alias-label-secondary); }
+.dshr-switchGroup { display: flex; flex-direction: column; border-radius: var(--dsw-radius-md); border: 0.5px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-1)); overflow: hidden; }
+.dshr-switchRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; box-sizing: border-box; padding: 8px 14px; border-bottom: 0.5px solid var(--dsw-alias-border-l1); cursor: pointer; }
+.dshr-switchRow:last-child { border-bottom: none; }
+@media (hover: hover) { .dshr-switchRow:hover { background: var(--dsw-alias-interactive-bg-hover); } }
+.dshr-switchLabelText { font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-primary); user-select: none; }
+.dshr-proxyToggle { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 8px 12px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); background: transparent; color: var(--dsw-alias-label-primary); font: inherit; font-size: 13px; line-height: 20px; font-weight: 500; cursor: pointer; text-align: left; }
+.dshr-proxyToggle:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.dshr-proxyToggleLeft { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.dshr-modalFooter { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
+.dshr-modalFooterEnd { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
+
 .dshr-formLabel { font-size: 12px; color: var(--dsw-alias-label-secondary); text-align: right; }
-.dshr-formFull { grid-column: 1 / -1; }
-.dshr-checkRow { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--dsw-alias-label-secondary); }
-
 .dshr-flow { display: flex; flex-direction: column; min-height: 0; min-width: 0; flex: 1; color: var(--dsw-alias-label-primary); }
 .dshr-flowContent { display: flex; flex-direction: column; gap: 12px; flex: 1 1 0; min-height: 0; overflow: auto; padding: 16px 24px; }
 .dshr-flowContent > .dshr-row { flex: none; }
@@ -486,34 +550,31 @@ var CSS = `
 .dshr-flowFooter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: none; padding: 16px 24px; border-top: 0.5px solid var(--dsw-alias-border-l3); }
 .dshr-flowActions { display: flex; gap: 8px; margin-left: auto; }
 .dshr-flowActions > button { min-width: 72px; }
-.dshr-crumbs { display: flex; align-items: center; gap: 2px; font-size: 12px; color: var(--dsw-alias-label-tertiary); overflow: hidden; white-space: nowrap; }
-.dshr-crumb { cursor: pointer; padding: 1px 3px; border: none; background: transparent; color: inherit; font: inherit; border-radius: 4px; }
-.dshr-crumb:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
+.dshr-crumbs { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--dsw-alias-label-secondary); overflow-x: auto; scrollbar-width: none; white-space: nowrap; }
+.dshr-crumb { cursor: pointer; padding: 1px 4px; border: none; background: transparent; color: inherit; font: inherit; border-radius: var(--dsw-radius-xs); }
+.dshr-crumb:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
 .dshr-crumbLast { color: var(--dsw-alias-label-primary); font-weight: 600; }
-.dshr-list { flex: 1; min-height: 140px; max-height: 280px; overflow-y: auto; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; padding: 4px; }
-.dshr-listItem { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; border: none; border-radius: 6px; background: transparent; color: var(--dsw-alias-label-primary); font-size: 13px; text-align: left; cursor: pointer; }
+.dshr-crumbChevron { flex: none; color: var(--dsw-alias-label-tertiary); }
+.dshr-list { flex: 1; min-height: 140px; max-height: 280px; overflow-y: auto; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); padding: 4px; }
+.dshr-listItem { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; border: none; border-radius: var(--dsw-radius-sm); background: transparent; color: var(--dsw-alias-label-primary); font-size: 13px; text-align: left; cursor: pointer; }
 .dshr-listItem:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); }
 .dshr-listItem:disabled { cursor: default; }
 .dshr-listItem[data-kind="file"] { color: var(--dsw-alias-label-tertiary); }
 .dshr-listEmpty { padding: 18px 12px; text-align: center; color: var(--dsw-alias-label-tertiary); font-size: 12px; }
 
 .dshr-tree { height: 100%; overflow-y: auto; padding: 4px 6px; display: flex; flex-direction: column; }
-.dshr-treeRow { display: flex; align-items: center; gap: 4px; width: 100%; padding: 3px 4px; border: none; border-radius: 5px; background: transparent; color: var(--dsw-alias-label-primary); font-size: 12.5px; text-align: left; cursor: pointer; }
+.dshr-treeRow { display: flex; align-items: center; gap: 4px; width: 100%; padding: 3px 4px; border: none; border-radius: var(--dsw-radius-xs); background: transparent; color: var(--dsw-alias-label-primary); font-size: 12.5px; text-align: left; cursor: pointer; }
 .dshr-treeRow:hover { background: var(--dsw-alias-interactive-bg-hover); }
 .dshr-treeRow[data-kind="file"] { color: var(--dsw-alias-label-secondary); }
-.dshr-treeToggle { width: 14px; flex-shrink: 0; text-align: center; color: var(--dsw-alias-label-tertiary); font-size: 10px; }
+.dshr-treeToggle { width: 14px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; color: var(--dsw-alias-label-tertiary); }
 .dshr-treeName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dshr-treeBadge { margin-left: auto; font-size: 11px; color: var(--dsw-alias-label-tertiary); flex-shrink: 0; }
 
 .dshr-editor { display: flex; flex-direction: column; height: 100%; min-height: 0; color: var(--dsw-alias-label-primary); }
-.dshr-editorHead { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--dsw-alias-border-l2); font-size: 12px; }
+.dshr-editorHead { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 0.5px solid var(--dsw-alias-border-l2); font-size: 12px; }
 .dshr-editorBody { flex: 1; overflow: auto; min-height: 0; display: flex; flex-direction: column; }
 .dshr-editorText { flex: 1; width: 100%; box-sizing: border-box; border: none; outline: none; resize: none; background: transparent; color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 1.55; font-family: var(--ds-font-family-code, var(--dsw-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace)); padding: 10px 12px; white-space: pre-wrap; word-break: break-word; }
 .dshr-editorView { font-size: 13px; line-height: 1.55; font-family: var(--ds-font-family-code, var(--dsw-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace)); padding: 10px 12px; white-space: pre-wrap; word-break: break-word; }
-
-.dshr-audit { max-height: 220px; overflow-y: auto; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; padding: 8px 10px; font-family: var(--ds-font-family-code, var(--dsw-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace)); font-size: 11.5px; line-height: 1.6; color: var(--dsw-alias-label-secondary); white-space: pre-wrap; word-break: break-word; }
-.dshr-emptyState { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 28px 16px; text-align: center; color: var(--dsw-alias-label-tertiary); font-size: 12px; }
-.dshr-warn { color: var(--dsw-alias-state-warn-primary); }
 `;
 function installRemoteStyles() {
   if (typeof document === "undefined") return () => {
@@ -547,7 +608,7 @@ function RemoteFeedback({ error, message, onClearMessage, t, actions }) {
     setDismissedError("");
   }, [error]);
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-    error && error !== dismissedError ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Toast, { text: error, holdMs: null, dismissLabel: t("common.close"), actions, onDone: () => setDismissedError(error) }, "error:" + error) : null,
+    error && error !== dismissedError ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Toast, { text: error, tone: "error", holdMs: null, dismissLabel: t("common.close"), actions, onDone: () => setDismissedError(error) }, "error:" + error) : null,
     message ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_dsh_client_ui_primitives.Toast, { text: message, tone: "success", onDone: onClearMessage }, "message:" + message) : null
   ] });
 }
@@ -650,13 +711,56 @@ function parseValidPort(raw) {
   const n = Number(s);
   return Number.isInteger(n) && n >= 1 && n <= 65535 ? n : null;
 }
-function MachineForm({ t, machine, onSaved, onCancel }) {
+function scrollProxyFieldsIntoView(sectionEl, gridEl) {
+  if (!sectionEl && !gridEl) return () => {
+  };
+  const behavior = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? "auto" : "smooth";
+  const run = () => {
+    const container = sectionEl?.closest?.(".dshr-formModalContent");
+    const target = gridEl || sectionEl;
+    if (container && container.clientHeight > 0 && target.offsetHeight > container.clientHeight) {
+      target.scrollIntoView?.({ block: "start", behavior });
+      return;
+    }
+    target.scrollIntoView?.({ block: "end", behavior });
+  };
+  if (typeof requestAnimationFrame !== "function") {
+    run();
+    return () => {
+    };
+  }
+  const raf = requestAnimationFrame(run);
+  return () => cancelAnimationFrame?.(raf);
+}
+function MachineForm({ open, t, machine, onSaved, onCancel }) {
   const uid = React2.useId();
   const editing = machine || null;
   const [form, setForm] = React2.useState(() => editing ? formFromMachine(editing) : EMPTY_FORM);
+  const [proxyOpen, setProxyOpen] = React2.useState(() => Boolean(editing && editing.proxy && editing.proxy.host));
   const [busy, setBusy] = React2.useState(false);
   const [testing, setTesting] = React2.useState(false);
   const [notice, setNotice] = React2.useState(null);
+  const proxySectionRef = React2.useRef(null);
+  const proxyGridRef = React2.useRef(null);
+  const justToggledProxyRef = React2.useRef(false);
+  React2.useEffect(() => {
+    if (!open) {
+      justToggledProxyRef.current = false;
+      return;
+    }
+    const next = editing ? formFromMachine(editing) : EMPTY_FORM;
+    justToggledProxyRef.current = false;
+    setForm(next);
+    setProxyOpen(Boolean(next.proxyHost));
+    setNotice(null);
+    setBusy(false);
+    setTesting(false);
+  }, [open, editing]);
+  React2.useEffect(() => {
+    if (!open || !proxyOpen || !justToggledProxyRef.current) return;
+    justToggledProxyRef.current = false;
+    return scrollProxyFieldsIntoView(proxySectionRef.current, proxyGridRef.current);
+  }, [open, proxyOpen]);
   const set = (key) => (e) => {
     const value = e && e.target ? e.target.value : e;
     setForm((f) => ({ ...f, [key]: value }));
@@ -678,7 +782,7 @@ function MachineForm({ t, machine, onSaved, onCancel }) {
     return true;
   };
   const save = () => {
-    if (busy || !validatePorts()) return;
+    if (busy || testing || !validatePorts()) return;
     setBusy(true);
     setNotice(null);
     remoteApi.saveMachine(payloadOf(form)).then((r) => {
@@ -686,7 +790,7 @@ function MachineForm({ t, machine, onSaved, onCancel }) {
     }).catch((e) => setNotice({ kind: "err", text: String(e && e.message || e) })).finally(() => setBusy(false));
   };
   const test = () => {
-    if (testing || !validatePorts()) return;
+    if (busy || testing || !validatePorts()) return;
     setTesting(true);
     setNotice(null);
     remoteApi.testConnect(testPayloadOf(form)).then((r) => {
@@ -694,89 +798,154 @@ function MachineForm({ t, machine, onSaved, onCancel }) {
       else setNotice({ kind: "err", text: t("form.testFail", { error: r && r.error || "?" }) });
     }).catch((e) => setNotice({ kind: "err", text: t("form.testFail", { error: String(e && e.message || e) }) })).finally(() => setTesting(false));
   };
-  const field = (label, node, id) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(React2.Fragment, { children: [
-    id ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("label", { className: "dshr-formLabel", htmlFor: id, children: label }) : /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dshr-formLabel", children: label }),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dshr-row", children: node })
+  const field = (label, node, id, span2 = false) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: span2 ? "dshr-field dshr-formSpan2" : "dshr-field", children: [
+    id ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("label", { className: "dshr-fieldLabel", htmlFor: id, children: label }) : /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dshr-fieldLabel", children: label }),
+    node
   ] });
-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dshr-col", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dshr-cardTitle", children: editing ? t("form.titleEdit") : t("form.titleAdd") }),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dshr-form", children: [
-      field(t("form.name"), /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Input, { id: `${uid}-name`, value: form.name, onChange: set("name"), placeholder: t("form.namePlaceholder"), className: "dshr-grow" }), `${uid}-name`),
-      field(t("form.host"), /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Input, { id: `${uid}-host`, value: form.host, onChange: set("host"), placeholder: t("form.hostPlaceholder"), className: "dshr-grow" }), `${uid}-host`),
-      field(t("form.port"), /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Input, { id: `${uid}-port`, value: form.port, onChange: set("port"), inputMode: "numeric", className: "dshr-grow" }), `${uid}-port`),
-      field(t("form.username"), /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Input, { id: `${uid}-user`, value: form.username, onChange: set("username"), className: "dshr-grow" }), `${uid}-user`),
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dshr-formFull dshr-cardTitle", style: { marginTop: 4 }, children: t("form.auth") }),
-      field(t("form.password"), /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-        import_dsh_client_ui_primitives2.Input,
-        {
-          id: `${uid}-pass`,
-          type: "password",
-          value: form.password,
-          onChange: set("password"),
-          placeholder: editing && editing.passwordSet ? t("form.passwordKeep") : t("form.passwordPlaceholder"),
-          className: "dshr-grow"
-        }
-      ), `${uid}-pass`),
-      field(t("form.privateKeyPath"), /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Input, { id: `${uid}-key`, value: form.privateKeyPath, onChange: set("privateKeyPath"), placeholder: t("form.privateKeyPlaceholder"), className: "dshr-grow" }), `${uid}-key`),
-      field(t("form.passphrase"), /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-        import_dsh_client_ui_primitives2.Input,
-        {
-          id: `${uid}-phrase`,
-          type: "password",
-          value: form.passphrase,
-          onChange: set("passphrase"),
-          placeholder: editing && editing.passphraseSet ? t("form.passwordKeep") : t("form.passphrasePlaceholder"),
-          className: "dshr-grow"
-        }
-      ), `${uid}-phrase`),
-      field(t("form.hostKeyMode"), /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-        import_dsh_client_ui_primitives2.SettingsSelect,
-        {
-          variant: "block",
-          value: form.hostKeyMode,
-          options: hostKeyOptions,
-          onChange: (id) => setForm((f) => ({ ...f, hostKeyMode: id })),
-          "aria-label": t("form.hostKeyMode"),
-          className: "dshr-grow"
-        }
-      )),
-      field(t("form.workspace"), /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Input, { id: `${uid}-ws`, value: form.workspace, onChange: set("workspace"), placeholder: t("form.workspacePlaceholder"), className: "dshr-grow" }), `${uid}-ws`),
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dshr-formFull dshr-col", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dshr-checkRow", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Checkbox, { checked: form.useAgent, onChange: (v) => setForm((f) => ({ ...f, useAgent: v })), label: t("form.useAgent") }) }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dshr-checkRow", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Checkbox, { checked: form.keyboardInteractive, onChange: (v) => setForm((f) => ({ ...f, keyboardInteractive: v })), label: t("form.keyboardInteractive") }) }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dshr-checkRow", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Switch, { checked: form.encryptPassword, onChange: (v) => setForm((f) => ({ ...f, encryptPassword: v })), label: t("form.encryptPassword") }),
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: t("form.encryptPassword") })
+  const handleClose = () => {
+    if (!busy && !testing && onCancel) onCancel();
+  };
+  const title = editing && editing.id ? t("form.titleEdit") : t("form.titleAdd");
+  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+    import_dsh_client_ui_primitives2.Modal,
+    {
+      open,
+      onClose: handleClose,
+      title,
+      closeLabel: t("common.close"),
+      className: "dshr-formModal",
+      contentClassName: "dshr-formModalContent",
+      footer: /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dshr-modalFooter", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Button, { variant: "outline", size: "sm", shape: "pill", onClick: test, disabled: busy || testing || !form.host.trim(), loading: testing, children: t("machines.test") }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dshr-modalFooterEnd", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Button, { variant: "ghost", size: "sm", shape: "pill", onClick: handleClose, disabled: busy || testing, children: t("form.cancel") }),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Button, { variant: "primary", size: "sm", shape: "pill", onClick: save, disabled: busy || testing || !form.host.trim(), loading: busy, children: t("form.save") })
         ] })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dshr-formFull", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dshr-cardTitle", children: t("form.proxy") }),
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dshr-form", style: { marginTop: 8 }, children: [
-          field(t("form.proxyHost"), /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Input, { id: `${uid}-phost`, value: form.proxyHost, onChange: set("proxyHost"), className: "dshr-grow" }), `${uid}-phost`),
-          field(t("form.proxyPort"), /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Input, { id: `${uid}-pport`, value: form.proxyPort, onChange: set("proxyPort"), inputMode: "numeric", className: "dshr-grow" }), `${uid}-pport`),
-          field(t("form.proxyUser"), /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Input, { id: `${uid}-puser`, value: form.proxyUser, onChange: set("proxyUser"), className: "dshr-grow" }), `${uid}-puser`),
-          field(t("form.proxyPassword"), /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-            import_dsh_client_ui_primitives2.Input,
-            {
-              id: `${uid}-ppass`,
-              type: "password",
-              value: form.proxyPassword,
-              onChange: set("proxyPassword"),
-              placeholder: editing && editing.proxy && editing.proxy.passwordSet ? t("form.passwordKeep") : "",
-              className: "dshr-grow"
-            }
-          ), `${uid}-ppass`),
-          field(t("form.proxyKey"), /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Input, { id: `${uid}-pkey`, value: form.proxyKey, onChange: set("proxyKey"), className: "dshr-grow" }), `${uid}-pkey`)
+      children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+          RemoteFeedback,
+          {
+            error: notice && notice.kind === "err" ? notice.text : "",
+            message: notice && notice.kind === "ok" ? notice.text : "",
+            onClearMessage: () => setNotice(null),
+            t
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dshr-modalForm", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dshr-formSection", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dshr-formSectionTitle", children: t("form.basic") }),
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dshr-formGrid", children: [
+              field(t("form.name"), /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Input, { id: `${uid}-name`, variant: "form", value: form.name, onChange: set("name"), placeholder: t("form.namePlaceholder"), "data-modal-autofocus": true }), `${uid}-name`),
+              field(t("form.host"), /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Input, { id: `${uid}-host`, variant: "form", value: form.host, onChange: set("host"), placeholder: t("form.hostPlaceholder") }), `${uid}-host`),
+              field(t("form.port"), /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Input, { id: `${uid}-port`, variant: "form", value: form.port, onChange: set("port"), inputMode: "numeric" }), `${uid}-port`),
+              field(t("form.username"), /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Input, { id: `${uid}-user`, variant: "form", value: form.username, onChange: set("username") }), `${uid}-user`),
+              field(t("form.workspace"), /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Input, { id: `${uid}-ws`, variant: "form", value: form.workspace, onChange: set("workspace"), placeholder: t("form.workspacePlaceholder") }), `${uid}-ws`, true)
+            ] })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dshr-formSection", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dshr-formSectionTitle", children: t("form.auth") }),
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dshr-formGrid", children: [
+              field(t("form.password"), /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+                import_dsh_client_ui_primitives2.Input,
+                {
+                  id: `${uid}-pass`,
+                  variant: "form",
+                  type: "password",
+                  value: form.password,
+                  onChange: set("password"),
+                  placeholder: editing && editing.passwordSet ? t("form.passwordKeep") : t("form.passwordPlaceholder")
+                }
+              ), `${uid}-pass`),
+              field(t("form.hostKeyMode"), /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+                import_dsh_client_ui_primitives2.SettingsSelect,
+                {
+                  variant: "block",
+                  value: form.hostKeyMode,
+                  options: hostKeyOptions,
+                  onChange: (id) => setForm((f) => ({ ...f, hostKeyMode: id })),
+                  "aria-label": t("form.hostKeyMode")
+                }
+              )),
+              field(t("form.privateKeyPath"), /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Input, { id: `${uid}-key`, variant: "form", value: form.privateKeyPath, onChange: set("privateKeyPath"), placeholder: t("form.privateKeyPlaceholder") }), `${uid}-key`),
+              field(t("form.passphrase"), /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+                import_dsh_client_ui_primitives2.Input,
+                {
+                  id: `${uid}-phrase`,
+                  variant: "form",
+                  type: "password",
+                  value: form.passphrase,
+                  onChange: set("passphrase"),
+                  placeholder: editing && editing.passphraseSet ? t("form.passwordKeep") : t("form.passphrasePlaceholder")
+                }
+              ), `${uid}-phrase`)
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dshr-switchGroup", children: [
+              { key: "useAgent", label: t("form.useAgent") },
+              { key: "keyboardInteractive", label: t("form.keyboardInteractive") },
+              { key: "encryptPassword", label: t("form.encryptPassword") }
+            ].map((item) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+              "div",
+              {
+                className: "dshr-switchRow",
+                onClick: () => setForm((f) => ({ ...f, [item.key]: !f[item.key] })),
+                children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "dshr-switchLabelText", children: item.label }),
+                  /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { onClick: (e) => e.stopPropagation(), children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+                    import_dsh_client_ui_primitives2.Switch,
+                    {
+                      checked: form[item.key],
+                      onChange: (v) => setForm((f) => ({ ...f, [item.key]: v })),
+                      label: item.label
+                    }
+                  ) })
+                ]
+              },
+              item.key
+            )) })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dshr-formSection", ref: proxySectionRef, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+              "button",
+              {
+                type: "button",
+                className: "dshr-proxyToggle",
+                "aria-expanded": proxyOpen,
+                onClick: () => {
+                  justToggledProxyRef.current = !proxyOpen;
+                  setProxyOpen((v) => !v);
+                },
+                children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { className: "dshr-proxyToggleLeft", children: [
+                    proxyOpen ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.IconChevronDownOutline14, { size: 14 }) : /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.IconChevronRightOutline14, { size: 14 }),
+                    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: t("form.proxyOptional") })
+                  ] }),
+                  !proxyOpen && form.proxyHost.trim() ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Tag, { tone: "neutral", children: form.proxyHost.trim() }) : null
+                ]
+              }
+            ),
+            proxyOpen ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dshr-formGrid", ref: proxyGridRef, children: [
+              field(t("form.proxyHost"), /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Input, { id: `${uid}-phost`, variant: "form", value: form.proxyHost, onChange: set("proxyHost") }), `${uid}-phost`),
+              field(t("form.proxyPort"), /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Input, { id: `${uid}-pport`, variant: "form", value: form.proxyPort, onChange: set("proxyPort"), inputMode: "numeric" }), `${uid}-pport`),
+              field(t("form.proxyUser"), /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Input, { id: `${uid}-puser`, variant: "form", value: form.proxyUser, onChange: set("proxyUser") }), `${uid}-puser`),
+              field(t("form.proxyPassword"), /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+                import_dsh_client_ui_primitives2.Input,
+                {
+                  id: `${uid}-ppass`,
+                  variant: "form",
+                  type: "password",
+                  value: form.proxyPassword,
+                  onChange: set("proxyPassword"),
+                  placeholder: editing && editing.proxy && editing.proxy.passwordSet ? t("form.passwordKeep") : ""
+                }
+              ), `${uid}-ppass`),
+              field(t("form.proxyKey"), /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Input, { id: `${uid}-pkey`, variant: "form", value: form.proxyKey, onChange: set("proxyKey") }), `${uid}-pkey`, true)
+            ] }) : null
+          ] })
         ] })
-      ] })
-    ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(RemoteFeedback, { error: notice && notice.kind === "err" ? notice.text : "", message: notice && notice.kind === "ok" ? notice.text : "", onClearMessage: () => setNotice(null), t }),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "dshr-row", style: { justifyContent: "flex-end" }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Button, { variant: "ghost", size: "sm", onClick: test, disabled: busy || testing || !form.host.trim(), loading: testing, children: t("machines.test") }),
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Button, { variant: "ghost", size: "sm", onClick: onCancel, disabled: busy || testing, children: t("form.cancel") }),
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_dsh_client_ui_primitives2.Button, { variant: "primary", size: "sm", onClick: save, disabled: busy || testing || !form.host.trim(), loading: busy, children: t("form.save") })
-    ] })
-  ] });
+      ]
+    }
+  );
 }
 
 // plugin-src/client/RemoteSettingsSection.jsx
@@ -799,6 +968,8 @@ function RemoteSettingsSection({ t }) {
   const [fwdForm, setFwdForm] = React3.useState(EMPTY_FORWARD);
   const [audit, setAudit] = React3.useState(null);
   const [confirmDel, setConfirmDel] = React3.useState(null);
+  const [copiedKey, setCopiedKey] = React3.useState("");
+  const copyTimer = React3.useRef(null);
   const refresh = React3.useCallback(() => {
     const generation = ++loadGeneration.current;
     setLoading(true);
@@ -819,6 +990,7 @@ function RemoteSettingsSection({ t }) {
     refresh();
     return () => {
       loadGeneration.current++;
+      if (copyTimer.current) clearTimeout(copyTimer.current);
     };
   }, [refresh]);
   const run = async (fn, okMsg, operation = "action") => {
@@ -862,9 +1034,16 @@ function RemoteSettingsSection({ t }) {
       refresh();
     }).catch((e) => setErr(t("form.testFail", { error: String(e && e.message || e) }))).finally(() => setBusyId(""));
   };
-  const removeMachine = (m) => {
-    if (busyId) return;
-    setConfirmDel(m);
+  const copyValue = async (key, value) => {
+    if (!value) return;
+    const ok = await (0, import_dsh_client_ui_primitives3.writeClipboard)(value);
+    if (!ok) {
+      setErr(t("explorer.copyFail"));
+      return;
+    }
+    setCopiedKey(key);
+    if (copyTimer.current) clearTimeout(copyTimer.current);
+    copyTimer.current = setTimeout(() => setCopiedKey((cur) => cur === key ? "" : cur), 1500);
   };
   const importable = sshEntries || [];
   React3.useEffect(() => {
@@ -889,218 +1068,326 @@ function RemoteSettingsSection({ t }) {
     });
   };
   const current = machines.find((m) => m.id === currentId) || null;
-  return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dshr-page", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("h2", { className: "dshr-pageTitle", children: t("settings.nav") }),
-    /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dshr-caption", children: t("settings.summary") }),
-    loading && !status ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { role: "status", className: "dshr-caption", children: t("settings.loading") }) : null,
-    loadError ? /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { role: "alert", className: "dshr-error", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("p", { children: t("settings.loadFailed", { error: loadError }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.Button, { size: "sm", variant: "ghost", onClick: refresh, children: t("settings.retry") })
+  const activeHost = status && status.host || current && current.host || "";
+  const activeUser = status && status.username || current && current.username || "";
+  const activePort = status && status.port || current && current.port || 22;
+  const activeHostSpec = activeHost ? `${activeUser ? activeUser + "@" : ""}${activeHost}:${activePort}` : "";
+  const activeWorkspace = status && status.workspace || current && current.workspace || "";
+  const activeMirror = status && status.localMirror || "";
+  const hasActiveMachine = Boolean(currentId || status && status.host);
+  const kvEntries = [
+    activeHostSpec ? { key: "host", label: t("settings.host"), value: activeHostSpec } : null,
+    activeWorkspace ? { key: "workspace", label: t("settings.workspace"), value: activeWorkspace } : null,
+    activeMirror ? { key: "mirror", label: t("settings.mirror"), value: activeMirror } : null
+  ].filter(Boolean);
+  return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(import_dsh_client_ui_primitives3.SettingsPage, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+      import_dsh_client_ui_primitives3.SettingsPageHeader,
+      {
+        title: t("settings.title"),
+        description: t("settings.summary"),
+        actions: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+          import_dsh_client_ui_primitives3.Button,
+          {
+            variant: "primary",
+            size: "sm",
+            shape: "pill",
+            icon: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.IconPlusOutline16, { size: 14 }),
+            onClick: () => {
+              setEditing(null);
+              setFormOpen(true);
+            },
+            children: t("machines.add")
+          }
+        )
+      }
+    ),
+    loading && !status ? /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { role: "status", className: "dshr-statusRow", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.StateDot, { state: "ongoing", size: 14 }),
+      /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { children: t("settings.loading") })
+    ] }) : null,
+    loadError ? /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { role: "alert", className: "dshr-errorCard", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dshr-errorText", children: t("settings.loadFailed", { error: loadError }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.Button, { size: "sm", variant: "outline", onClick: refresh, children: t("settings.retry") })
     ] }) : null,
     /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(RemoteFeedback, { error: err, message: msg, onClearMessage: () => setMsg(""), t }),
-    /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dshr-card", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dshr-cardTitle", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.StateDot, { state: status && status.connected ? "done" : "idle" }),
-        t("settings.active"),
-        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dshr-muted dshr-ellipsis", children: current ? current.name || current.host : t("settings.none") })
-      ] }),
-      status ? /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dshr-col", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dshr-row dshr-secondary", style: { fontSize: 12 }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { children: status.connected ? t("settings.connected") : t("settings.disconnected") }),
-          status.host ? /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: "dshr-mono", children: [
-            status.username,
-            "@",
-            status.host,
-            ":",
-            status.port
-          ] }) : null,
-          status.connected ? status.hostKeyKnown ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { children: t("settings.hostKeyKnown") }) : /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { children: t("settings.hostKeyNew") }) : null
+    /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.SettingsGroup, { title: t("settings.active"), children: !hasActiveMachine ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+      import_dsh_client_ui_primitives3.SettingsRow,
+      {
+        title: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dshr-muted", children: t("settings.none") }),
+        badge: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.StateDot, { state: "idle" })
+      }
+    ) : /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(React3.Fragment, { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dshr-activeHead", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dshr-activeIdentity", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.StateDot, { state: status && status.connected ? "done" : "idle" }),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dshr-activeName dshr-ellipsis", children: current ? current.name || current.host : activeHost || currentId }),
+          status ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.Tag, { tone: status.connected ? "success" : "neutral", children: status.connected ? t("settings.connected") : t("settings.disconnected") }) : null,
+          status && status.host ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.Tag, { tone: status.hostKeyKnown ? "success" : "warning", children: status.hostKeyKnown ? t("settings.hostKeyKnown") : t("settings.hostKeyNew") }) : null
         ] }),
-        status.workspace ? /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dshr-col", style: { fontSize: 12 }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: "dshr-muted", children: [
-            t("settings.workspace"),
-            ": ",
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dshr-mono", children: status.workspace })
-          ] }),
-          status.localMirror ? /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: "dshr-muted", children: [
-            t("settings.mirror"),
-            ": ",
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dshr-mono", children: status.localMirror })
-          ] }) : null
-        ] }) : null,
-        currentId ? /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dshr-row", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.Button, { variant: "ghost", size: "sm", onClick: () => setCurrent(""), disabled: !!busyId, loading: busyId === "clear", children: t("settings.clearCurrent") }),
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.Button, { variant: "ghost", size: "sm", onClick: () => run(() => remoteApi.forgetKey(), "", "forgetKey"), disabled: !!busyId, loading: busyId === "forgetKey", children: t("settings.forgetKey") })
+        currentId ? /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dshr-rowActions", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+            import_dsh_client_ui_primitives3.Button,
+            {
+              variant: "outline",
+              size: "sm",
+              onClick: () => setCurrent(""),
+              disabled: !!busyId,
+              loading: busyId === "clear",
+              children: t("settings.clearCurrent")
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+            import_dsh_client_ui_primitives3.Button,
+            {
+              variant: "outline",
+              size: "sm",
+              onClick: () => run(() => remoteApi.forgetKey(), "", "forgetKey"),
+              disabled: !!busyId,
+              loading: busyId === "forgetKey",
+              children: t("settings.forgetKey")
+            }
+          )
         ] }) : null
-      ] }) : null
-    ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dshr-card", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dshr-rowBetween", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dshr-cardTitle", children: t("machines.title") }),
-        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.Button, { variant: "ghost", size: "sm", onClick: () => {
-          setEditing(null);
-          setFormOpen((v) => !v);
-        }, children: t("machines.add") })
       ] }),
-      formOpen || editing ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
-        MachineForm,
-        {
-          t,
-          machine: editing,
-          onSaved: (result) => {
-            setFormOpen(false);
-            setEditing(null);
-            if (result && result.warning) setErr(result.warning + (result.warningDetail ? ` (${result.warningDetail})` : ""));
-            refresh();
-          },
-          onCancel: () => {
-            setFormOpen(false);
-            setEditing(null);
-          }
-        },
-        editing ? editing.id || `import:${editing.host}:${editing.port || 22}:${editing.username || ""}` : "new"
-      ) : null,
-      !loading && !loadError && !formOpen && !editing && machines.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dshr-emptyState", children: [
+      kvEntries.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dshr-kvGrid", children: kvEntries.map((entry) => /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(React3.Fragment, { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dshr-kvLabel", children: entry.label }),
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dshr-kvValueRow", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.Tooltip, { label: entry.value, onlyWhenClipped: true, side: "top", children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dshr-kvValue dshr-mono dshr-ellipsis", children: entry.value }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.Tooltip, { label: copiedKey === entry.key ? t("settings.copied") : t("settings.copyPath"), side: "top", children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+            import_dsh_client_ui_primitives3.Button,
+            {
+              variant: "ghost",
+              size: "sm",
+              className: "dshr-copyBtn",
+              "aria-label": t("settings.copyPath"),
+              onClick: () => {
+                void copyValue(entry.key, entry.value);
+              },
+              children: copiedKey === entry.key ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.IconCheckOutline14, { size: 14 }) : /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.IconCopyOutline16, { size: 14 })
+            }
+          ) })
+        ] })
+      ] }, entry.key)) }) : null
+    ] }) }),
+    /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(import_dsh_client_ui_primitives3.SettingsGroup, { title: t("machines.title"), children: [
+      !loading && !loadError && machines.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dshr-emptyState", children: [
         /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { children: t("machines.empty") }),
         /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dshr-caption", children: t("machines.emptyHint") })
       ] }) : null,
-      /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dshr-machineList", children: machines.map((m) => /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dshr-machine", "data-current": m.id === currentId, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dshr-machineMeta", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dshr-row", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dshr-machineName dshr-ellipsis", children: m.name || m.host }),
-            m.id === currentId ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.Tag, { tone: "outline", children: t("machines.current") }) : null,
-            m.passwordSet ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dshr-caption", children: t("machines.passwordSet") }) : null
-          ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dshr-machineSub", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: "dshr-mono", children: [
-              m.username,
-              "@",
-              m.host,
-              ":",
-              m.port
-            ] }),
-            m.workspace ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dshr-mono dshr-ellipsis", children: m.workspace }) : null,
-            m.latencyMs ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { children: t("settings.latency", { ms: String(m.latencyMs) }) }) : null,
-            m.lastConnectedAt ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { children: t("settings.lastConnected", { time: String(m.lastConnectedAt).replace("T", " ").slice(0, 16) }) }) : null
-          ] })
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dshr-row", style: { flexShrink: 0 }, children: [
-          m.id !== currentId ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.Button, { variant: "ghost", size: "sm", onClick: () => setCurrent(m.id), disabled: !!busyId, loading: busyId === m.id, children: t("machines.setCurrent") }) : null,
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.Button, { variant: "ghost", size: "sm", onClick: () => testMachine(m), disabled: !!busyId, loading: busyId === "test:" + m.id, children: t("machines.test") }),
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.Button, { variant: "ghost", size: "sm", onClick: () => {
-            setEditing(m);
-            setFormOpen(false);
-          }, children: t("machines.edit") }),
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.Button, { variant: "ghost", size: "sm", onClick: () => removeMachine(m), disabled: !!busyId, children: t("machines.delete") })
-        ] })
-      ] }, m.id)) })
+      machines.map((m) => {
+        const isCurrent = m.id === currentId;
+        const summaryParts = [
+          `${m.username}@${m.host}:${m.port}`,
+          m.workspace || "",
+          m.lastConnectedAt ? t("settings.lastConnected", { time: String(m.lastConnectedAt).replace("T", " ").slice(0, 16) }) : ""
+        ].filter(Boolean).join(" \xB7 ");
+        const badges = /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: "dshr-badgeGroup", children: [
+          isCurrent ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.Tag, { tone: "solid", children: t("machines.current") }) : null,
+          m.passwordSet ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.Tag, { tone: "neutral", children: t("machines.passwordSet") }) : null,
+          m.privateKeyPath ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.Tag, { tone: "neutral", children: t("machines.privateKey") }) : null,
+          m.latencyMs ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.Tag, { tone: "outline", children: t("settings.latency", { ms: String(m.latencyMs) }) }) : null
+        ] });
+        return /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+          import_dsh_client_ui_primitives3.SettingsRow,
+          {
+            className: isCurrent ? "dshr-machineRowCurrent" : void 0,
+            title: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dshr-ellipsis", children: m.name || m.host }),
+            badge: badges,
+            description: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.Tooltip, { label: summaryParts, onlyWhenClipped: true, side: "top", children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dshr-machineSubLine dshr-mono dshr-ellipsis", children: summaryParts }) }),
+            control: /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dshr-rowActions", children: [
+              !isCurrent ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.Button, { variant: "outline", size: "sm", onClick: () => setCurrent(m.id), disabled: !!busyId, loading: busyId === m.id, children: t("machines.setCurrent") }) : null,
+              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.Button, { variant: "outline", size: "sm", onClick: () => testMachine(m), disabled: !!busyId, loading: busyId === "test:" + m.id, children: t("machines.test") }),
+              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.Button, { variant: "ghost", size: "sm", onClick: () => {
+                setEditing(m);
+                setFormOpen(false);
+              }, children: t("machines.edit") }),
+              /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.Button, { variant: "ghost", size: "sm", className: "dshr-dangerBtn", onClick: () => {
+                if (!busyId) setConfirmDel(m);
+              }, disabled: !!busyId, children: t("machines.delete") })
+            ] })
+          },
+          m.id
+        );
+      })
     ] }),
-    importable.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dshr-card", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dshr-cardTitle", children: t("sshconfig.title") }),
-      /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dshr-caption", children: t("sshconfig.hint", { count: String(importable.length) }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dshr-machineList", children: importable.map((e, i) => /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dshr-rowBetween", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: "dshr-mono dshr-secondary", style: { fontSize: 12 }, children: [
-          e.host,
-          e.user ? ` (${e.user}@${e.hostName || e.host}${e.port && e.port !== 22 ? ":" + e.port : ""})` : ""
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.Button, { variant: "ghost", size: "sm", onClick: () => {
-          setEditing({
-            name: e.host,
-            host: e.hostName || e.host,
-            port: e.port || 22,
-            username: e.user || "root",
-            privateKeyPath: e.identityFile || "",
-            proxy: e.proxyJump ? { host: e.proxyJump } : void 0
-          });
-          setFormOpen(false);
-        }, children: t("sshconfig.import") })
-      ] }, i)) })
-    ] }) : null,
-    /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dshr-card", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dshr-cardTitle", children: t("forwards.title") }),
-      !currentId ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dshr-caption", children: t("forwards.needsMachine") }) : /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(React3.Fragment, { children: [
-        forwards.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dshr-caption", children: t("forwards.empty") }) : /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dshr-machineList", children: forwards.map((f) => /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dshr-rowBetween", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("span", { className: "dshr-mono dshr-secondary", style: { fontSize: 12 }, children: [
-            f.direction === "reverse" ? "R" : "L",
-            " :",
-            f.listenPort,
-            " \u2192 ",
-            f.targetHost,
-            ":",
-            f.targetPort
-          ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dshr-row", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.Tag, { tone: "outline", children: f.running ? t("forwards.running") : t("forwards.stopped") }),
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.Button, { variant: "ghost", size: "sm", onClick: () => run(() => remoteApi.forwardAction({ action: f.running ? "stop" : "start", id: f.id }), "", "forward:" + f.id), disabled: !!busyId, loading: busyId === "forward:" + f.id, children: f.running ? t("forwards.stop") : t("forwards.start") }),
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.Button, { variant: "ghost", size: "sm", onClick: () => run(() => remoteApi.forwardAction({ action: "remove", id: f.id }), "", "removeForward:" + f.id), disabled: !!busyId, loading: busyId === "removeForward:" + f.id, children: t("forwards.remove") })
-          ] })
-        ] }, f.id)) }),
-        /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dshr-row", style: { flexWrap: "wrap" }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
-            import_dsh_client_ui_primitives3.SettingsSelect,
-            {
-              variant: "inline",
-              value: fwdForm.direction,
-              options: [
-                { id: "local", label: t("forwards.directionLocal") },
-                { id: "reverse", label: t("forwards.directionReverse") }
-              ],
-              onChange: (id) => setFwdForm((f) => ({ ...f, direction: id })),
-              "aria-label": t("forwards.title")
-            }
-          ),
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
-            import_dsh_client_ui_primitives3.Input,
-            {
-              value: fwdForm.listenPort,
-              onChange: (e) => setFwdForm((f) => ({ ...f, listenPort: e.target.value })),
-              placeholder: t("forwards.listenPort"),
-              inputMode: "numeric",
-              style: { width: 90 }
-            }
-          ),
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
-            import_dsh_client_ui_primitives3.Input,
-            {
-              value: fwdForm.targetHost,
-              onChange: (e) => setFwdForm((f) => ({ ...f, targetHost: e.target.value })),
-              placeholder: t("forwards.targetHost"),
-              style: { width: 130 }
-            }
-          ),
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
-            import_dsh_client_ui_primitives3.Input,
-            {
-              value: fwdForm.targetPort,
-              onChange: (e) => setFwdForm((f) => ({ ...f, targetPort: e.target.value })),
-              placeholder: t("forwards.targetPort"),
-              inputMode: "numeric",
-              style: { width: 90 }
-            }
-          ),
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.Checkbox, { checked: fwdForm.autoStart, onChange: (v) => setFwdForm((f) => ({ ...f, autoStart: v })), label: t("forwards.autoStart") }),
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.Button, { variant: "ghost", size: "sm", onClick: addForward, disabled: !!busyId || !fwdForm.listenPort, loading: busyId === "forward:add", children: t("forwards.add") })
-        ] })
-      ] })
-    ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dshr-card", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dshr-rowBetween", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dshr-cardTitle", children: t("audit.title") }),
-        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.Button, { variant: "ghost", size: "sm", onClick: () => {
-          if (audit) {
-            setAudit(null);
-            return;
+    importable.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.SettingsGroup, { title: t("sshconfig.title"), description: t("sshconfig.hint", { count: String(importable.length) }), children: importable.map((e, i) => /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+      import_dsh_client_ui_primitives3.SettingsRow,
+      {
+        title: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dshr-mono", children: e.host }),
+        description: e.user || e.hostName ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dshr-mono", children: `${e.user ? e.user + "@" : ""}${e.hostName || e.host}${e.port && e.port !== 22 ? ":" + e.port : ""}` }) : void 0,
+        control: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+          import_dsh_client_ui_primitives3.Button,
+          {
+            variant: "outline",
+            size: "sm",
+            onClick: () => {
+              setEditing({
+                name: e.host,
+                host: e.hostName || e.host,
+                port: e.port || 22,
+                username: e.user || "root",
+                privateKeyPath: e.identityFile || "",
+                proxy: e.proxyJump ? { host: e.proxyJump } : void 0
+              });
+              setFormOpen(false);
+            },
+            children: t("sshconfig.import")
           }
-          setBusyId("audit");
-          remoteApi.audit(100).then((r) => setAudit(r)).catch((e) => setErr(String(e && e.message || e))).finally(() => setBusyId(""));
-        }, disabled: !!busyId, loading: busyId === "audit", children: audit ? t("audit.hide") : t("audit.show") })
-      ] }),
-      audit ? audit.auditEnabled === false ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dshr-caption", children: t("audit.disabled") }) : audit.lines && audit.lines.length ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dshr-audit", children: audit.lines.join("\n") }) : /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dshr-caption", children: t("audit.empty") }) : null
+        )
+      },
+      `${e.host}:${i}`
+    )) }) : null,
+    /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.SettingsGroup, { title: t("forwards.title"), children: !currentId ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.SettingsRow, { title: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dshr-muted", children: t("forwards.needsMachine") }) }) : /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(React3.Fragment, { children: [
+      forwards.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.SettingsRow, { title: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dshr-muted", children: t("forwards.empty") }) }) : forwards.map((f) => /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+        import_dsh_client_ui_primitives3.SettingsRow,
+        {
+          title: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dshr-mono", children: `${f.direction === "reverse" ? "R" : "L"} :${f.listenPort} \u2192 ${f.targetHost}:${f.targetPort}` }),
+          badge: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.Tag, { tone: f.running ? "success" : "neutral", children: f.running ? t("forwards.running") : t("forwards.stopped") }),
+          control: /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dshr-rowActions", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+              import_dsh_client_ui_primitives3.Button,
+              {
+                variant: "outline",
+                size: "sm",
+                onClick: () => run(() => remoteApi.forwardAction({ action: f.running ? "stop" : "start", id: f.id }), "", "forward:" + f.id),
+                disabled: !!busyId,
+                loading: busyId === "forward:" + f.id,
+                children: f.running ? t("forwards.stop") : t("forwards.start")
+              }
+            ),
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+              import_dsh_client_ui_primitives3.Button,
+              {
+                variant: "ghost",
+                size: "sm",
+                className: "dshr-dangerBtn",
+                onClick: () => run(() => remoteApi.forwardAction({ action: "remove", id: f.id }), "", "removeForward:" + f.id),
+                disabled: !!busyId,
+                loading: busyId === "removeForward:" + f.id,
+                children: t("forwards.remove")
+              }
+            )
+          ] })
+        },
+        f.id
+      )),
+      /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dshr-forwardAddRow", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+          import_dsh_client_ui_primitives3.SettingsSelect,
+          {
+            variant: "inline",
+            size: "sm",
+            value: fwdForm.direction,
+            options: [
+              { id: "local", label: t("forwards.directionLocal") },
+              { id: "reverse", label: t("forwards.directionReverse") }
+            ],
+            onChange: (id) => setFwdForm((f) => ({ ...f, direction: id })),
+            "aria-label": t("forwards.title")
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+          import_dsh_client_ui_primitives3.Input,
+          {
+            value: fwdForm.listenPort,
+            onChange: (e) => setFwdForm((f) => ({ ...f, listenPort: e.target.value })),
+            placeholder: t("forwards.listenPort"),
+            inputMode: "numeric",
+            className: "dshr-forwardPort"
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+          import_dsh_client_ui_primitives3.Input,
+          {
+            value: fwdForm.targetHost,
+            onChange: (e) => setFwdForm((f) => ({ ...f, targetHost: e.target.value })),
+            placeholder: t("forwards.targetHost"),
+            className: "dshr-forwardHost"
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+          import_dsh_client_ui_primitives3.Input,
+          {
+            value: fwdForm.targetPort,
+            onChange: (e) => setFwdForm((f) => ({ ...f, targetPort: e.target.value })),
+            placeholder: t("forwards.targetPort"),
+            inputMode: "numeric",
+            className: "dshr-forwardPort"
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+          import_dsh_client_ui_primitives3.Checkbox,
+          {
+            checked: fwdForm.autoStart,
+            onChange: (v) => setFwdForm((f) => ({ ...f, autoStart: v })),
+            label: t("forwards.autoStart")
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+          import_dsh_client_ui_primitives3.Button,
+          {
+            variant: "outline",
+            size: "sm",
+            onClick: addForward,
+            disabled: !!busyId || !fwdForm.listenPort,
+            loading: busyId === "forward:add",
+            children: t("forwards.add")
+          }
+        )
+      ] })
+    ] }) }),
+    /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(import_dsh_client_ui_primitives3.SettingsGroup, { title: t("audit.title"), children: [
+      /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+        import_dsh_client_ui_primitives3.SettingsRow,
+        {
+          title: t("audit.rowTitle"),
+          description: t("audit.summary"),
+          control: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+            import_dsh_client_ui_primitives3.Button,
+            {
+              variant: "outline",
+              size: "sm",
+              onClick: () => {
+                if (audit) {
+                  setAudit(null);
+                  return;
+                }
+                setBusyId("audit");
+                remoteApi.audit(100).then((r) => setAudit(r)).catch((e) => setErr(String(e && e.message || e))).finally(() => setBusyId(""));
+              },
+              disabled: !!busyId,
+              loading: busyId === "audit",
+              children: audit ? t("audit.hide") : t("audit.show")
+            }
+          )
+        }
+      ),
+      audit ? audit.auditEnabled === false ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.SettingsRow, { title: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dshr-muted", children: t("audit.disabled") }) }) : audit.lines && audit.lines.length ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dshr-auditRow", children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("pre", { className: "dshr-audit", children: audit.lines.join("\n") }) }) : /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.SettingsRow, { title: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dshr-muted", children: t("audit.empty") }) }) : null
     ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+      MachineForm,
+      {
+        open: formOpen || !!editing,
+        t,
+        machine: editing,
+        onSaved: (result) => {
+          setFormOpen(false);
+          setEditing(null);
+          if (result && result.warning) setErr(result.warning + (result.warningDetail ? ` (${result.warningDetail})` : ""));
+          refresh();
+        },
+        onCancel: () => {
+          setFormOpen(false);
+          setEditing(null);
+        }
+      }
+    ),
     /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
       import_dsh_client_ui_primitives3.Modal,
       {
         open: !!confirmDel,
+        tone: "warning",
         onClose: () => {
           if (!busyId) setConfirmDel(null);
         },
@@ -1108,12 +1395,14 @@ function RemoteSettingsSection({ t }) {
         closeLabel: t("common.close"),
         description: confirmDel ? t("machines.deleteConfirm", { name: confirmDel.name || confirmDel.host }) : "",
         footer: /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(React3.Fragment, { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.Button, { variant: "ghost", size: "sm", onClick: () => setConfirmDel(null), disabled: !!busyId, children: t("form.cancel") }),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(import_dsh_client_ui_primitives3.Button, { variant: "ghost", size: "sm", shape: "pill", onClick: () => setConfirmDel(null), disabled: !!busyId, children: t("form.cancel") }),
           /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
             import_dsh_client_ui_primitives3.Button,
             {
               variant: "primary",
               size: "sm",
+              shape: "pill",
+              className: "dshr-dangerConfirm",
               disabled: !!busyId,
               loading: !!confirmDel && busyId === "del:" + confirmDel.id,
               onClick: () => {
@@ -1123,7 +1412,7 @@ function RemoteSettingsSection({ t }) {
                   if (removed) setConfirmDel(null);
                 });
               },
-              children: t("machines.delete")
+              children: t("machines.deleteConfirmBtn")
             }
           )
         ] })
@@ -1136,7 +1425,14 @@ function RemoteSettingsSection({ t }) {
 var React4 = __toESM(require("react"), 1);
 var import_dsh_client_ui_primitives4 = require("@deepseek-ai/dsh-client-ui-primitives");
 var import_jsx_runtime4 = require("react/jsx-runtime");
-function RemoteFlowPane({ open, active, busy, onPicked, onCancel, onError, t }) {
+function HomeOutlineIcon({ size = 14 }) {
+  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("svg", { width: size, height: size, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.35", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("path", { d: "M2.5 7.2 8 2.6l5.5 4.6" }),
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("path", { d: "M4 6.2v6.9a.7.7 0 0 0 .7.7h6.6a.7.7 0 0 0 .7-.7V6.2" }),
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("path", { d: "M6.6 13.8V9.6h2.8v4.2" })
+  ] });
+}
+function RemoteFlowPane({ open, active, busy, onPicked, onCancel, onError, canOpenSettings, onOpenSettings, t }) {
   const [machines, setMachines] = React4.useState(null);
   const [machineId, setMachineId] = React4.useState("");
   const [connected, setConnected] = React4.useState(false);
@@ -1151,6 +1447,7 @@ function RemoteFlowPane({ open, active, busy, onPicked, onCancel, onError, t }) 
   const [mkdirName, setMkdirName] = React4.useState("");
   const [creatingDir, setCreatingDir] = React4.useState(false);
   const [mkdirError, setMkdirError] = React4.useState("");
+  const [quickAddOpen, setQuickAddOpen] = React4.useState(false);
   const loadedOnce = React4.useRef(false);
   const list = React4.useCallback((dir) => {
     setLoading(true);
@@ -1268,6 +1565,8 @@ function RemoteFlowPane({ open, active, busy, onPicked, onCancel, onError, t }) 
   const rootLabel = platform === "windows" ? t("picker.rootPc") : "/";
   const pending = busy || loading || loadingMachines || choosing || creatingDir;
   const unavailable = pending || !machineId;
+  const hasMachines = Array.isArray(machines) && machines.length > 0;
+  const showSettingsLink = typeof canOpenSettings === "function" && canOpenSettings() && typeof onOpenSettings === "function";
   return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dshr-flow", children: [
     /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(RemoteFeedback, { error: err, t, actions: err && items === null ? [{ label: t("explorer.retry"), disabled: pending, onClick: () => {
       if (!pending) {
@@ -1275,9 +1574,37 @@ function RemoteFlowPane({ open, active, busy, onPicked, onCancel, onError, t }) 
         else if (machineId) selectMachine(machineId);
       }
     } }] : void 0 }),
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dshr-flowContent", children: machines === null ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dshr-flowStatus", children: err ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_dsh_client_ui_primitives4.Button, { variant: "outline", onClick: loadMachines, disabled: pending, loading: loadingMachines, children: t("explorer.retry") }) : /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dshr-caption", role: "status", children: t("picker.loading") }) }) : machines.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dshr-emptyState", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dshr-flowContent", children: machines === null ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dshr-flowStatus", children: err ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_dsh_client_ui_primitives4.Button, { variant: "outline", size: "sm", shape: "pill", onClick: loadMachines, disabled: pending, loading: loadingMachines, children: t("explorer.retry") }) : /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dshr-caption", role: "status", children: t("picker.loading") }) }) : machines.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dshr-emptyState", children: [
       /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { children: t("picker.machineEmpty") }),
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dshr-caption", children: t("picker.machineEmptyHint") })
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dshr-caption", children: t("picker.machineEmptyHint") }),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dshr-emptyActions", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          import_dsh_client_ui_primitives4.Button,
+          {
+            variant: "outline",
+            size: "sm",
+            shape: "pill",
+            icon: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_dsh_client_ui_primitives4.IconPlusOutline16, { size: 14 }),
+            disabled: busy,
+            onClick: () => setQuickAddOpen(true),
+            children: t("picker.quickAdd")
+          }
+        ),
+        showSettingsLink ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          import_dsh_client_ui_primitives4.Button,
+          {
+            variant: "ghost",
+            size: "sm",
+            shape: "pill",
+            disabled: busy,
+            onClick: () => {
+              if (onCancel) onCancel();
+              onOpenSettings();
+            },
+            children: t("picker.openSettings")
+          }
+        ) : null
+      ] })
     ] }) : /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_jsx_runtime4.Fragment, { children: [
       /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dshr-row", children: [
         /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "dshr-formLabel", style: { textAlign: "left" }, children: t("picker.machine") }),
@@ -1317,20 +1644,20 @@ function RemoteFlowPane({ open, active, busy, onPicked, onCancel, onError, t }) 
             "aria-label": t("picker.pathPlaceholder")
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { type: "button", className: "dshr-iconBtn", title: t("picker.home"), "aria-label": t("picker.home"), onClick: goHome, disabled: unavailable, children: "~" }),
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { type: "button", className: "dshr-iconBtn", title: t("picker.up"), "aria-label": t("picker.up"), onClick: goUp, disabled: unavailable || !path, children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_dsh_client_ui_primitives4.IconChevronUpOutline14, {}) }),
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_dsh_client_ui_primitives4.Button, { variant: "ghost", size: "sm", className: "dshr-iconBtn", title: t("picker.refresh"), "aria-label": t("picker.refresh"), onClick: () => list(path), disabled: unavailable, loading, children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_dsh_client_ui_primitives4.IconRefreshOutline16, {}) })
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_dsh_client_ui_primitives4.Button, { variant: "ghost", size: "sm", className: "dshr-iconBtn", title: t("picker.home"), "aria-label": t("picker.home"), onClick: goHome, disabled: unavailable, children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(HomeOutlineIcon, { size: 14 }) }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_dsh_client_ui_primitives4.Button, { variant: "ghost", size: "sm", className: "dshr-iconBtn", title: t("picker.up"), "aria-label": t("picker.up"), onClick: goUp, disabled: unavailable || !path, children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_dsh_client_ui_primitives4.IconChevronUpOutline14, { size: 14 }) }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_dsh_client_ui_primitives4.Button, { variant: "ghost", size: "sm", className: "dshr-iconBtn", title: t("picker.refresh"), "aria-label": t("picker.refresh"), onClick: () => list(path), disabled: unavailable, loading, children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_dsh_client_ui_primitives4.IconRefreshOutline16, { size: 14 }) })
       ] }),
       path ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dshr-crumbs", children: [
         /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { type: "button", className: "dshr-crumb", disabled: unavailable, onClick: () => list(""), children: rootLabel }),
         crumbs.parts && crumbs.parts.map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(React4.Fragment, { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { children: crumbs.sep === "\\" ? "\\" : "\u203A" }),
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_dsh_client_ui_primitives4.IconChevronRightOutline14, { size: 12, className: "dshr-crumbChevron" }),
           /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { type: "button", disabled: unavailable, className: "dshr-crumb" + (i === crumbs.parts.length - 1 ? " dshr-crumbLast" : ""), onClick: () => list(c.path), children: c.name })
         ] }, c.path))
       ] }) : null,
       /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dshr-list", children: [
         loading && items === null ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dshr-listEmpty", children: t("picker.loading") }) : null,
-        !loading && items === null && err ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dshr-flowStatus", children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_dsh_client_ui_primitives4.Button, { variant: "outline", onClick: () => selectMachine(machineId), disabled: unavailable, children: t("explorer.retry") }) }) : null,
+        !loading && items === null && err ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dshr-flowStatus", children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_dsh_client_ui_primitives4.Button, { variant: "outline", size: "sm", shape: "pill", onClick: () => selectMachine(machineId), disabled: unavailable, children: t("explorer.retry") }) }) : null,
         items !== null && items.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dshr-listEmpty", children: t("picker.noDirs") }) : null,
         (items || []).map((it) => {
           const isDir = it.type === "dir" || !!it.drive;
@@ -1357,14 +1684,14 @@ function RemoteFlowPane({ open, active, busy, onPicked, onCancel, onError, t }) 
       /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "dshr-caption", children: t("picker.mirrorHint") })
     ] }) }),
     /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dshr-flowFooter", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_dsh_client_ui_primitives4.Button, { variant: "outline", icon: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_dsh_client_ui_primitives4.IconPlusOutline16, { size: 14 }), onClick: () => {
+      hasMachines ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_dsh_client_ui_primitives4.Button, { variant: "outline", shape: "pill", icon: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_dsh_client_ui_primitives4.IconPlusOutline16, { size: 14 }), onClick: () => {
         setMkdirName("");
         setMkdirError("");
         setMkdirOpen(true);
-      }, disabled: unavailable || !path || !connected, children: t("picker.mkdir") }),
+      }, disabled: unavailable || !path || !connected, children: t("picker.mkdir") }) : null,
       /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "dshr-flowActions", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_dsh_client_ui_primitives4.Button, { variant: "outline", onClick: onCancel, disabled: busy || choosing, children: t("form.cancel") }),
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_dsh_client_ui_primitives4.Button, { variant: "primary", onClick: choose, disabled: unavailable || !path || !connected, loading: choosing, children: t("picker.choose") })
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_dsh_client_ui_primitives4.Button, { variant: "outline", shape: "pill", onClick: onCancel, disabled: busy || choosing, children: t("form.cancel") }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_dsh_client_ui_primitives4.Button, { variant: "primary", shape: "pill", onClick: choose, disabled: unavailable || !path || !connected, loading: choosing, children: t("picker.choose") })
       ] })
     ] }),
     /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
@@ -1377,14 +1704,15 @@ function RemoteFlowPane({ open, active, busy, onPicked, onCancel, onError, t }) 
         title: t("picker.mkdir"),
         closeLabel: t("common.close"),
         footer: /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(React4.Fragment, { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_dsh_client_ui_primitives4.Button, { variant: "ghost", size: "sm", onClick: () => setMkdirOpen(false), disabled: creatingDir, children: t("form.cancel") }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_dsh_client_ui_primitives4.Button, { variant: "primary", size: "sm", onClick: confirmMkdir, disabled: creatingDir || !mkdirName.trim(), loading: creatingDir, children: t("picker.mkdir") })
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_dsh_client_ui_primitives4.Button, { variant: "ghost", size: "sm", shape: "pill", onClick: () => setMkdirOpen(false), disabled: creatingDir, children: t("form.cancel") }),
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(import_dsh_client_ui_primitives4.Button, { variant: "primary", size: "sm", shape: "pill", onClick: confirmMkdir, disabled: creatingDir || !mkdirName.trim(), loading: creatingDir, children: t("picker.mkdir") })
         ] }),
         children: [
           /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(RemoteFeedback, { error: mkdirError, t, actions: [{ label: t("explorer.retry"), disabled: creatingDir || !mkdirName.trim(), onClick: confirmMkdir }] }),
           /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
             import_dsh_client_ui_primitives4.Input,
             {
+              variant: "form",
               value: mkdirName,
               onChange: (e) => setMkdirName(e.target.value),
               placeholder: t("picker.mkdirName"),
@@ -1399,6 +1727,19 @@ function RemoteFlowPane({ open, active, busy, onPicked, onCancel, onError, t }) 
             }
           )
         ]
+      }
+    ),
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+      MachineForm,
+      {
+        open: open && active && quickAddOpen,
+        t,
+        machine: null,
+        onSaved: () => {
+          setQuickAddOpen(false);
+          loadMachines();
+        },
+        onCancel: () => setQuickAddOpen(false)
       }
     )
   ] });
@@ -1609,7 +1950,7 @@ function RemoteExplorerBody({ useTabInfo, sessionId, useSessions, t }) {
             setMenu({ x: e.clientX, y: e.clientY, item: it });
           },
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dshr-treeToggle", children: it.type === "dir" ? data[it.path] && data[it.path].loading ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dshr-miniSpinner", "aria-hidden": "true" }) : expanded.has(it.path) ? "\u25BE" : "\u25B8" : "" }),
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dshr-treeToggle", children: it.type === "dir" ? data[it.path] && data[it.path].loading ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dshr-miniSpinner", "aria-hidden": "true" }) : expanded.has(it.path) ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(import_dsh_client_ui_primitives5.IconChevronDownOutline14, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(import_dsh_client_ui_primitives5.IconChevronRightOutline14, { size: 12 }) : "" }),
             it.type === "dir" ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(import_dsh_client_ui_primitives5.FileTypeIcon, { kind: "folder", size: 14 }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(import_dsh_client_ui_primitives5.FileTypeIcon, { path: it.name, size: 14 }),
             /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dshr-treeName", children: it.name }),
             copied === it.path ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dshr-treeBadge", children: t("explorer.copied") }) : null
@@ -1632,14 +1973,14 @@ function RemoteExplorerBody({ useTabInfo, sessionId, useSessions, t }) {
   return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
     /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(RemoteFeedback, { error: err, message, onClearMessage: () => setMessage(""), t, actions: retryDir ? [{ label: t("explorer.retry"), disabled: !!busy || !!(data[retryDir] && data[retryDir].loading), onClick: () => loadDir(retryDir) }] : void 0 }),
     /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dshr-tree", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dshr-row", style: { padding: "4px 6px", borderBottom: "1px solid var(--dsw-alias-border-l2)", marginBottom: 4 }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "dshr-row", style: { padding: "4px 6px", borderBottom: "0.5px solid var(--dsw-alias-border-l2)", marginBottom: 4 }, children: [
         /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(import_dsh_client_ui_primitives5.StateDot, { state: !busy && rootLevel && rootLevel.entries ? "done" : "ongoing", size: 8 }),
         /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dshr-mono dshr-ellipsis dshr-secondary", style: { fontSize: 12 }, title: mirrorDir ? `${root}
 ${mirrorDir}` : root, children: root }),
         /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(import_dsh_client_ui_primitives5.Button, { variant: "ghost", size: "sm", className: "dshr-iconBtn", title: t("picker.refresh"), "aria-label": t("picker.refresh"), onClick: () => {
           setErr("");
           loadDir(root);
-        }, disabled: !!busy || !!(rootLevel && rootLevel.loading), loading: !!(rootLevel && rootLevel.loading), children: "\u27F3" })
+        }, disabled: !!busy || !!(rootLevel && rootLevel.loading), loading: !!(rootLevel && rootLevel.loading), children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(import_dsh_client_ui_primitives5.IconRefreshOutline16, { size: 14 }) })
       ] }),
       rootLevel && rootLevel.missing ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "dshr-caption", style: { padding: "4px 6px" }, children: t("explorer.missing") }) : null,
       /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
@@ -1654,7 +1995,7 @@ ${mirrorDir}` : root, children: root }),
             setMenu({ x: e.clientX, y: e.clientY, item: { type: "dir", path: root, name: root } });
           },
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dshr-treeToggle", children: expanded.has(root) ? "\u25BE" : "\u25B8" }),
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dshr-treeToggle", children: expanded.has(root) ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(import_dsh_client_ui_primitives5.IconChevronDownOutline14, { size: 12 }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(import_dsh_client_ui_primitives5.IconChevronRightOutline14, { size: 12 }) }),
             /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(import_dsh_client_ui_primitives5.FileTypeIcon, { kind: "folder", size: 14 }),
             /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "dshr-treeName", style: { fontWeight: 600 }, children: t("explorer.root") })
           ]
@@ -1684,14 +2025,15 @@ ${mirrorDir}` : root, children: root }),
           title: namePrompt && namePrompt.kind === "rename" ? t("explorer.menuRename") : t("explorer.menuMkdir"),
           closeLabel: t("common.close"),
           footer: /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(React5.Fragment, { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(import_dsh_client_ui_primitives5.Button, { variant: "ghost", size: "sm", onClick: () => setNamePrompt(null), disabled: !!busy, children: t("form.cancel") }),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(import_dsh_client_ui_primitives5.Button, { variant: "primary", size: "sm", onClick: confirmName, disabled: !!busy || !nameDraft.trim(), loading: busy === "rename" || busy === "mkdir", children: t("form.save") })
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(import_dsh_client_ui_primitives5.Button, { variant: "ghost", size: "sm", shape: "pill", onClick: () => setNamePrompt(null), disabled: !!busy, children: t("form.cancel") }),
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(import_dsh_client_ui_primitives5.Button, { variant: "primary", size: "sm", shape: "pill", onClick: confirmName, disabled: !!busy || !nameDraft.trim(), loading: busy === "rename" || busy === "mkdir", children: t("form.save") })
           ] }),
           children: [
             /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(RemoteFeedback, { error: nameError, t, actions: [{ label: t("explorer.retry"), disabled: !!busy || !nameDraft.trim(), onClick: confirmName }] }),
             /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
               import_dsh_client_ui_primitives5.Input,
               {
+                variant: "form",
                 value: nameDraft,
                 onChange: (e) => setNameDraft(e.target.value),
                 placeholder: t("explorer.newName"),
@@ -1716,6 +2058,30 @@ ${mirrorDir}` : root, children: root }),
 var React6 = __toESM(require("react"), 1);
 var import_dsh_client_ui_primitives6 = require("@deepseek-ai/dsh-client-ui-primitives");
 var import_jsx_runtime6 = require("react/jsx-runtime");
+function RemoteGuideIcon({ size = 20, className }) {
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+    "svg",
+    {
+      width: size,
+      height: size,
+      className,
+      viewBox: "0 0 20 20",
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: "1.35",
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+      "aria-hidden": "true",
+      children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("path", { d: "M3.2 4.8a1.4 1.4 0 0 1 1.4-1.4h3c.42 0 .82.18 1.08.5l.82.95h5.9a1.4 1.4 0 0 1 1.4 1.4v4.9a1.4 1.4 0 0 1-1.4 1.4H4.6a1.4 1.4 0 0 1-1.4-1.4V4.8Z" }),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("path", { d: "M10 12.55v2.05" }),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("path", { d: "M3.8 16h4.6" }),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("path", { d: "M11.6 16h4.6" }),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("circle", { cx: "10", cy: "16", r: "1.4" })
+      ]
+    }
+  );
+}
 function RemoteExplorerTitle({ useTabInfo }) {
   const { tab } = useTabInfo();
   return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(React6.Fragment, { children: [
@@ -1887,9 +2253,23 @@ function apply(ctx) {
     label: () => t("settings.nav"),
     locale: NS
   }, RemoteSettingsSection)), "dsh-remote: settings section");
+  const getSettingsNav = () => {
+    const nav = ctx.get("settingsNavigation");
+    return nav && typeof nav.open === "function" ? nav : null;
+  };
   for (const key of REMOTE_FLOW_SLOTS) {
     ctx.effect(() => ctx.slots.inject(key, () => ctx.slots.register(
-      { name: key, locale: NS },
+      {
+        name: key,
+        locale: NS,
+        inject: () => ({
+          canOpenSettings: () => Boolean(getSettingsNav()),
+          onOpenSettings: () => {
+            const nav = getSettingsNav();
+            if (nav) nav.open("remote-workspace");
+          }
+        })
+      },
       RemoteFlowPane
     )), "dsh-remote: remote flow " + key);
   }
@@ -1900,7 +2280,13 @@ function apply(ctx) {
       id: REMOTE_EXPLORER_ID,
       kind: REMOTE_EXPLORER_ID,
       title: () => t("explorer.tabTitle"),
-      guide: [{ id: "remote", order: 55, title: () => t("explorer.tabTitle") }]
+      guide: [{
+        id: "remote",
+        order: 55,
+        title: () => t("explorer.tabTitle"),
+        description: () => t("explorer.guideDescription"),
+        icon: RemoteGuideIcon
+      }]
     }), "dsh-remote: explorer tab type");
     inner.effect(() => tabs.register({
       id: REMOTE_FILE_ID,

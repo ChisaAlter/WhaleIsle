@@ -40,7 +40,7 @@ export function SettingsDocumentAction({ controller, useSnapshot, t }: SettingsD
   return (
     <div className={css.action}>
       <Button
-        variant="outline"
+        variant="ghost"
         size="sm"
         disabled={state.opening}
         loading={state.opening}

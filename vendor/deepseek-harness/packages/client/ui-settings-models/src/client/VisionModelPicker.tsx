@@ -11,7 +11,7 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { SettingsNamespaceView } from '@deepseek-ai/dsh-api-remotes/client'
-import { SettingsSelect, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
+import { SettingsGroup, SettingsRow, SettingsSelect, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { en } from './locales.ts'
 import styles from './ModelsSection.module.css'
 
@@ -184,31 +184,38 @@ export function VisionModelPicker(props: VisionModelPickerProps): ReactNode {
   }
 
   return (
-    <div className={styles['rowCard']}>
-      <div className={styles['field']}>
-        <span className={styles['fieldLabel']}>{t('visionModel')}</span>
-        <SettingsSelect
-          variant="block"
-          aria-label={t('visionModel')}
-          value={current}
-          disabled={!writable || saving}
-          loading={saving}
-          options={[
-            { id: '', label: t('visionModelOff') },
-            ...staleOption === undefined ? [] : [{ id: staleOption.value, label: staleOption.label }],
-            ...known.map(option => ({
-              id: routeValue(option.provider, option.model),
-              label: `${option.providerName} / ${option.modelName}`,
-            })),
-          ]}
-          onChange={save}
+    <>
+      <SettingsGroup>
+        <SettingsRow
+          title={t('visionModel')}
+          description={t('visionModelHint')}
+          control={(
+            <SettingsSelect
+              variant="inline"
+              size="sm"
+              align="end"
+              className={styles['visionSelect']}
+              aria-label={t('visionModel')}
+              value={current}
+              disabled={!writable || saving}
+              loading={saving}
+              options={[
+                { id: '', label: t('visionModelOff') },
+                ...staleOption === undefined ? [] : [{ id: staleOption.value, label: staleOption.label }],
+                ...known.map(option => ({
+                  id: routeValue(option.provider, option.model),
+                  label: `${option.providerName} / ${option.modelName}`,
+                })),
+              ]}
+              onChange={save}
+            />
+          )}
         />
-      </div>
-      <p className={styles['advancedHint']}>{t('visionModelHint')}</p>
+      </SettingsGroup>
       {saveFailure !== undefined && dismissedFailure !== `save:${saveFailure}`
-        ? <Toast key={saveSequence} text={`${t('visionModelSaveFailed')}: ${saveFailure}`} holdMs={9000} onDone={() => { setDismissedFailure(`save:${saveFailure}`) }} />
+        ? <Toast key={saveSequence} tone="error" text={`${t('visionModelSaveFailed')}: ${saveFailure}`} holdMs={9000} onDone={() => { setDismissedFailure(`save:${saveFailure}`) }} />
         : loadFailure !== undefined && dismissedFailure !== `load:${loadFailure}`
-          ? <Toast text={`${t('visionModelLoadFailed')}: ${loadFailure}`} holdMs={9000} onDone={() => { setDismissedFailure(`load:${loadFailure}`) }} /> : null}
-    </div>
+          ? <Toast tone="error" text={`${t('visionModelLoadFailed')}: ${loadFailure}`} holdMs={9000} onDone={() => { setDismissedFailure(`load:${loadFailure}`) }} /> : null}
+    </>
   )
 }

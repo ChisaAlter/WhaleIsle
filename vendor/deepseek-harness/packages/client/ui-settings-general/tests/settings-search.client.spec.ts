@@ -29,7 +29,7 @@ describe('groupSections', () => {
       ['account', ['usage-stats']],
       ['general', ['general', 'conversation']],
       ['agent', ['models']],
-      ['features', ['features', 'pet', 'zeta', 'antigravity']],
+      ['features', ['pet', 'features', 'zeta', 'antigravity']],
       ['other', ['about']],
     ])
   })

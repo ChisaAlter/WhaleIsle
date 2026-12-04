@@ -1296,3 +1296,49 @@ it('dismisses contributed options with focus on the trigger before opening anoth
   })
   expect(screen.queryByRole('menu')).toBeNull()
 })
+
+it('closes in capture phase when clicking another trigger and handles document-level Escape outside rootRef', () => {
+  let openAtSiblingClick = true
+  render(
+    <div>
+      <button
+        type="button"
+        onPointerDown={(event) => { event.stopPropagation() }}
+        onMouseDown={(event) => { event.stopPropagation() }}
+        onClick={() => { openAtSiblingClick = screen.queryByRole('menu') !== null }}
+      >+</button>
+      <ModelSelect
+        renderSlot={renderLabel}
+        locked={false}
+        available
+        directory={createSnapshotStore(state())}
+        load={vi.fn()}
+        resolveText={resolveText}
+        select={vi.fn().mockResolvedValue({ ok: true, value: undefined })}
+        t={t}
+      />
+    </div>,
+  )
+  const trigger = screen.getByRole('button', { name: /^选择模型/ })
+  const plus = screen.getByRole('button', { name: '+' })
+
+  // Capture-phase dismissal still closes ModelSelect even when sibling trigger stops pointerdown/mousedown propagation.
+  fireEvent.click(trigger)
+  expect(screen.getByRole('menu')).toBeTruthy()
+  fireEvent.pointerDown(plus)
+  expect(screen.queryByRole('menu')).toBeNull()
+  fireEvent.click(plus)
+  expect(openAtSiblingClick).toBe(false)
+
+  // Reopen and dispatch Escape from an outside sibling element (not inside rootRef/menuRef);
+  // document-level keydown backs out / closes unless IME composing or behind a modal.
+  fireEvent.click(trigger)
+  fireEvent.click(screen.getByRole('menuitem', { name: /推理等级/ }))
+  expect(screen.getAllByRole('menuitemradio').length).toBeGreaterThan(0)
+  fireEvent.keyDown(plus, { key: 'Escape', isComposing: true })
+  expect(screen.getAllByRole('menuitemradio').length).toBeGreaterThan(0)
+  fireEvent.keyDown(plus, { key: 'Escape' })
+  expect(screen.getAllByRole('menuitem')).toHaveLength(2)
+  fireEvent.keyDown(plus, { key: 'Escape' })
+  expect(screen.queryByRole('menu')).toBeNull()
+})

@@ -237,16 +237,28 @@ describe('McpSection', () => {
     await waitFor(() => { expect(toggle.checked).toBe(true) })
   })
 
+  it('shows a loading status row while initial load is pending', async () => {
+    const pending = deferred<{ servers: readonly typeof managedStdio[] }>()
+    render(<McpSection {...props({ list: () => pending.promise })} />)
+    expect(screen.getByRole('heading', { name: en.title })).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toContain(en.loading)
+    pending.resolve({ servers: [managedStdio] })
+    expect(await screen.findByText('github')).toBeTruthy()
+  })
+
   it('keeps composition rows read-only and retries an initial list failure', async () => {
     const list = vi.fn()
       .mockRejectedValueOnce(new Error('down'))
       .mockResolvedValueOnce({ servers: [compositionHttp] })
     render(<McpSection {...props({ list })} />)
-    expect(await screen.findByText(en.error)).toBeTruthy()
+    const failure = await screen.findByRole('alert')
+    expect(failure.textContent).toContain(en.error)
+    expect(document.querySelector('[data-dsh-toast]')).toBeNull()
+    expect(within(failure).getByRole('button', { name: en.retry })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: en.refresh }))
     expect(await screen.findByText(en.readOnly)).toBeTruthy()
     expect(screen.queryByRole('switch')).toBeNull()
-    expect(screen.getByText(en.composition, { selector: 'span' })).toBeTruthy()
+    expect(screen.getByText(en.composition, { selector: 'span' }).getAttribute('data-tone')).toBe('outline')
   })
 
   it('polls live connection health while the page is open', async () => {
@@ -510,12 +522,13 @@ describe('McpSection', () => {
 
     const bearer = {
       ...managedHttp,
-      connection: { health: 'failed' as const, lastError: 'Error: missing bearer token' },
+      connection: { health: 'failed' as const, lastError: 'SdkError: Error: missing bearer token' },
     }
     render(<McpSection {...props({
       list: async () => ({ servers: [bearer] }),
     })} />)
     expect(await screen.findByRole('button', { name: en.signInFor.replace('{name}', 'remote-managed') })).toBeTruthy()
+    expect(screen.queryByText(/SdkError:/)).toBeNull()
   })
 
 
@@ -553,30 +566,38 @@ describe('McpSection', () => {
 
     expect(within(dialog).getByText(en.urlInvalid)).toBeTruthy()
     expect(within(dialog).getByText(en.headerLineInvalid.replace('{line}', '1'))).toBeTruthy()
+    expect(screen.getByRole('alert').textContent).not.toContain('.;')
     expect(url.getAttribute('aria-invalid')).toBe('true')
     expect(headers.getAttribute('aria-invalid')).toBe('true')
     expect(url.getAttribute('aria-describedby')).toContain('url-error')
     expect(headers.getAttribute('aria-describedby')).toContain('headers-error')
   })
 
-  it('shows an identical form validation failure again after its notice expires', async () => {
+  it('disables save while required fields are empty and shows repeated validation failures again after notice expiry', async () => {
     const upsert = vi.fn(async () => {})
     const dialog = await openAddEditor({ upsert })
+    const save = within(dialog).getByRole<HTMLButtonElement>('button', { name: en.save })
+    expect(save.disabled).toBe(true)
+
     fireEvent.change(within(dialog).getByLabelText(en.id), { target: { value: 'memory' } })
-    const command = within(dialog).getByLabelText(en.command)
-    const save = within(dialog).getByRole('button', { name: en.save })
+    expect(save.disabled).toBe(true)
+    fireEvent.change(within(dialog).getByLabelText(en.command), { target: { value: 'mcp-memory' } })
+    expect(save.disabled).toBe(false)
+
+    const timeout = within(dialog).getByLabelText(en.timeout)
+    fireEvent.change(timeout, { target: { value: 'abc' } })
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
 
     await act(async () => { fireEvent.click(save) })
-    expect(screen.getByRole('alert').textContent).toContain(en.commandRequired)
-    expect(command.getAttribute('aria-invalid')).toBe('true')
+    expect(screen.getByRole('alert').textContent).toContain(en.timeoutInvalid)
+    expect(timeout.getAttribute('aria-invalid')).toBe('true')
     await act(async () => { await vi.advanceTimersByTimeAsync(10000) })
     expect(screen.queryByRole('alert')).toBeNull()
-    expect(command.getAttribute('aria-invalid')).toBe('true')
+    expect(timeout.getAttribute('aria-invalid')).toBe('true')
     expect(within(dialog).getByLabelText<HTMLInputElement>(en.id).value).toBe('memory')
 
     await act(async () => { fireEvent.click(save) })
-    expect(screen.getByRole('alert').textContent).toContain(en.commandRequired)
+    expect(screen.getByRole('alert').textContent).toContain(en.timeoutInvalid)
     expect(upsert).not.toHaveBeenCalled()
     expect(screen.getByRole('dialog', { name: en.editorTitleAdd })).toBe(dialog)
   })
@@ -615,6 +636,7 @@ describe('McpSection', () => {
     pending.reject(new Error('remote rejected'))
     const failure = await screen.findByRole('alert')
     expect(failure.textContent).toContain('remote rejected')
+    expect(failure.getAttribute('data-tone')).toBe('error')
     expect(dialog.contains(failure)).toBe(false)
     expect(screen.getByRole('dialog', { name: en.editorTitleAdd })).toBeTruthy()
     expect(within(dialog).getByLabelText<HTMLInputElement>(en.id).value).toBe('memory')
@@ -636,6 +658,7 @@ describe('McpSection', () => {
     fireEvent.click(within(confirmation).getByRole('button', { name: en.deleteConfirm }))
     const failure = await screen.findByRole('alert')
     expect(failure.textContent).toContain('cannot remove')
+    expect(failure.getAttribute('data-tone')).toBe('error')
     expect(confirmation.contains(failure)).toBe(false)
     expect(screen.getByRole('dialog', { name: en.deleteTitle.replace('{name}', 'github') })).toBeTruthy()
     expect(remove).toHaveBeenCalledTimes(1)

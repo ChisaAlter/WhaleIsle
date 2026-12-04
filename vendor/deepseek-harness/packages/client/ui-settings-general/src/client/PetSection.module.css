@@ -1,30 +1,15 @@
-/* Whale settings: flat Setting-Cell rows, same rhythm as the assistant settings
-   page (hairline separators, title/desc left, control right, max 880). */
+/* Whale settings: unified SettingsPage + SettingsGroup cards matching GlobalBotsSettings. */
 
-.section {
-  display: flex;
-  flex-direction: column;
-  padding: 8px 0 24px;
-}
-
-.heading {
-  margin: 0 0 4px;
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 24px;
+.page {
   color: var(--dsw-alias-label-primary);
 }
 
-.intro {
-  margin: 0 0 8px;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--dsw-alias-label-tertiary);
+.tabs {
+  width: min(100%, 400px);
 }
 
-.tabs {
-  width: min(100%, 360px);
-  margin: 12px 0 8px;
+.tabs > button {
+  white-space: nowrap;
 }
 
 .panel {
@@ -38,46 +23,16 @@
 .form {
   display: flex;
   flex-direction: column;
+  gap: 20px;
   width: 100%;
-  max-width: 880px;
 }
 
-.group {
-  font-size: 12px;
-  line-height: 18px;
-  font-weight: 500;
-  color: var(--dsw-alias-label-secondary);
-  padding: 16px 0 0;
-}
-
-.item {
+.inlineControls {
   display: flex;
-  align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
-  padding: 14px 0;
-  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
-}
-
-.itemText {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding-right: 32px;
-}
-
-.itemTitle {
-  font-size: 14px;
-  line-height: 22px;
-  color: var(--dsw-alias-label-primary);
-}
-
-.itemDesc {
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--dsw-alias-label-tertiary);
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
 }
 
 .miniToggle {
@@ -88,9 +43,15 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
+.rowError {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-state-error-primary);
+}
+
 .actions {
   display: flex;
   gap: 8px;
   align-items: center;
-  padding: 14px 0;
 }

@@ -1,7 +1,22 @@
 .row {
-  padding: 16px 0;
-  color: var(--dsw-alias-label-primary);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 52px;
+  padding: 14px 0;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.title {
   font-size: 14px;
+  font-weight: 500;
   line-height: 22px;
-  overflow-wrap: anywhere;
+  color: var(--dsw-alias-label-primary);
+}
+
+.version {
+  flex: none;
+  font-family: var(--ds-font-family-code);
 }

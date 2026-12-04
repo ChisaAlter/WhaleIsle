@@ -423,13 +423,16 @@ function realOf(target) {
   }
 }
 
-/** Runtime skill files under shipped agent presets are Markdown (`SKILL.md`). */
-function isShippedPresetMarkdown(src, root, base) {
+/** Runtime skill files under shipped presets, skill trees, or `SKILL.md` bundles are Markdown. */
+function isShippedRuntimeMarkdown(src, root, base) {
   if (!/\.md$/i.test(base)) {
     return false;
   }
+  if (base.toLowerCase() === 'skill.md') {
+    return true;
+  }
   const rel = path.relative(path.resolve(root), path.resolve(src)).split(path.sep);
-  return rel.includes('agent-presets');
+  return rel.includes('agent-presets') || rel.includes('skills');
 }
 
 /**
@@ -504,7 +507,7 @@ function collectFiles(root, destRoot, expandNested = false, flat = false, omitRo
 
     if (lstat.isFile()) {
       const base = path.basename(src);
-      if (/\.(map|tsbuildinfo|md|d\.ts)$/i.test(base) && !isShippedPresetMarkdown(src, root, base)
+      if (/\.(map|tsbuildinfo|md|d\.ts)$/i.test(base) && !isShippedRuntimeMarkdown(src, root, base)
           && !isLicenseDocumentation(src)) {
         return;
       }

@@ -16,16 +16,17 @@
  * to the step, so a mounted-but-deciding step paints nothing here. Callers can
  * open the shell before this component mounts.
  */
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
 import {
   ConnectionIndicator, Tooltip, useModalLayer,
-  IconAgentPresetOutline16, IconArchiveOutline20, IconBrowseOutline16, IconChartOutline16,
+  IconAgentPresetOutline16, IconApiOutlineRegular, IconArchiveOutline20, IconBrowseOutline16, IconChartOutline16,
   IconCloseOutline16, IconDataOutline16, IconDeviceOutline16, IconSearchOutline16,
-  IconInfoOutline16, IconLightOutline16, IconPanelLeftOutline16,
-  IconPersonalizationOutline16, IconRemoteConnectionOutlineMedium, IconServerOutline16, IconSettingsOutline16,
-  IconSkillOutline16, IconUserOutlineMedium,
+  IconInfoOutline16, IconLightOutline16, IconNewChatOutline16, IconPanelLeftOutline16,
+  IconPluginPinwheelOutline16, IconRemoteConnectionOutlineMedium, IconServerOutline16, IconSettingsOutline16,
+  IconSkillOutline16, IconSlidersTwoOutlineRegular, IconSparkle16, IconUserOutlineMedium, IconUsersOutlineRegular,
+  IconWorkspaceTreeOutlineRegular,
   usePresence,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ConnectionIndicatorState, PresenceState } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -40,23 +41,31 @@ const RECOVERY_CONFIRMATION_MS = 2_000
 /** Minimum visible time for the connecting pill; shorter attempts read as flicker. */
 const CONNECTING_MIN_VISIBLE_MS = 800
 
-const NAV_ICONS: Readonly<Record<string, typeof IconSettingsOutline16>> = {
+type NavIconComponent = (props: { size?: number | undefined }) => ReactNode
+
+const NAV_ICONS: Readonly<Record<string, NavIconComponent>> = {
   general: IconSettingsOutline16,
   interface: IconPanelLeftOutline16,
   appearance: IconLightOutline16,
+  conversation: IconNewChatOutline16,
   models: IconDataOutline16,
+  'deepseek-apis': IconApiOutlineRegular,
   'agent-presets': IconAgentPresetOutline16,
-  plugins: IconPersonalizationOutline16,
+  'acp-agents': IconUsersOutlineRegular,
   skills: IconSkillOutline16,
   mcp: IconServerOutline16,
+  plugins: IconPluginPinwheelOutline16,
   market: IconBrowseOutline16,
   remote: IconDeviceOutline16,
+  'remote-workspace': IconWorkspaceTreeOutlineRegular,
+  pet: IconSparkle16,
+  features: IconSlidersTwoOutlineRegular,
   about: IconInfoOutline16,
   'usage-stats': IconChartOutline16,
   // 20-native glyph in the rail's 16px icon slot, as on the Session row menu.
   'archived-sessions': IconArchiveOutline20,
-  conversation: IconBrowseOutline16,
-  features: IconPersonalizationOutline16,
+  account: IconUserOutlineMedium,
+  'remote-connection': IconRemoteConnectionOutlineMedium,
 }
 
 /** How long a search result stays highlighted after the jump. */
@@ -64,8 +73,6 @@ const HIT_HIGHLIGHT_MS = 1_600
 
 /** Nav glyph by section id; unknown ids fall back to the settings gear. */
 function navIcon(id: string) {
-  if (id === 'account') return <IconUserOutlineMedium size={16} />
-  if (id === 'remote-connection') return <IconRemoteConnectionOutlineMedium size={16} />
   const Icon = NAV_ICONS[id] ?? IconSettingsOutline16
   return <Icon size={16} />
 }
@@ -219,7 +226,7 @@ function SettingsPanel({ rows, renderSlot, renderFactorySlot, activeId, motionSt
           </div>
         </nav>
         <div className={css.content}>
-          <div className={css.header}>
+          <div className={css.header} data-dsh-modal-header="">
             <div className={css.actions}>{renderSlot('settings.action', {})}</div>
             <button type="button" className={css.close} data-dsh-settings-close onClick={onClose}>
               <IconCloseOutline16 size={14} />

@@ -8,6 +8,12 @@ import {
   Input,
   Pill,
   Modal,
+  SegmentedTabs,
+  SettingsGroup,
+  SettingsPage,
+  SettingsPageHeader,
+  StateDot,
+  Tag,
   Tooltip,
   Toast,
   IconInfoOutline16,
@@ -78,6 +84,20 @@ type Notice = { kind: 'ok' | 'error'; text: string; retry?: 'catalog' } | null
 type AllowBuildsAsk = { kind: 'install' | 'update'; item: MarketItem; keys: string[] } | null
 
 const PROGRESS_LINES = 6
+
+function StarIcon({ filled = false }: { filled?: boolean }): ReactNode {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" className={css.starIcon}>
+      <path
+        d="M8 1.6l1.95 4.02 4.44.63-3.22 3.12.77 4.42L8 11.7l-3.94 2.09.77-4.42L1.61 6.25l4.44-.63L8 1.6z"
+        fill={filled ? 'currentColor' : 'none'}
+        stroke="currentColor"
+        strokeWidth="1.25"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
 
 /**
  * Discover cards rendered per page. The curated registry carries thousands of
@@ -236,6 +256,7 @@ export function MarketSection({
   const [installedFilter, setInstalledFilter] = useState('all')
   const operationLock = useRef(false)
   const alive = useRef(true)
+  const catalogReady = useRef(false)
 
   useEffect(() => {
     alive.current = true
@@ -309,6 +330,7 @@ export function MarketSection({
       const catalog = await listCatalog(refresh ? { refresh: true } : undefined)
       if (catalog.ok !== true) throw new Error(t('loadError'))
       if (alive.current) {
+        catalogReady.current = true
         setState({ status: 'ready', catalog })
         await Promise.all([reloadInstalled(), reloadUpdates(refresh)])
       }
@@ -316,10 +338,14 @@ export function MarketSection({
       // A failed reload keeps the shown catalog (per the marketplace failure
       // conventions); only the first load may land on the bare error state.
       if (alive.current) {
-        setState(current => (current.status === 'ready'
-          ? { ...current, refreshFailed: true }
-          : { status: 'error' }))
-        notify({ kind: 'error', text: t('loadError'), retry: 'catalog' })
+        if (catalogReady.current) {
+          setState(current => (current.status === 'ready'
+            ? { ...current, refreshFailed: true }
+            : current))
+          notify({ kind: 'error', text: t('loadError'), retry: 'catalog' })
+        } else {
+          setState({ status: 'error' })
+        }
       }
     } finally {
       if (alive.current) setReloading(false)
@@ -444,6 +470,20 @@ export function MarketSection({
       .filter(group => group.rows.length > 0) : []
   ), [installed, state, t, installedFilter, updates])
 
+  const displayCategories = useMemo(() => {
+    if (state.status !== 'ready') return []
+    if (tab !== 'favorites') return state.catalog.categories
+    const favoriteItems = state.catalog.items.filter(item => marketState.favorites.includes(item.id))
+    if (favoriteItems.length === 0) return []
+    const counts = new Map<string, number>()
+    for (const item of favoriteItems) counts.set(item.category, (counts.get(item.category) ?? 0) + 1)
+    return state.catalog.categories
+      .map(row => row.id === 'all'
+        ? { ...row, count: favoriteItems.length }
+        : { ...row, count: counts.get(row.id) ?? 0 })
+      .filter(row => row.id === 'all' || row.count > 0)
+  }, [state, tab, marketState.favorites])
+
   const isBusy = busy !== null || marketState.operations.some(row => row.status === 'running')
   const updateCount = Object.values(updates).filter(status => status.updateAvailable).length
   const installedTabLabel = installed.length > 0
@@ -451,10 +491,36 @@ export function MarketSection({
     : t('tabInstalled')
 
   return (
-    <div className={css.section} aria-busy={state.status === 'loading'}>
-      {notice?.kind !== 'error' || noticeDismissed ? null : <Toast key={noticeSequence} text={notice.text}
-        {...notice.retry ? { holdMs: null, actions: [{ label: t('retry'), onClick: () => { void load(true) } }] } : { holdMs: 9000 }}
-        onDone={() => { setNoticeDismissed(true) }} />}
+    <SettingsPage className={css.page}>
+      <SettingsPageHeader
+        title={t('heading')}
+        description={t('intro')}
+        actions={(
+          <Button
+            size="sm"
+            variant="outline"
+            className={css.iconAction}
+            icon={<IconRefreshOutline16 />}
+            aria-label={state.status === 'loading' ? t('loading') : reloading ? t('refreshing') : t('refresh')}
+            title={state.status === 'loading' ? t('loading') : reloading ? t('refreshing') : t('refresh')}
+            disabled={isBusy || reloading || state.status === 'loading'}
+            loading={reloading || state.status === 'loading'}
+            onClick={() => { void load(true) }}
+          />
+        )}
+      />
+      <div className={css.body} aria-busy={state.status === 'loading'}>
+      {notice === null || noticeDismissed ? null : (
+        <Toast
+          key={noticeSequence}
+          text={notice.text}
+          tone={notice.kind === 'ok' ? 'success' : 'error'}
+          {...notice.kind === 'error'
+            ? (notice.retry ? { holdMs: null, actions: [{ label: t('retry'), onClick: () => { void load(true) } }] } : { holdMs: 9000 })
+            : { holdMs: 3000 }}
+          onDone={() => { setNoticeDismissed(true) }}
+        />
+      )}
       {details ? <MarketDetails key={details.id} item={details} getDetails={getDetails} t={t} onClose={() => { setDetails(null) }} /> : null}
       {confirmation ? <Modal open title={t(confirmation.kind === 'install' ? 'confirmInstall' : confirmation.kind === 'batch' ? 'confirmBatch' : 'confirmUninstall')}
         className={css.confirmModal} contentClassName={css.dialogContent}
@@ -471,53 +537,42 @@ export function MarketSection({
         <pre className={css.confirmTarget}>{confirmation.kind === 'install' ? confirmation.item.installSpec
           : confirmation.kind === 'batch' ? confirmation.ids.join('\n') : confirmation.name}</pre>
       </Modal> : null}
-      <header className={css.heading}>
-        <div className={css.headingText}>
-          <h2 className={css.title}>{t('heading')}</h2>
-          <p className={css.intro}>{t('intro')}</p>
-        </div>
-        <div className={css.headingActions}>
-          <Button
-            size="sm"
-            variant="outline"
-            className={css.iconAction}
-            icon={<IconRefreshOutline16 />}
-            aria-label={state.status === 'loading' ? t('loading') : reloading ? t('refreshing') : t('refresh')}
-            title={state.status === 'loading' ? t('loading') : reloading ? t('refreshing') : t('refresh')}
-            disabled={isBusy || reloading || state.status === 'loading'}
-            loading={reloading || state.status === 'loading'}
-            onClick={() => { void load(true) }}
-          />
-        </div>
-      </header>
+      {state.status === 'loading' ? (
+        <SettingsGroup>
+          <div className={css.loadingCard} role="status" aria-live="polite" aria-busy="true">
+            <StateDot state="ongoing" size={16} />
+            <span className={css.loadingText}>{t('loading')}</span>
+          </div>
+        </SettingsGroup>
+      ) : null}
+      {state.status === 'error' ? (
+        <SettingsGroup>
+          <div className={css.errorCard} role="alert">
+            <span className={css.errorIcon} aria-hidden="true">
+              <IconWarningOutline16 />
+            </span>
+            <p className={css.errorMessage}>{t('loadError')}</p>
+            <Button variant="outline" size="sm" shape="pill" onClick={() => { void load(true) }}>
+              {t('retry')}
+            </Button>
+          </div>
+        </SettingsGroup>
+      ) : null}
       {state.status === 'ready' ? (
         <>
-          <div className={css.tabs} role="tablist" aria-label={t('heading')}>
-            <Pill
-              role="tab"
-              id="market-tab-discover"
-              aria-selected={tab === 'discover'}
-              aria-controls="market-panel-discover"
-              active={tab === 'discover'}
-              onClick={() => { setTab('discover') }}
-            >
-              {t('tabDiscover')}
-            </Pill>
-            <Pill
-              role="tab"
-              id="market-tab-installed"
-              aria-selected={tab === 'installed'}
-              aria-controls="market-panel-installed"
-              active={tab === 'installed'}
-              onClick={() => { setTab('installed') }}
-            >
-              {installedTabLabel}
-            </Pill>
-            {(['favorites', 'history'] as const).map(value => <Pill key={value} role="tab" id={`market-tab-${value}`}
-              aria-selected={tab === value} aria-controls={`market-panel-${value}`} active={tab === value}
-              onClick={() => { setTab(value) }}>{t(value === 'favorites' ? 'tabFavorites' : 'tabHistory')}</Pill>)}
-          </div>
-          {notice?.kind === 'ok' ? <p className={css.notice} data-kind="ok" role="status">{notice.text}</p> : null}
+          <SegmentedTabs
+            size="sm"
+            className={css.tabs}
+            label={t('heading')}
+            value={tab}
+            onChange={setTab}
+            items={[
+              { value: 'discover', label: t('tabDiscover'), id: 'market-tab-discover', panelId: 'market-panel-discover' },
+              { value: 'installed', label: installedTabLabel, id: 'market-tab-installed', panelId: 'market-panel-installed' },
+              { value: 'favorites', label: t('tabFavorites'), id: 'market-tab-favorites', panelId: 'market-panel-favorites' },
+              { value: 'history', label: t('tabHistory'), id: 'market-tab-history', panelId: 'market-panel-history' },
+            ]}
+          />
           {ask ? (
             <Modal open title={t('allowBuildsAsk', { name: ask.item.repo })} closeLabel={t('close')} onClose={() => { setAsk(null) }}
               className={css.confirmModal} contentClassName={css.dialogContent} footer={<>
@@ -563,9 +618,9 @@ export function MarketSection({
                   <MarketChoice labelKey="period" value={period} onChange={setPeriod} t={t}
                     options={[{ id: 'all', labelKey: 'periodAll' }, { id: '7', labelKey: 'periodWeek' }, { id: '30', labelKey: 'periodMonth' }]} />
                 </div>
-                {state.catalog.categories.length > 1 ? (
+                {displayCategories.length > 1 ? (
                   <div className={css.categories} role="radiogroup" aria-label={t('categories')}>
-                    {state.catalog.categories.filter((row, index) => categoriesExpanded || index < 5 || row.id === category).map(row => (
+                    {displayCategories.filter((row, index) => categoriesExpanded || index < 5 || row.id === category).map(row => (
                       <Pill
                         key={row.id}
                         role="radio"
@@ -577,7 +632,7 @@ export function MarketSection({
                         <span className={css.categoryCount}>{row.count}</span>
                       </Pill>
                     ))}
-                    {state.catalog.categories.length > 5 ? (
+                    {displayCategories.length > 5 ? (
                       <Button size="sm" variant="ghost" aria-expanded={categoriesExpanded}
                         onClick={() => { setCategoriesExpanded(value => !value) }}>
                         {t(categoriesExpanded ? 'collapseCategories' : 'expandCategories')}
@@ -610,14 +665,15 @@ export function MarketSection({
                             <div className={css.cardIdentity}>
                               <span className={css.cardTitleRow}>
                                 <strong className={css.cardTitle} title={item.id}>{item.repo}</strong>
-                                {item.deprecated ? <span className={css.deprecatedTag}>{t('deprecated')}</span> : null}
+                                {item.deprecated ? <Tag tone="warning">{t('deprecated')}</Tag> : null}
                               </span>
                               <span className={css.cardByline}>
                                 <OwnerAvatar owner={item.owner} repo={item.repo} />
                                 <span className={css.cardOwner}>{item.owner}</span>
                                 {item.stars > 0 ? (
-                                  <span className={css.cardStars} title={t('stars', { count: String(item.stars) })}>
-                                    ★ {item.stars}
+                                  <span className={css.cardStars} title={t('stars', { count: String(item.stars) })} aria-label={t('stars', { count: String(item.stars) })}>
+                                    <StarIcon filled />
+                                    <span>{item.stars}</span>
                                   </span>
                                 ) : null}
                               </span>
@@ -627,7 +683,7 @@ export function MarketSection({
                                 aria-label={t(marketState.favorites.includes(item.id) ? 'unfavorite' : 'favorite')}
                                 aria-pressed={marketState.favorites.includes(item.id)} disabled={favoriteBusy !== undefined}
                                 loading={favoriteBusy === item.id}
-                                icon={<span aria-hidden="true">{marketState.favorites.includes(item.id) ? '★' : '☆'}</span>}
+                                icon={<StarIcon filled={marketState.favorites.includes(item.id)} />}
                                 onClick={() => { void toggleFavorite(item.id) }} /></span>
                             </Tooltip>
                             <Tooltip label={t('details')}><span className={css.toolAnchor}><Button size="sm" variant="ghost" className={css.iconAction}
@@ -728,7 +784,7 @@ export function MarketSection({
                 <div className={css.toolbar}>
                   <MarketChoice labelKey="installedFilter" value={installedFilter} onChange={setInstalledFilter} t={t}
                     options={[{ id: 'all', labelKey: 'filterAll' }, { id: 'updates', labelKey: 'filterUpdates' }, { id: 'failed', labelKey: 'filterFailed' }]} />
-                  <Button size="sm" variant="primary" disabled={isBusy || checkingUpdates || updateCount === 0 || updateCount > 100}
+                  <Button size="sm" shape="pill" variant="outline" disabled={isBusy || checkingUpdates || updateCount === 0 || updateCount > 100}
                     loading={busy?.kind === 'batch'} feedback={busy?.kind === 'batch' ? progress.at(-1) || t('updating') : undefined}
                     onClick={() => { setConfirmation({ kind: 'batch', ids: Object.values(updates).filter(row => row.updateAvailable).map(row => row.id) }) }}>{t('updateAll')}</Button>
                 </div>
@@ -760,7 +816,7 @@ export function MarketSection({
                                 <span className={css.installedName} tabIndex={updateStatus?.checkFailed ? 0 : undefined}
                                   aria-label={updateStatus?.checkFailed ? `${plugin.name}: ${t('updateCheckFailed')}` : undefined}>
                                   {plugin.name}
-                                  {plugin.dropped ? <span className={css.deprecatedTag}>{t('dropped')}</span> : null}
+                                  {plugin.dropped ? <Tag tone="warning">{t('dropped')}</Tag> : null}
                                 </span>
                                 </Tooltip>
                                 <code className={css.installedSpec}>{plugin.spec}</code>
@@ -823,6 +879,7 @@ export function MarketSection({
           </div>
         </>
       ) : null}
-    </div>
+      </div>
+    </SettingsPage>
   )
 }

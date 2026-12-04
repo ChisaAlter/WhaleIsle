@@ -205,6 +205,7 @@ export function PopupSelectView({ popup, t }: PopupSelectViewProps) {
         </MenuSurface>
       )}
       {state.open && view.error !== null && view.error !== dismissedError && <Toast
+        tone="error"
         text={view.error}
         holdMs={null}
         dismissLabel={t('close')}

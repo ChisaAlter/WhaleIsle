@@ -23,7 +23,7 @@
 
 import { useEffect, useId, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Button, IconPlusOutlineRegular, IconRefreshOutline16, Modal, SegmentedControl, SettingsSelect, Toast, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconPlusOutlineRegular, IconRefreshOutline16, Modal, SegmentedControl, SettingsPage, SettingsPageHeader, SettingsSelect, StateDot, Tag, Toast, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
 import type { LlmNativeAuth, SettingsNamespaceView } from '@deepseek-ai/dsh-api-remotes/client'
 // Type-only: pulls this package's SlotMap merge (Models child slots) and shared owner contract.
@@ -196,9 +196,21 @@ function providerRowSummary(
   } else if (row.entry.declared !== true) {
     parts.push(t('summaryDefaultCatalog'))
   }
+  if (row.entry.provider === 'deepseek-account') {
+    const overrides = record?.['modelOverrides']
+    const overrideCount = typeof overrides === 'object' && overrides !== null && !Array.isArray(overrides)
+      ? Object.keys(overrides).length
+      : 0
+    parts.push(overrideCount > 0
+      ? t('summaryAccountCustomized').replace('{count}', () => String(overrideCount))
+      : t('summaryAccountManaged'))
+  }
+  if (row.oauthCredential?.configured === true) {
+    parts.push(row.entry.provider === CHATGPT_PROVIDER ? t('oauthChatGptSubscription') : t('summaryOAuthAuth'))
+  }
   if (row.credential?.configured === true) {
     parts.push(t(row.credential.source === 'env' ? 'summaryEnvAuth' : 'summaryApiKeyAuth'))
-  } else if (row.apiKeyEnv !== undefined && row.credential?.configured === false) {
+  } else if (row.apiKeyEnv !== undefined && row.credential?.configured === false && row.oauthCredential?.configured !== true) {
     parts.push(t('summaryNoKey'))
   }
   return parts
@@ -378,14 +390,16 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
   /** Whether each add panel has a write or an interrogation in flight. */
   const [catalogBusy, setCatalogBusy] = useState(false)
   const [customBusy, setCustomBusy] = useState(false)
-  /** Base of the add card's tab and panel ids. */
+  /** Base of the add card's tab and panel ids, plus page section landmarks. */
   const addId = useId()
+  const sectionId = useId()
   const [deleteTarget, setDeleteTarget] = useState<EditorTarget | undefined>(undefined)
   const [deleting, setDeleting] = useState(false)
   const [deleteFailure, setDeleteFailure] = useState<string | undefined>(undefined)
   const [deleteFailureDismissed, setDeleteFailureDismissed] = useState(false)
   const [deleteFailureSequence, setDeleteFailureSequence] = useState(0)
   const [savedTarget, setSavedTarget] = useState<ProviderIdentity | undefined>(undefined)
+  const [savedSequence, setSavedSequence] = useState(0)
   const [loadErrorDismissed, setLoadErrorDismissed] = useState(false)
   const [loadErrorSequence, setLoadErrorSequence] = useState(0)
   useEffect(() => { setLoadErrorDismissed(false) }, [state.status, state.error])
@@ -395,7 +409,10 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
     // Announced only once the refreshed directory is in the snapshot the
     // notice reads its name from: an apply can rename the route, and the
     // target captured when the card opened still carries the old name.
-    void controller.load().then(() => { setSavedTarget(target) })
+    void controller.load().then(() => {
+      setSavedSequence(sequence => sequence + 1)
+      setSavedTarget(target)
+    })
   }
 
   /**
@@ -465,22 +482,33 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
       void controller.load()
     }
     return (
-      <div className={styles['section']}>
-        <h2 className={styles['title']}>{t('title')}</h2>
-        <p className={styles['intro']}>{t('intro')}</p>
-        {!loadErrorDismissed && <Toast key={loadErrorSequence} text={`${t('loadFailed')}: ${errorText}`} holdMs={null}
+      <SettingsPage className={styles['section']}>
+        <SettingsPageHeader
+          title={t('title')}
+          description={t('intro')}
+          actions={(
+            <Tooltip label={`${t('loadFailed')}: ${errorText}`} portal>
+              <Button
+                size="sm"
+                shape="pill"
+                variant="outline"
+                icon={<IconRefreshOutline16 />}
+                aria-label={t('retry')}
+                onClick={retryLoad}
+              />
+            </Tooltip>
+          )}
+        />
+        {!loadErrorDismissed && <Toast key={loadErrorSequence} tone="error" text={`${t('loadFailed')}: ${errorText}`} holdMs={null}
           dismissLabel={t('close')} actions={[{ label: t('retry'), onClick: retryLoad }]} onDone={() => { setLoadErrorDismissed(true) }} />}
-        <Tooltip label={`${t('loadFailed')}: ${errorText}`} portal><Button size="sm" variant="outline"
-          className={styles['loadRetry']} icon={<IconRefreshOutline16 />} aria-label={t('retry')} onClick={retryLoad} /></Tooltip>
-      </div>
+      </SettingsPage>
     )
   }
   if (!hasReadySnapshot && state.status !== 'ready') {
     return (
-      <div className={styles['section']}>
-        <h2 className={styles['title']}>{t('title')}</h2>
-        <p className={styles['intro']}>{t('intro')}</p>
-      </div>
+      <SettingsPage className={styles['section']}>
+        <SettingsPageHeader title={t('title')} description={t('intro')} />
+      </SettingsPage>
     )
   }
 
@@ -568,91 +596,78 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
   const canOpenAdd = !addOpen && (catalogOffered || customOffered)
 
   return (
-    <div className={styles['section']}>
-      <div className={styles['sectionHeaderBar']}>
-        <div className={styles['sectionHeader']}>
-          <div className={styles['titleRow']}>
-            <h2 className={styles['title']}>{t('title')}</h2>
-            {configured.length > 0
-              ? (
-                <div className={styles['headerSummary']}>
-                  <span className={styles['summaryPill']}>
-                    {t('providersCount').replace('{count}', () => String(configured.length))}
-                  </span>
-                  {usableCount > 0
-                    ? (
-                      <span className={`${styles['summaryPill']} ${styles['summaryPillReady']}`}>
-                        {t('providersReadyCount').replace('{count}', () => String(usableCount))}
-                      </span>
-                    )
-                    : null}
-                  {issueCount > 0
-                    ? (
-                      <span className={`${styles['summaryPill']} ${styles['summaryPillIssue']}`}>
-                        {t('providersIssueCount').replace('{count}', () => String(issueCount))}
-                      </span>
-                    )
-                    : null}
-                </div>
-              )
-              : null}
-          </div>
-          <p className={styles['intro']}>{t('intro')}</p>
-        </div>
-        {canOpenAdd
+    <SettingsPage className={styles['section']}>
+      <SettingsPageHeader
+        title={t('title')}
+        description={t('intro')}
+        badges={configured.length > 0
           ? (
-            <div className={styles['headerActions']}>
-              <Button size="sm" shape="pill" variant="outline"
-                icon={<IconPlusOutlineRegular size={16} />}
-                className={styles['addButton']}
-                disabled={!state.writable || state.status !== 'ready' || (!catalogEnabled && !customEnabled)}
-                onClick={() => {
-                  if (controller.store.getSnapshot().status !== 'ready') return
-                  const first = addable[0]
-                  const initial: AddMode = catalogEnabled ? 'catalog' : 'custom'
-                  setSavedTarget(undefined)
-                  setEditing(first === undefined ? undefined : targetOf(first.row))
-                  setAddMode(initial)
-                  setVisited(new Set([initial]))
-                  setAddOpen(true)
-                }}
-              >
-                {t('add')}
-              </Button>
-            </div>
+            <>
+              <Tag tone="neutral">{t('providersCount').replace('{count}', () => String(configured.length))}</Tag>
+              {usableCount > 0
+                ? <Tag tone="success">{t('providersReadyCount').replace('{count}', () => String(usableCount))}</Tag>
+                : null}
+              {issueCount > 0
+                ? <Tag tone="danger">{t('providersIssueCount').replace('{count}', () => String(issueCount))}</Tag>
+                : null}
+            </>
           )
-          : null}
-      </div>
+          : undefined}
+        actions={canOpenAdd
+          ? (
+            <Button size="sm" shape="pill" variant="outline"
+              icon={<IconPlusOutlineRegular size={16} />}
+              className={styles['addButton']}
+              disabled={!state.writable || state.status !== 'ready' || (!catalogEnabled && !customEnabled)}
+              onClick={() => {
+                if (controller.store.getSnapshot().status !== 'ready') return
+                const first = addable[0]
+                const initial: AddMode = catalogEnabled ? 'catalog' : 'custom'
+                setSavedTarget(undefined)
+                setEditing(first === undefined ? undefined : targetOf(first.row))
+                setAddMode(initial)
+                setVisited(new Set([initial]))
+                setAddOpen(true)
+              }}
+            >
+              {t('add')}
+            </Button>
+          )
+          : undefined}
+      />
       {!state.writable && state.status === 'ready' ? <p className={styles['notice']}>{t('readOnly')}</p> : null}
-      {renderSlot('settings.models.header', {})}
-      {chatGpt?.oauthKey !== undefined && chatGpt.oauthFlow !== undefined
+      <section className={styles['sectionGroup']} aria-labelledby={`${sectionId}-accounts`}>
+        <h3 id={`${sectionId}-accounts`} className={styles['sectionGroupTitle']}>{t('sectionAccounts')}</h3>
+        <div className={styles['sectionGroupStack']}>
+          {renderSlot('settings.models.header', {})}
+          {chatGpt?.oauthKey !== undefined && chatGpt.oauthFlow !== undefined
+            ? (
+              <ProviderOAuthControl
+                provider={CHATGPT_PROVIDER}
+                title={t('oauthChatGptSubscription')}
+                oauthKey={chatGpt.oauthKey}
+                oauthFlow={chatGpt.oauthFlow}
+                {...chatGpt.oauthCredential === undefined ? {} : { oauthCredential: chatGpt.oauthCredential }}
+                hasApiKeyConflict={chatGpt.credential?.configured === true}
+                disabled={!state.writable}
+                extras={renderSlot('settings.models.provider-card.extras', providerCardOwnerProps(chatGpt))}
+                operations={operations}
+                t={t}
+                onAuthorized={completeChatGptSignIn}
+                onSignedOut={() => controller.load()}
+              />
+            )
+            : null}
+        </div>
+      </section>
+      {addOpen || configured.length > 0
         ? (
-          <ProviderOAuthControl
-            provider={CHATGPT_PROVIDER}
-            title={t('oauthChatGptSubscription')}
-            oauthKey={chatGpt.oauthKey}
-            oauthFlow={chatGpt.oauthFlow}
-            {...chatGpt.oauthCredential === undefined ? {} : { oauthCredential: chatGpt.oauthCredential }}
-            hasApiKeyConflict={chatGpt.credential?.configured === true}
-            disabled={!state.writable}
-            extras={renderSlot('settings.models.provider-card.extras', providerCardOwnerProps(chatGpt))}
-            operations={operations}
-            t={t}
-            onAuthorized={completeChatGptSignIn}
-            onSignedOut={() => controller.load()}
-          />
-        )
-        : null}
-      {savedIdentity === undefined
-        ? null
-        : (
-          <p className={styles['savedNotice']} role="status" aria-live="polite">
-            {providerCopy(t('savedProvider'), savedIdentity)}
-          </p>
-        )}
-      {addOpen
-        ? (
-          <div className={styles['addBlock']}>
+          <section className={styles['sectionGroup']} aria-labelledby={`${sectionId}-providers`}>
+            <h3 id={`${sectionId}-providers`} className={styles['sectionGroupTitle']}>{t('sectionProviders')}</h3>
+            <div className={styles['sectionGroupStack']}>
+              {addOpen
+                ? (
+                  <div className={styles['addBlock']}>
             <div className={styles['addCard']}>
               <div className={styles['addModes']}>
                 {bothOffered
@@ -705,7 +720,6 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                       <span className={styles['fieldLabel']}>{t('provider')}</span>
                       <SettingsSelect
                         variant="block"
-                        className={styles['providerSelect']}
                         value={draft.target.provider}
                         aria-label={t('provider')}
                         disabled={catalogBusy}
@@ -772,9 +786,11 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                 : null}
             </div>
           </div>
-        )
-        : null}
-      <ul className={styles['rows']}>
+                )
+                : null}
+              {configured.length > 0
+                ? (
+                  <ul className={styles['rows']}>
         {configured.map((row) => {
           const target = targetOf(row)
           const namespace = state.namespaces.get(target.settingsNs)
@@ -824,14 +840,14 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                         shipped one it also has a stored profile for, so the tag
                         follows its answer and stays off when it gives none. */}
                     {row.entry.declared === true
-                      ? <span className={styles['rowTag']}>{t('customTag')}</span>
+                      ? <Tag tone="neutral">{t('customTag')}</Tag>
                       : null}
                     {/* An empty saved catalog stays editable without claiming sign-in. */}
                     {(row.entry.provider === 'deepseek-account' && row.accountAvailable === true)
                       || (row.apiKeyEnv === undefined && row.oauthCredential?.configured === true)
                       ? (
                         <span className={styles['accountStatus']}>
-                          <span className={`${styles['credentialDot']} ${styles['credentialDotConfigured']}`} aria-hidden="true" />
+                          <StateDot state="done" size={8} />
                           {t('accountSignedIn')}
                         </span>
                       )
@@ -867,6 +883,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                 <span className={styles['rowActions']}>
                   <Button size="sm" shape="pill" variant="outline"
                     aria-label={providerCopy(t('editProvider'), target)}
+                    aria-expanded={open}
                     disabled={!open && state.status !== 'ready'}
                     onClick={() => {
                       if (!open && controller.store.getSnapshot().status !== 'ready') return
@@ -878,7 +895,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                       setEditing(open ? undefined : target)
                     }}
                   >
-                    {t('edit')}
+                    {t(open ? 'collapse' : 'edit')}
                   </Button>
                   {row.removable
                     ? (
@@ -919,19 +936,40 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
             </li>
           )
         })}
-      </ul>
-      {visionApi === undefined
+                  </ul>
+                )
+                : null}
+            </div>
+          </section>
+        )
+        : null}
+      <section className={styles['sectionGroup']} aria-labelledby={`${sectionId}-routing`}>
+        <h3 id={`${sectionId}-routing`} className={styles['sectionGroupTitle']}>{t('sectionRouting')}</h3>
+        <div className={styles['sectionGroupStack']}>
+          {visionApi === undefined
+            ? null
+            : (
+              <VisionModelPicker
+                api={visionApi}
+                t={t}
+                namespace={state.namespaces.get(VISION_FALLBACK_NS)}
+                writable={state.writable}
+                onSaved={() => { void controller.load() }}
+              />
+            )}
+          {renderSlot('settings.models.footer', {})}
+        </div>
+      </section>
+      {savedIdentity === undefined
         ? null
         : (
-          <VisionModelPicker
-            api={visionApi}
-            t={t}
-            namespace={state.namespaces.get(VISION_FALLBACK_NS)}
-            writable={state.writable}
-            onSaved={() => { void controller.load() }}
+          <Toast
+            key={savedSequence}
+            tone="success"
+            text={providerCopy(t('savedProvider'), savedIdentity)}
+            onDone={() => { setSavedTarget(undefined) }}
           />
         )}
-      {renderSlot('settings.models.footer', {})}
       <Modal
         open={deleteTarget !== undefined}
         onClose={closeDelete}
@@ -968,8 +1006,8 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
       >
         {deleteFailure === undefined || deleteFailureDismissed
           ? null
-          : <Toast key={deleteFailureSequence} text={deleteFailure} holdMs={9000} onDone={() => { setDeleteFailureDismissed(true) }} />}
+          : <Toast key={deleteFailureSequence} tone="error" text={deleteFailure} holdMs={9000} onDone={() => { setDeleteFailureDismissed(true) }} />}
       </Modal>
-    </div>
+    </SettingsPage>
   )
 }

@@ -1,6 +1,6 @@
 /** User control for model-selectable subagent delegation in every session. */
 
-import { Switch } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Checkbox, Switch } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
   SubagentModelCandidate,
@@ -42,21 +42,24 @@ export function SubagentModelSelectionFields(props: SubagentModelSelectionFields
     }
   }
   const renderCandidate = (candidate: SubagentModelCandidate) => (
-    <label key={candidate.key} className={css.model}>
-      <input
-        type="checkbox"
-        checked={candidate.selected}
-        disabled={!state.writable || state.saving}
-        onChange={() => { props.toggleModel(candidate.key) }}
-      />
-      <span>
-        <span className={css.modelName}>{candidate.modelName}</span>
-        <span className={css.route}>{`${candidate.providerName} · ${candidate.provider}/${candidate.model}`}</span>
-      </span>
-      {!candidate.available
-        ? <span className={css.unavailable}>{t('subagentModelSelectionUnavailable')}</span>
-        : null}
-    </label>
+    <Checkbox
+      key={candidate.key}
+      className={css.model}
+      checked={candidate.selected}
+      disabled={!state.writable || state.saving}
+      onChange={() => { props.toggleModel(candidate.key) }}
+      label={(
+        <span className={css.modelContent}>
+          <span className={css.modelCopy}>
+            <span className={css.modelName}>{candidate.modelName}</span>
+            <span className={css.route}>{`${candidate.providerName} · ${candidate.provider}/${candidate.model}`}</span>
+          </span>
+          {!candidate.available
+            ? <span className={css.unavailable}>{t('subagentModelSelectionUnavailable')}</span>
+            : null}
+        </span>
+      )}
+    />
   )
   return (
     <>
@@ -85,9 +88,9 @@ export function SubagentModelSelectionFields(props: SubagentModelSelectionFields
               ? (
                 <div className={css.catalogError} role="alert">
                   <span>{t('subagentModelSelectionLoadFailed')}</span>
-                  <button type="button" disabled={state.saving} onClick={props.retryCatalog}>
+                  <Button variant="ghost" size="sm" shape="pill" disabled={state.saving} onClick={props.retryCatalog}>
                     {t('subagentModelSelectionRetry')}
-                  </button>
+                  </Button>
                 </div>
               )
               : null}
@@ -122,7 +125,14 @@ export function SubagentModelSelectionFields(props: SubagentModelSelectionFields
         )
         : null}
       {state.conflicted
-        ? <p className={css.conflict} role="status">{t('subagentModelSelectionConflict')} <button type="button" disabled={state.saving} onClick={props.discard}>{t('discardDraft')}</button></p>
+        ? (
+          <div className={css.conflict} role="status">
+            <span>{t('subagentModelSelectionConflict')}</span>
+            <Button variant="ghost" size="sm" shape="pill" disabled={state.saving} onClick={props.discard}>
+              {t('discardDraft')}
+            </Button>
+          </div>
+        )
         : null}
     </>
   )

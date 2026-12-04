@@ -139,7 +139,7 @@
 }
 
 .controlTrack[data-on='true'] {
-  background: var(--dsw-alias-state-business-primary);
+  background: var(--dsw-alias-brand-primary);
 }
 
 .controlTrack[data-on='true'] .controlThumb {

@@ -4,6 +4,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-ui-surfaces/client'
+import { IconUsersOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { AgentsPanel } from './AgentsPanel.tsx'
 import type { AgentsPanelInjected } from './AgentsPanel.tsx'
 import { en, NS, zh, type AgentsKey } from './locales.ts'
@@ -50,6 +51,7 @@ export function apply(ctx: Context): void {
       order: 40,
       title: () => t('guide.title'),
       description: () => t('guide.description'),
+      icon: IconUsersOutlineRegular,
     }],
   }), 'ui-agents-panel: page type')
 

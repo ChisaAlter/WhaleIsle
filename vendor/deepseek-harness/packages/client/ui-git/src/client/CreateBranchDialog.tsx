@@ -40,11 +40,12 @@ export function CreateBranchDialog({
       className={css.dialog}
       footer={(
         <>
-          <Button variant="outline" size="sm" onClick={onClose}>
+          <Button variant="outline" shape="pill" size="sm" onClick={onClose}>
             {t('branch.createCancel')}
           </Button>
           <Button
             variant="primary"
+            shape="pill"
             size="sm"
             disabled={!canSubmit}
             onClick={onSubmit}

@@ -254,6 +254,7 @@ export function ProviderOAuthControl(props: ProviderOAuthControlProps): ReactNod
               ? (
                 <Button
                   size="sm"
+                  shape="pill"
                   variant="outline"
                   disabled={disabled || signingOut}
                   onClick={() => { operations.openExternalUrl(CHATGPT_USAGE_URL) }}
@@ -264,6 +265,7 @@ export function ProviderOAuthControl(props: ProviderOAuthControlProps): ReactNod
               : null}
             <Button
               size="sm"
+              shape="pill"
               variant="outline"
               className={styles['dangerButton']}
               disabled={disabled || signingOut || !oauthCredential.writable}
@@ -297,6 +299,7 @@ export function ProviderOAuthControl(props: ProviderOAuthControlProps): ReactNod
                   ? (
                     <Button
                       size="sm"
+                      shape="pill"
                       variant="outline"
                       onClick={() => {
                         if (notice.url !== undefined) operations.openExternalUrl(notice.url)
@@ -306,7 +309,7 @@ export function ProviderOAuthControl(props: ProviderOAuthControlProps): ReactNod
                     </Button>
                   )
                   : null}
-                <Button size="sm" variant="outline" onClick={cancelSignIn}>
+                <Button size="sm" shape="pill" variant="outline" onClick={cancelSignIn}>
                   {t('cancel')}
                 </Button>
               </div>
@@ -353,6 +356,7 @@ export function ProviderOAuthControl(props: ProviderOAuthControlProps): ReactNod
                   <div className={styles['oauthActions']}>
                     <Button
                       size="sm"
+                      shape="pill"
                       variant="primary"
                       disabled={promptSubmitting || (activePrompt.prompt.kind === 'select' && promptAnswer.length === 0)}
                       loading={promptSubmitting}
@@ -362,6 +366,7 @@ export function ProviderOAuthControl(props: ProviderOAuthControlProps): ReactNod
                     </Button>
                     <Button
                       size="sm"
+                      shape="pill"
                       variant="outline"
                       disabled={promptSubmitting}
                       onClick={() => { void submitPrompt(null) }}
@@ -379,7 +384,8 @@ export function ProviderOAuthControl(props: ProviderOAuthControlProps): ReactNod
             <div className={styles['oauthRow']}>
               {featured ? <div className={styles['oauthIdentity']}>{heading}{hint}</div> : null}
               <Button
-                size={featured ? 'md' : 'sm'}
+                size="sm"
+                shape="pill"
                 variant={featured ? 'primary' : 'outline'}
                 disabled={disabled}
                 onClick={() => { void startSignIn() }}

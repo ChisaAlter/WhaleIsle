@@ -8,8 +8,10 @@ const ZH_STARTER_LINES = Object.freeze([
   /^你是鲸屿的大肥鱼队友「.+」：在这里写下你的专长、沟通风格，以及绝对不能越过的边界。$/,
 ]);
 
-const READ_ONLY_START =
+const EN_READ_ONLY_START =
   '- Change anything (comments, labels, pull requests, posts anywhere but here) until my owner says I can. I start by reading and reporting only.';
+const ZH_READ_ONLY_START =
+  '- 在主人明确许可前，不对外修改任何内容（如评论、标签、PR 或外部消息）；初期仅作只读分析并向你汇报。';
 
 const PROPER_NAMES = new Set(['GitHub', 'Slack', 'Linear', 'Google', 'Apps', 'Wisle', 'WhaleIsle']);
 
@@ -81,23 +83,47 @@ export function proposalSeed({ purpose, watches, does, reports, automations, tem
  * purpose as the first paragraph, how it works, and a read-only default boundary.
  */
 export function proposalSoul(name, seed = {}, options = {}) {
-  const cleanName = oneLine(name) || 'New bot';
+  const rawLocale = /** @type {any} */ (options).locale ?? /** @type {any} */ (seed).locale ?? 'zh-CN';
+  const isZh = typeof rawLocale === 'string' && rawLocale.toLowerCase().startsWith('zh');
+  const cleanName = oneLine(name) || (isZh ? '新大肥鱼队友' : 'New bot');
   const templateName = options.templateName ?? options.template?.name ?? seed.templateName ?? null;
+  const labels = isZh
+    ? {
+      watches: '关注内容：',
+      does: '执行职责：',
+      reports: '汇报方式：',
+      automations: '经你确认后可启用的定时任务：',
+      automationSep: '；',
+      how: '## 工作方式',
+      never: `## 禁止事项\n\n${ZH_READ_ONLY_START}`,
+    }
+    : {
+      watches: 'Watches: ',
+      does: 'Does: ',
+      reports: 'Reports: ',
+      automations: 'Automations to set up once my owner agrees: ',
+      automationSep: '; ',
+      how: '## How I work',
+      never: `## Never\n\n${EN_READ_ONLY_START}`,
+    };
+
   const how = [
-    seed.watches ? `- Watches: ${oneLine(seed.watches)}` : null,
-    seed.does ? `- Does: ${oneLine(seed.does)}` : null,
-    seed.reports ? `- Reports: ${oneLine(seed.reports)}` : null,
+    seed.watches ? `- ${labels.watches}${oneLine(seed.watches)}` : null,
+    seed.does ? `- ${labels.does}${oneLine(seed.does)}` : null,
+    seed.reports ? `- ${labels.reports}${oneLine(seed.reports)}` : null,
     Array.isArray(seed.automations) && seed.automations.length > 0
-      ? `- Automations to set up once my owner agrees: ${seed.automations.map(oneLine).join('; ')}`
+      ? `- ${labels.automations}${seed.automations.map(oneLine).join(labels.automationSep)}`
       : null,
-    templateName ? `- Started from the ${oneLine(templateName)} template.` : null,
+    templateName
+      ? (isZh ? `- 基于「${oneLine(templateName)}」模板创建。` : `- Started from the ${oneLine(templateName)} template.`)
+      : null,
   ].filter(Boolean);
 
   const sections = [
     `# ${cleanName}`,
     oneLine(seed.purpose || ''),
-    ...(how.length > 0 ? [`## How I work\n\n${how.join('\n')}`] : []),
-    `## Never\n\n${READ_ONLY_START}`,
+    ...(how.length > 0 ? [`${labels.how}\n\n${how.join('\n')}`] : []),
+    labels.never,
   ].filter(Boolean);
   return `${sections.join('\n\n')}\n`;
 }

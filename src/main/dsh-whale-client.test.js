@@ -1102,6 +1102,8 @@ domTest('Wave 2-E UI upgrades: 4-tab contract, ketchup digest, TSV audit, 9 chan
   await flush();
   const channelRows = dom.window.document.querySelectorAll('[data-dsh-bots-channel]');
   assert.equal(channelRows.length, 9, 'Connectors tab must render all 9 IM channels');
+  assert.match(dom.window.document.body.textContent, /设置 › 远程 › 消息渠道/);
+  assert.doesNotMatch(dom.window.document.body.textContent, /远程与 IM/);
   const qqRoute = dom.window.document.querySelector('[data-dsh-bots-channel-route="qq"]');
   assert.ok(qqRoute);
   await act(async () => {
@@ -1160,13 +1162,20 @@ domTest('Wave 2-E UI upgrades: 4-tab contract, ketchup digest, TSV audit, 9 chan
       await flush();
     }
     const navBtn = [...dom.window.document.querySelectorAll('.dsh-bots-settings-nav-row')]
-      .find((b) => b.textContent?.includes(labelText));
+      .find((b) => b.querySelector('div[style*="font-weight: 500"], div[style*="fontWeight"]')?.textContent?.trim() === labelText
+        || b.getAttribute('data-settings-subpage-row') === labelText)
+      ?? [...dom.window.document.querySelectorAll('.dsh-bots-settings-nav-row')]
+        .find((b) => b.textContent?.includes(labelText));
     assert.ok(navBtn, `settings subpage row "${labelText}" must exist`);
     await act(async () => { navBtn.click(); });
     await flush();
   };
 
   await openSubpage('谁可以提问');
+  const whoChannelSelect = dom.window.document.querySelector('.dsh-bots-who-channel-select');
+  assert.ok(whoChannelSelect, 'who-can-ask channel selector must include non-crushing class');
+  const whoChannelLabels = [...whoChannelSelect.querySelectorAll('option')].map((o) => o.textContent);
+  assert.ok(whoChannelLabels.includes('飞书') && whoChannelLabels.includes('企微') && whoChannelLabels.includes('钉钉'), 'who-can-ask channel selector must show localized names');
   const whoDeclineBtn = [...dom.window.document.querySelectorAll('button')].find((b) => b.textContent?.trim() === '拒绝');
   assert.ok(whoDeclineBtn, 'who-can-ask decline button must render');
   const prevDeclineCount = rpcCalls.filter((c) => c.method === 'bots.access.decide' && c.params?.decision === 'declined').length;
@@ -1179,7 +1188,7 @@ domTest('Wave 2-E UI upgrades: 4-tab contract, ketchup digest, TSV audit, 9 chan
   );
   assert.equal(rpcCalls.some((c) => c.method === 'bots.access.decide' && c.params?.decision === 'denied'), false);
 
-  await openSubpage('记忆 (MEMORY.md)');
+  await openSubpage('记忆');
   const memSearchInput = dom.window.document.querySelector('input[placeholder*="全文检索记忆"]');
   assert.ok(memSearchInput);
   await setReactInputValue(memSearchInput, '团队');
@@ -1189,11 +1198,17 @@ domTest('Wave 2-E UI upgrades: 4-tab contract, ketchup digest, TSV audit, 9 chan
   assert.ok(rpcCalls.some((c) => c.method === 'bots.memory.search' && c.params?.query === '团队'));
   assert.match(dom.window.document.body.textContent, /命中团队记忆条目/);
 
-  await openSubpage('工具 (MCP)');
+  await openSubpage('权限');
+  const radioInputs = [...dom.window.document.querySelectorAll('input[type="radio"].dsh-bots-radio')];
+  assert.ok(radioInputs.length >= 4, 'Permissions subpage must render styled monochrome radios');
+
+  await openSubpage('扩展工具');
   assert.ok(dom.window.document.querySelector('[data-dsh-bots-tools-problems="bot-whale"]'));
   assert.match(dom.window.document.body.textContent, /MCP server unreachable/);
+  assert.doesNotMatch(dom.window.document.body.textContent, /Per-Bot/);
 
-  await openSubpage('技能 (Skills)');
+  await openSubpage('技能');
+  assert.doesNotMatch(dom.window.document.body.textContent, /SKILL\.md/);
   const recToggle = dom.window.document.querySelector('[data-dsh-bots-skill-recorder="bot-whale"] .dsh-bots-item-group-btn');
   await act(async () => { recToggle.click(); });
   await flush();
@@ -1203,9 +1218,15 @@ domTest('Wave 2-E UI upgrades: 4-tab contract, ketchup digest, TSV audit, 9 chan
   await flush();
   assert.ok(dom.window.document.querySelector('[data-dsh-bots-capture-unavailable="true"]'));
 
-  await openSubpage('Prompt 与工具透视');
+  await openSubpage('分享与导入');
+  const shareCheckboxes = [...dom.window.document.querySelectorAll('input[type="checkbox"].dsh-bots-checkbox')];
+  assert.equal(shareCheckboxes.length, 2, 'Sharing subpage must render styled monochrome checkboxes');
+  assert.doesNotMatch(dom.window.document.body.textContent, /BotPackageV1|skills\/|memory\/\*\.md/);
+
+  await openSubpage('指令与工具概览');
   assert.ok(dom.window.document.querySelector('[data-dsh-bots-subpage="inspector"]'));
   assert.match(dom.window.document.body.textContent, /bot_memory_search/);
+  assert.doesNotMatch(dom.window.document.body.textContent, /System Prompt|\bDiff\b/);
   const diffToggle = dom.window.document.querySelector('[data-dsh-bots-prompt-diff] .dsh-bots-item-group-btn');
   await act(async () => { diffToggle.click(); });
   await flush();
@@ -1216,10 +1237,59 @@ domTest('Wave 2-E UI upgrades: 4-tab contract, ketchup digest, TSV audit, 9 chan
   assert.match(dom.window.document.body.textContent, /64%/);
   assert.match(dom.window.document.body.textContent, /1 小时 (29|30) 分钟后切换/);
   assert.doesNotMatch(dom.window.document.body.textContent, /\d{4,} 小时/);
+  assert.match(dom.window.document.body.textContent, /\$1\.25/);
+  assert.match(dom.window.document.body.textContent, /每日费用上限（美元 \$，留空不限）/);
+  assert.equal(
+    [...dom.window.document.querySelectorAll('button')].some((b) => b.textContent?.includes('保存预算策略')),
+    false,
+    'Budget subpage must not render standalone save button when clean',
+  );
+  const dailyLimitInput = dom.window.document.querySelector('[data-dsh-bots-subpage="budget"] input[type="number"]');
+  assert.ok(dailyLimitInput, 'Budget daily limit input must render');
+  await setReactInputValue(dailyLimitInput, '8');
+
+  // Toggling budget switches must NOT bypass SettingsDirtyBar to save unconfirmed numeric drafts.
+  const budgetRpcBeforeSwitch = rpcCalls.filter((c) => c.method === 'bots.budget.set').length;
+  const pauseSwitch = dom.window.document.querySelector('[data-dsh-bots-subpage="budget"] [role="switch"][aria-label="超额自动挂起"]');
+  assert.ok(pauseSwitch, 'Pause on exceed switch must render');
+  await act(async () => { pauseSwitch.click(); });
+  await flush();
+  assert.equal(
+    rpcCalls.filter((c) => c.method === 'bots.budget.set').length,
+    budgetRpcBeforeSwitch,
+    'Toggling budget switch must wait for SettingsDirtyBar save instead of saving unconfirmed draft fields',
+  );
+
+  // Toggling only a switch and discarding restores baseline without saving.
+  const discardBudgetBtn = [...dom.window.document.querySelectorAll('button')].find((b) => b.textContent?.includes('放弃'));
+  assert.ok(discardBudgetBtn, 'Dirty bar discard button must appear');
+  await act(async () => { discardBudgetBtn.click(); });
+  await flush();
+  assert.equal(dailyLimitInput.value, '5');
+  assert.equal(pauseSwitch.getAttribute('aria-checked'), 'true');
+  await act(async () => { pauseSwitch.click(); });
+  await flush();
+  assert.ok(
+    [...dom.window.document.querySelectorAll('button')].some((b) => b.textContent?.includes('保存预算策略')),
+    'Toggling switch alone must surface SettingsDirtyBar',
+  );
+  await setReactInputValue(dailyLimitInput, '8');
+  const refreshUsageBtn = dom.window.document.querySelector('[data-dsh-bots-subpage="budget"] button[aria-label="刷新用量"]');
+  assert.ok(refreshUsageBtn, 'Refresh usage button must render');
+  const usageCallsBefore = rpcCalls.filter((c) => c.method === 'bots.budget.usage').length;
+  await act(async () => { refreshUsageBtn.click(); });
+  await flush();
+  assert.ok(
+    rpcCalls.filter((c) => c.method === 'bots.budget.usage').length > usageCallsBefore,
+    'Refresh usage button must query bots.budget.usage',
+  );
+  assert.equal(dailyLimitInput.value, '8', 'Refreshing usage must not overwrite unsaved numeric draft');
+  assert.equal(pauseSwitch.getAttribute('aria-checked'), 'false', 'Refreshing usage must not revert unsaved switch state');
   const saveBudgetBtn = [...dom.window.document.querySelectorAll('button')].find((b) => b.textContent?.includes('保存预算策略'));
+  assert.ok(saveBudgetBtn, 'Dirty bar save button must appear after editing budget');
   await act(async () => { saveBudgetBtn.click(); });
   await flush();
-  assert.ok(rpcCalls.some((c) => c.method === 'bots.budget.set'));
+  assert.ok(rpcCalls.some((c) => c.method === 'bots.budget.set' && c.params?.dailyLimitUsd === 8 && c.params?.pauseOnExceed === false));
 
   // 5. Group room Coordinator Plan approval & image attachment upload.
   await act(async () => {
@@ -2834,4 +2904,163 @@ nodeTest('compiled client.js registers bot session fork actions and forks into t
 
   for (const dispose of effects.reverse()) dispose();
   assert.equal(disposedCount, 6, 'all 6 bot fork action registrations must clean up on dispose');
+});
+
+domTest('BotAvatar webp rendering across templates, GlobalBotsSettings preserves settings modal, and Primitives SettingsSelect value normalization', async (t) => {
+  const dom = new JSDOM('<!doctype html><html><head></head><body><main></main></body></html>', {
+    url: 'http://localhost:3126/',
+    pretendToBeVisual: true,
+  });
+  const eventSources = [];
+  const rpcCalls = [];
+  const FakeEventSource = createFakeEventSourceClass(eventSources);
+  const fetchImpl = makeRpcFetch(async (method) => {
+    if (method === 'bots.list') return defaultBotFixtures();
+    if (method === 'bots.voice.state') return { ok: true, available: false, enabled: false, state: 'unavailable' };
+    return { ok: true };
+  }, rpcCalls);
+
+  const globalValues = {
+    window: dom.window,
+    document: dom.window.document,
+    navigator: dom.window.navigator,
+    localStorage: dom.window.localStorage,
+    EventSource: FakeEventSource,
+    fetch: fetchImpl,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  };
+  const savedGlobals = Object.fromEntries(
+    Object.keys(globalValues).map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]),
+  );
+  for (const [k, v] of Object.entries(globalValues)) {
+    Object.defineProperty(globalThis, k, { configurable: true, writable: true, value: v });
+  }
+
+  let spec = null;
+  dom.window.__ModuleLoader__ = { load: (entry) => { spec = entry; } };
+  dom.window.EventSource = FakeEventSource;
+  dom.window.fetch = fetchImpl;
+
+  vm.runInNewContext(
+    fs.readFileSync(CLIENT_FILE, 'utf8'),
+    {
+      window: dom.window,
+      document: dom.window.document,
+      localStorage: dom.window.localStorage,
+      EventSource: FakeEventSource,
+      fetch: fetchImpl,
+      setTimeout: dom.window.setTimeout.bind(dom.window),
+      clearTimeout: dom.window.clearTimeout.bind(dom.window),
+      setInterval: dom.window.setInterval.bind(dom.window),
+      clearInterval: dom.window.clearInterval.bind(dom.window),
+      AbortController,
+      URL,
+      URLSearchParams,
+      CustomEvent: dom.window.CustomEvent,
+      console,
+    },
+    { filename: CLIENT_FILE },
+  );
+
+  const capturedPrimitiveSelectProps = [];
+  const pluginExports = spec.factory((id) => {
+    if (id === 'react') return React;
+    if (id === 'react/jsx-runtime') return ReactJsxRuntime;
+    if (id === 'react-dom') return ReactDOM;
+    if (id === 'react-dom/client') return { createRoot };
+    if (id === '@deepseek-ai/dsh-client-ui-primitives') {
+      return {
+        SettingsSelect: (props) => {
+          capturedPrimitiveSelectProps.push(props);
+          const matched = props.options.find((o) => o.id === props.value);
+          return React.createElement(
+            'button',
+            { type: 'button', 'aria-label': props['aria-label'], className: props.className },
+            matched?.label ?? props.value,
+          );
+        },
+      };
+    }
+    return {};
+  });
+
+  const disposers = [];
+  const host = makeHarnessCtx({ disposers });
+  pluginExports.apply(host.ctx);
+
+  const root = createRoot(dom.window.document.querySelector('main'));
+  t.after(async () => {
+    await act(async () => root.unmount());
+    for (const dispose of disposers.splice(0).reverse()) dispose?.();
+    for (const es of eventSources) {
+      if (!es.closed) es.close();
+    }
+    dom.window.close();
+    for (const [k, desc] of Object.entries(savedGlobals)) {
+      if (desc) Object.defineProperty(globalThis, k, desc);
+      else delete globalThis[k];
+    }
+  });
+
+  const flush = async () => {
+    for (let i = 0; i < 6; i += 1) {
+      await act(async () => { await new Promise((resolve) => setImmediate(resolve)); });
+    }
+  };
+  await flush();
+
+  const slotComp = (predicate) => host.registrations.find((r) => predicate(r.decl))?.component;
+  const SettingsComp = slotComp((d) => d.name === 'settings.pet.item');
+  const OverlayComp = slotComp((d) => d.name === 'shell.overlay' && d.id === 'dsh-bots.modals');
+  const BotSettingsPageComp = slotComp((d) => d.name === 'main' && d.key === 'dsh-bots:settings');
+
+  let closeSettingsCalls = 0;
+  await act(async () => {
+    root.render(h('div', null,
+      h(SettingsComp, { closeSettings: () => { closeSettingsCalls += 1; } }),
+      h(OverlayComp, {}),
+    ));
+  });
+  await flush();
+
+  // Clicking "+ 新建队友" inside GlobalBotsSettings opens NewBotDialog without dismissing Settings.
+  const newBotBtn = [...dom.window.document.querySelectorAll('button')].find((b) => b.textContent?.includes('新建队友'));
+  assert.ok(newBotBtn, 'GlobalBotsSettings must render 新建队友 button');
+  await act(async () => { newBotBtn.click(); });
+  await flush();
+  assert.equal(closeSettingsCalls, 0, 'opening NewBotDialog from Settings must not close Settings');
+  assert.ok(dom.window.document.querySelector('.dsh-bots-modal'), 'NewBotDialog modal must render');
+
+  // Switch to Templates modal and verify every built-in template renders direct .webp mascot assets (never .svg).
+  const browseTplBtn = [...dom.window.document.querySelectorAll('.dsh-bots-modal button')].find((b) => b.textContent?.includes('模板库'));
+  assert.ok(browseTplBtn, 'NewBotDialog must expose 模板库 button');
+  await act(async () => { browseTplBtn.click(); });
+  await flush();
+
+  const tplImgs = [...dom.window.document.querySelectorAll('.dsh-bots-modal-templates img.dsh-bots-avatar-img')];
+  assert.ok(tplImgs.length >= 7, 'templates dialog must render all template mascot avatars');
+  for (const img of tplImgs) {
+    const src = img.getAttribute('src') || '';
+    assert.match(src, /\/assets\/mascots\/[A-Z]\d+\.webp$/, `template avatar must use .webp asset directly, got: ${src}`);
+    assert.doesNotMatch(src, /\.svg$|data:image\/svg/, `template avatar must never use SVG wrapper: ${src}`);
+  }
+  assert.ok(
+    tplImgs.some((img) => /\/W\d+\.webp$/.test(img.getAttribute('src') || '')),
+    'W-series template mascots must paint via direct .webp URLs',
+  );
+
+  // Verify BotWhoCanAskSubpage passes { id, label: '飞书' } & dsh-bots-select-inline to ui-primitives SettingsSelect.
+  await act(async () => {
+    root.render(h(BotSettingsPageComp, {}));
+  });
+  await flush();
+  const whoNavBtn = [...dom.window.document.querySelectorAll('.dsh-bots-settings-nav-row')].find((b) => b.textContent?.includes('谁可以提问'));
+  assert.ok(whoNavBtn);
+  await act(async () => { whoNavBtn.click(); });
+  await flush();
+  const memberSourceProp = capturedPrimitiveSelectProps.find((p) => p['aria-label'] === '成员渠道来源');
+  assert.ok(memberSourceProp, 'who-can-ask must render ui-primitives SettingsSelect');
+  assert.match(memberSourceProp.className, /\bdsh-bots-select-inline\b/);
+  assert.match(memberSourceProp.className, /\bdsh-bots-who-channel-select\b/);
+  assert.equal(memberSourceProp.options.find((o) => o.id === 'feishu')?.label, '飞书');
 });

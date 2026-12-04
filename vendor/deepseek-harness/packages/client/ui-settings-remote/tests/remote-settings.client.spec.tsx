@@ -133,7 +133,7 @@ describe('GatewaySettingsTab', () => {
     expect(tokenAt).toBeGreaterThan(urlAt)
   })
 
-  it('applies the desktop default relay origin in one click', async () => {
+  it('resets the relay origin draft to the desktop default and saves through SettingsDirtyBar', async () => {
     const saveRemote = vi.fn(async (patch: RemotePatch) => ({
       ...SNAP,
       relayUrl: patch.remoteRelayUrl ?? SNAP.relayUrl,
@@ -148,7 +148,14 @@ describe('GatewaySettingsTab', () => {
       })),
       saveRemote,
     })
-    fireEvent.click(await screen.findByRole('button', { name: en.relayUseDefault }))
+    const urlInput = await screen.findByLabelText(en.relayUrl) as HTMLInputElement
+    const resetButton = screen.getByRole('button', { name: en.relayUseDefault }) as HTMLButtonElement
+    expect(resetButton.disabled).toBe(false)
+    fireEvent.click(resetButton)
+    expect(urlInput.value).toBe(SNAP.defaultRelayUrl)
+    expect(resetButton.disabled).toBe(true)
+    expect(saveRemote).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: en.saveChanges }))
     await waitFor(() => {
       expect(saveRemote).toHaveBeenCalledWith({ remoteRelayUrl: SNAP.defaultRelayUrl })
     })
@@ -221,7 +228,7 @@ describe('GatewaySettingsTab', () => {
     await waitFor(() => { expect(saveRemote).toHaveBeenCalledWith({ remoteMode: 'relay' }) })
   })
 
-  it('saves port, relay URL, and relay token through saveRemote', async () => {
+  it('combines port, relay URL, and relay token edits into one saveRemote call and supports Discard', async () => {
     const saveRemote = vi.fn(async (patch: RemotePatch) => ({
       ...SNAP,
       port: patch.remotePort ?? SNAP.port,
@@ -230,22 +237,38 @@ describe('GatewaySettingsTab', () => {
       relayConfigured: patch.remoteRelayToken === '' ? false : SNAP.relayConfigured,
     }))
     renderGateway({ saveRemote })
-    await screen.findByLabelText(en.relayUrl)
-    fireEvent.change(screen.getByLabelText(en.relayUrl), { target: { value: 'https://relay.example/path' } })
-    fireEvent.click(screen.getAllByRole('button', { name: en.save })[0]!)
-    await waitFor(() => {
-      expect(saveRemote).toHaveBeenCalledWith({ remoteRelayUrl: 'https://relay.example/path' })
-    })
+    const urlInput = await screen.findByLabelText(en.relayUrl) as HTMLInputElement
+    const tokenInput = screen.getByLabelText(en.relayToken) as HTMLInputElement
+    const portInput = screen.getByLabelText(en.port) as HTMLInputElement
 
-    fireEvent.change(screen.getByLabelText(en.relayToken), { target: { value: 'a'.repeat(32) } })
-    fireEvent.click(screen.getAllByRole('button', { name: en.save })[1]!)
-    await waitFor(() => {
-      expect(saveRemote).toHaveBeenCalledWith({ remoteRelayToken: 'a'.repeat(32) })
-    })
+    expect(screen.queryByRole('button', { name: en.save })).toBeNull()
+    expect(screen.queryByRole('button', { name: en.saveChanges })).toBeNull()
 
-    fireEvent.change(screen.getByLabelText(en.port), { target: { value: '3200' } })
-    fireEvent.click(screen.getAllByRole('button', { name: en.save })[2]!)
-    await waitFor(() => { expect(saveRemote).toHaveBeenCalledWith({ remotePort: 3200 }) })
+    fireEvent.change(urlInput, { target: { value: 'https://relay.example/discard' } })
+    fireEvent.change(portInput, { target: { value: '1' } })
+    fireEvent.click(screen.getByRole('button', { name: en.saveChanges }))
+    await screen.findByRole('alert')
+    expect(portInput.getAttribute('aria-invalid')).toBe('true')
+
+    fireEvent.click(screen.getByRole('button', { name: en.discardChanges }))
+    expect(urlInput.value).toBe(SNAP.relayUrl)
+    expect(portInput.value).toBe(String(SNAP.port))
+    expect(portInput.getAttribute('aria-invalid')).toBeNull()
+    expect(screen.queryByRole('button', { name: en.saveChanges })).toBeNull()
+    expect(saveRemote).not.toHaveBeenCalled()
+
+    fireEvent.change(urlInput, { target: { value: 'https://relay.example/path' } })
+    fireEvent.change(tokenInput, { target: { value: 'a'.repeat(32) } })
+    fireEvent.change(portInput, { target: { value: '3200' } })
+    fireEvent.click(screen.getByRole('button', { name: en.saveChanges }))
+    await waitFor(() => {
+      expect(saveRemote).toHaveBeenCalledExactlyOnceWith({
+        remoteRelayUrl: 'https://relay.example/path',
+        remoteRelayToken: 'a'.repeat(32),
+        remotePort: 3200,
+      })
+    })
+    await waitFor(() => { expect(screen.queryByRole('button', { name: en.saveChanges })).toBeNull() })
   })
 
   it('explains encryption without a LAN TLS control even for a legacy TLS snapshot', async () => {
@@ -285,15 +308,16 @@ describe('GatewaySettingsTab', () => {
     }))
     renderGateway({ saveRemote })
     const token = await screen.findByLabelText(en.relayToken) as HTMLInputElement
-    const controls = within(token.parentElement!)
-    const save = controls.getByRole('button', { name: en.save }) as HTMLButtonElement
     const draft = 'a'.repeat(32)
     fireEvent.change(token, { target: { value: draft } })
+    const save = screen.getByRole('button', { name: en.saveChanges }) as HTMLButtonElement
+    const discard = screen.getByRole('button', { name: en.discardChanges }) as HTMLButtonElement
     fireEvent.click(save)
     expect(saveRemote).toHaveBeenCalledExactlyOnceWith({ remoteRelayToken: draft })
     expect(save.disabled).toBe(true)
+    expect(discard.disabled).toBe(true)
     expect(save.getAttribute('aria-busy')).toBe('true')
-    expect(controls.getByRole('button', { name: en.save })).toBe(save)
+    expect(screen.getByRole('button', { name: en.saveChanges })).toBe(save)
     expect(token.disabled).toBe(true)
     expect(token.value).toBe(draft)
     fireEvent.click(save)
@@ -306,14 +330,16 @@ describe('GatewaySettingsTab', () => {
     const expected = outcome === 'rejected' ? t('statusError', { message: 'write failed' })
       : outcome === 'service-error' ? t('savedServiceError', { message: 'gateway stopped' }) : en.error
     expect(alert.textContent).toBe(expected)
+    expect(alert.getAttribute('data-tone')).toBe('error')
     expect(screen.queryByText(en.saved)).toBeNull()
     expect(token.value).toBe(draft)
     expect(token.disabled).toBe(false)
     expect(save.disabled).toBe(false)
+    expect(discard.disabled).toBe(false)
     expect(save.getAttribute('aria-busy')).toBeNull()
     expect(token.closest('[data-dsh-remote-gateway]')!.contains(alert)).toBe(false)
     expect(token.value).toBe(draft)
-    expect(controls.getByRole('button', { name: en.save })).toBe(save)
+    expect(screen.getByRole('button', { name: en.saveChanges })).toBe(save)
   })
 
   it('clears the token draft only after a healthy save result', async () => {
@@ -321,17 +347,15 @@ describe('GatewaySettingsTab', () => {
     const saveRemote = vi.fn((_patch: RemotePatch) => new Promise<RemoteSnapshot>((resolve) => { resolveSave = resolve }))
     renderGateway({ saveRemote })
     const token = await screen.findByLabelText(en.relayToken) as HTMLInputElement
-    const save = within(token.parentElement!).getByRole('button', { name: en.save })
     fireEvent.change(token, { target: { value: 'b'.repeat(32) } })
-    fireEvent.click(save)
+    fireEvent.click(screen.getByRole('button', { name: en.saveChanges }))
     expect(token.value).toBe('b'.repeat(32))
     expect(screen.queryByText(en.saved)).toBeNull()
     await act(async () => { resolveSave(SNAP) })
     expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.queryByText(en.saved)).toBeNull()
     expect(token.value).toBe('')
-    expect((save as HTMLButtonElement).disabled).toBe(true)
-    expect(save.getAttribute('aria-busy')).toBeNull()
+    expect(screen.queryByRole('button', { name: en.saveChanges })).toBeNull()
   })
 
   it('keeps port validation after dismissing its Toast and clears it for a valid save', async () => {
@@ -339,15 +363,16 @@ describe('GatewaySettingsTab', () => {
     const saveRemote = vi.fn((_patch: RemotePatch) => new Promise<RemoteSnapshot>((resolve) => { resolveSave = resolve }))
     renderGateway({ saveRemote })
     const port = await screen.findByLabelText(en.port) as HTMLInputElement
-    const save = within(port.parentElement!).getByRole('button', { name: en.save }) as HTMLButtonElement
     fireEvent.change(port, { target: { value: '1' } })
+    const save = screen.getByRole('button', { name: en.saveChanges }) as HTMLButtonElement
     fireEvent.click(save)
     const alert = await screen.findByRole('alert')
     expect(alert.textContent).toBe(en.portInvalid)
+    expect(alert.getAttribute('data-tone')).toBe('error')
     expect(port.getAttribute('aria-invalid')).toBe('true')
     expect(port.title).toBe(en.portInvalid)
     expect(saveRemote).not.toHaveBeenCalled()
-    expect(port.parentElement!.contains(alert)).toBe(false)
+    expect(port.closest('[data-dsh-remote-gateway]')!.contains(alert)).toBe(false)
     expect(port.getAttribute('aria-invalid')).toBe('true')
     expect(port.value).toBe('1')
     fireEvent.change(port, { target: { value: '3200' } })
@@ -360,7 +385,7 @@ describe('GatewaySettingsTab', () => {
     expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.queryByText(en.saved)).toBeNull()
     expect(port.value).toBe('3200')
-    expect(save.disabled).toBe(false)
+    expect(screen.queryByRole('button', { name: en.saveChanges })).toBeNull()
   })
 
   it('keeps a retry control after an initial read failure and recovers without stale feedback', async () => {
@@ -380,22 +405,30 @@ describe('GatewaySettingsTab', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  it('saves and resets optional STUN/TURN iceServers via saveRemote', async () => {
+  it('saves and resets optional STUN/TURN iceServers via SettingsDirtyBar', async () => {
     const saveRemote = vi.fn(async (patch: RemotePatch) => ({
       ...SNAP,
       iceServers: patch.remoteIceServers ?? [],
     }))
     renderGateway({ saveRemote })
-    const input = await screen.findByLabelText(en.iceServers)
+    const input = await screen.findByLabelText(en.iceServers) as HTMLTextAreaElement
+    const reset = screen.getByRole('button', { name: en.iceServersReset }) as HTMLButtonElement
+    expect(reset.disabled).toBe(true)
+
     fireEvent.change(input, { target: { value: 'stun:stun.cloudflare.com:3478' } })
-    const saveButtons = screen.getAllByRole('button', { name: en.save })
-    fireEvent.click(saveButtons[saveButtons.length - 1]!)
+    expect(reset.disabled).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: en.saveChanges }))
     await waitFor(() => {
       expect(saveRemote).toHaveBeenCalledWith({
         remoteIceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }],
       })
     })
-    fireEvent.click(screen.getByRole('button', { name: en.iceServersReset }))
+    await waitFor(() => { expect(screen.queryByRole('button', { name: en.saveChanges })).toBeNull() })
+
+    fireEvent.click(reset)
+    expect(input.value).toBe('')
+    expect(reset.disabled).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: en.saveChanges }))
     await waitFor(() => {
       expect(saveRemote).toHaveBeenCalledWith({ remoteIceServers: [] })
     })
@@ -442,7 +475,7 @@ describe('GatewaySettingsTab', () => {
     expect(errCard.querySelector('[data-tone="danger"]')).toBeTruthy()
   })
 
-  it('emphasizes save buttons only when dirty and submits single-line inputs on Enter', async () => {
+  it('shows SettingsDirtyBar only when dirty and submits single-line inputs on Enter', async () => {
     const saveRemote = vi.fn(async (patch: RemotePatch) => ({
       ...SNAP,
       relayUrl: patch.remoteRelayUrl ?? SNAP.relayUrl,
@@ -451,30 +484,29 @@ describe('GatewaySettingsTab', () => {
     renderGateway({ saveRemote })
 
     const urlInput = await screen.findByLabelText(en.relayUrl) as HTMLInputElement
-    const urlSave = within(urlInput.parentElement!).getByRole('button', { name: en.save })
     const portInput = screen.getByLabelText(en.port) as HTMLInputElement
-    const portSave = within(portInput.parentElement!).getByRole('button', { name: en.save })
 
-    expect(urlSave.className).toMatch(/outline/)
-    expect(urlSave.className).not.toMatch(/primary/)
-    expect(portSave.className).toMatch(/outline/)
+    expect(screen.queryByRole('region', { name: en.dirtyMessage })).toBeNull()
+    fireEvent.keyDown(urlInput, { key: 'Enter' })
+    expect(saveRemote).not.toHaveBeenCalled()
 
     fireEvent.change(urlInput, { target: { value: 'custom.example:443' } })
-    expect(urlSave.className).toMatch(/primary/)
+    expect(screen.getByRole('region', { name: en.dirtyMessage })).toBeTruthy()
     fireEvent.keyDown(urlInput, { key: 'Enter' })
     await waitFor(() => {
       expect(saveRemote).toHaveBeenCalledWith({ remoteRelayUrl: 'custom.example:443' })
     })
+    await waitFor(() => { expect(screen.queryByRole('region', { name: en.dirtyMessage })).toBeNull() })
 
     fireEvent.change(portInput, { target: { value: '6868' } })
-    expect(portSave.className).toMatch(/primary/)
+    expect(screen.getByRole('region', { name: en.dirtyMessage })).toBeTruthy()
     fireEvent.keyDown(portInput, { key: 'Enter' })
     await waitFor(() => {
       expect(saveRemote).toHaveBeenCalledWith({ remotePort: 6868 })
     })
   })
 
-  it('validates invalid STUN/TURN configuration with aria-invalid and portaled Toast', async () => {
+  it('validates invalid STUN/TURN configuration with aria-invalid and portaled error Toast', async () => {
     const saveRemote = vi.fn(async (patch: RemotePatch) => ({
       ...SNAP,
       iceServers: patch.remoteIceServers ?? [],
@@ -482,14 +514,13 @@ describe('GatewaySettingsTab', () => {
     renderGateway({ saveRemote })
 
     const input = await screen.findByLabelText(en.iceServers) as HTMLTextAreaElement
-    const saveButtons = screen.getAllByRole('button', { name: en.save })
-    const iceSave = saveButtons[saveButtons.length - 1]!
 
     fireEvent.change(input, { target: { value: 'http://invalid.example' } })
-    fireEvent.click(iceSave)
+    fireEvent.click(screen.getByRole('button', { name: en.saveChanges }))
 
     const alert = await screen.findByRole('alert')
     expect(alert.textContent).toBe(en.iceServersInvalid)
+    expect(alert.getAttribute('data-tone')).toBe('error')
     expect(input.getAttribute('aria-invalid')).toBe('true')
     expect(input.title).toBe(en.iceServersInvalid)
     expect(input.closest('[data-dsh-remote-gateway]')!.contains(alert)).toBe(false)
@@ -497,12 +528,26 @@ describe('GatewaySettingsTab', () => {
 
     fireEvent.change(input, { target: { value: 'stun:stun.cloudflare.com:3478' } })
     expect(input.getAttribute('aria-invalid')).toBeNull()
-    fireEvent.click(iceSave)
+    fireEvent.click(screen.getByRole('button', { name: en.saveChanges }))
     await waitFor(() => {
       expect(saveRemote).toHaveBeenCalledWith({
         remoteIceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }],
       })
     })
+  })
+
+  it('preserves dirty text drafts when switching connection mode immediately', async () => {
+    const saveRemote = vi.fn(async (patch: RemotePatch) => ({
+      ...SNAP,
+      mode: patch.remoteMode ?? SNAP.mode,
+    }))
+    renderGateway({ saveRemote })
+    const urlInput = await screen.findByLabelText(en.relayUrl) as HTMLInputElement
+    fireEvent.change(urlInput, { target: { value: 'unsaved.example:443' } })
+    fireEvent.click(screen.getByRole('tab', { name: en.modeRelay }))
+    await waitFor(() => { expect(saveRemote).toHaveBeenCalledWith({ remoteMode: 'relay' }) })
+    expect(urlInput.value).toBe('unsaved.example:443')
+    expect(screen.getByRole('region', { name: en.dirtyMessage })).toBeTruthy()
   })
 })
 
@@ -522,6 +567,9 @@ describe('RemoteSettingsSection', () => {
       renderSlot: renderSlot as RemoteSettingsSectionProps['renderSlot'],
     } as RemoteSettingsSectionProps
     render(<RemoteSettingsSection {...sectionProps} />)
+
+    expect(screen.getByRole('heading', { level: 2, name: en.title })).toBeTruthy()
+    expect(screen.getByText(en.intro)).toBeTruthy()
 
     const gatewayTab = screen.getByRole('tab', { name: en.gatewayTab })
     const channelsTab = screen.getByRole('tab', { name: en.channelsTab })

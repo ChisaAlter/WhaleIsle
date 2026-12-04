@@ -33,57 +33,233 @@
     });
   }
 
-  // Keep real page controls and confirmation cards outside the floating layer.
-  // Narrow pages can put a toolbar under the normal centered Toast position.
-  function placeStack() {
-    if (!stack) return;
+  /**
+   * @param {Element} el
+   * @returns {boolean}
+   */
+  function isVisibleNode(el) {
+    if (typeof el.checkVisibility === 'function') return el.checkVisibility();
+    return !el.hasAttribute('hidden');
+  }
+
+  /**
+   * @param {Element} el
+   * @returns {boolean}
+   */
+  function isInsideFeedbackStack(el) {
+    if (typeof el.closest === 'function') return Boolean(el.closest('.shell-feedback-stack'));
+    /** @type {Element | null} */
+    let cur = el;
+    while (cur) {
+      if (cur.classList?.contains('shell-feedback-stack')) return true;
+      cur = cur.parentElement;
+    }
+    return false;
+  }
+
+  /**
+   * @param {HTMLElement} hostNode
+   * @returns {DOMRect[]}
+   */
+  function collectStackBoxes(hostNode) {
+    /** @type {DOMRect[]} */
+    const boxes = [];
+    const items = [...(hostNode.children || hostNode.childNodes || [])].filter((n) => n.nodeType === 1);
+    for (const node of items) {
+      const el = /** @type {HTMLElement} */ (node);
+      if (!isVisibleNode(el)) continue;
+      let target = el;
+      if (el.classList?.contains('shell-feedback-task')) {
+        const sub = [...(el.children || el.childNodes || [])].find((c) => c.nodeType === 1 && isVisibleNode(/** @type {Element} */ (c)));
+        if (!sub) continue;
+        target = /** @type {HTMLElement} */ (sub);
+      }
+      if (typeof target.getBoundingClientRect !== 'function') continue;
+      const rect = target.getBoundingClientRect();
+      if (rect && rect.width > 0 && rect.height > 0) boxes.push(rect);
+    }
+    return boxes;
+  }
+
+  /**
+   * @param {DOMRect[]} boxes
+   * @returns {DOMRect[]}
+   */
+  function collectObstacleRects(boxes) {
     const modal = document.querySelector('#app-confirm:not([hidden]) .modal-card');
-    const main = modal ? null : document.querySelector('main');
-    const column = main?.getBoundingClientRect();
-    stack.style.left = column?.width ? column.left + column.width / 2 + 'px' : '50%';
-    stack.style.width = Math.min(640, Math.max(0, (column?.width || innerWidth) - 48)) + 'px';
-    // Width is applied before reading height, so wrapping uses the real main column.
-    const boxes = [...stack.children].filter(node => node.checkVisibility()).map(node => {
-      const surface = node.classList.contains('shell-feedback-task')
-        ? [...node.children].find(child => child.checkVisibility()) : node;
-      return surface?.getBoundingClientRect();
-    }).filter(Boolean);
-    if (!boxes.length) return;
     const activePage = document.querySelector('.panel.is-active') || document;
     const controls = modal
       ? [modal, ...document.querySelectorAll('.window-controls button')]
-      : [...activePage.querySelectorAll('header, button, input, select, textarea, summary, [role="button"], .scene .brand, .scene .status'),
-        ...document.querySelectorAll('.window-controls button, nav.tabs button')];
-    const intersectsX = rect => boxes.some(box => box.left < rect.right && box.right > rect.left);
-    const intervals = controls.filter(node => node.checkVisibility() && !node.closest('.shell-feedback-stack'))
-      .map(node => node.getBoundingClientRect()).filter(rect => rect.width && rect.height && intersectsX(rect))
-      .map(rect => [Math.max(24, rect.top - 8), Math.min(innerHeight - 24, rect.bottom + 8)])
-      .filter(([start, end]) => end > start).sort((a, b) => a[0] - b[0]);
+      : [
+          ...activePage.querySelectorAll('header, button, input, select, textarea, summary, [role="button"], .scene .brand, .scene .status'),
+          ...document.querySelectorAll('.window-controls button, nav.tabs button'),
+        ];
+    /** @type {DOMRect[]} */
+    const rects = [];
+    for (const node of controls) {
+      if (!isVisibleNode(node) || isInsideFeedbackStack(node) || typeof node.getBoundingClientRect !== 'function') continue;
+      const rect = node.getBoundingClientRect();
+      if (!rect || !rect.width || !rect.height) continue;
+      if (!boxes.some((box) => box.left < rect.right && box.right > rect.left)) continue;
+      rects.push(rect);
+    }
+    return rects;
+  }
+
+  /**
+   * @param {DOMRect[]} rects
+   * @param {number} minTop
+   * @param {number} maxBottom
+   * @returns {Array<[number, number]>}
+   */
+  function rectsToIntervals(rects, minTop, maxBottom) {
+    /** @type {Array<[number, number]>} */
+    const intervals = [];
+    for (const rect of rects) {
+      const start = Math.max(minTop, rect.top - 8);
+      const end = Math.min(maxBottom, rect.bottom + 8);
+      if (end > start) intervals.push([start, end]);
+    }
+    return intervals.sort((a, b) => a[0] - b[0]);
+  }
+
+  /**
+   * @param {Array<[number, number]>} intervals
+   * @param {number} minTop
+   * @param {number} maxBottom
+   * @returns {Array<[number, number]>}
+   */
+  function computeFreeBands(intervals, minTop, maxBottom) {
+    /** @type {Array<[number, number]>} */
     const bands = [];
-    let cursor = 24;
+    let cursor = minTop;
     for (const [start, end] of intervals) {
       if (start > cursor) bands.push([cursor, start]);
       cursor = Math.max(cursor, end);
     }
-    if (cursor < innerHeight - 24) bands.push([cursor, innerHeight - 24]);
-    const contentHeight = stack.scrollHeight;
-    const normalTop = 120;
-    const normalBottom = Math.min(innerHeight - 24, normalTop + contentHeight);
-    if (!intervals.some(([start, end]) => start < normalBottom && end > normalTop)) {
-      stack.style.top = normalTop + 'px';
-      stack.style.maxHeight = Math.max(0, innerHeight - normalTop - 24) + 'px';
+    if (cursor < maxBottom) bands.push([cursor, maxBottom]);
+    return bands;
+  }
+
+  /**
+   * @param {Array<[number, number]>} bands
+   * @param {number} renderedHeight
+   * @returns {{ start: number, end: number } | null}
+   */
+  function pickFittingAvoidanceSlot(bands, renderedHeight) {
+    const fitting = bands
+      .filter(([start, end]) => end - start >= renderedHeight)
+      .map(([start, end]) => ({ start, end }))
+      .sort((a, b) => b.end - a.end);
+    return fitting[0] || null;
+  }
+
+  /**
+   * @param {Array<[number, number]>} bands
+   * @returns {{ start: number, end: number } | null}
+   */
+  function pickLargestAvoidanceSlot(bands) {
+    const largest = bands
+      .map(([start, end]) => ({ start, end, height: end - start }))
+      .sort((a, b) => (b.height - a.height) || (b.end - a.end))[0];
+    return largest ? { start: largest.start, end: largest.end } : null;
+  }
+
+  /**
+   * @param {DOMRect[]} obstacleRects
+   * @param {number} minTop
+   * @param {number} maxBottom
+   * @param {number} renderedHeight
+   * @param {Array<[number, number]>} [bands]
+   * @returns {{ side?: 'left' | 'right', gutter?: number, end?: number, maxHeight: number } | null}
+   */
+  function pickGutterOrActionAvoidance(obstacleRects, minTop, maxBottom, renderedHeight, bands = []) {
+    const minLeft = Math.min(...obstacleRects.map((r) => r.left));
+    const maxRight = Math.max(...obstacleRects.map((r) => r.right));
+    const rightGutter = Math.max(0, innerWidth - 20 - (maxRight + 8));
+    if (rightGutter >= 140) {
+      return { side: 'right', gutter: rightGutter, maxHeight: Math.max(0, maxBottom - minTop) };
+    }
+    const leftGutter = Math.max(0, (minLeft - 8) - 20);
+    if (leftGutter >= 140) {
+      return { side: 'left', gutter: leftGutter, maxHeight: Math.max(0, maxBottom - minTop) };
+    }
+    const narrowBand = pickLargestAvoidanceSlot(bands);
+    if (narrowBand) {
+      return { end: narrowBand.end, maxHeight: Math.max(0, narrowBand.end - narrowBand.start) };
+    }
+    const actions = document.querySelector('#app-confirm:not([hidden]) .modal-actions');
+    if (actions && isVisibleNode(actions) && typeof actions.getBoundingClientRect === 'function') {
+      const actionRect = actions.getBoundingClientRect();
+      if (actionRect && actionRect.width && actionRect.height) {
+        const actionBands = computeFreeBands(rectsToIntervals([actionRect], minTop, maxBottom), minTop, maxBottom);
+        const slot = pickFittingAvoidanceSlot(actionBands, renderedHeight) || pickLargestAvoidanceSlot(actionBands);
+        if (slot) return { end: slot.end, maxHeight: Math.max(0, slot.end - slot.start) };
+      }
+    }
+    return null;
+  }
+
+  // Keep bottom-right docking by default, but anchor/clamp into an obstacle-free
+  // vertical band (or side gutter before squeezing below renderedHeight).
+  function placeStack() {
+    if (!stack) return;
+    stack.style.removeProperty('left');
+    stack.style.removeProperty('right');
+    stack.style.removeProperty('top');
+    stack.style.removeProperty('bottom');
+    stack.style.removeProperty('width');
+    stack.style.removeProperty('max-width');
+    delete stack.dataset.avoidGutter;
+    const hasPane = Boolean(stack.querySelector('.shell-feedback-pane:not([hidden])'));
+    const defaultMaxHeight = hasPane
+      ? Math.max(0, innerHeight - 64)
+      : Math.max(0, Math.min(Math.round(innerHeight * 0.42), innerHeight - 96));
+    stack.style.maxHeight = defaultMaxHeight + 'px';
+    const boxes = collectStackBoxes(stack);
+    if (!boxes.length) return;
+    const minTop = 24;
+    const maxBottom = Math.max(minTop, innerHeight - 20);
+    const obstacleRects = collectObstacleRects(boxes);
+    if (!obstacleRects.length) return;
+    const intervals = rectsToIntervals(obstacleRects, minTop, maxBottom);
+    const minBoxTop = Math.min(...boxes.map((b) => b.top));
+    const maxBoxBottom = Math.max(...boxes.map((b) => b.bottom));
+    const naturalHeight = stack.scrollHeight > 0 ? stack.scrollHeight : (maxBoxBottom - minBoxTop);
+    const renderedHeight = Math.min(defaultMaxHeight, Math.max(0, naturalHeight));
+    const preferredTop = Math.max(minTop, maxBottom - renderedHeight);
+    if (!intervals.some(([start, end]) => start < maxBottom && end > preferredTop)) return;
+    const bands = computeFreeBands(intervals, minTop, maxBottom);
+    const best = pickFittingAvoidanceSlot(bands, renderedHeight);
+    if (best) {
+      stack.style.top = 'auto';
+      stack.style.bottom = Math.max(0, innerHeight - best.end) + 'px';
+      stack.style.maxHeight = Math.max(0, best.end - best.start) + 'px';
       return;
     }
-    const fitting = bands.filter(([start, end]) => end - start >= contentHeight)
-      .map(([start, end]) => ({ top: Math.max(start, Math.min(normalTop, end - contentHeight)), end }));
-    fitting.sort((a, b) => Math.abs(a.top - normalTop) - Math.abs(b.top - normalTop));
-    // When several persistent results cannot fit together, retain a scrollable
-    // floating band instead of covering the confirmation or losing an action.
-    const available = fitting[0] || bands.sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]))
-      .map(([top, end]) => ({ top, end }))[0];
-    if (!available) return;
-    stack.style.top = available.top + 'px';
-    stack.style.maxHeight = Math.max(0, available.end - available.top) + 'px';
+    const fallback = pickGutterOrActionAvoidance(obstacleRects, minTop, maxBottom, renderedHeight, bands);
+    if (!fallback) return;
+    stack.style.top = 'auto';
+    if (fallback.side === 'right' && fallback.gutter) {
+      stack.dataset.avoidGutter = 'true';
+      stack.style.right = '20px';
+      stack.style.left = 'auto';
+      stack.style.bottom = '20px';
+      stack.style.width = fallback.gutter + 'px';
+      stack.style.maxWidth = fallback.gutter + 'px';
+      stack.style.maxHeight = fallback.maxHeight + 'px';
+    } else if (fallback.side === 'left' && fallback.gutter) {
+      stack.dataset.avoidGutter = 'true';
+      stack.style.left = '20px';
+      stack.style.right = 'auto';
+      stack.style.bottom = '20px';
+      stack.style.width = fallback.gutter + 'px';
+      stack.style.maxWidth = fallback.gutter + 'px';
+      stack.style.maxHeight = fallback.maxHeight + 'px';
+    } else if (typeof fallback.end === 'number') {
+      stack.style.bottom = Math.max(0, innerHeight - fallback.end) + 'px';
+      stack.style.maxHeight = fallback.maxHeight + 'px';
+    }
   }
 
   function host() {
@@ -103,6 +279,7 @@
       });
       window.addEventListener('resize', schedulePlacement);
       document.addEventListener('toggle', schedulePlacement, true);
+      document.addEventListener('scroll', schedulePlacement, true);
     }
     return stack;
   }
@@ -139,7 +316,12 @@
         h('path', { d: 'M8 5v3.5M8 10.9h.01', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.5', 'stroke-linecap': 'round' })));
       return icon;
     }
-    return null;
+    const icon = document.createElement('span');
+    icon.className = 'shell-feedback-icon shell-feedback-info';
+    mount(icon, h('svg', { viewBox: '0 0 16 16', width: '14', height: '14', 'aria-hidden': 'true' },
+      h('circle', { cx: '8', cy: '8', r: '6', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.5' }),
+      h('path', { d: 'M8 7.5v3.5M8 5.1h.01', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.5', 'stroke-linecap': 'round' })));
+    return icon;
   }
 
   /**
@@ -173,14 +355,6 @@
     const text = document.createElement('span');
     text.className = 'shell-feedback-text';
     text.textContent = title && title !== '提示' ? title + '：' + body : body;
-    for (const action of actions) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'shell-feedback-action';
-      button.textContent = action.label;
-      button.addEventListener('click', action.onClick);
-      text.append(button);
-    }
     /** @type {ReturnType<typeof setTimeout> | undefined} */
     let timer;
     const close = () => { clearTimeout(timer); node.remove(); };
@@ -188,6 +362,19 @@
       if (event.key === 'Escape') { event.stopPropagation(); close(); }
     });
     node.append(text);
+    if (actions.length) {
+      const actionGroup = document.createElement('span');
+      actionGroup.className = 'shell-feedback-actions';
+      for (const action of actions) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'shell-feedback-action';
+        button.textContent = action.label;
+        button.addEventListener('click', action.onClick);
+        actionGroup.append(button);
+      }
+      node.append(actionGroup);
+    }
     if (persistent) node.append(closeButton('关闭提示', close));
     host().append(node);
     if (!persistent) {

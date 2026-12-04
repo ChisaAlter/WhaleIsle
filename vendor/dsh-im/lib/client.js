@@ -61,14 +61,14 @@ var EN = Object.freeze({
   "IM\u673A\u5668\u4EBA": "IM bots",
   "IM\u673A\u5668\u4EBA\u8BBE\u7F6E": "IM bot settings",
   "IM \u6E20\u9053": "IM channels",
-  "\u8BA9 DeepSeek Harness \u89E6\u624B\u53EF\u53CA": "Connecting DeepSeek Harness",
+  "\u8BA9 Wisle \u89E6\u624B\u53EF\u53CA": "Connecting Wisle",
   "\u5F53\u524D\u7248\u672C": "Current version",
   "AI Office": "AI Office",
   "\uFF08\u5B9E\u9A8C\u529F\u80FD\uFF09": "(Experimental)",
   "AI Office \u8BBE\u7F6E": "AI Office settings",
   "AI Office \u8BBE\u7F6E\u9875\u7F3A\u5C11 RPC \u8FDE\u63A5": "AI Office settings are missing an RPC connection",
   "\u6B63\u5728\u8BFB\u53D6 AI Office Connector\u2026": "Loading AI Office Connector\u2026",
-  "\u672C\u673A\u4E3B\u52A8\u8FDE\u63A5\u516C\u7F51 Office\uFF1BHarness \u4E0D\u5F00\u653E\u7AEF\u53E3\u3002\u534F\u8BAE Hook \u56FA\u5B9A\u4E3A ": "This machine connects outward to the public Office; Harness exposes no port. Protocol hooks: ",
+  "\u672C\u673A\u4E3B\u52A8\u8FDE\u63A5\u516C\u7F51 Office\uFF1BWisle \u4E0D\u5F00\u653E\u7AEF\u53E3\u3002\u534F\u8BAE Hook \u56FA\u5B9A\u4E3A ": "This machine connects outward to the public Office; Wisle exposes no port. Protocol hooks: ",
   "\u5C1A\u672A\u914D\u7F6E": "Not configured",
   "\u5DF2\u8FDE\u63A5 Office": "Connected to Office",
   "\u5DF2\u914D\u7F6E": "Configured",
@@ -108,7 +108,7 @@ var EN = Object.freeze({
   "\u534F\u8BAE Hook \u9884\u89C8": "Protocol hook preview",
   "\u7531 Base URL \u81EA\u52A8\u6D3E\u751F\uFF0C\u4E0D\u5355\u72EC\u586B\u5199": "Derived from Base URL; no separate input",
   "Base URL \u65E0\u6548": "Invalid Base URL",
-  "Office Hook \u5C1A\u672A\u90E8\u7F72\u65F6\uFF0C\u914D\u7F6E\u4F1A\u5B89\u5168\u4FDD\u5B58\u5E76\u81EA\u52A8\u91CD\u8BD5\uFF1B\u51FA\u73B0 HTTP 404 \u4EE3\u8868\u534F\u8BAE\u7AEF\u70B9\u5F85\u4E0A\u7EBF\uFF0C\u4E0D\u4EE3\u8868 Harness \u6545\u969C\u3002": "Configuration is saved and retried while Office hooks are unavailable; HTTP 404 means the protocol endpoint is pending, not a Harness failure.",
+  "Office Hook \u5C1A\u672A\u90E8\u7F72\u65F6\uFF0C\u914D\u7F6E\u4F1A\u5B89\u5168\u4FDD\u5B58\u5E76\u81EA\u52A8\u91CD\u8BD5\uFF1B\u51FA\u73B0 HTTP 404 \u4EE3\u8868\u534F\u8BAE\u7AEF\u70B9\u5F85\u4E0A\u7EBF\uFF0C\u4E0D\u4EE3\u8868 Wisle \u6545\u969C\u3002": "Configuration is saved and retried while Office hooks are unavailable; HTTP 404 means the protocol endpoint is pending, not a Wisle failure.",
   "Workspace \u6620\u5C04\u6BCF\u884C\u5FC5\u987B\u4F7F\u7528 alias=value": "Each workspace mapping must use alias=value",
   "Instruction Preset \u6620\u5C04\u6BCF\u884C\u5FC5\u987B\u4F7F\u7528 alias=value": "Each instruction preset mapping must use alias=value",
   "action-items=\u8F6C\u6362\u4E3A\u8D1F\u8D23\u4EBA\u3001\u622A\u6B62\u548C\u9A8C\u6536\u660E\u786E\u7684\u5DE5\u5355": "action-items=Turn this into accountable tasks with deadlines and acceptance criteria",
@@ -362,7 +362,7 @@ var EN = Object.freeze({
   "\u5DF2\u7ED1\u5B9A\u7684 QQ \u673A\u5668\u4EBA": "Connected QQ bots",
   "\u5DF2\u63A5\u5165\u7684 WhatsApp \u673A\u5668\u4EBA": "Connected WhatsApp accounts",
   "\u4F7F\u7528\u624B\u673A\u5FAE\u4FE1\u626B\u63CF\u4E8C\u7EF4\u7801": "Scan with WeChat on your phone",
-  "\u626B\u4E00\u6B21\u7801\uFF0C\u5C31\u80FD\u5728\u5FAE\u4FE1\u91CC\u4F7F\u7528 Harness": "Scan once to use Harness in WeChat",
+  "\u626B\u4E00\u6B21\u7801\uFF0C\u5C31\u80FD\u5728\u5FAE\u4FE1\u91CC\u4F7F\u7528 Wisle": "Scan once to use Wisle in WeChat",
   "\u6253\u5F00\u624B\u673A\u5FAE\u4FE1\u5E76\u626B\u63CF\u5DE6\u4FA7\u4E8C\u7EF4\u7801": "Open WeChat on your phone and scan the QR code",
   "\u5728\u5FAE\u4FE1\u4E2D\u786E\u8BA4\u8FDE\u63A5\u8BE5\u673A\u5668\u4EBA": "Confirm the bot connection in WeChat",
   "\u4FDD\u6301\u672C\u9875\u6253\u5F00\uFF0C\u7B49\u5F85\u673A\u5668\u4EBA\u81EA\u52A8\u8FDE\u63A5": "Keep this page open while the bot connects",
@@ -373,22 +373,22 @@ var EN = Object.freeze({
   "\u5DF2\u626B\u7801\uFF0C\u8BF7\u5728\u624B\u673A\u4E0A\u786E\u8BA4": "Scanned. Confirm on your phone",
   "\u914D\u5BF9\u7801\u5DF2\u63D0\u4EA4\uFF0C\u6B63\u5728\u7B49\u5F85\u5FAE\u4FE1\u786E\u8BA4\u3002": "Pairing code submitted. Waiting for WeChat confirmation.",
   "\u8FD9\u662F\u5FAE\u4FE1\u9644\u52A0\u7684\u5B89\u5168\u786E\u8BA4\u6B65\u9AA4\u3002\u914D\u5BF9\u7801\u53EA\u7528\u4E8E\u672C\u6B21\u626B\u7801\u8F6E\u8BE2\uFF0C\u4E0D\u4F1A\u5199\u5165\u914D\u7F6E\u6216\u65E5\u5FD7\u3002": "This is an additional WeChat confirmation step. The pairing code is used only for this connection and is never stored.",
-  "\u6B63\u5728\u4FDD\u5B58\u51ED\u636E\u5E76\u9A8C\u8BC1 Harness \u4E0E\u5FAE\u4FE1\u957F\u8F6E\u8BE2\u3002": "Saving credentials and verifying the WeChat connection.",
+  "\u6B63\u5728\u4FDD\u5B58\u51ED\u636E\u5E76\u9A8C\u8BC1 Wisle \u4E0E\u5FAE\u4FE1\u957F\u8F6E\u8BE2\u3002": "Saving credentials and verifying the Wisle and WeChat connection.",
   "\u5FAE\u4FE1\u5DF2\u786E\u8BA4\uFF0C\u6B63\u5728\u542F\u52A8\u6D88\u606F\u8FDE\u63A5": "Confirmed in WeChat. Starting the message connection",
-  "\u5FAE\u4FE1\u5DF2\u6388\u6743\uFF0C\u4F46\u65E0\u6CD5\u8BFB\u53D6\u73B0\u6709\u767B\u5F55\u51ED\u636E\u3002\u8BF7\u68C0\u67E5 DSH \u51ED\u636E\u5B58\u50A8\u3002": "WeChat was authorized, but the existing login credential could not be read. Check the DSH credential store.",
-  "\u5FAE\u4FE1\u5DF2\u6388\u6743\uFF0C\u4F46\u767B\u5F55\u51ED\u636E\u65E0\u6CD5\u5199\u5165 DSH \u51ED\u636E\u5B58\u50A8\u3002\u8BF7\u68C0\u67E5\u51ED\u636E\u5B58\u50A8\u662F\u5426\u53EF\u5199\u3002": "WeChat was authorized, but the login credential could not be written to the DSH credential store. Check that the store is writable.",
-  "\u5FAE\u4FE1\u5DF2\u6388\u6743\uFF0C\u4F46\u8D26\u53F7\u914D\u7F6E\u65E0\u6CD5\u5199\u5165\u672C\u673A\u3002\u8BF7\u68C0\u67E5 DSH_HOME \u76EE\u5F55\u6743\u9650\u3002": "WeChat was authorized, but the account configuration could not be saved locally. Check the DSH_HOME directory permissions.",
-  "\u5FAE\u4FE1\u5DF2\u6388\u6743\uFF0C\u4F46\u65E0\u6CD5\u521D\u59CB\u5316\u8D26\u53F7\u72B6\u6001\u6216\u5DE5\u4F5C\u533A\u3002\u8BF7\u68C0\u67E5 DSH_HOME \u548C\u5DE5\u4F5C\u533A\u76EE\u5F55\u3002": "WeChat was authorized, but the account state or workspace could not be initialized. Check DSH_HOME and the workspace directory.",
-  "\u5FAE\u4FE1\u5DF2\u6388\u6743\uFF0C\u4F46\u63D2\u4EF6\u65E0\u6CD5\u8FDE\u63A5\u672C\u673A Harness\u3002\u8BF7\u68C0\u67E5 dsh web \u5730\u5740\u548C\u7AEF\u53E3\u3002": "WeChat was authorized, but the plugin could not connect to the local Harness. Check the dsh web address and port.",
-  "\u5FAE\u4FE1\u5DF2\u6388\u6743\uFF0C\u4F46 Harness \u5065\u5EB7\u68C0\u67E5\u8D85\u65F6\u3002\u8BF7\u786E\u8BA4 dsh web \u672A\u963B\u585E\u3002": "WeChat was authorized, but the Harness health check timed out. Confirm that dsh web is not blocked.",
-  "\u5FAE\u4FE1\u5DF2\u6388\u6743\uFF0C\u4F46 Harness \u62D2\u7EDD\u4E86\u672C\u673A\u5065\u5EB7\u68C0\u67E5\u3002\u8BF7\u68C0\u67E5 Host \u4FE1\u4EFB\u914D\u7F6E\u3002": "WeChat was authorized, but Harness denied the local health check. Check the Host trust configuration.",
-  "\u5FAE\u4FE1\u5DF2\u6388\u6743\uFF0C\u4F46\u627E\u4E0D\u5230 Harness \u5065\u5EB7\u68C0\u67E5\u63A5\u53E3\u3002\u8BF7\u786E\u8BA4 Harness \u4E0E\u63D2\u4EF6\u7248\u672C\u517C\u5BB9\u3002": "WeChat was authorized, but the Harness health endpoint was not found. Confirm that Harness and the plugin are compatible.",
-  "\u5FAE\u4FE1\u5DF2\u6388\u6743\uFF0C\u4F46 Harness \u5065\u5EB7\u68C0\u67E5\u8FD4\u56DE\u670D\u52A1\u9519\u8BEF\u3002\u8BF7\u67E5\u770B dsh web \u65E5\u5FD7\u3002": "WeChat was authorized, but the Harness health check returned a service error. Check the dsh web logs.",
-  "\u5FAE\u4FE1\u5DF2\u6388\u6743\uFF0C\u4F46 Harness \u8FD4\u56DE\u4E86\u65E0\u6CD5\u8BC6\u522B\u7684\u54CD\u5E94\u3002\u8BF7\u786E\u8BA4 Harness \u4E0E\u63D2\u4EF6\u7248\u672C\u517C\u5BB9\u3002": "WeChat was authorized, but Harness returned an unrecognized response. Confirm that Harness and the plugin are compatible.",
-  "\u5FAE\u4FE1\u5DF2\u6388\u6743\uFF0C\u4F46 Harness \u62D2\u7EDD\u4E86\u5065\u5EB7\u68C0\u67E5\u8BF7\u6C42\u3002\u8BF7\u67E5\u770B dsh web \u65E5\u5FD7\u3002": "WeChat was authorized, but Harness rejected the health-check request. Check the dsh web logs.",
-  "\u5FAE\u4FE1\u5DF2\u6388\u6743\uFF0C\u4F46 Harness \u5065\u5EB7\u68C0\u67E5\u53D1\u751F\u672A\u77E5\u9519\u8BEF\u3002\u8BF7\u67E5\u770B dsh web \u65E5\u5FD7\u3002": "WeChat was authorized, but the Harness health check failed unexpectedly. Check the dsh web logs.",
-  "\u5FAE\u4FE1\u5DF2\u6388\u6743\uFF0C\u4F46\u6D88\u606F\u8FDE\u63A5\u521D\u59CB\u5316\u5931\u8D25\u3002\u8BF7\u67E5\u770B dsh web \u65E5\u5FD7\u540E\u91CD\u8BD5\u3002": "WeChat was authorized, but the message connection could not be initialized. Check the dsh web logs and try again.",
-  "\u5FAE\u4FE1\u5DF2\u6388\u6743\uFF0C\u4F46\u6FC0\u6D3B\u8FC7\u7A0B\u4E2D\u53D1\u751F\u672A\u77E5\u9519\u8BEF\u3002\u8BF7\u67E5\u770B dsh web \u65E5\u5FD7\u3002": "WeChat was authorized, but an unknown error occurred during activation. Check the dsh web logs.",
+  "\u5FAE\u4FE1\u5DF2\u6388\u6743\uFF0C\u4F46\u65E0\u6CD5\u8BFB\u53D6\u73B0\u6709\u767B\u5F55\u51ED\u636E\u3002\u8BF7\u68C0\u67E5 DSH \u51ED\u636E\u5B58\u50A8\u3002": "WeChat was authorized, but the existing login credential could not be read. Check the Wisle credential store.",
+  "\u5FAE\u4FE1\u5DF2\u6388\u6743\uFF0C\u4F46\u767B\u5F55\u51ED\u636E\u65E0\u6CD5\u5199\u5165 DSH \u51ED\u636E\u5B58\u50A8\u3002\u8BF7\u68C0\u67E5\u51ED\u636E\u5B58\u50A8\u662F\u5426\u53EF\u5199\u3002": "WeChat was authorized, but the login credential could not be written to the Wisle credential store. Check that the store is writable.",
+  "\u5FAE\u4FE1\u5DF2\u6388\u6743\uFF0C\u4F46\u8D26\u53F7\u914D\u7F6E\u65E0\u6CD5\u5199\u5165\u672C\u673A\u3002\u8BF7\u68C0\u67E5 DSH_HOME \u76EE\u5F55\u6743\u9650\u3002": "WeChat was authorized, but the account configuration could not be saved locally. Check Wisle data directory permissions.",
+  "\u5FAE\u4FE1\u5DF2\u6388\u6743\uFF0C\u4F46\u65E0\u6CD5\u521D\u59CB\u5316\u8D26\u53F7\u72B6\u6001\u6216\u5DE5\u4F5C\u533A\u3002\u8BF7\u68C0\u67E5 DSH_HOME \u548C\u5DE5\u4F5C\u533A\u76EE\u5F55\u3002": "WeChat was authorized, but the account state or workspace could not be initialized. Check the Wisle data directory and workspace directory.",
+  "\u5FAE\u4FE1\u5DF2\u6388\u6743\uFF0C\u4F46\u63D2\u4EF6\u65E0\u6CD5\u8FDE\u63A5\u672C\u673A Harness\u3002\u8BF7\u68C0\u67E5 dsh web \u5730\u5740\u548C\u7AEF\u53E3\u3002": "WeChat was authorized, but the plugin could not connect to the local Wisle service. Check the local server address and port.",
+  "\u5FAE\u4FE1\u5DF2\u6388\u6743\uFF0C\u4F46 Harness \u5065\u5EB7\u68C0\u67E5\u8D85\u65F6\u3002\u8BF7\u786E\u8BA4 dsh web \u672A\u963B\u585E\u3002": "WeChat was authorized, but the local Wisle health check timed out. Confirm that Wisle is not blocked.",
+  "\u5FAE\u4FE1\u5DF2\u6388\u6743\uFF0C\u4F46 Harness \u62D2\u7EDD\u4E86\u672C\u673A\u5065\u5EB7\u68C0\u67E5\u3002\u8BF7\u68C0\u67E5 Host \u4FE1\u4EFB\u914D\u7F6E\u3002": "WeChat was authorized, but Wisle denied the local health check. Check host trust settings.",
+  "\u5FAE\u4FE1\u5DF2\u6388\u6743\uFF0C\u4F46\u627E\u4E0D\u5230 Harness \u5065\u5EB7\u68C0\u67E5\u63A5\u53E3\u3002\u8BF7\u786E\u8BA4 Harness \u4E0E\u63D2\u4EF6\u7248\u672C\u517C\u5BB9\u3002": "WeChat was authorized, but the Wisle health endpoint was not found. Confirm that Wisle and the plugin versions match.",
+  "\u5FAE\u4FE1\u5DF2\u6388\u6743\uFF0C\u4F46 Harness \u5065\u5EB7\u68C0\u67E5\u8FD4\u56DE\u670D\u52A1\u9519\u8BEF\u3002\u8BF7\u67E5\u770B dsh web \u65E5\u5FD7\u3002": "WeChat was authorized, but the Wisle health check returned a service error. Check the Wisle logs.",
+  "\u5FAE\u4FE1\u5DF2\u6388\u6743\uFF0C\u4F46 Harness \u8FD4\u56DE\u4E86\u65E0\u6CD5\u8BC6\u522B\u7684\u54CD\u5E94\u3002\u8BF7\u786E\u8BA4 Harness \u4E0E\u63D2\u4EF6\u7248\u672C\u517C\u5BB9\u3002": "WeChat was authorized, but Wisle returned an unrecognized response. Confirm that Wisle and the plugin versions match.",
+  "\u5FAE\u4FE1\u5DF2\u6388\u6743\uFF0C\u4F46 Harness \u62D2\u7EDD\u4E86\u5065\u5EB7\u68C0\u67E5\u8BF7\u6C42\u3002\u8BF7\u67E5\u770B dsh web \u65E5\u5FD7\u3002": "WeChat was authorized, but Wisle rejected the health-check request. Check the Wisle logs.",
+  "\u5FAE\u4FE1\u5DF2\u6388\u6743\uFF0C\u4F46 Harness \u5065\u5EB7\u68C0\u67E5\u53D1\u751F\u672A\u77E5\u9519\u8BEF\u3002\u8BF7\u67E5\u770B dsh web \u65E5\u5FD7\u3002": "WeChat was authorized, but the Wisle health check failed unexpectedly. Check the Wisle logs.",
+  "\u5FAE\u4FE1\u5DF2\u6388\u6743\uFF0C\u4F46\u6D88\u606F\u8FDE\u63A5\u521D\u59CB\u5316\u5931\u8D25\u3002\u8BF7\u67E5\u770B dsh web \u65E5\u5FD7\u540E\u91CD\u8BD5\u3002": "WeChat was authorized, but the message connection could not be initialized. Check the Wisle logs and try again.",
+  "\u5FAE\u4FE1\u5DF2\u6388\u6743\uFF0C\u4F46\u6FC0\u6D3B\u8FC7\u7A0B\u4E2D\u53D1\u751F\u672A\u77E5\u9519\u8BEF\u3002\u8BF7\u67E5\u770B dsh web \u65E5\u5FD7\u3002": "WeChat was authorized, but an unknown error occurred during activation. Check the Wisle logs.",
   "\u5FAE\u4FE1\u5DF2\u7ED1\u5B9A\uFF0C\u53EF\u4EE5\u5F00\u59CB\u5411\u5DF2\u7ED1\u5B9A\u7684\u673A\u5668\u4EBA\u53D1\u6D88\u606F\u3002": "WeChat is connected and ready for messages.",
   "\u8FD9\u4E2A\u5FAE\u4FE1\u8D26\u53F7\u5DF2\u7ECF\u7ED1\u5B9A\u5E76\u4FDD\u6301\u5728\u7EBF\u3002": "This WeChat account is connected and online.",
   "\u5FAE\u4FE1\u8D26\u53F7\u53CA\u672C\u673A\u51ED\u636E\u5DF2\u79FB\u9664\u3002": "The WeChat account and local credentials were removed.",
@@ -430,7 +430,7 @@ var EN = Object.freeze({
   "\u7B49\u5F85 WhatsApp \u626B\u7801": "Waiting for WhatsApp scan",
   "\u5DF2\u626B\u7801\uFF0C\u6B63\u5728\u8FDE\u63A5 WhatsApp": "Scanned. Connecting WhatsApp",
   "\u6B63\u5728\u5EFA\u7ACB\u5B89\u5168\u7684\u5173\u8054\u8BBE\u5907\u4F1A\u8BDD\u3002": "Creating a secure linked-device session.",
-  "\u5173\u8054\u8BBE\u5907\u6B63\u5728\u63A5\u5165 DeepSeek Harness\u3002": "Linking the device to DeepSeek Harness.",
+  "\u5173\u8054\u8BBE\u5907\u6B63\u5728\u63A5\u5165 Wisle\u3002": "Linking the device to Wisle.",
   "WhatsApp Web \u5173\u8054\u8BBE\u5907\u8FD0\u884C\u6B63\u5E38": "WhatsApp linked device is healthy",
   "\u67E5\u770B WhatsApp \u8BBF\u95EE\u6A21\u5F0F\u8BF4\u660E": "View WhatsApp access mode details",
   "WhatsApp \u8BBF\u95EE\u6A21\u5F0F": "WhatsApp access mode",
@@ -523,16 +523,16 @@ var EN = Object.freeze({
   "\u4F7F\u7528 Bot Token \u63A5\u5165 Discord \u673A\u5668\u4EBA": "Connect a Discord bot with a Bot Token",
   "\u53D6\u6D88\u7ED1\u5B9A": "Cancel setup",
   "\u53D6\u6D88\u63A5\u5165": "Cancel setup",
-  "\u4E8C\u7EF4\u7801\u7531\u817E\u8BAF\u5FAE\u4FE1 iLink \u670D\u52A1\u7B7E\u53D1\u3002\u7528\u624B\u673A\u5FAE\u4FE1\u626B\u63CF\u5E76\u786E\u8BA4\u540E\uFF0C\u8D26\u53F7\u51ED\u636E\u4F1A\u76F4\u63A5\u5199\u5165 Harness Host\uFF0C\u6D4F\u89C8\u5668\u4E0D\u4F1A\u6536\u5230 bot_token\u3002": "The QR code is issued by Tencent WeChat iLink. After you scan and confirm, account credentials are written directly to the Harness Host and are never exposed to the browser.",
+  "\u4E8C\u7EF4\u7801\u7531\u817E\u8BAF\u5FAE\u4FE1 iLink \u670D\u52A1\u7B7E\u53D1\u3002\u7528\u624B\u673A\u5FAE\u4FE1\u626B\u63CF\u5E76\u786E\u8BA4\u540E\uFF0C\u8D26\u53F7\u51ED\u636E\u4F1A\u76F4\u63A5\u5199\u5165\u672C\u673A Wisle\uFF0C\u9875\u9762\u4E0D\u4F1A\u63A5\u89E6\u767B\u5F55\u51ED\u636E\u3002": "The QR code is issued by Tencent WeChat iLink. After you scan and confirm, account credentials are saved directly to local Wisle storage and are never exposed to the page.",
   "\u626B\u7801\u8D26\u53F7\u5FC5\u987B\u5DF2\u52A0\u5165\u4F01\u4E1A/\u7EC4\u7EC7\u3002\u5982\u679C\u9489\u9489\u63D0\u793A\u5C1A\u672A\u52A0\u5165\u7EC4\u7EC7\uFF0C\u8BF7\u5728\u63D0\u793A\u9875\u521B\u5EFA\u7EC4\u7EC7\uFF0C\u6216\u6362\u7528\u5DF2\u52A0\u5165\u7EC4\u7EC7\u7684\u8D26\u53F7\u3002": "The DingTalk account must belong to an organization. If prompted, create an organization or use an account that already belongs to one.",
   "\u8BF7\u5728\u624B\u673A\u4E0A\u6838\u5BF9\u5E76\u786E\u8BA4\u6388\u6743\u3002\u90E8\u5206\u8D26\u53F7\u4F1A\u989D\u5916\u663E\u793A\u4E00\u4E2A\u914D\u5BF9\u6570\u5B57\uFF0C\u9875\u9762\u4F1A\u5728\u9700\u8981\u65F6\u63D0\u793A\u8F93\u5165\u3002": "Review and confirm authorization on your phone. Some accounts may also require a pairing number.",
-  "\u6388\u6743\u7531\u9489\u9489\u5B98\u65B9\u9875\u9762\u5B8C\u6210\u3002\u626B\u7801\u8D26\u53F7\u5FC5\u987B\u5DF2\u52A0\u5165\u4E00\u4E2A\u4F01\u4E1A/\u7EC4\u7EC7\u5E76\u6709\u6743\u521B\u5EFA\u673A\u5668\u4EBA\uFF1B\u521B\u5EFA\u6210\u529F\u540E\uFF0C\u5E94\u7528\u51ED\u636E\u4F1A\u76F4\u63A5\u5199\u5165 Harness Host\u3002": "Authorization is completed on DingTalk\u2019s official page. The account must belong to an organization and be allowed to create bots. Credentials are written directly to the Harness Host.",
-  "\u626B\u7801\u7531\u817E\u8BAF\u5B98\u65B9\u9875\u9762\u5B8C\u6210\uFF0C\u4E0D\u9700\u8981\u624B\u52A8\u586B\u5199 AppID \u6216 AppSecret\u3002\u626B\u7801\u6210\u529F\u540E\uFF0C\u673A\u5668\u4EBA\u4F1A\u81EA\u52A8\u8FDE\u63A5 DeepSeek Harness\u3002": "Scanning is completed on Tencent\u2019s official page. No AppID or AppSecret is required, and the bot connects automatically.",
-  "\u626B\u7801\u7531\u817E\u8BAF\u5B98\u65B9\u9875\u9762\u5B8C\u6210\uFF0C\u4E0D\u9700\u8981\u624B\u52A8\u586B\u5199 Bot ID \u6216 Secret\u3002\u521B\u5EFA\u6210\u529F\u540E\uFF0C\u673A\u5668\u4EBA\u4F1A\u81EA\u52A8\u8FDE\u63A5 DeepSeek Harness\u3002": "Scanning is completed on Tencent\u2019s official page. No Bot ID or Secret is required, and the bot connects automatically.",
-  "\u817E\u8BAF\u9875\u9762\u4F1A\u521B\u5EFA\u6216\u7ED1\u5B9A\u4E00\u4E2A QQ \u673A\u5668\u4EBA\uFF0C\u5E76\u628A\u8FDE\u63A5\u51ED\u636E\u5B89\u5168\u4EA4\u7ED9\u672C\u673A Harness Host\u3002": "Tencent will create or connect a QQ bot and securely deliver its credentials to the local Harness Host.",
-  "\u4F01\u4E1A\u5FAE\u4FE1\u5B98\u65B9\u9875\u9762\u4F1A\u521B\u5EFA\u4E00\u4E2A\u667A\u80FD\u673A\u5668\u4EBA\uFF0C\u5E76\u628A\u8FDE\u63A5\u51ED\u636E\u5B89\u5168\u4EA4\u7ED9\u672C\u673A Harness Host\u3002": "WeCom will create an AI bot and securely deliver its credentials to the local Harness Host.",
-  "\u4ECE\u6B64 Harness \u79FB\u9664\u8FD9\u4E2A\u5FAE\u4FE1\u8D26\u53F7\uFF1F": "Remove this WeChat account from Harness?",
-  "\u8FD9\u4F1A\u505C\u6B62\u6D88\u606F\u8FDE\u63A5\uFF0C\u5E76\u5220\u9664\u672C\u673A\u4FDD\u5B58\u7684 bot_token\u3001\u8D26\u53F7\u914D\u7F6E\u548C\u4F1A\u8BDD\u6620\u5C04\u3002\u5176\u4ED6\u5FAE\u4FE1\u8D26\u53F7\u4E0D\u53D7\u5F71\u54CD\u3002": "This stops the message connection and removes the locally stored bot_token, account configuration, and session mappings. Other WeChat accounts are not affected.",
+  "\u6388\u6743\u7531\u9489\u9489\u5B98\u65B9\u9875\u9762\u5B8C\u6210\u3002\u626B\u7801\u8D26\u53F7\u5FC5\u987B\u5DF2\u52A0\u5165\u4E00\u4E2A\u4F01\u4E1A/\u7EC4\u7EC7\u5E76\u6709\u6743\u521B\u5EFA\u673A\u5668\u4EBA\uFF1B\u521B\u5EFA\u6210\u529F\u540E\uFF0C\u5E94\u7528\u51ED\u636E\u4F1A\u76F4\u63A5\u5199\u5165\u672C\u673A Wisle\u3002": "Authorization is completed on DingTalk\u2019s official page. The account must belong to an organization and be allowed to create bots. Credentials are saved directly to local Wisle storage.",
+  "\u626B\u7801\u7531\u817E\u8BAF\u5B98\u65B9\u9875\u9762\u5B8C\u6210\uFF0C\u4E0D\u9700\u8981\u624B\u52A8\u586B\u5199 AppID \u6216 AppSecret\u3002\u626B\u7801\u6210\u529F\u540E\uFF0C\u673A\u5668\u4EBA\u4F1A\u81EA\u52A8\u8FDE\u63A5 Wisle\u3002": "Scanning is completed on Tencent\u2019s official page. No AppID or AppSecret is required, and the bot connects to Wisle automatically.",
+  "\u626B\u7801\u7531\u817E\u8BAF\u5B98\u65B9\u9875\u9762\u5B8C\u6210\uFF0C\u4E0D\u9700\u8981\u624B\u52A8\u586B\u5199 Bot ID \u6216 Secret\u3002\u521B\u5EFA\u6210\u529F\u540E\uFF0C\u673A\u5668\u4EBA\u4F1A\u81EA\u52A8\u8FDE\u63A5 Wisle\u3002": "Scanning is completed on Tencent\u2019s official page. No Bot ID or Secret is required, and the bot connects to Wisle automatically.",
+  "\u817E\u8BAF\u9875\u9762\u4F1A\u521B\u5EFA\u6216\u7ED1\u5B9A\u4E00\u4E2A QQ \u673A\u5668\u4EBA\uFF0C\u5E76\u628A\u8FDE\u63A5\u51ED\u636E\u5B89\u5168\u4EA4\u7ED9\u672C\u673A Wisle\u3002": "Tencent will create or connect a QQ bot and securely deliver its credentials to local Wisle.",
+  "\u4F01\u4E1A\u5FAE\u4FE1\u5B98\u65B9\u9875\u9762\u4F1A\u521B\u5EFA\u4E00\u4E2A\u667A\u80FD\u673A\u5668\u4EBA\uFF0C\u5E76\u628A\u8FDE\u63A5\u51ED\u636E\u5B89\u5168\u4EA4\u7ED9\u672C\u673A Wisle\u3002": "WeCom will create an AI bot and securely deliver its credentials to local Wisle.",
+  "\u4ECE Wisle \u79FB\u9664\u8FD9\u4E2A\u5FAE\u4FE1\u8D26\u53F7\uFF1F": "Remove this WeChat account from Wisle?",
+  "\u8FD9\u4F1A\u505C\u6B62\u6D88\u606F\u8FDE\u63A5\uFF0C\u5E76\u5220\u9664\u672C\u673A\u4FDD\u5B58\u7684\u767B\u5F55\u51ED\u636E\u3001\u8D26\u53F7\u914D\u7F6E\u548C\u4F1A\u8BDD\u6620\u5C04\u3002\u5176\u4ED6\u5FAE\u4FE1\u8D26\u53F7\u4E0D\u53D7\u5F71\u54CD\u3002": "This stops the message connection and removes the locally stored login credentials, account configuration, and session mappings. Other WeChat accounts are not affected.",
   "\u6B64\u64CD\u4F5C\u4F1A\u505C\u6B62\u8FD9\u4E2A\u673A\u5668\u4EBA\u7684\u8FDE\u63A5\uFF0C\u5E76\u5220\u9664\u4FDD\u5B58\u5728\u672C\u673A\u7684\u63A5\u5165\u914D\u7F6E\u548C\u51ED\u636E\u3002\u98DE\u4E66\u5F00\u653E\u5E73\u53F0\u4E2D\u7684\u5E94\u7528\u4E0D\u4F1A\u88AB\u81EA\u52A8\u5220\u9664\uFF0C\u5176\u4ED6\u673A\u5668\u4EBA\u4E5F\u4E0D\u53D7\u5F71\u54CD\u3002": "This stops the bot connection and removes the locally stored configuration and credentials. The app in Feishu Open Platform is not deleted, and other bots are not affected.",
   "\u8FD9\u4F1A\u505C\u6B62\u6D88\u606F\u8FDE\u63A5\uFF0C\u5E76\u5220\u9664\u672C\u673A\u4FDD\u5B58\u7684\u5E94\u7528\u51ED\u636E\u3001\u673A\u5668\u4EBA\u914D\u7F6E\u53CA\u4F1A\u8BDD\u6620\u5C04\u3002\u9489\u9489\u5F00\u653E\u5E73\u53F0\u4E2D\u7684\u673A\u5668\u4EBA\u4E0D\u4F1A\u88AB\u81EA\u52A8\u5220\u9664\u3002": "This stops the message connection and removes the locally stored app credentials, bot configuration, and session mappings. The bot in DingTalk Open Platform is not deleted.",
   "\u8FD9\u4F1A\u505C\u6B62\u6D88\u606F\u8FDE\u63A5\uFF0C\u5E76\u5220\u9664\u672C\u673A\u4FDD\u5B58\u7684\u5E94\u7528\u51ED\u636E\u3001\u673A\u5668\u4EBA\u914D\u7F6E\u53CA\u4F1A\u8BDD\u6620\u5C04\u3002\u4F01\u4E1A\u5FAE\u4FE1\u5E73\u53F0\u4E2D\u7684\u673A\u5668\u4EBA\u4E0D\u4F1A\u88AB\u81EA\u52A8\u5220\u9664\u3002": "This stops the message connection and removes the locally stored app credentials, bot configuration, and session mappings. The bot in WeCom is not deleted.",
@@ -542,13 +542,13 @@ var EN = Object.freeze({
   "\u6B63\u5728\u8BFB\u53D6\u98DE\u4E66\u8FDE\u63A5\u72B6\u6001\u2026": "Loading Feishu connection status\u2026",
   "\u6B63\u5728\u8BFB\u53D6\u5FAE\u4FE1\u8FDE\u63A5\u72B6\u6001\u2026": "Loading WeChat connection status\u2026",
   "\u6B63\u5728\u8BFB\u53D6\u9489\u9489\u8FDE\u63A5\u72B6\u6001\u2026": "Loading DingTalk connection status\u2026",
-  "\u901A\u8FC7\u626B\u7801\u628A\u9489\u9489\u673A\u5668\u4EBA\u63A5\u5165 DeepSeek Harness": "Connect a DingTalk bot to DeepSeek Harness by QR code",
+  "\u901A\u8FC7\u626B\u7801\u628A\u9489\u9489\u673A\u5668\u4EBA\u63A5\u5165 Wisle": "Connect a DingTalk bot to Wisle by QR code",
   "\u9489\u9489\u670D\u52A1\u6CA1\u6709\u8FD4\u56DE\u626B\u7801\u7ED1\u5B9A\u8FDB\u5EA6": "DingTalk did not return QR setup progress",
   "\u9489\u9489\u626B\u7801\u670D\u52A1\u6CA1\u6709\u8FD4\u56DE\u6709\u6548\u7684\u7ED1\u5B9A\u4EFB\u52A1": "DingTalk did not return a valid setup attempt",
   "\u9489\u9489 Stream \u957F\u8FDE\u63A5\u8FD0\u884C\u6B63\u5E38": "DingTalk Stream connection is healthy",
   "\u9489\u9489\u670D\u52A1\u6CA1\u6709\u8FD4\u56DE\u6709\u6548\u7684\u673A\u5668\u4EBA\u5217\u8868": "DingTalk did not return a valid bot list",
   "${totals.connected} / ${totals.configured} \u5728\u7EBF": "${totals.connected} / ${totals.configured} online",
-  "\u7528\u4E8E\u628A\u9489\u9489\u673A\u5668\u4EBA\u63A5\u5165 DeepSeek Harness \u7684\u4E00\u6B21\u6027\u4E8C\u7EF4\u7801": "One-time QR code for connecting a DingTalk bot to DeepSeek Harness",
+  "\u7528\u4E8E\u628A\u9489\u9489\u673A\u5668\u4EBA\u63A5\u5165 Wisle \u7684\u4E00\u6B21\u6027\u4E8C\u7EF4\u7801": "One-time QR code for connecting a DingTalk bot to Wisle",
   "\u4E8C\u7EF4\u7801\u5DF2\u8FC7\u671F\\n\u8BF7\u91CD\u65B0\u751F\u6210": "QR code expired\\nGenerate a new one",
   "\u673A\u5668\u4EBA\u5DF2\u521B\u5EFA\uFF0C\u6B63\u5728\u5EFA\u7ACB\u6D88\u606F\u8FDE\u63A5": "Bot created. Starting the message connection",
   "\u9489\u9489\u626B\u7801\u670D\u52A1\u6CA1\u6709\u8FD4\u56DE\u5B89\u5168\u7684\u4E8C\u7EF4\u7801": "DingTalk did not return a secure QR code",
@@ -565,7 +565,7 @@ var EN = Object.freeze({
   "\u98DE\u4E66\u670D\u52A1\u8FD4\u56DE\u4E86\u672A\u77E5\u7684\u521B\u5EFA\u72B6\u6001": "Feishu returned an unknown creation status",
   "\u5DF2\u63A5\u5165 ${totals.configured} \u4E2A\u673A\u5668\u4EBA\uFF0C\u5176\u4E2D ${totals.connected} \u4E2A\u5728\u7EBF": "${totals.connected} of ${totals.configured} bots online",
   "\u5C1A\u672A\u63A5\u5165\u673A\u5668\u4EBA": "No bot connected yet",
-  "\u7528\u4E8E\u65B0\u589E DeepSeek Harness \u98DE\u4E66\u673A\u5668\u4EBA\u7684\u4E00\u6B21\u6027\u6388\u6743\u4E8C\u7EF4\u7801": "One-time authorization QR code for adding a Feishu bot to DeepSeek Harness",
+  "\u7528\u4E8E\u65B0\u589E Wisle \u98DE\u4E66\u673A\u5668\u4EBA\u7684\u4E00\u6B21\u6027\u6388\u6743\u4E8C\u7EF4\u7801": "One-time authorization QR code for adding a Feishu bot to Wisle",
   "\u8BF7\u5237\u65B0\u540E\u91CD\u65B0\u626B\u7801": "Refresh and scan again",
   '${connected ? "\u68C0\u67E5\u8FDE\u63A5" : "\u91CD\u8BD5\u8FDE\u63A5"}${bot.name}': '${connected ? "Check connection" : "Reconnect"} ${bot.name}',
   "\u65E0\u6CD5\u8BFB\u53D6\u98DE\u4E66\u673A\u5668\u4EBA": "Could not load Feishu bots",
@@ -574,7 +574,7 @@ var EN = Object.freeze({
   "\u5DF2\u53D6\u6D88\u6DFB\u52A0\u673A\u5668\u4EBA\u3002": "Adding the bot was cancelled.",
   "${newBot.bot.name}\u5DF2\u8FDE\u63A5\uFF0C\u53EF\u4EE5\u5728\u98DE\u4E66\u4E2D\u5F00\u59CB\u804A\u5929\u3002": "${newBot.bot.name} is connected and ready to chat in Feishu.",
   "${bot.name}\u64CD\u4F5C\u5931\u8D25\uFF0C\u8BF7\u67E5\u770B\u673A\u5668\u4EBA\u72B6\u6001\u3002": "${bot.name} operation failed. Check the bot status.",
-  "${bot.name}\u5DF2\u4ECE\u6B64 DeepSeek Harness \u79FB\u9664\uFF1B\u98DE\u4E66\u5F00\u653E\u5E73\u53F0\u4E2D\u7684\u5E94\u7528\u672A\u88AB\u5220\u9664\u3002": "${bot.name} was removed from this DeepSeek Harness. The app in Feishu Open Platform was not deleted.",
+  "${bot.name}\u5DF2\u4ECE Wisle \u79FB\u9664\uFF1B\u98DE\u4E66\u5F00\u653E\u5E73\u53F0\u4E2D\u7684\u5E94\u7528\u672A\u88AB\u5220\u9664\u3002": "${bot.name} was removed from Wisle. The app in Feishu Open Platform was not deleted.",
   "\u65E0\u6CD5\u8BFB\u53D6\u8FDE\u63A5\u72B6\u6001": "Could not load connection status",
   "QQ \u670D\u52A1\u6CA1\u6709\u8FD4\u56DE\u626B\u7801\u7ED1\u5B9A\u8FDB\u5EA6": "QQ did not return QR setup progress",
   "QQ \u626B\u7801\u670D\u52A1\u6CA1\u6709\u8FD4\u56DE\u6709\u6548\u7684\u7ED1\u5B9A\u4EFB\u52A1": "QQ did not return a valid setup attempt",
@@ -616,7 +616,7 @@ var EN = Object.freeze({
   "\u6D88\u606F\u5904\u7406\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5\u3002": "Message processing failed. Try again later.",
   "\u5FAE\u4FE1\u670D\u52A1\u6CA1\u6709\u8FD4\u56DE\u6709\u6548\u7684\u8D26\u53F7\u5217\u8868": "WeChat did not return a valid account list",
   "\u5C1A\u672A\u7ED1\u5B9A\u5FAE\u4FE1": "No WeChat account connected yet",
-  "\u7528\u4E8E\u628A\u5FAE\u4FE1\u673A\u5668\u4EBA\u7ED1\u5B9A\u5230 DeepSeek Harness \u7684\u4E00\u6B21\u6027\u4E8C\u7EF4\u7801": "One-time QR code for connecting a WeChat bot to DeepSeek Harness",
+  "\u7528\u4E8E\u628A\u5FAE\u4FE1\u673A\u5668\u4EBA\u7ED1\u5B9A\u5230 Wisle \u7684\u4E00\u6B21\u6027\u4E8C\u7EF4\u7801": "One-time QR code for connecting a WeChat bot to Wisle",
   "\u4FDD\u6301\u672C\u9875\u6253\u5F00\uFF0C\u7B49\u5F85\u6D88\u606F\u957F\u8F6E\u8BE2\u53D8\u4E3A\u5728\u7EBF": "Keep this page open until long polling is online",
   "\u5FAE\u4FE1\u4E8C\u7EF4\u7801\u5DF2\u751F\u6210\uFF0C\u8BF7\u4F7F\u7528\u624B\u673A\u5FAE\u4FE1\u626B\u63CF\u3002": "WeChat QR code generated. Scan it with WeChat on your phone.",
   "\u79FB\u9664\u5931\u8D25\uFF1A${presentError(error).message}": "Removal failed: ${presentError(error).message}",
@@ -684,10 +684,12 @@ function translateDynamic(text6) {
   if (match) return `Connect ${channelName(match[1])} bot manually`;
   match = /^(.+) 设置$/.exec(text6);
   if (match) return `${channelName(match[1])} settings`;
-  match = /^从 DeepSeek Harness 移除“(.+)”？$/.exec(text6);
-  if (match) return `Remove \u201C${match[1]}\u201D from DeepSeek Harness?`;
-  match = /^从 DeepSeek Harness 移除(.+)$/.exec(text6);
-  if (match) return `Remove ${match[1]} from DeepSeek Harness`;
+  match = /^从 Wisle 移除“(.+)”？$/.exec(text6);
+  if (match) return `Remove \u201C${match[1]}\u201D from Wisle?`;
+  match = /^从 Wisle 移除(.+)$/.exec(text6);
+  if (match) return `Remove ${match[1]} from Wisle`;
+  match = /^(.+)已从 Wisle 移除；飞书开放平台中的应用未被删除。$/.exec(text6);
+  if (match) return `${match[1]} was removed from Wisle. The app in Feishu Open Platform was not deleted.`;
   match = /^(.+)的飞书授权流程$/.exec(text6);
   if (match) return `Feishu authorization flow for ${match[1]}`;
   match = /^用于为(.+)补全权限与回调的一次性授权二维码$/.exec(text6);
@@ -736,7 +738,7 @@ function translateDynamic(text6) {
   if (match) return `Removal failed: ${match[1]}`;
   const phrases = [
     ["\u4F01\u4E1A\u5FAE\u4FE1", "WeCom"],
-    ["DeepSeek Harness", "DeepSeek Harness"],
+    ["Wisle", "Wisle"],
     ["WhatsApp", "WhatsApp"],
     ["Telegram", "Telegram"],
     ["Discord", "Discord"],
@@ -816,9 +818,6 @@ var ActionButton = React2.forwardRef(function ActionButton2({ children, loading 
     "data-loading": loading || void 0
   }, children);
 });
-function BusyIndicator({ busy }) {
-  return busy ? React2.createElement("span", { className: "dim-controlSpinner", "aria-hidden": true }) : null;
-}
 function FeedbackToast({ text: text6, tone, holdMs = null, actions, sequence = 0 }) {
   const [dismissed, setDismissed] = React2.useState(null);
   const showing = `${sequence}:${holdMs}:${text6}`;
@@ -830,8 +829,7 @@ function FeedbackToast({ text: text6, tone, holdMs = null, actions, sequence = 0
     key: showing,
     text: localizeText(text6),
     holdMs,
-    tone: tone === "success" ? "success" : void 0,
-    icon: tone === "error" ? React2.createElement(import_dsh_client_ui_primitives.IconWarningOutlineRegular) : void 0,
+    tone: tone === "success" || tone === "error" || tone === "warning" ? tone : void 0,
     actions: actions?.map((action) => ({ ...action, label: localizeText(action.label) })),
     dismissLabel: holdMs === null ? localizeText("\u5173\u95ED") : void 0,
     onDone: () => setDismissed(showing)
@@ -1126,6 +1124,7 @@ function OfficeLogoGlyph({ size } = {}) {
 
 // plugin-src/client/agent-preset.js
 var React4 = __toESM(require("react"), 1);
+var import_dsh_client_ui_primitives2 = require("@deepseek-ai/dsh-client-ui-primitives");
 var SET_AGENT_PRESET_ENDPOINT = "bot.preset.set";
 var PRESET_ID = /^[a-z0-9][a-z0-9-]*$/;
 var EMPTY_AGENT_PRESET_CATALOG = Object.freeze({
@@ -1172,8 +1171,7 @@ function AgentPresetEditor({ agentPreset = "", disabled = false, onSave }) {
   const currentUnavailable = Boolean(current && !seen.has(current));
   if (currentUnavailable) items.push({ id: current, label: current, unavailable: true });
   const inheritLabel = "\u8DDF\u968F Host \u9ED8\u8BA4";
-  const change = async (event) => {
-    const next = event.target.value;
+  const change = async (next) => {
     if (next === current || saving || disabled) return;
     setSaving(true);
     setError(null);
@@ -1213,25 +1211,25 @@ function AgentPresetEditor({ agentPreset = "", disabled = false, onSave }) {
       ),
       null
     ),
-    h("span", { className: "dim-controlBusy" }, React4.createElement(
-      "select",
-      {
-        className: "dim-presetSelect",
-        value: current,
-        disabled: disabled || saving,
-        "aria-busy": saving || void 0,
-        "aria-label": "Agent Preset",
-        onChange: (event) => {
-          void change(event);
-        }
-      },
-      h("option", { value: "" }, inheritLabel),
-      ...items.map((item) => h(
-        "option",
-        { key: item.id, value: item.id },
-        item.unavailable ? [item.id, "\uFF08\u5DF2\u4E0D\u53EF\u7528\uFF09"] : item.label && item.label !== item.id ? `${item.label}\uFF08${item.id}\uFF09` : item.id
-      ))
-    ), h(BusyIndicator, { busy: saving })),
+    h(import_dsh_client_ui_primitives2.SettingsSelect, {
+      className: "dim-presetSelect",
+      variant: "block",
+      size: "sm",
+      value: current,
+      disabled: disabled || saving,
+      loading: saving,
+      "aria-label": "Agent Preset",
+      options: [
+        { id: "", label: inheritLabel },
+        ...items.map((item) => ({
+          id: item.id,
+          label: item.unavailable ? `${item.id}\uFF08\u5DF2\u4E0D\u53EF\u7528\uFF09` : item.label && item.label !== item.id ? `${item.label}\uFF08${item.id}\uFF09` : item.id
+        }))
+      ],
+      onChange: (next) => {
+        void change(next);
+      }
+    }),
     error ? h(FeedbackToast, { text: error, tone: "error" }) : null,
     currentUnavailable ? h(
       "p",
@@ -1587,13 +1585,19 @@ function CredentialBindingPanel({
         { className: "ddt-actions dim-viewActions dim-credentialActions" },
         h(ActionButton, {
           type: "submit",
+          variant: "primary",
+          size: "md",
+          shape: "pill",
           className: "ddt-button",
           "data-kind": "primary",
           disabled: busy || hasIdentity && !identity.trim() || !secret.trim(),
           loading: busy
         }, "\u7ED1\u5B9A\u5E76\u8FDE\u63A5"),
-        h("button", {
+        h(ActionButton, {
           type: "button",
+          variant: "outline",
+          size: "md",
+          shape: "pill",
           className: "ddt-button",
           onClick: onCancel,
           disabled: busy
@@ -1609,7 +1613,7 @@ var React7 = __toESM(require("react"), 1);
 // plugin-src/client/workspace-directory-picker.js
 var React6 = __toESM(require("react"), 1);
 var import_react_dom2 = require("react-dom");
-var import_dsh_client_ui_primitives2 = require("@deepseek-ai/dsh-client-ui-primitives");
+var import_dsh_client_ui_primitives3 = require("@deepseek-ai/dsh-client-ui-primitives");
 function pickerErrorCode(error) {
   return error?.rpcError?.code ?? error?.code;
 }
@@ -1676,7 +1680,7 @@ function WorkspaceDirectoryPicker({
   const onCancelRef = React6.useRef(onCancel);
   onPickedRef.current = onPicked;
   onCancelRef.current = onCancel;
-  (0, import_dsh_client_ui_primitives2.useModalLayer)(dialogRef, open, () => {
+  (0, import_dsh_client_ui_primitives3.useModalLayer)(dialogRef, open, () => {
     if (!busy) onCancel?.();
   }, ownerRef);
   const loadDirectory = React6.useCallback(async (path, { reportError = true } = {}) => {
@@ -1841,9 +1845,12 @@ function WorkspaceDirectoryPicker({
         h(
           "div",
           { className: "dim-directoryPickerActions" },
-          h("button", { type: "button", onClick: onCancel, disabled: busy }, "\u53D6\u6D88"),
+          h(ActionButton, { type: "button", variant: "outline", size: "md", shape: "pill", onClick: onCancel, disabled: busy }, "\u53D6\u6D88"),
           h(ActionButton, {
             type: "button",
+            variant: "primary",
+            size: "md",
+            shape: "pill",
             className: "dim-directoryPickerPrimary",
             disabled: busy || loading || !listing,
             onClick: () => listing && void onPicked(listing.path),
@@ -2066,11 +2073,9 @@ var DINGTALK_STYLE_ID = "xmanrui-dsh-im-dingtalk-settings";
 var CSS = String.raw`
 .ddt-page {
   --ddt-accent: #1677ff;
-  --ddt-accent-deep: #0958d9;
-  --ddt-accent-wash: #eaf3ff;
-  --ddt-success: var(--dsw-alias-state-success-primary, #20a162);
-  --ddt-warning: var(--dsw-alias-state-warn-primary, #d97706);
-  --ddt-error: var(--dsw-alias-state-error-primary, #d54941);
+  --ddt-success: var(--dsw-alias-state-success-primary);
+  --ddt-warning: var(--dsw-alias-state-warn-primary);
+  --ddt-error: var(--dsw-alias-state-error-primary);
   width: 100%;
   max-width: 880px;
   display: flex;
@@ -2078,7 +2083,7 @@ var CSS = String.raw`
   gap: 18px;
   padding: 2px 0 28px;
   container-type: inline-size;
-  color: var(--dsw-alias-label-primary, #1f2329);
+  color: var(--dsw-alias-label-primary);
   box-sizing: border-box;
 }
 .ddt-page *, .ddt-page *::before, .ddt-page *::after { box-sizing: border-box; }
@@ -2086,76 +2091,76 @@ var CSS = String.raw`
 .ddt-headingCopy { min-width: 0; }
 .ddt-heading h2, .ddt-heading p, .ddt-card h3, .ddt-card h4, .ddt-card p { margin: 0; }
 .ddt-eyebrow { margin-bottom: 3px; color: var(--dsw-alias-label-tertiary); font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
-.ddt-heading h2 { font-size: 20px; line-height: 28px; font-weight: 700; }
-.ddt-heading p { margin-top: 5px; color: var(--dsw-alias-label-secondary, #646a73); font-size: 13px; line-height: 20px; white-space: nowrap; }
+.ddt-heading h2 { font-size: 16px; line-height: 24px; font-weight: 600; }
+.ddt-heading p { margin-top: 5px; color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 20px; white-space: nowrap; }
 .ddt-tools, .ddt-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .ddt-tools { width: 100%; justify-content: space-between; flex-wrap: nowrap; }
-.ddt-badge { min-height: 30px; display: inline-flex; align-items: center; gap: 7px; padding: 0 11px; border-radius: 999px; color: var(--dsw-alias-label-secondary, #646a73); background: var(--dsw-alias-bg-module-platform, #f2f3f5); font-size: 12px; white-space: nowrap; }
-.ddt-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: #aeb3bb; }
+.ddt-badge { min-height: 30px; display: inline-flex; align-items: center; gap: 7px; padding: 0 11px; border-radius: 999px; color: var(--dsw-alias-label-secondary); background: var(--dsw-alias-bg-module-platform); font-size: 12px; white-space: nowrap; }
+.ddt-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--dsw-alias-label-tertiary); }
 .ddt-dot[data-tone="success"] { background: var(--ddt-success); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ddt-success) 14%, transparent); }
 .ddt-dot[data-tone="warning"] { background: var(--ddt-warning); }
 .ddt-dot[data-tone="error"] { background: var(--ddt-error); }
-.ddt-button { height: 36px; min-height: 36px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 0 14px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 18px; color: var(--dsw-alias-label-primary); background: transparent; font: inherit; font-size: 13px; font-weight: 500; text-decoration: none; cursor: pointer; box-shadow: none; transition: border-color .15s ease, background .15s ease, transform .15s ease; }
+.ddt-button { height: 36px; min-height: 36px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 0 14px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-button); color: var(--dsw-alias-label-primary); background: transparent; font: inherit; font-size: 13px; font-weight: 500; text-decoration: none; cursor: pointer; box-shadow: none; transition: border-color .15s ease, background .15s ease, transform .15s ease; }
 .ddt-button:hover:not(:disabled) { border-color: var(--dsw-alias-border-l2); background: var(--dsw-alias-interactive-bg-hover); }
 .ddt-button:active:not(:disabled) { transform: translateY(1px); }
-.ddt-button:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: 2px; }
+.ddt-button:focus-visible { outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-alias-state-business-primary); outline-offset: 2px; }
 .ddt-button:disabled { cursor: not-allowed; opacity: .55; }
 .ddt-button[data-kind="primary"] { color: var(--dsw-alias-label-primary-foreground); border: none; background: var(--dsw-alias-button-primary-fill); }
 .ddt-button[data-kind="primary"]:hover:not(:disabled) { background: var(--dsw-alias-button-primary-hover); }
 .ddt-button[data-kind="danger"] { color: var(--ddt-error); }
-.ddt-button[data-kind="quiet"] { height: 28px; min-height: 28px; padding: 0 10px; border-radius: 14px; border-color: transparent; background: transparent; }
-.ddt-card { overflow: hidden; border: 1px solid var(--dsw-alias-border-l2); border-radius: 14px; background: var(--dsw-alias-bg-layer-1); box-shadow: none; }
+.ddt-button[data-kind="quiet"] { height: 28px; min-height: 28px; padding: 0 10px; border-radius: var(--dsw-radius-button-sm); border-color: transparent; background: transparent; }
+.ddt-card { overflow: hidden; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); background: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-1)); box-shadow: none; }
 .ddt-cardBody { padding: 24px; }
 .ddt-empty { min-height: 230px; display: grid; grid-template-columns: minmax(0, 1fr) 180px; align-items: center; gap: 30px; }
-.ddt-empty h3 { margin: 8px 0; font-size: 18px; }
-.ddt-empty p { max-width: 560px; color: var(--dsw-alias-label-secondary, #646a73); line-height: 1.65; }
+.ddt-empty h3 { margin: 8px 0; font-size: 16px; line-height: 24px; font-weight: 600; }
+.ddt-empty p { max-width: 560px; color: var(--dsw-alias-label-secondary); line-height: 1.65; }
 .ddt-empty .ddt-actions { margin-top: 20px; }
-.ddt-brandMark { width: 110px; height: 110px; display: grid; place-items: center; justify-self: center; border-radius: 28px; color: #fff; background: linear-gradient(145deg, #2997ff, var(--ddt-accent)); box-shadow: none; }
-.ddt-brandMark svg { filter: drop-shadow(0 3px 8px rgb(0 35 96 / 16%)); }
+.ddt-brandMark { width: 110px; height: 110px; display: grid; place-items: center; justify-self: center; border-radius: 28px; color: var(--dsw-alias-label-on-color); background: linear-gradient(145deg, #2997ff, var(--ddt-accent)); box-shadow: none; }
+.ddt-brandMark svg { filter: drop-shadow(0 3px 8px color-mix(in srgb, var(--dsw-static-neutral-1000) 16%, transparent)); }
 .ddt-qrLayout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 34px; align-items: start; }
 .ddt-qrColumn { display: flex; flex-direction: column; align-items: center; gap: 12px; }
-.ddt-qrFrame { position: relative; width: min(270px, 100%); aspect-ratio: 1; display: grid; place-items: center; overflow: hidden; padding: 10px; border: 1px solid var(--dsw-alias-border-l2, #e5e6eb); border-radius: 16px; background: #fff; }
-.ddt-qrFrame::before { content: ''; position: absolute; inset: 6px; border: 1px solid rgb(22 119 255 / 10%); border-radius: 11px; pointer-events: none; }
+.ddt-qrFrame { position: relative; width: min(270px, 100%); aspect-ratio: 1; display: grid; place-items: center; overflow: hidden; padding: 10px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-layer-1); }
+.ddt-qrFrame::before { content: ''; position: absolute; inset: 6px; border: 0.5px solid color-mix(in srgb, var(--dsw-alias-state-business-primary) 16%, transparent); border-radius: var(--dsw-radius-sm); pointer-events: none; }
 .ddt-qrFrame img { display: block; width: 100%; height: 100%; object-fit: contain; }
-.ddt-qrFallback { padding: 24px; color: #646a73; text-align: center; }
-.ddt-expired { position: absolute; inset: 0; display: grid; place-items: center; padding: 30px; color: #fff; text-align: center; font-weight: 600; white-space: pre-line; background: rgb(31 35 41 / 76%); backdrop-filter: blur(3px); }
-.ddt-countdown { width: min(270px, 100%); color: var(--dsw-alias-label-secondary, #646a73); font-size: 12px; }
+.ddt-qrFallback { padding: 24px; color: var(--dsw-alias-label-secondary); text-align: center; }
+.ddt-expired { position: absolute; inset: 0; display: grid; place-items: center; padding: 30px; color: var(--dsw-alias-label-primary); text-align: center; font-weight: 600; white-space: pre-line; background: color-mix(in srgb, var(--dsw-alias-bg-base) 90%, transparent); backdrop-filter: var(--dsw-menu-backdrop-filter); }
+.ddt-countdown { width: min(270px, 100%); color: var(--dsw-alias-label-secondary); font-size: 12px; }
 .ddt-countdownTop { display: flex; justify-content: space-between; margin-bottom: 6px; }
-.ddt-countdown strong { color: var(--dsw-alias-label-primary, #1f2329); font-variant-numeric: tabular-nums; }
-.ddt-progress { height: 4px; overflow: hidden; border-radius: 99px; background: #eef0f3; }
+.ddt-countdown strong { color: var(--dsw-alias-label-primary); font-variant-numeric: tabular-nums; }
+.ddt-progress { height: 4px; overflow: hidden; border-radius: 99px; background: var(--dsw-alias-bg-module-platform); }
 .ddt-progress span { display: block; width: var(--ddt-progress); height: 100%; background: var(--dsw-alias-state-business-primary); transition: width .2s linear; }
-.ddt-stateLabel { display: inline-flex; align-items: center; gap: 8px; color: var(--dsw-alias-label-secondary, #646a73); font-size: 12px; font-weight: 600; }
+.ddt-stateLabel { display: inline-flex; align-items: center; gap: 8px; color: var(--dsw-alias-label-secondary); font-size: 12px; font-weight: 600; }
 .ddt-qrCopy { min-width: 0; overflow-wrap: anywhere; }
-.ddt-qrCopy h3 { margin: 9px 0 8px; font-size: 18px; }
-.ddt-qrCopy > p { color: var(--dsw-alias-label-secondary, #646a73); line-height: 1.65; }
+.ddt-qrCopy h3 { margin: 9px 0 8px; font-size: 16px; line-height: 24px; font-weight: 600; }
+.ddt-qrCopy > p { color: var(--dsw-alias-label-secondary); line-height: 1.65; }
 .ddt-steps { margin: 18px 0 16px; padding: 0; list-style: none; counter-reset: ddt-step; }
-.ddt-steps li { position: relative; min-height: 28px; padding: 3px 0 3px 36px; color: var(--dsw-alias-label-secondary, #646a73); font-size: 13px; line-height: 22px; counter-increment: ddt-step; }
-.ddt-steps li::before { content: counter(ddt-step); position: absolute; left: 0; top: 1px; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 8px; color: var(--ddt-accent-deep); background: var(--ddt-accent-wash); font-size: 12px; font-weight: 700; }
-.ddt-loading { padding: 38px; color: var(--dsw-alias-label-secondary, #646a73); text-align: center; }
-.ddt-loading h3 { margin: 0 0 7px; color: var(--dsw-alias-label-primary, #1f2329); font-size: 17px; }
+.ddt-steps li { position: relative; min-height: 28px; padding: 3px 0 3px 36px; color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 22px; counter-increment: ddt-step; }
+.ddt-steps li::before { content: counter(ddt-step); position: absolute; left: 0; top: 1px; width: 26px; height: 26px; display: grid; place-items: center; border-radius: var(--dsw-radius-sm); color: var(--dsw-alias-state-business-primary); background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent); font-size: 12px; font-weight: 600; }
+.ddt-loading { padding: 38px; color: var(--dsw-alias-label-secondary); text-align: center; }
+.ddt-loading h3 { margin: 0 0 7px; color: var(--dsw-alias-label-primary); font-size: 16px; line-height: 24px; font-weight: 600; }
 .ddt-loading p { line-height: 1.6; }
 .ddt-spinner { width: 24px; height: 24px; margin: 0 auto 13px; border: 3px solid var(--dsw-alias-border-l2); border-top-color: var(--dsw-alias-state-business-primary); border-radius: 50%; animation: ddt-spin .8s linear infinite; }
-.ddt-statusNotice, .ddt-inlineError { display: flex; align-items: flex-start; gap: 10px; padding: 13px 15px; border: 1px solid color-mix(in srgb, var(--ddt-error) 28%, transparent); border-radius: 10px; color: var(--ddt-error); background: color-mix(in srgb, var(--ddt-error) 7%, transparent); font-size: 13px; }
+.ddt-statusNotice, .ddt-inlineError { display: flex; align-items: flex-start; gap: 10px; padding: 13px 15px; border: 0.5px solid color-mix(in srgb, var(--ddt-error) 28%, transparent); border-radius: var(--dsw-radius-sm); color: var(--ddt-error); background: color-mix(in srgb, var(--ddt-error) 7%, transparent); font-size: 13px; }
 .ddt-inlineError { flex-direction: column; padding: 22px; }
-.ddt-inlineError h3 { font-size: 17px; }
+.ddt-inlineError h3 { font-size: 16px; line-height: 24px; font-weight: 600; }
 .ddt-inlineError p { line-height: 1.55; }
-.ddt-errorCode { font: 11px ui-monospace, SFMono-Regular, monospace; opacity: .8; }
+.ddt-errorCode { font: 11px var(--ds-font-family-code, ui-monospace, SFMono-Regular, monospace); opacity: .8; }
 .ddt-listHeading { display: flex; align-items: center; justify-content: space-between; margin: 2px 0 9px; }
 .ddt-listHeading h3 { margin: 0; font-size: 14px; }
 .ddt-list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
 .ddt-accountTop { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .ddt-accountIdentity { min-width: 0; display: flex; align-items: center; gap: 12px; }
-.ddt-avatar { width: 42px; height: 42px; display: grid; place-items: center; flex: none; border-radius: 12px; color: #fff; background: linear-gradient(145deg, #2997ff, var(--ddt-accent)); }
+.ddt-avatar { width: 42px; height: 42px; display: grid; place-items: center; flex: none; border-radius: var(--dsw-radius-md); color: var(--dsw-alias-label-on-color); background: linear-gradient(145deg, #2997ff, var(--ddt-accent)); }
 .ddt-accountIdentity h3 { overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
-.ddt-accountIdentity p { margin-top: 4px; color: var(--dsw-alias-label-secondary, #646a73); font: 12px ui-monospace, SFMono-Regular, monospace; }
-.ddt-health { display: inline-flex; align-items: center; gap: 7px; color: var(--dsw-alias-label-secondary, #646a73); font-size: 12px; white-space: nowrap; }
-.ddt-accountFooter { display: flex; align-items: center; justify-content: space-between; gap: 15px; padding-top: 16px; border-top: 1px solid var(--dsw-alias-border-l1, #eef0f3); }
+.ddt-accountIdentity p { margin-top: 4px; color: var(--dsw-alias-label-secondary); font: 12px var(--ds-font-family-code, ui-monospace, SFMono-Regular, monospace); }
+.ddt-health { display: inline-flex; align-items: center; gap: 7px; color: var(--dsw-alias-label-secondary); font-size: 12px; white-space: nowrap; }
+.ddt-accountFooter { display: flex; align-items: center; justify-content: space-between; gap: 15px; padding-top: 16px; border-top: 0.5px solid var(--dsw-alias-border-l1); }
 .ddt-accountFooter .ddt-actions { flex: none; flex-wrap: nowrap; gap: 8px; margin-top: 0; }
 .ddt-accountFooter .ddt-button { flex: none; white-space: nowrap; }
-.ddt-summary { color: var(--dsw-alias-label-secondary, #646a73); font-size: 12px; }
-.ddt-confirm { padding: 18px 24px; border-top: 1px solid color-mix(in srgb, var(--ddt-error) 25%, transparent); background: color-mix(in srgb, var(--ddt-error) 5%, transparent); }
+.ddt-summary { color: var(--dsw-alias-label-secondary); font-size: 12px; }
+.ddt-confirm { padding: 18px 24px; border-top: 0.5px solid color-mix(in srgb, var(--ddt-error) 25%, transparent); background: color-mix(in srgb, var(--ddt-error) 5%, transparent); }
 .ddt-confirm strong { display: block; margin-bottom: 6px; font-size: 14px; }
-.ddt-confirm p { color: var(--dsw-alias-label-secondary, #646a73); font-size: 12px; line-height: 1.55; }
+.ddt-confirm p { color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.55; }
 .ddt-confirm .ddt-actions { margin-top: 13px; }
 .ddt-visuallyHidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @keyframes ddt-spin { to { transform: rotate(360deg); } }
@@ -2217,12 +2222,15 @@ var Button2 = React10.forwardRef(function Button3({ children, kind = "secondary"
   return h(ActionButton, {
     ...props,
     ref,
+    variant: kind === "primary" ? "primary" : "outline",
+    size: className.includes("dim-cardAction") ? "sm" : "md",
+    shape: "pill",
     type: "button",
     className: `ddt-button ${className}`.trim(),
     "data-kind": kind
   }, children);
 });
-function Heading({ totals, adding, busy, onAdd, onCredential, credentialOpen, addButtonRef }) {
+function Heading({ totals, adding, busy, primaryAction, onAdd, onCredential, credentialOpen, addButtonRef }) {
   return h(
     "div",
     { className: "ddt-heading" },
@@ -2231,7 +2239,7 @@ function Heading({ totals, adding, busy, onAdd, onCredential, credentialOpen, ad
       { className: "ddt-headingCopy" },
       h("div", { className: "ddt-eyebrow" }, "Channel"),
       h("h2", null, "\u9489\u9489\u673A\u5668\u4EBA"),
-      h("p", null, "\u901A\u8FC7\u626B\u7801\u628A\u9489\u9489\u673A\u5668\u4EBA\u63A5\u5165 DeepSeek Harness")
+      h("p", null, "\u901A\u8FC7\u626B\u7801\u628A\u9489\u9489\u673A\u5668\u4EBA\u63A5\u5165 Wisle")
     ),
     h(
       "div",
@@ -2240,7 +2248,7 @@ function Heading({ totals, adding, busy, onAdd, onCredential, credentialOpen, ad
         "div",
         { className: "dim-bindActions" },
         h(Button2, {
-          kind: "primary",
+          kind: primaryAction ? "primary" : "secondary",
           className: "dim-scanButton",
           onClick: onAdd,
           disabled: adding || busy,
@@ -2290,7 +2298,7 @@ function EmptyView({ busy, onStart }) {
           h("span", null, "\u5C1A\u672A\u63A5\u5165\u9489\u9489\u673A\u5668\u4EBA")
         ),
         h("h3", null, "\u626B\u4E00\u6B21\u7801\uFF0C\u81EA\u52A8\u521B\u5EFA\u5E76\u8FDE\u63A5\u673A\u5668\u4EBA"),
-        h("p", null, "\u6388\u6743\u7531\u9489\u9489\u5B98\u65B9\u9875\u9762\u5B8C\u6210\u3002\u626B\u7801\u8D26\u53F7\u5FC5\u987B\u5DF2\u52A0\u5165\u4E00\u4E2A\u4F01\u4E1A/\u7EC4\u7EC7\u5E76\u6709\u6743\u521B\u5EFA\u673A\u5668\u4EBA\uFF1B\u521B\u5EFA\u6210\u529F\u540E\uFF0C\u5E94\u7528\u51ED\u636E\u4F1A\u76F4\u63A5\u5199\u5165 Harness Host\u3002"),
+        h("p", null, "\u6388\u6743\u7531\u9489\u9489\u5B98\u65B9\u9875\u9762\u5B8C\u6210\u3002\u626B\u7801\u8D26\u53F7\u5FC5\u987B\u5DF2\u52A0\u5165\u4E00\u4E2A\u4F01\u4E1A/\u7EC4\u7EC7\u5E76\u6709\u6743\u521B\u5EFA\u673A\u5668\u4EBA\uFF1B\u521B\u5EFA\u6210\u529F\u540E\uFF0C\u5E94\u7528\u51ED\u636E\u4F1A\u76F4\u63A5\u5199\u5165\u672C\u673A Wisle\u3002"),
         h(
           "div",
           { className: "ddt-actions dim-viewActions" },
@@ -2331,7 +2339,7 @@ function QrPanel({ provision, now, busy, onRefresh, onCancel }) {
           { className: "ddt-qrFrame dim-qrFrame" },
           source && !imageFailed ? h("img", {
             src: source,
-            alt: "\u7528\u4E8E\u628A\u9489\u9489\u673A\u5668\u4EBA\u63A5\u5165 DeepSeek Harness \u7684\u4E00\u6B21\u6027\u4E8C\u7EF4\u7801",
+            alt: "\u7528\u4E8E\u628A\u9489\u9489\u673A\u5668\u4EBA\u63A5\u5165 Wisle \u7684\u4E00\u6B21\u6027\u4E8C\u7EF4\u7801",
             onError: () => setImageFailed(true)
           }) : h("div", { className: "ddt-qrFallback dim-qrFallback" }, "\u4E8C\u7EF4\u7801\u56FE\u7247\u672A\u5C31\u7EEA\uFF0C\u8BF7\u91CD\u65B0\u751F\u6210\u3002"),
           expired ? h("div", { className: "ddt-expired dim-qrExpired" }, "\u4E8C\u7EF4\u7801\u5DF2\u8FC7\u671F\n\u8BF7\u91CD\u65B0\u751F\u6210") : null
@@ -2449,7 +2457,7 @@ function RemoveConfirmation({ account, busy, error, feedbackSequence, onConfirm,
       error,
       feedbackSequence
     },
-    h("strong", null, `\u4ECE DeepSeek Harness \u79FB\u9664\u201C${account.bot.name}\u201D\uFF1F`),
+    h("strong", null, `\u4ECE Wisle \u79FB\u9664\u201C${account.bot.name}\u201D\uFF1F`),
     h("p", null, "\u8FD9\u4F1A\u505C\u6B62\u6D88\u606F\u8FDE\u63A5\uFF0C\u5E76\u5220\u9664\u672C\u673A\u4FDD\u5B58\u7684\u5E94\u7528\u51ED\u636E\u3001\u673A\u5668\u4EBA\u914D\u7F6E\u53CA\u4F1A\u8BDD\u6620\u5C04\u3002\u9489\u9489\u5F00\u653E\u5E73\u53F0\u4E2D\u7684\u673A\u5668\u4EBA\u4E0D\u4F1A\u88AB\u81EA\u52A8\u5220\u9664\u3002"),
     h(
       "div",
@@ -3097,6 +3105,7 @@ function DingtalkSettingsTab({ rpcCall }) {
       totals: model.totals,
       adding: Boolean(provision),
       busy,
+      primaryAction: !credentialOpen && !provision && model.bots.length > 0,
       onAdd: () => void startProvisioning(),
       onCredential: () => {
         setCredentialOpen((value) => !value);
@@ -3245,6 +3254,9 @@ var Button4 = React11.forwardRef(function Button5({ children, kind = "secondary"
   return h(ActionButton, {
     ...props,
     ref,
+    variant: kind === "primary" ? "primary" : "outline",
+    size: className.includes("dim-cardAction") ? "sm" : "md",
+    shape: "pill",
     type: "button",
     className: `ddt-button ${className}`.trim(),
     "data-kind": kind
@@ -3381,7 +3393,7 @@ function createTokenChannelSettings(definition) {
       removing ? h(
         ConfirmDialog,
         { className: "ddt-confirm dim-confirm", role: "alertdialog", onClose: onCancelRemove, busy: Boolean(busy), error: removeError, feedbackSequence: removeErrorSequence },
-        h("strong", null, `\u4ECE DeepSeek Harness \u79FB\u9664\u201C${account.bot.name}\u201D\uFF1F`),
+        h("strong", null, `\u4ECE Wisle \u79FB\u9664\u201C${account.bot.name}\u201D\uFF1F`),
         h("p", null, `\u8FD9\u4F1A\u505C\u6B62\u6D88\u606F\u8FDE\u63A5\uFF0C\u5E76\u5220\u9664\u672C\u673A\u4FDD\u5B58\u7684 ${credentialNoun}\u3001\u673A\u5668\u4EBA\u914D\u7F6E\u53CA\u4F1A\u8BDD\u6620\u5C04\u3002${platformLabel}\u4E2D\u7684\u673A\u5668\u4EBA\u4E0D\u4F1A\u88AB\u81EA\u52A8\u5220\u9664\u3002`),
         h(
           "div",
@@ -3714,8 +3726,8 @@ function createTokenChannelSettings(definition) {
 // plugin-src/client/channels/discord/styles.js
 var DISCORD_STYLE_ID = "xmanrui-dsh-im-discord-settings";
 var CSS2 = String.raw`
-.ddc-page { --ddt-accent: #5865f2; --ddt-accent-deep: #4752c4; --ddt-accent-wash: #eef0ff; }
-.ddc-avatar { color: #fff; background: #5865f2; }
+.ddc-page { --ddt-accent: #5865f2; }
+.ddc-avatar { color: var(--dsw-alias-label-on-color); background: #5865f2; }
 .ddc-avatar svg { display: block; }
 `;
 function installDiscordStyles() {
@@ -3752,6 +3764,7 @@ var DiscordAccountCard = channel.AccountCard;
 
 // plugin-src/client/channels/feishu/index.js
 var React13 = __toESM(require("react"), 1);
+var import_dsh_client_ui_primitives4 = require("@deepseek-ai/dsh-client-ui-primitives");
 
 // src/channels/feishu/rpc-protocol.mjs
 var FEISHU_RPC_CHANNEL = "/feishu";
@@ -4148,6 +4161,9 @@ var Button6 = React13.forwardRef(function Button7({ children, kind = "secondary"
   return h(ActionButton, {
     ...props,
     ref,
+    variant: kind === "primary" ? "primary" : "outline",
+    size: size === "small" || className.includes("dim-cardAction") ? "sm" : "md",
+    shape: "pill",
     type: "button",
     className: `bxf-button ${className}`.trim(),
     "data-kind": kind,
@@ -4157,7 +4173,7 @@ var Button6 = React13.forwardRef(function Button7({ children, kind = "secondary"
 function BrandMark() {
   return h("div", { className: "bxf-brandMark" }, h(RobotIcon, { size: 34 }));
 }
-function Heading2({ totals, onAdd, onCredential, credentialOpen, adding, busy, addButtonRef }) {
+function Heading2({ totals, onAdd, onCredential, credentialOpen, adding, busy, primaryAction, addButtonRef }) {
   const hasBots = totals.configured > 0;
   return h(
     "div",
@@ -4169,7 +4185,7 @@ function Heading2({ totals, onAdd, onCredential, credentialOpen, adding, busy, a
         "div",
         { className: "dim-bindActions" },
         h(Button6, {
-          kind: "primary",
+          kind: primaryAction ? "primary" : "secondary",
           className: "bxf-bindButton dim-scanButton",
           onClick: onAdd,
           disabled: adding || busy,
@@ -4285,7 +4301,7 @@ function QrPane({ provision, now, onRefresh, onCancel, busy }) {
           { className: "bxf-qrFrame dim-qrFrame" },
           qrSource && !imageFailed ? h("img", {
             src: qrSource,
-            alt: repairing ? `\u7528\u4E8E\u4E3A${botName}\u8865\u5168\u6743\u9650\u4E0E\u56DE\u8C03\u7684\u4E00\u6B21\u6027\u6388\u6743\u4E8C\u7EF4\u7801` : grantingGroupMessages ? `\u7528\u4E8E\u4E3A${botName}\u5F00\u901A\u7FA4\u6D88\u606F\u6743\u9650\u7684\u4E00\u6B21\u6027\u6388\u6743\u4E8C\u7EF4\u7801` : "\u7528\u4E8E\u65B0\u589E DeepSeek Harness \u98DE\u4E66\u673A\u5668\u4EBA\u7684\u4E00\u6B21\u6027\u6388\u6743\u4E8C\u7EF4\u7801",
+            alt: repairing ? `\u7528\u4E8E\u4E3A${botName}\u8865\u5168\u6743\u9650\u4E0E\u56DE\u8C03\u7684\u4E00\u6B21\u6027\u6388\u6743\u4E8C\u7EF4\u7801` : grantingGroupMessages ? `\u7528\u4E8E\u4E3A${botName}\u5F00\u901A\u7FA4\u6D88\u606F\u6743\u9650\u7684\u4E00\u6B21\u6027\u6388\u6743\u4E8C\u7EF4\u7801` : "\u7528\u4E8E\u65B0\u589E Wisle \u98DE\u4E66\u673A\u5668\u4EBA\u7684\u4E00\u6B21\u6027\u6388\u6743\u4E8C\u7EF4\u7801",
             onError: () => setImageFailed(true)
           }) : h(
             "div",
@@ -4454,7 +4470,7 @@ function RemoveConfirmation2({ bot, busy, error, onConfirm, onCancel }) {
         }
       }
     },
-    h("h4", { id: titleId }, `\u4ECE DeepSeek Harness \u79FB\u9664\u201C${bot.bot.name}\u201D\uFF1F`),
+    h("h4", { id: titleId }, `\u4ECE Wisle \u79FB\u9664\u201C${bot.bot.name}\u201D\uFF1F`),
     h(
       "p",
       { id: descriptionId },
@@ -4484,8 +4500,8 @@ function GroupResponseModeEditor({
   const [saving, setSaving] = React13.useState(false);
   const [authorizing, setAuthorizing] = React13.useState(false);
   const [error, setError] = React13.useState(null);
-  const change = async (event) => {
-    const next = normalizeGroupResponseMode(event.target.value);
+  const change = async (nextValue) => {
+    const next = normalizeGroupResponseMode(nextValue);
     if (next === current || saving || disabled) return;
     setSaving(true);
     setError(null);
@@ -4518,21 +4534,22 @@ function GroupResponseModeEditor({
       h("span", null, "\u7FA4\u804A\u54CD\u5E94\u65B9\u5F0F"),
       null
     ),
-    h("span", { className: "dim-controlBusy" }, h(
-      "select",
-      {
-        className: "bxf-responseModeSelect dim-responseModeSelect",
-        value: current,
-        disabled: disabled || saving,
-        "aria-busy": saving || void 0,
-        "aria-label": "\u7FA4\u804A\u54CD\u5E94\u65B9\u5F0F",
-        onChange: (event) => {
-          void change(event);
-        }
-      },
-      h("option", { value: "mention" }, "\u4EC5\u5728 @\u673A\u5668\u4EBA\u65F6\u54CD\u5E94\uFF08\u63A8\u8350\uFF09"),
-      h("option", { value: "all" }, "\u54CD\u5E94\u6240\u6709\u7FA4\u6D88\u606F")
-    ), h(BusyIndicator, { busy: saving })),
+    h(import_dsh_client_ui_primitives4.SettingsSelect, {
+      className: "bxf-responseModeSelect",
+      variant: "block",
+      size: "sm",
+      value: current,
+      disabled: disabled || saving,
+      loading: saving,
+      "aria-label": "\u7FA4\u804A\u54CD\u5E94\u65B9\u5F0F",
+      options: [
+        { id: "mention", label: "\u4EC5\u5728 @\u673A\u5668\u4EBA\u65F6\u54CD\u5E94\uFF08\u63A8\u8350\uFF09" },
+        { id: "all", label: "\u54CD\u5E94\u6240\u6709\u7FA4\u6D88\u606F" }
+      ],
+      onChange: (nextValue) => {
+        void change(nextValue);
+      }
+    }),
     h(
       "small",
       { className: "bxf-responseModeHelp dim-responseModeHelp" },
@@ -4694,7 +4711,7 @@ function BotCard({
               onClick: onRequestRemove,
               disabled: Boolean(busy),
               ref: removeButtonRef,
-              "aria-label": `\u4ECE DeepSeek Harness \u79FB\u9664${bot.name}`
+              "aria-label": `\u4ECE Wisle \u79FB\u9664${bot.name}`
             }, "\u79FB\u9664\u63A5\u5165")
           ),
           summary ? h(
@@ -5346,7 +5363,7 @@ function FeishuSettingsTab({ rpcCall }) {
       if (mountedRef.current && workspaceFence.canCommitMutation(snapshotVersion)) {
         mergeSnapshot(snapshot);
       }
-      announce(`${bot.name}\u5DF2\u4ECE\u6B64 DeepSeek Harness \u79FB\u9664\uFF1B\u98DE\u4E66\u5F00\u653E\u5E73\u53F0\u4E2D\u7684\u5E94\u7528\u672A\u88AB\u5220\u9664\u3002`);
+      announce(`${bot.name}\u5DF2\u4ECE Wisle \u79FB\u9664\uFF1B\u98DE\u4E66\u5F00\u653E\u5E73\u53F0\u4E2D\u7684\u5E94\u7528\u672A\u88AB\u5220\u9664\u3002`);
       scheduleAnimationFrame(() => addButtonRef.current?.focus(), "focus");
     } catch (error) {
       setBotError(botId, error);
@@ -5441,6 +5458,7 @@ function FeishuSettingsTab({ rpcCall }) {
       credentialOpen,
       adding: Boolean(provision),
       busy: provisionBusy || credentialBusy,
+      primaryAction: !credentialOpen && !provision && model.bots.length > 0,
       addButtonRef
     }),
     announcement && !removeTargetId ? h(FeedbackToast, { text: announcement }) : null,
@@ -5486,14 +5504,14 @@ function FeishuSettingsTab({ rpcCall }) {
 var FEISHU_STYLE_ID = "xmanrui-dsh-im-feishu-settings";
 var CSS3 = String.raw`
 .bxf-page {
-  --bxf-accent: var(--dsw-alias-state-business-primary, #3370ff);
-  --bxf-success: var(--dsw-alias-state-success-primary, #20a162);
-  --bxf-warning: var(--dsw-alias-state-warn-primary, #d97706);
-  --bxf-error: var(--dsw-alias-state-error-primary, #d54941);
+  --bxf-accent: var(--dsw-alias-state-business-primary);
+  --bxf-success: var(--dsw-alias-state-success-primary);
+  --bxf-warning: var(--dsw-alias-state-warn-primary);
+  --bxf-error: var(--dsw-alias-state-error-primary);
   box-sizing: border-box;
   width: 100%;
   max-width: 860px;
-  color: var(--dsw-alias-label-primary, #1f2329);
+  color: var(--dsw-alias-label-primary);
   display: flex;
   flex-direction: column;
   container-type: inline-size;
@@ -5514,7 +5532,7 @@ var CSS3 = String.raw`
 .bxf-heading h2, .bxf-heading p, .bxf-card h3, .bxf-card p { margin: 0; }
 
 .bxf-eyebrow {
-  color: var(--dsw-alias-label-tertiary, #8f959e);
+  color: var(--dsw-alias-label-tertiary);
   font-size: 12px;
   font-weight: 600;
   line-height: 18px;
@@ -5524,15 +5542,15 @@ var CSS3 = String.raw`
 }
 
 .bxf-heading h2 {
-  font-size: 20px;
-  line-height: 28px;
-  font-weight: 700;
-  letter-spacing: -.015em;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: -.01em;
 }
 
 .bxf-heading p {
   max-width: 540px;
-  color: var(--dsw-alias-label-secondary, #646a73);
+  color: var(--dsw-alias-label-secondary);
   font-size: 13px;
   line-height: 20px;
   margin-top: 5px;
@@ -5556,8 +5574,8 @@ var CSS3 = String.raw`
   gap: 3px;
   border-radius: 999px;
   padding: 4px 10px;
-  color: var(--dsw-alias-label-secondary, #646a73);
-  background: var(--dsw-alias-bg-module-platform, #f2f3f5);
+  color: var(--dsw-alias-label-secondary);
+  background: var(--dsw-alias-bg-module-platform);
   font-size: 11px;
   line-height: 16px;
   white-space: nowrap;
@@ -5568,9 +5586,9 @@ var CSS3 = String.raw`
 .bxf-card {
   position: relative;
   overflow: hidden;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 14px;
-  background: var(--dsw-alias-bg-layer-3);
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-1));
   box-shadow: none;
 }
 
@@ -5601,7 +5619,7 @@ var CSS3 = String.raw`
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  color: var(--dsw-alias-label-secondary, #646a73);
+  color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   font-weight: 600;
   line-height: 18px;
@@ -5612,8 +5630,8 @@ var CSS3 = String.raw`
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--dsw-alias-label-tertiary, #8f959e);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--dsw-alias-label-tertiary, #8f959e) 12%, transparent);
+  background: var(--dsw-alias-label-tertiary);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--dsw-alias-label-tertiary) 12%, transparent);
 }
 
 .bxf-dot[data-tone="success"] {
@@ -5632,17 +5650,16 @@ var CSS3 = String.raw`
 }
 
 .bxf-intro h3 {
-  font-size: 24px;
-  line-height: 34px;
-  font-weight: 700;
-  letter-spacing: -.02em;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
 }
 
 .bxf-introCopy > p {
   max-width: 490px;
-  color: var(--dsw-alias-label-secondary, #646a73);
+  color: var(--dsw-alias-label-secondary);
   font-size: 14px;
-  line-height: 23px;
+  line-height: 22px;
   margin-top: 8px;
 }
 
@@ -5650,7 +5667,7 @@ var CSS3 = String.raw`
   display: flex;
   gap: 8px;
   align-items: flex-start;
-  color: var(--dsw-alias-label-tertiary, #8f959e);
+  color: var(--dsw-alias-label-tertiary);
   font-size: 12px;
   line-height: 18px;
   margin-top: 16px;
@@ -5674,8 +5691,8 @@ var CSS3 = String.raw`
   align-items: center;
   justify-content: center;
   gap: 7px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 18px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-button);
   padding: 0 14px;
   color: var(--dsw-alias-label-primary);
   background: transparent;
@@ -5719,7 +5736,7 @@ var CSS3 = String.raw`
 .bxf-bindButton { flex: none; white-space: nowrap; }
 
 .bxf-provisionCard {
-  border-color: color-mix(in srgb, var(--bxf-accent) 32%, var(--dsw-alias-border-l2, #dee0e3));
+  border-color: color-mix(in srgb, var(--bxf-accent) 32%, var(--dsw-alias-border-l2));
 }
 
 .bxf-markStage {
@@ -5739,13 +5756,13 @@ var CSS3 = String.raw`
 
 .bxf-markStage::before {
   inset: 12px;
-  border: 1px solid color-mix(in srgb, var(--bxf-accent) 18%, var(--dsw-alias-border-l2, #dee0e3));
-  background: color-mix(in srgb, var(--bxf-accent) 4%, var(--dsw-alias-bg-layer-1, #fff));
+  border: 0.5px solid color-mix(in srgb, var(--bxf-accent) 18%, var(--dsw-alias-border-l2));
+  background: color-mix(in srgb, var(--bxf-accent) 4%, var(--dsw-alias-bg-layer-1));
 }
 
 .bxf-markStage::after {
   inset: 0;
-  border: 1px dashed color-mix(in srgb, var(--bxf-accent) 16%, transparent);
+  border: 0.5px dashed color-mix(in srgb, var(--bxf-accent) 16%, transparent);
   animation: bxf-rotate 18s linear infinite;
 }
 
@@ -5757,7 +5774,7 @@ var CSS3 = String.raw`
   display: grid;
   place-items: center;
   border-radius: 20px;
-  color: #fff;
+  color: var(--dsw-alias-label-on-color);
   background: var(--bxf-accent);
   box-shadow: none;
 }
@@ -5777,8 +5794,8 @@ var CSS3 = String.raw`
   height: 222px;
   display: grid;
   place-items: center;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 14px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
   padding: 13px;
   background: var(--dsw-alias-bg-layer-1);
   box-shadow: none;
@@ -5802,24 +5819,24 @@ var CSS3 = String.raw`
   height: 100%;
   display: grid;
   place-items: center;
-  border-radius: 8px;
+  border-radius: var(--dsw-radius-sm);
   color: var(--bxf-accent);
-  background: #f7f9ff;
+  background: color-mix(in srgb, var(--bxf-accent) 6%, var(--dsw-alias-bg-layer-1));
   text-align: center;
   padding: 20px;
 }
 
-.bxf-qrFallback span { display: block; color: #646a73; font-size: 12px; line-height: 18px; margin-top: 8px; }
+.bxf-qrFallback span { display: block; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; margin-top: 8px; }
 
 .bxf-expiredOverlay {
   position: absolute;
   inset: 10px;
   display: grid;
   place-items: center;
-  border-radius: 9px;
-  color: #1f2329;
-  background: rgba(255, 255, 255, .94);
-  backdrop-filter: blur(3px);
+  border-radius: var(--dsw-radius-sm);
+  color: var(--dsw-alias-label-primary);
+  background: color-mix(in srgb, var(--dsw-alias-bg-base) 92%, transparent);
+  backdrop-filter: var(--dsw-menu-backdrop-filter);
   font-size: 13px;
   font-weight: 600;
   text-align: center;
@@ -5827,7 +5844,7 @@ var CSS3 = String.raw`
 
 .bxf-countdown {
   width: 222px;
-  color: var(--dsw-alias-label-tertiary, #8f959e);
+  color: var(--dsw-alias-label-tertiary);
   font-variant-numeric: tabular-nums;
   font-size: 11px;
   line-height: 17px;
@@ -5835,25 +5852,25 @@ var CSS3 = String.raw`
 }
 
 .bxf-countdownTop { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.bxf-progress { height: 3px; overflow: hidden; border-radius: 99px; background: var(--dsw-alias-bg-module-platform, #f2f3f5); margin-top: 6px; }
+.bxf-progress { height: 3px; overflow: hidden; border-radius: 99px; background: var(--dsw-alias-bg-module-platform); margin-top: 6px; }
 .bxf-progress > span { display: block; width: var(--bxf-progress, 100%); height: 100%; border-radius: inherit; background: var(--dsw-alias-state-business-primary); transition: width 1s linear; }
 
-.bxf-qrCopy h3 { font-size: 20px; line-height: 29px; font-weight: 700; }
-.bxf-qrCopy > p { color: var(--dsw-alias-label-secondary, #646a73); font-size: 13px; line-height: 21px; margin-top: 7px; }
+.bxf-qrCopy h3 { font-size: 16px; line-height: 24px; font-weight: 600; }
+.bxf-qrCopy > p { color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 21px; margin-top: 7px; }
 
 .bxf-steps { counter-reset: bxf-step; display: flex; flex-direction: column; gap: 11px; margin: 20px 0 0; padding: 0; list-style: none; }
-.bxf-steps li { counter-increment: bxf-step; display: grid; grid-template-columns: 23px minmax(0, 1fr); align-items: start; gap: 9px; color: var(--dsw-alias-label-secondary, #646a73); font-size: 12px; line-height: 19px; }
-.bxf-steps li::before { content: counter(bxf-step); width: 21px; height: 21px; display: grid; place-items: center; border: 1px solid var(--dsw-alias-border-l2); border-radius: 50%; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-1); font-size: 10px; font-weight: 600; }
+.bxf-steps li { counter-increment: bxf-step; display: grid; grid-template-columns: 23px minmax(0, 1fr); align-items: start; gap: 9px; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 19px; }
+.bxf-steps li::before { content: counter(bxf-step); width: 21px; height: 21px; display: grid; place-items: center; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: 50%; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-1); font-size: 10px; font-weight: 600; }
 
 .bxf-connecting { min-height: 292px; display: grid; place-items: center; text-align: center; padding: 36px 24px; }
 .bxf-connectingCopy { max-width: 430px; }
 .bxf-orbit { position: relative; width: 86px; height: 86px; display: grid; place-items: center; margin: 0 auto 22px; }
 .bxf-orbit::before, .bxf-orbit::after { content: ""; position: absolute; border-radius: 50%; }
-.bxf-orbit::before { inset: 3px; border: 1px solid color-mix(in srgb, var(--bxf-accent) 24%, transparent); animation: bxf-pulse 1.8s var(--ds-ease-in-out, ease) infinite; }
+.bxf-orbit::before { inset: 3px; border: 0.5px solid color-mix(in srgb, var(--bxf-accent) 24%, transparent); animation: bxf-pulse 1.8s var(--ds-ease-in-out, ease) infinite; }
 .bxf-orbit::after { inset: 0; border: 2px solid transparent; border-top-color: var(--bxf-accent); animation: bxf-rotate 1.2s linear infinite; }
-.bxf-orbitCore { width: 50px; height: 50px; display: grid; place-items: center; border-radius: 16px; color: var(--bxf-accent); background: color-mix(in srgb, var(--bxf-accent) 9%, var(--dsw-alias-bg-layer-1, #fff)); }
-.bxf-connecting h3 { font-size: 20px; line-height: 29px; }
-.bxf-connecting p { color: var(--dsw-alias-label-secondary, #646a73); font-size: 13px; line-height: 21px; margin-top: 7px; }
+.bxf-orbitCore { width: 50px; height: 50px; display: grid; place-items: center; border-radius: var(--dsw-radius-lg); color: var(--bxf-accent); background: color-mix(in srgb, var(--bxf-accent) 9%, var(--dsw-alias-bg-layer-1)); }
+.bxf-connecting h3 { font-size: 16px; line-height: 24px; font-weight: 600; }
+.bxf-connecting p { color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 21px; margin-top: 7px; }
 .bxf-connectingCompact { min-height: 248px; }
 
 .bxf-inlineError {
@@ -5865,8 +5882,8 @@ var CSS3 = String.raw`
   padding: 28px;
 }
 
-.bxf-inlineError h3 { font-size: 17px; line-height: 25px; margin: 0; }
-.bxf-inlineError p { color: var(--dsw-alias-label-secondary, #646a73); font-size: 13px; line-height: 21px; margin-top: 5px; overflow-wrap: anywhere; }
+.bxf-inlineError h3 { font-size: 16px; line-height: 24px; font-weight: 600; margin: 0; }
+.bxf-inlineError p { color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 21px; margin-top: 5px; overflow-wrap: anywhere; }
 
 .bxf-listSection { display: flex; flex-direction: column; gap: 10px; }
 .bxf-listHeading { min-height: 28px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 2px; }
@@ -5878,27 +5895,24 @@ var CSS3 = String.raw`
 
 .bxf-connectedTop { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
 .bxf-botIdentity { min-width: 0; display: flex; align-items: center; gap: 13px; }
-.bxf-avatar { flex: none; width: 48px; height: 48px; display: grid; place-items: center; overflow: hidden; border: 1px solid var(--dsw-alias-border-l2); border-radius: 14px; background: var(--dsw-alias-bg-layer-1); box-shadow: none; }
+.bxf-avatar { flex: none; width: 48px; height: 48px; display: grid; place-items: center; overflow: hidden; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-layer-1); box-shadow: none; }
 .bxf-botName { min-width: 0; }
-.bxf-botName h3 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; line-height: 24px; font-weight: 600; }
-.bxf-botName p { overflow: hidden; color: var(--dsw-alias-label-tertiary, #8f959e); font-family: var(--ds-font-family-code, monospace); font-size: 12px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
+.bxf-botName h3 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; line-height: 24px; font-weight: 600; }
+.bxf-botName p { overflow: hidden; color: var(--dsw-alias-label-tertiary); font-family: var(--ds-font-family-code, monospace); font-size: 12px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
 
 .bxf-healthPill { flex: none; display: inline-flex; align-items: center; gap: 7px; min-height: 28px; border-radius: 999px; padding: 4px 10px; color: var(--bxf-success); background: color-mix(in srgb, var(--bxf-success) 10%, transparent); font-size: 12px; font-weight: 600; line-height: 18px; }
 .bxf-healthPill[data-health="degraded"], .bxf-healthPill[data-health="checking"], .bxf-healthPill[data-health="connecting"] { color: var(--bxf-warning); background: color-mix(in srgb, var(--bxf-warning) 10%, transparent); }
 .bxf-healthPill[data-health="offline"], .bxf-healthPill[data-health="error"] { color: var(--bxf-error); background: color-mix(in srgb, var(--bxf-error) 10%, transparent); }
 
 
-.bxf-responseMode { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) max-content; align-items: center; column-gap: 10px; row-gap: 5px; margin-top: 6px; padding: 8px 10px; border: 1px solid var(--dsw-alias-border-l1, #eef0f3); border-radius: 9px; background: var(--dsw-alias-bg-module-platform, #f7f8fa); }
-.bxf-responseModeHeader { display: contents; color: var(--dsw-alias-label-secondary, #646a73); font-size: 12px; line-height: normal; }
+.bxf-responseMode { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) max-content; align-items: center; column-gap: 10px; row-gap: 5px; margin-top: 6px; padding: 8px 10px; border: 0.5px solid var(--dsw-alias-border-l1); border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-module-platform); }
+.bxf-responseModeHeader { display: contents; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: normal; }
 .bxf-responseModeHeader > span:first-child { grid-column: 1; grid-row: 1; white-space: nowrap; }
-.bxf-responseModeStatus { grid-column: 2; grid-row: 1; color: var(--dsw-alias-label-tertiary, #8f959e); font-size: 12px; white-space: nowrap; }
-.bxf-responseModeSelect { min-width: 0; width: 100%; grid-column: 1 / -1; grid-row: 2; height: 32px; padding: 0 30px 0 9px; border: 1px solid var(--dsw-alias-border-l2, #dfe1e5); border-radius: 7px; color: var(--dsw-alias-label-primary, #1f2329); background-color: var(--dsw-alias-bg-layer-1, #fff); font: inherit; font-size: 12px; cursor: pointer; transition: border-color .16s ease, box-shadow .16s ease, background-color .16s ease; }
-.bxf-responseModeSelect:hover:not(:disabled) { border-color: var(--dsw-alias-border-l2); }
-.bxf-responseModeSelect:focus-visible { outline: none; border-color: var(--dsw-alias-state-business-primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-state-business-primary) 16%, transparent); }
-.bxf-responseModeSelect:disabled { cursor: not-allowed; opacity: .55; }
+.bxf-responseModeStatus { grid-column: 2; grid-row: 1; color: var(--dsw-alias-label-tertiary); font-size: 12px; white-space: nowrap; }
+.bxf-responseModeSelect { min-width: 0; width: 100%; grid-column: 1 / -1; grid-row: 2; }
 .bxf-responseModeHelp { grid-column: 1 / -1; grid-row: 3; color: var(--dsw-alias-label-tertiary); font-size: 11px; line-height: 1.45; }
 .bxf-responseModePermissionAction { grid-column: 1 / -1; grid-row: 4; display: flex; justify-content: flex-start; margin-top: 2px; }
-.bxf-responseModePermissionButton { height: 28px; min-height: 28px; padding: 0 9px; border-radius: 14px; color: var(--dsw-alias-label-primary); border: 1px solid var(--dsw-alias-border-l2); background: transparent; }
+.bxf-responseModePermissionButton { height: 28px; min-height: 28px; padding: 0 9px; border-radius: var(--dsw-radius-button-sm); color: var(--dsw-alias-label-primary); border: 0.5px solid var(--dsw-alias-border-l2); background: transparent; }
 .bxf-responseModePermissionButton:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); }
 .bxf-responseModeError { grid-column: 1 / -1; grid-row: 5; color: var(--bxf-error); font-size: 12px; line-height: 1.4; margin: 0; }
 
@@ -5912,12 +5926,12 @@ var CSS3 = String.raw`
 .bxf-botProvision:focus-visible {
   outline: 2px solid var(--dsw-alias-state-business-primary);
   outline-offset: 3px;
-  border-radius: 12px;
+  border-radius: var(--dsw-radius-md);
 }
 .bxf-botProvision > .bxf-provisionCard {
-  border-radius: 11px;
+  border-radius: var(--dsw-radius-md);
   box-shadow: none;
-  background: color-mix(in srgb, var(--bxf-accent) 2.5%, var(--dsw-alias-bg-layer-3, #fff));
+  background: color-mix(in srgb, var(--bxf-accent) 2.5%, var(--dsw-alias-bg-layer-1));
 }
 .bxf-botProvision .bxf-cardBody { padding: 18px; }
 .bxf-botProvision .bxf-qrLayout {
@@ -5925,15 +5939,15 @@ var CSS3 = String.raw`
   align-items: start;
   gap: 24px;
 }
-.bxf-botProvision .bxf-qrFrame { width: 176px; height: 176px; padding: 10px; border-radius: 11px; }
+.bxf-botProvision .bxf-qrFrame { width: 176px; height: 176px; padding: 10px; border-radius: var(--dsw-radius-md); }
 .bxf-botProvision .bxf-countdown { width: 176px; }
-.bxf-botProvision .bxf-qrCopy h3 { font-size: 18px; line-height: 26px; }
+.bxf-botProvision .bxf-qrCopy h3 { font-size: 16px; line-height: 24px; }
 .bxf-botProvision .bxf-steps { gap: 8px; margin-top: 14px; }
 .bxf-botProvision .bxf-actions { margin-top: 16px; }
 .bxf-botProvision .bxf-inlineError { min-height: 160px; padding: 22px; }
 
-.bxf-connectedFooter { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--dsw-alias-border-l1, #eef0f3); }
-.bxf-healthSummary { min-width: 0; color: var(--dsw-alias-label-secondary, #646a73); font-size: 12px; line-height: 18px; }
+.bxf-connectedFooter { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-top: 20px; padding-top: 16px; border-top: 0.5px solid var(--dsw-alias-border-l1); }
+.bxf-healthSummary { min-width: 0; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }
 .bxf-healthSummary[data-error="true"] { color: var(--bxf-error); }
 .bxf-botActions { position: relative; flex: none; width: 100%; flex-wrap: wrap; gap: 8px; margin-top: 0; justify-content: flex-end; }
 .bxf-botActions .bxf-button { flex: none; white-space: nowrap; }
@@ -5949,11 +5963,11 @@ var CSS3 = String.raw`
   display: grid;
   gap: 3px;
   padding: 9px 10px;
-  border: 1px solid var(--dsw-alias-border-l2, #dfe1e5);
-  border-radius: 8px;
-  color: var(--dsw-alias-label-primary, #1f2329);
-  background: var(--dsw-alias-bg-layer-3, #fff);
-  box-shadow: 0 10px 28px rgb(31 35 41 / 16%);
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-sm);
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-layer-3);
+  box-shadow: var(--dsw-shadow-lv2);
   opacity: 0;
   visibility: hidden;
   transform: translateY(3px);
@@ -5961,35 +5975,35 @@ var CSS3 = String.raw`
   transition: opacity .15s ease, transform .15s ease, visibility .15s ease;
 }
 .bxf-repairTooltip strong { font-size: 12px; line-height: 17px; font-weight: 600; }
-.bxf-repairTooltip > span { color: var(--dsw-alias-label-secondary, #646a73); font-size: 11px; line-height: 17px; font-weight: 400; overflow-wrap: anywhere; }
+.bxf-repairTooltip > span { color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 17px; font-weight: 400; overflow-wrap: anywhere; }
 .bxf-repairAction:hover .bxf-repairTooltip,
 .bxf-repairAction:focus-within .bxf-repairTooltip { opacity: 1; visibility: visible; transform: translateY(0); }
 
 .bxf-confirm {
-  border-top: 1px solid var(--dsw-alias-border-l2, #dee0e3);
-  background: color-mix(in srgb, var(--bxf-error) 4%, var(--dsw-alias-bg-module-platform, #f7f8fa));
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  background: color-mix(in srgb, var(--bxf-error) 5%, var(--dsw-alias-bg-layer-1));
   padding: 17px 24px 20px;
 }
 .bxf-confirm:focus { outline: none; }
 .bxf-confirm h4 { font-size: 13px; line-height: 20px; margin: 0; }
-.bxf-confirm p { color: var(--dsw-alias-label-secondary, #646a73); font-size: 12px; line-height: 19px; margin: 4px 0 0; }
+.bxf-confirm p { color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 19px; margin: 4px 0 0; }
 .bxf-confirm .bxf-actions { margin-top: 12px; }
 
 .bxf-error { min-height: 252px; display: grid; grid-template-columns: 44px minmax(0, 1fr); align-content: center; gap: 15px; padding: 30px; }
 .bxf-errorIcon { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 13px; color: var(--bxf-error); background: color-mix(in srgb, var(--bxf-error) 9%, transparent); }
-.bxf-error h3 { font-size: 17px; line-height: 25px; }
-.bxf-error p { color: var(--dsw-alias-label-secondary, #646a73); font-size: 13px; line-height: 21px; margin-top: 5px; overflow-wrap: anywhere; }
-.bxf-errorCode { display: inline-block; color: var(--dsw-alias-label-tertiary, #8f959e); font-family: var(--ds-font-family-code, monospace); font-size: 11px; margin-top: 7px; }
+.bxf-error h3 { font-size: 16px; line-height: 24px; font-weight: 600; }
+.bxf-error p { color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 21px; margin-top: 5px; overflow-wrap: anywhere; }
+.bxf-errorCode { display: inline-block; color: var(--dsw-alias-label-tertiary); font-family: var(--ds-font-family-code, monospace); font-size: 11px; margin-top: 7px; }
 
 .bxf-statusNotice {
   display: flex;
   align-items: center;
   gap: 9px;
-  border: 1px solid color-mix(in srgb, var(--bxf-warning) 28%, var(--dsw-alias-border-l2, #dee0e3));
-  border-radius: 10px;
+  border: 0.5px solid color-mix(in srgb, var(--bxf-warning) 28%, var(--dsw-alias-border-l2));
+  border-radius: var(--dsw-radius-sm);
   padding: 9px 11px;
-  color: var(--dsw-alias-label-secondary, #646a73);
-  background: color-mix(in srgb, var(--bxf-warning) 5%, var(--dsw-alias-bg-layer-1, #fff));
+  color: var(--dsw-alias-label-secondary);
+  background: color-mix(in srgb, var(--bxf-warning) 5%, var(--dsw-alias-bg-layer-1));
   font-size: 12px;
   line-height: 18px;
 }
@@ -5997,12 +6011,12 @@ var CSS3 = String.raw`
 .bxf-statusNotice > span { min-width: 0; flex: 1; overflow-wrap: anywhere; }
 
 .bxf-skeleton { min-height: 260px; padding: 28px; }
-.bxf-skeletonLine { height: 12px; border-radius: 999px; background: linear-gradient(90deg, var(--dsw-alias-bg-module-platform, #f2f3f5), color-mix(in srgb, var(--dsw-alias-label-tertiary, #8f959e) 10%, transparent), var(--dsw-alias-bg-module-platform, #f2f3f5)); background-size: 220% 100%; animation: bxf-shimmer 1.5s linear infinite; }
+.bxf-skeletonLine { height: 12px; border-radius: 999px; background: linear-gradient(90deg, var(--dsw-alias-bg-module-platform), color-mix(in srgb, var(--dsw-alias-label-tertiary) 10%, transparent), var(--dsw-alias-bg-module-platform)); background-size: 220% 100%; animation: bxf-shimmer 1.5s linear infinite; }
 .bxf-skeletonLine:nth-child(1) { width: 92px; }
 .bxf-skeletonLine:nth-child(2) { width: 44%; height: 22px; margin-top: 23px; }
 .bxf-skeletonLine:nth-child(3) { width: 72%; margin-top: 14px; }
 .bxf-skeletonLine:nth-child(4) { width: 58%; margin-top: 9px; }
-.bxf-skeletonBox { width: 138px; height: 38px; border-radius: 8px; background: var(--dsw-alias-bg-module-platform, #f2f3f5); margin-top: 28px; }
+.bxf-skeletonBox { width: 138px; height: 38px; border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-module-platform); margin-top: 28px; }
 
 .bxf-visuallyHidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
@@ -6193,8 +6207,8 @@ var React14 = __toESM(require("react"), 1);
 // plugin-src/client/channels/qq/styles.js
 var QQ_STYLE_ID = "xmanrui-dsh-im-qq-settings";
 var CSS4 = String.raw`
-.dqq-page { --ddt-accent: #1677ff; --ddt-accent-deep: #0958d9; --ddt-accent-wash: #eaf3ff; }
-.dqq-avatar, .dqq-brand { color: #fff; background: #1677ff; }
+.dqq-page { --ddt-accent: #1677ff; }
+.dqq-avatar, .dqq-brand { color: var(--dsw-alias-label-on-color); background: #1677ff; }
 .dqq-avatar svg, .dqq-brand svg { display: block; }
 `;
 function installQqStyles() {
@@ -6217,6 +6231,9 @@ var Button8 = React14.forwardRef(function Button9({ children, kind = "secondary"
   return h(ActionButton, {
     ...props,
     ref,
+    variant: kind === "primary" ? "primary" : "outline",
+    size: className.includes("dim-cardAction") ? "sm" : "md",
+    shape: "pill",
     type: "button",
     className: `ddt-button ${className}`.trim(),
     "data-kind": kind
@@ -6234,7 +6251,7 @@ function checkedTime3(value) {
     return "\u521A\u521A";
   }
 }
-function Heading3({ totals, adding, busy, onAdd, onCredential, credentialOpen, addButtonRef }) {
+function Heading3({ totals, adding, busy, primaryAction, onAdd, onCredential, credentialOpen, addButtonRef }) {
   return h(
     "div",
     { className: "ddt-heading" },
@@ -6245,7 +6262,7 @@ function Heading3({ totals, adding, busy, onAdd, onCredential, credentialOpen, a
         "div",
         { className: "dim-bindActions" },
         h(Button8, {
-          kind: "primary",
+          kind: primaryAction ? "primary" : "secondary",
           className: "dim-scanButton",
           onClick: onAdd,
           disabled: adding || busy,
@@ -6295,7 +6312,7 @@ function EmptyView3({ busy, onStart }) {
           h("span", null, "\u5C1A\u672A\u7ED1\u5B9A QQ \u673A\u5668\u4EBA")
         ),
         h("h3", null, "\u4F7F\u7528\u624B\u673A QQ \u626B\u7801\u521B\u5EFA\u5E76\u7ED1\u5B9A\u673A\u5668\u4EBA"),
-        h("p", null, "\u626B\u7801\u7531\u817E\u8BAF\u5B98\u65B9\u9875\u9762\u5B8C\u6210\uFF0C\u4E0D\u9700\u8981\u624B\u52A8\u586B\u5199 AppID \u6216 AppSecret\u3002\u626B\u7801\u6210\u529F\u540E\uFF0C\u673A\u5668\u4EBA\u4F1A\u81EA\u52A8\u8FDE\u63A5 DeepSeek Harness\u3002"),
+        h("p", null, "\u626B\u7801\u7531\u817E\u8BAF\u5B98\u65B9\u9875\u9762\u5B8C\u6210\uFF0C\u4E0D\u9700\u8981\u624B\u52A8\u586B\u5199 AppID \u6216 AppSecret\u3002\u626B\u7801\u6210\u529F\u540E\uFF0C\u673A\u5668\u4EBA\u4F1A\u81EA\u52A8\u8FDE\u63A5 Wisle\u3002"),
         h(
           "div",
           { className: "ddt-actions dim-viewActions" },
@@ -6360,7 +6377,7 @@ function QrPanel2({ provision, now, busy, onRefresh, onCancel }) {
           h("span", null, refreshing ? "\u6B63\u5728\u5237\u65B0\u4E8C\u7EF4\u7801" : "\u7B49\u5F85\u624B\u673A QQ \u626B\u7801")
         ),
         h("h3", null, "\u4F7F\u7528\u624B\u673A QQ \u5B8C\u6210\u673A\u5668\u4EBA\u7ED1\u5B9A"),
-        h("p", null, "\u817E\u8BAF\u9875\u9762\u4F1A\u521B\u5EFA\u6216\u7ED1\u5B9A\u4E00\u4E2A QQ \u673A\u5668\u4EBA\uFF0C\u5E76\u628A\u8FDE\u63A5\u51ED\u636E\u5B89\u5168\u4EA4\u7ED9\u672C\u673A Harness Host\u3002"),
+        h("p", null, "\u817E\u8BAF\u9875\u9762\u4F1A\u521B\u5EFA\u6216\u7ED1\u5B9A\u4E00\u4E2A QQ \u673A\u5668\u4EBA\uFF0C\u5E76\u628A\u8FDE\u63A5\u51ED\u636E\u5B89\u5168\u4EA4\u7ED9\u672C\u673A Wisle\u3002"),
         h(
           "ol",
           { className: "ddt-steps dim-steps" },
@@ -6411,7 +6428,7 @@ function RemoveConfirmation3({ account, busy, error, feedbackSequence, onConfirm
   return h(
     ConfirmDialog,
     { className: "ddt-confirm dim-confirm", role: "alertdialog", onClose: onCancel, busy: Boolean(busy), error, feedbackSequence },
-    h("strong", null, `\u4ECE DeepSeek Harness \u79FB\u9664\u201C${account.bot.name}\u201D\uFF1F`),
+    h("strong", null, `\u4ECE Wisle \u79FB\u9664\u201C${account.bot.name}\u201D\uFF1F`),
     h("p", null, "\u8FD9\u4F1A\u505C\u6B62\u6D88\u606F\u8FDE\u63A5\uFF0C\u5E76\u5220\u9664\u672C\u673A\u4FDD\u5B58\u7684\u5E94\u7528\u51ED\u636E\u3001\u673A\u5668\u4EBA\u914D\u7F6E\u53CA\u4F1A\u8BDD\u6620\u5C04\u3002\u817E\u8BAF\u5E73\u53F0\u4E2D\u7684\u673A\u5668\u4EBA\u4E0D\u4F1A\u88AB\u81EA\u52A8\u5220\u9664\u3002"),
     h(
       "div",
@@ -6829,6 +6846,7 @@ function QqSettingsTab({ rpcCall }) {
       totals: model.totals,
       adding: Boolean(provision),
       busy,
+      primaryAction: !credentialOpen && !provision && model.bots.length > 0,
       onAdd: () => void startProvisioning(),
       onCredential: () => {
         setCredentialOpen((value) => !value);
@@ -6928,9 +6946,17 @@ function normalizeOfficeStatus(value) {
 
 // plugin-src/client/channels/office/index.js
 var React15 = __toESM(require("react"), 1);
-var import_dsh_client_ui_primitives3 = require("@deepseek-ai/dsh-client-ui-primitives");
+var DEVICE_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{2,63}$/i;
 function Button10({ children, kind = "secondary", ...props }) {
-  return h(import_dsh_client_ui_primitives3.Button, { ...props, variant: kind === "primary" ? "primary" : "outline", type: "button", className: "ddt-button", "data-kind": kind }, children);
+  return h(ActionButton, {
+    ...props,
+    variant: kind === "primary" ? "primary" : "outline",
+    size: "md",
+    shape: "pill",
+    type: "button",
+    className: "ddt-button",
+    "data-kind": kind
+  }, children);
 }
 function mapText(value) {
   return Object.entries(value ?? {}).map(([key, item]) => `${key}=${item}`).join("\n");
@@ -6965,7 +6991,7 @@ function OfficeSettingsTab({ rpcCall, initialStatus }) {
   const [notice, setNotice] = React15.useState("");
   const [form, setForm] = React15.useState({
     baseUrl: "",
-    deviceId: "local-harness",
+    deviceId: "local-wisle",
     deviceToken: "",
     maxConcurrency: "1",
     heartbeatSeconds: "30",
@@ -7037,6 +7063,20 @@ function OfficeSettingsTab({ rpcCall, initialStatus }) {
       return {};
     }
   }, [form.baseUrl]);
+  const trimmedBaseUrl = form.baseUrl.trim();
+  const trimmedDeviceId = form.deviceId.trim();
+  const trimmedDeviceToken = form.deviceToken.trim();
+  const sameConfiguredTarget = Boolean(
+    model.configured && model.config && trimmedBaseUrl === (model.config.baseUrl ?? "") && trimmedDeviceId === (model.config.deviceId ?? "")
+  );
+  const hasToken = sameConfiguredTarget && model.tokenConfigured || trimmedDeviceToken.length > 0;
+  const baseUrlValid = trimmedBaseUrl.length > 0 && Object.keys(hooks).length > 0;
+  const deviceIdValid = DEVICE_ID_PATTERN.test(trimmedDeviceId);
+  const maxConcurrency = Number(form.maxConcurrency);
+  const heartbeatSeconds = Number(form.heartbeatSeconds);
+  const timingValid = form.maxConcurrency.trim() !== "" && Number.isInteger(maxConcurrency) && maxConcurrency >= 1 && maxConcurrency <= 4 && form.heartbeatSeconds.trim() !== "" && Number.isInteger(heartbeatSeconds) && heartbeatSeconds >= 10 && heartbeatSeconds <= 300;
+  const valid = baseUrlValid && deviceIdValid && hasToken && timingValid;
+  const dirty = !model.configured || !model.config || trimmedBaseUrl !== (model.config.baseUrl ?? "") || trimmedDeviceId !== (model.config.deviceId ?? "") || form.deviceToken.trim() !== "" || form.maxConcurrency.trim() !== String(model.config.maxConcurrency) || form.heartbeatSeconds.trim() !== String(model.config.heartbeatSeconds) || form.workspaces !== mapText(model.config.workspaces) || form.instructionPresets !== mapText(model.config.instructionPresets);
   const health = model.health ?? {};
   const feedbackError = error || health.error?.message;
   if (phase === "loading") return h("div", { className: "ddt-card ddt-loading", "aria-busy": "true" }, "\u6B63\u5728\u8BFB\u53D6 AI Office Connector\u2026");
@@ -7050,7 +7090,7 @@ function OfficeSettingsTab({ rpcCall, initialStatus }) {
         "div",
         { className: "dof-heroCopy" },
         h("h3", null, "AI Office Connector"),
-        h("p", null, "\u672C\u673A\u4E3B\u52A8\u8FDE\u63A5\u516C\u7F51 Office\uFF1BHarness \u4E0D\u5F00\u653E\u7AEF\u53E3\u3002\u534F\u8BAE Hook \u56FA\u5B9A\u4E3A ", OFFICE_PROTOCOL_VERSION, "\u3002")
+        h("p", null, "\u672C\u673A\u4E3B\u52A8\u8FDE\u63A5\u516C\u7F51 Office\uFF1BWisle \u4E0D\u5F00\u653E\u7AEF\u53E3\u3002\u534F\u8BAE Hook \u56FA\u5B9A\u4E3A ", OFFICE_PROTOCOL_VERSION, "\u3002")
       ),
       h(
         "span",
@@ -7086,7 +7126,7 @@ function OfficeSettingsTab({ rpcCall, initialStatus }) {
           "label",
           { className: "dof-field" },
           "Device ID",
-          h("input", { value: form.deviceId, placeholder: "local-harness", onChange: (event) => setForm({ ...form, deviceId: event.target.value }) })
+          h("input", { value: form.deviceId, placeholder: "local-wisle", onChange: (event) => setForm({ ...form, deviceId: event.target.value }) })
         ),
         h(
           "label",
@@ -7121,11 +7161,11 @@ function OfficeSettingsTab({ rpcCall, initialStatus }) {
           h("small", null, "\u6BCF\u884C alias=\u6307\u4EE4\uFF1B\u65B0\u589E preset \u4E0D\u9700\u8981\u6539 Office \u4EE3\u7801\u3002")
         )
       ),
-      feedbackError ? h(FeedbackToast, { text: feedbackError, tone: "error", sequence: feedbackSequence }) : notice ? h(FeedbackToast, { text: notice, holdMs: 6e3 }) : null,
+      feedbackError ? h(FeedbackToast, { text: feedbackError, tone: "error", sequence: feedbackSequence }) : notice ? h(FeedbackToast, { text: notice, tone: "success", holdMs: 6e3, sequence: feedbackSequence }) : null,
       h(
         "div",
         { className: "dof-actions" },
-        h(Button10, { kind: "primary", disabled: Boolean(busy), onClick: () => void run("save", () => invoke(OFFICE_RPC_ENDPOINTS.configure, {
+        h(Button10, { kind: "primary", disabled: Boolean(busy) || !valid || !dirty, onClick: () => void run("save", () => invoke(OFFICE_RPC_ENDPOINTS.configure, {
           baseUrl: form.baseUrl,
           deviceId: form.deviceId,
           ...form.deviceToken ? { deviceToken: form.deviceToken } : {},
@@ -7149,48 +7189,50 @@ function OfficeSettingsTab({ rpcCall, initialStatus }) {
         [["SSE", hooks.stream], ["Heartbeat", hooks.heartbeat], ["Job", hooks.job], ["Result", hooks.result]].map(([label, url]) => h("div", { className: "dof-hook", key: label }, h("strong", null, label), h("code", null, url ?? "Base URL \u65E0\u6548")))
       )
     ),
-    h("p", { className: "dof-notice" }, "Office Hook \u5C1A\u672A\u90E8\u7F72\u65F6\uFF0C\u914D\u7F6E\u4F1A\u5B89\u5168\u4FDD\u5B58\u5E76\u81EA\u52A8\u91CD\u8BD5\uFF1B\u51FA\u73B0 HTTP 404 \u4EE3\u8868\u534F\u8BAE\u7AEF\u70B9\u5F85\u4E0A\u7EBF\uFF0C\u4E0D\u4EE3\u8868 Harness \u6545\u969C\u3002")
+    h("p", { className: "dof-notice" }, "Office Hook \u5C1A\u672A\u90E8\u7F72\u65F6\uFF0C\u914D\u7F6E\u4F1A\u5B89\u5168\u4FDD\u5B58\u5E76\u81EA\u52A8\u91CD\u8BD5\uFF1B\u51FA\u73B0 HTTP 404 \u4EE3\u8868\u534F\u8BAE\u7AEF\u70B9\u5F85\u4E0A\u7EBF\uFF0C\u4E0D\u4EE3\u8868 Wisle \u6545\u969C\u3002")
   );
 }
 
 // plugin-src/client/channels/office/styles.js
 var OFFICE_STYLE_ID = "xmanrui-dsh-im-office-settings";
 var CSS5 = `
-.dof-page { --dof-accent: var(--dsw-alias-brand-primary, #3964fe); }
-.dof-hero { position: relative; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: center; margin-bottom: 12px; padding: 18px; border: 1px solid var(--dsw-alias-border-l2, #e5e6eb); border-radius: 16px; background: linear-gradient(135deg, color-mix(in srgb, var(--dof-accent) 9%, var(--dsw-alias-bg-layer-1, #fff)), var(--dsw-alias-bg-layer-1, #fff) 62%); }
-.dof-hero::after { content: ""; position: absolute; width: 150px; height: 150px; right: -75px; top: -90px; border: 24px solid color-mix(in srgb, var(--dof-accent) 12%, transparent); border-radius: 50%; pointer-events: none; }
+.dof-page { --dof-accent: var(--dsw-alias-state-business-primary); min-width: 0; width: 100%; max-width: 100%; box-sizing: border-box; }
+.dof-hero { position: relative; overflow: hidden; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: center; margin-bottom: 12px; padding: 18px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); background: linear-gradient(135deg, color-mix(in srgb, var(--dof-accent) 7%, var(--dsw-alias-bg-layer-1)), var(--dsw-alias-bg-layer-1) 62%); }
 .dof-heroCopy { min-width: 0; }
-.dof-heroCopy h3 { margin: 0; color: var(--dsw-alias-label-primary, #1f2329); font-size: 17px; line-height: 1.35; }
-.dof-heroCopy p { margin: 6px 0 0; color: var(--dsw-alias-label-secondary, #646a73); font-size: 12px; line-height: 1.6; }
-.dof-status { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 7px; padding: 7px 10px; border: 1px solid var(--dsw-alias-border-l2, #e5e6eb); border-radius: 999px; background: var(--dsw-alias-bg-layer-1, #fff); color: var(--dsw-alias-label-secondary, #646a73); font-size: 12px; white-space: nowrap; }
-.dof-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dsw-alias-state-warn-primary, #d97706); }
-.dof-status[data-connected="true"] .dof-dot { background: var(--dsw-alias-state-success-primary, #20a162); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-state-success-primary, #20a162) 14%, transparent); }
-.dof-card { margin-top: 10px; padding: 16px; border: 1px solid var(--dsw-alias-border-l2, #e5e6eb); border-radius: 14px; background: var(--dsw-alias-bg-layer-1, #fff); }
-.dof-cardTitle { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; margin-bottom: 12px; }
-.dof-cardTitle h4 { margin: 0; color: var(--dsw-alias-label-primary, #1f2329); font-size: 14px; }
-.dof-cardTitle span { color: var(--dsw-alias-label-tertiary, #8f959e); font-size: 11px; }
-.dof-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.dof-field { min-width: 0; display: flex; flex-direction: column; gap: 6px; color: var(--dsw-alias-label-secondary, #646a73); font-size: 12px; }
+.dof-heroCopy h3 { margin: 0; color: var(--dsw-alias-label-primary); font-size: 16px; line-height: 24px; font-weight: 600; }
+.dof-heroCopy p { margin: 6px 0 0; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }
+.dof-status { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: 999px; background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; white-space: nowrap; }
+.dof-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dsw-alias-state-warn-primary); }
+.dof-status[data-connected="true"] .dof-dot { background: var(--dsw-alias-state-success-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-state-success-primary) 14%, transparent); }
+.dof-card { min-width: 0; overflow: hidden; margin-top: 10px; padding: 16px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); background: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-1)); }
+.dof-cardTitle { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; margin-bottom: 12px; min-width: 0; }
+.dof-cardTitle h4 { margin: 0; color: var(--dsw-alias-label-primary); font-size: 14px; line-height: 22px; font-weight: 600; }
+.dof-cardTitle span { color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 18px; }
+.dof-grid { min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.dof-field { min-width: 0; display: flex; flex-direction: column; gap: 6px; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; font-weight: 500; }
 .dof-field[data-wide="true"] { grid-column: 1 / -1; }
-.dof-field input, .dof-field textarea { box-sizing: border-box; width: 100%; border: 1px solid var(--dsw-alias-border-l2, #dfe1e5); border-radius: 9px; background: var(--dsw-alias-bg-layer-1, #fff); color: var(--dsw-alias-label-primary, #1f2329); font: inherit; font-size: 13px; line-height: 1.5; outline: none; }
-.dof-field input { height: 38px; padding: 0 11px; }
-.dof-field textarea { min-height: 86px; resize: vertical; padding: 9px 11px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-.dof-field input:focus, .dof-field textarea:focus { border-color: var(--dsw-alias-state-business-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent); }
-.dof-field small { color: var(--dsw-alias-label-tertiary, #8f959e); line-height: 1.45; }
-.dof-hooks { display: grid; gap: 7px; }
-.dof-hook { min-width: 0; display: grid; grid-template-columns: 82px minmax(0, 1fr); gap: 10px; align-items: center; padding: 8px 10px; border-radius: 9px; background: var(--dsw-alias-interactive-bg-hover, #f7f8fa); }
-.dof-hook strong { color: var(--dsw-alias-label-secondary, #646a73); font-size: 11px; }
-.dof-hook code { overflow: hidden; color: var(--dsw-alias-label-primary, #1f2329); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
-.dof-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-.dof-actions .ddt-button[data-kind="primary"] { height: 36px; padding: 0 14px; border: none; border-radius: 18px; color: var(--dsw-alias-label-primary-foreground); background: var(--dsw-alias-button-primary-fill); box-shadow: none; }
-.dof-actions .ddt-button[data-kind="primary"]:hover:not(:disabled) { background: var(--dsw-alias-button-primary-hover); }
-.dof-error, .dof-notice { margin: 10px 0 0; padding: 9px 11px; border-radius: 9px; font-size: 12px; line-height: 1.5; }
-.dof-error { color: var(--dsw-alias-state-error-primary, #d54941); background: var(--dsw-alias-state-error-secondary, #fff0ef); }
-.dof-notice { color: var(--dsw-alias-label-secondary, #646a73); background: var(--dsw-alias-interactive-bg-hover, #f7f8fa); }
-.dof-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
-.dof-metric { min-width: 0; padding: 9px; border-radius: 10px; background: var(--dsw-alias-interactive-bg-hover, #f7f8fa); }
-.dof-metric span { display: block; color: var(--dsw-alias-label-tertiary, #8f959e); font-size: 10px; }
-.dof-metric strong { display: block; overflow: hidden; margin-top: 4px; color: var(--dsw-alias-label-primary, #1f2329); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.dof-field input, .dof-field textarea { box-sizing: border-box; width: 100%; min-width: 0; border: 0.5px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font: inherit; font-size: 13px; line-height: 20px; outline: none; }
+.dof-field input { height: 36px; padding: 0 12px; }
+.dof-field textarea { min-height: 76px; resize: vertical; padding: 8px 12px; font-family: var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, monospace); }
+.dof-field input::placeholder, .dof-field textarea::placeholder { color: var(--dsw-alias-label-tertiary); }
+.dof-field input:focus-visible, .dof-field textarea:focus-visible { border-color: var(--dsw-alias-state-business-primary); outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 1px; }
+.dof-field small { color: var(--dsw-alias-label-tertiary); font-weight: 400; line-height: 18px; }
+.dof-hooks { min-width: 0; display: grid; gap: 8px; }
+.dof-hook { min-width: 0; display: grid; grid-template-columns: 82px minmax(0, 1fr); gap: 10px; align-items: center; padding: 8px 10px; border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-interactive-bg-hover); }
+.dof-hook strong { color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }
+.dof-hook code { min-width: 0; overflow: hidden; color: var(--dsw-alias-label-primary); font-size: 12px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.dof-actions { min-width: 0; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.dof-actions .ddt-button[data-kind="danger"] { color: var(--dsw-alias-state-error-primary); }
+.dof-actions .ddt-button:disabled { opacity: 0.62; color: var(--dsw-alias-label-secondary); box-shadow: inset 0 0 0 0.5px var(--dsw-alias-border-l3); }
+.dof-actions .ddt-button[data-kind="primary"]:disabled { opacity: 0.4; cursor: not-allowed; color: var(--dsw-alias-label-primary-foreground); box-shadow: none; }
+.dof-actions .ddt-button[data-kind="danger"]:disabled { opacity: 0.65; color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 72%, var(--dsw-alias-label-secondary)); }
+.dof-error, .dof-notice { margin: 10px 0 0; padding: 10px 12px; border-radius: var(--dsw-radius-sm); font-size: 12px; line-height: 18px; }
+.dof-error { color: var(--dsw-alias-state-error-primary); background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent); }
+.dof-notice { color: var(--dsw-alias-label-secondary); background: var(--dsw-alias-interactive-bg-hover); }
+.dof-metrics { min-width: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.dof-metric { min-width: 0; padding: 10px; border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-interactive-bg-hover); }
+.dof-metric span { display: block; color: var(--dsw-alias-label-tertiary); font-size: 11px; line-height: 16px; }
+.dof-metric strong { display: block; overflow: hidden; margin-top: 4px; color: var(--dsw-alias-label-primary); font-size: 12px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
 @container (max-width: 680px) { .dof-grid { grid-template-columns: minmax(0, 1fr); } .dof-field[data-wide="true"] { grid-column: auto; } .dof-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (prefers-reduced-motion: reduce) { .dof-page * { transition: none !important; } }
 `;
@@ -7255,19 +7297,19 @@ var SLACK_CREATE_APP_URL = "https://api.slack.com/apps?new_app=1";
 // plugin-src/client/channels/slack/styles.js
 var SLACK_STYLE_ID = "xmanrui-dsh-im-slack-settings";
 var CSS6 = String.raw`
-.dsl-page { --ddt-accent: #4a154b; --ddt-accent-deep: #321033; --ddt-accent-wash: #f7eef7; }
-.dsl-avatar { color: #fff; background: #4a154b; }
+.dsl-page { --ddt-accent: #4a154b; }
+.dsl-avatar { color: var(--dsw-alias-label-on-color); background: #4a154b; }
 .dsl-avatar svg { display: block; }
 .dsl-setup { display: grid; gap: 18px; }
-.dsl-guide { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 18px; padding: 16px; border: 1px solid color-mix(in srgb, #4a154b 18%, var(--dsw-alias-border-l2, #e5e6eb)); border-radius: 11px; background: color-mix(in srgb, #4a154b 4%, var(--dsw-alias-bg-layer-1, #fff)); }
+.dsl-guide { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 18px; padding: 16px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-module-platform); }
 .dsl-guideCopy { min-width: 0; }
-.dsl-guideCopy strong { display: block; margin-bottom: 5px; color: var(--dsw-alias-label-primary, #1f2329); font-size: 13px; }
-.dsl-guideCopy p { margin: 0; color: var(--dsw-alias-label-secondary, #646a73); font-size: 12px; line-height: 1.6; }
+.dsl-guideCopy strong { display: block; margin-bottom: 5px; color: var(--dsw-alias-label-primary); font-size: 13px; }
+.dsl-guideCopy p { margin: 0; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.6; }
 .dsl-guideActions { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .dsl-guideActions .ddt-button { white-space: nowrap; }
-.dsl-copyState { color: var(--dsw-alias-state-success-primary, #20a162); }
+.dsl-copyState { color: var(--dsw-alias-state-success-primary); }
 .dsl-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.dsl-tokenHint { grid-column: 1 / -1; margin: -4px 0 0; color: var(--dsw-alias-label-tertiary, #8f959e); font-size: 11px; line-height: 1.55; }
+.dsl-tokenHint { grid-column: 1 / -1; margin: -4px 0 0; color: var(--dsw-alias-label-tertiary); font-size: 11px; line-height: 1.55; }
 @container (max-width: 680px) {
   .dsl-guide { grid-template-columns: minmax(0, 1fr); }
   .dsl-guideActions { justify-content: flex-start; }
@@ -7404,13 +7446,19 @@ function SlackCredentialPanel({ busy, error, onSubmit, onCancel }) {
         { className: "ddt-actions dim-viewActions dim-credentialActions" },
         h(ActionButton, {
           type: "submit",
+          variant: "primary",
+          size: "md",
+          shape: "pill",
           className: "ddt-button",
           "data-kind": "primary",
           disabled: busy || !botToken.trim() || !appToken.trim(),
           loading: busy
         }, "\u9A8C\u8BC1\u5E76\u8FDE\u63A5"),
-        h("button", {
+        h(ActionButton, {
           type: "button",
+          variant: "outline",
+          size: "md",
+          shape: "pill",
           className: "ddt-button",
           onClick: onCancel,
           disabled: busy
@@ -7462,41 +7510,41 @@ var presentError6 = api3.presentError;
 
 // plugin-src/client/channels/telegram/index.js
 var React17 = __toESM(require("react"), 1);
+var import_dsh_client_ui_primitives5 = require("@deepseek-ai/dsh-client-ui-primitives");
 
 // plugin-src/client/channels/telegram/styles.js
 var TELEGRAM_STYLE_ID = "xmanrui-dsh-im-telegram-settings";
 var CSS7 = String.raw`
-.dtg-page { --ddt-accent: #229ed9; --ddt-accent-deep: #1687bd; --ddt-accent-wash: #eaf7fd; }
-.dtg-avatar { color: #fff; background: #229ed9; }
+.dtg-page { --ddt-accent: #229ed9; }
+.dtg-avatar { color: var(--dsw-alias-label-on-color); background: #229ed9; }
 .dtg-avatar svg { display: block; }
-.dtg-access { min-width: 0; width: 100%; max-width: 100%; display: grid; gap: 10px; padding: 12px; border: 1px solid var(--dsw-alias-border-l2, #dfe1e5); border-radius: 10px; background: var(--dsw-alias-bg-layer-2, #f7f8fa); }
+.dtg-access { min-width: 0; width: 100%; max-width: 100%; display: grid; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 0.5px solid var(--dsw-alias-border-l1); }
 .dtg-accessHeading { position: relative; min-width: 0; max-width: 100%; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; }
-.dtg-accessHeading > strong { min-width: 0; font-size: 13px; overflow-wrap: anywhere; }
+.dtg-accessHeading > strong { min-width: 0; font-size: 13px; line-height: 20px; font-weight: 500; color: var(--dsw-alias-label-primary); overflow-wrap: anywhere; }
 .dtg-accessStatus { min-width: 0; max-width: 100%; flex: 0 1 auto; display: inline-flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
-.dtg-accessBadge { min-width: 0; max-width: 100%; flex: 0 1 auto; padding: 3px 8px; border-radius: 999px; color: #1687bd; background: #eaf7fd; font-size: 11px; font-weight: 700; overflow-wrap: anywhere; text-align: center; }
-.dtg-accessBadge[data-mode="private-allowlist"] { color: #a15c00; background: #fff3d6; }
+.dtg-accessBadge { min-width: 0; max-width: 100%; flex: 0 1 auto; padding: 2px 8px; border-radius: 999px; color: var(--dsw-alias-state-business-primary); background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent); font-size: 11px; line-height: 16px; font-weight: 600; overflow-wrap: anywhere; text-align: center; }
+.dtg-accessBadge[data-mode="private-allowlist"] { color: var(--dsw-alias-state-warn-primary); background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 12%, transparent); }
 .dtg-accessHelp { position: static; display: inline-flex; flex: none; }
-.dtg-accessHelpButton { width: 20px; height: 20px; display: grid; place-items: center; padding: 0; border: 1px solid var(--dsw-alias-border-l2); border-radius: 50%; color: var(--dsw-alias-label-secondary); background: var(--dsw-alias-bg-layer-1); font: inherit; font-size: 12px; line-height: 1; font-weight: 700; cursor: help; transition: border-color .15s ease, color .15s ease, background .15s ease, box-shadow .15s ease; }
-.dtg-accessHelpButton:hover { border-color: var(--dsw-alias-border-l2); color: var(--dsw-alias-label-primary); background: var(--dsw-alias-interactive-bg-hover); }
-.dtg-accessHelpButton:focus-visible { outline: none; border-color: var(--dsw-alias-state-business-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-state-business-primary) 18%, transparent); }
-.dtg-accessTooltip { position: absolute; top: calc(100% + 8px); right: 0; z-index: 30; width: min(300px, 100%); max-width: 100%; display: grid; gap: 8px; padding: 10px 11px; border: 1px solid var(--dsw-alias-border-l2, #dfe1e5); border-radius: 9px; color: var(--dsw-alias-label-primary, #1f2329); background: var(--dsw-alias-bg-layer-3, #fff); box-shadow: 0 10px 28px rgb(31 35 41 / 16%); opacity: 0; visibility: hidden; transform: translateY(-3px); pointer-events: none; transition: opacity .15s ease, transform .15s ease, visibility .15s ease; }
+.dtg-accessHelpButton { width: 18px; height: 18px; display: grid; place-items: center; padding: 0; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: 50%; color: var(--dsw-alias-label-secondary); background: transparent; font: inherit; font-size: 11px; line-height: 1; font-weight: 600; cursor: help; transition: border-color .15s ease, color .15s ease, background .15s ease; }
+.dtg-accessHelpButton:hover { color: var(--dsw-alias-label-primary); background: var(--dsw-alias-interactive-bg-hover); }
+.dtg-accessHelpButton:focus-visible { outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 2px; }
+.dtg-accessTooltip { position: absolute; top: calc(100% + 8px); right: 0; z-index: 30; width: min(300px, 100%); max-width: 100%; display: grid; gap: 8px; padding: 10px 12px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-3); box-shadow: var(--dsw-shadow-lv2); opacity: 0; visibility: hidden; transform: translateY(-3px); pointer-events: none; transition: opacity .15s ease, transform .15s ease, visibility .15s ease; }
 .dtg-accessTooltipItem { display: grid; gap: 2px; }
-.dtg-accessTooltipItem + .dtg-accessTooltipItem { padding-top: 8px; border-top: 1px solid var(--dsw-alias-border-l2, #eef0f3); }
-.dtg-accessTooltipItem strong { color: var(--dsw-alias-label-primary, #1f2329); font-size: 12px; line-height: 17px; font-weight: 700; }
-.dtg-accessTooltipItem > span { color: var(--dsw-alias-label-secondary, #646a73); font-size: 11px; line-height: 16px; font-weight: 400; }
+.dtg-accessTooltipItem + .dtg-accessTooltipItem { padding-top: 8px; border-top: 0.5px solid var(--dsw-alias-border-l1); }
+.dtg-accessTooltipItem strong { color: var(--dsw-alias-label-primary); font-size: 12px; line-height: 18px; font-weight: 600; }
+.dtg-accessTooltipItem > span { color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; font-weight: 400; }
 .dtg-accessHelp:hover .dtg-accessTooltip, .dtg-accessHelp:focus-within .dtg-accessTooltip { opacity: 1; visibility: visible; transform: translateY(0); }
-.dtg-accessField { min-width: 0; max-width: 100%; display: grid; gap: 5px; color: var(--dsw-alias-label-primary, #1f2329); font-size: 12px; font-weight: 600; }
-.dtg-accessField select, .dtg-accessField textarea { min-width: 0; width: 100%; max-width: 100%; box-sizing: border-box; border: 1px solid var(--dsw-alias-border-l1, #c9cdd4); border-radius: 7px; color: inherit; background: var(--dsw-alias-bg-layer-1, #fff); font: inherit; font-weight: 400; }
-.dtg-accessField select { height: 34px; padding: 0 9px; }
-.dtg-accessField textarea { min-height: 68px; padding: 8px 9px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-.dtg-accessField textarea:disabled { color: var(--dsw-alias-label-tertiary, #8f959e); background: var(--dsw-alias-bg-module-platform, #f2f3f5); cursor: not-allowed; resize: none; opacity: 1; }
-.dtg-accessField > span, .dtg-accessField small { overflow-wrap: anywhere; }
-.dtg-accessField small { color: var(--dsw-alias-label-secondary, #646a73); font-weight: 400; }
-.dtg-accessWarning, .dtg-accessError { margin: 0; font-size: 12px; line-height: 1.5; }
-.dtg-accessWarning { color: #a15c00; }
-.dtg-accessError { color: var(--dsw-alias-state-error-primary, #d83931); }
-.dtg-accessActions { min-width: 0; max-width: 100%; display: flex; justify-content: flex-end; flex-wrap: wrap; }
-.dtg-accessActions .ddt-button { max-width: 100%; white-space: normal; }
+.dtg-accessField { min-width: 0; max-width: 100%; display: grid; gap: 6px; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; font-weight: 500; }
+.dtg-accessField textarea { min-width: 0; width: 100%; max-width: 100%; box-sizing: border-box; min-height: 76px; padding: 8px 12px; border: 0.5px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-sm); color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-base); font: 13px/20px var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, monospace); resize: vertical; outline: none; }
+.dtg-accessField textarea::placeholder { color: var(--dsw-alias-label-tertiary); }
+.dtg-accessField textarea:focus-visible { border-color: var(--dsw-alias-state-business-primary); outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 1px; }
+.dtg-accessField textarea:disabled { color: var(--dsw-alias-label-tertiary); background: var(--dsw-alias-bg-module-platform); cursor: not-allowed; resize: none; opacity: 0.6; }
+.dtg-accessField > label, .dtg-accessField small { overflow-wrap: anywhere; }
+.dtg-accessField small { color: var(--dsw-alias-label-tertiary); font-weight: 400; }
+.dtg-accessWarning, .dtg-accessError { margin: 0; font-size: 12px; line-height: 18px; }
+.dtg-accessWarning { color: var(--dsw-alias-state-warn-primary); }
+.dtg-accessError { color: var(--dsw-alias-state-error-primary); }
+.dtg-accessActions { min-width: 0; max-width: 100%; display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 8px; padding-top: 4px; }
 `;
 function installTelegramStyles() {
   if (typeof document === "undefined") return () => {
@@ -7530,6 +7578,8 @@ function TelegramAccessSettings({ account, busy = false, onSave }) {
   const policy = policyFor(account);
   const sourceUsers = policy.allowedUsers.join("\n");
   const accessHelpId = React17.useId();
+  const modeId = React17.useId();
+  const usersId = React17.useId();
   const [accessMode, setAccessMode] = React17.useState(policy.accessMode);
   const [allowedUsers, setAllowedUsers] = React17.useState(sourceUsers);
   const [error, setError] = React17.useState(null);
@@ -7538,6 +7588,13 @@ function TelegramAccessSettings({ account, busy = false, onSave }) {
     setAllowedUsers(sourceUsers);
     setError(null);
   }, [policy.accessMode, sourceUsers]);
+  const dirty = accessMode !== policy.accessMode || allowedUsers.trim() !== sourceUsers.trim();
+  const discard = () => {
+    if (busy) return;
+    setAccessMode(policy.accessMode);
+    setAllowedUsers(sourceUsers);
+    setError(null);
+  };
   const save = async (event) => {
     event.preventDefault();
     setError(null);
@@ -7600,29 +7657,32 @@ function TelegramAccessSettings({ account, busy = false, onSave }) {
       )
     ),
     h(
-      "label",
+      "div",
       { className: "dtg-accessField" },
-      h("span", null, "\u6A21\u5F0F"),
-      h(
-        "select",
-        {
-          value: accessMode,
-          disabled: busy,
-          "aria-label": "Telegram \u8BBF\u95EE\u6A21\u5F0F",
-          onChange: (event) => {
-            setAccessMode(event.target.value);
-            setError(null);
-          }
-        },
-        h("option", { value: "compatible" }, "\u517C\u5BB9\u6A21\u5F0F\uFF08\u9ED8\u8BA4\uFF09"),
-        h("option", { value: "private-allowlist" }, "\u5B89\u5168\u6A21\u5F0F\uFF08\u79C1\u804A\u767D\u540D\u5355\uFF09")
-      )
+      h("label", { htmlFor: modeId }, "\u6A21\u5F0F"),
+      h(import_dsh_client_ui_primitives5.SettingsSelect, {
+        id: modeId,
+        variant: "block",
+        size: "sm",
+        value: accessMode,
+        disabled: busy,
+        "aria-label": "Telegram \u8BBF\u95EE\u6A21\u5F0F",
+        options: [
+          { id: "compatible", label: "\u517C\u5BB9\u6A21\u5F0F\uFF08\u9ED8\u8BA4\uFF09" },
+          { id: "private-allowlist", label: "\u5B89\u5168\u6A21\u5F0F\uFF08\u79C1\u804A\u767D\u540D\u5355\uFF09" }
+        ],
+        onChange: (nextMode) => {
+          setAccessMode(nextMode);
+          setError(null);
+        }
+      })
     ),
     h(
-      "label",
+      "div",
       { className: "dtg-accessField" },
-      h("span", null, "\u5141\u8BB8\u79C1\u804A\u7684 Telegram User ID"),
+      h("label", { htmlFor: usersId }, "\u5141\u8BB8\u79C1\u804A\u7684 Telegram User ID"),
       h("textarea", {
+        id: usersId,
         value: allowedUsers,
         disabled: busy || !privateAllowlist,
         rows: 3,
@@ -7641,17 +7701,28 @@ function TelegramAccessSettings({ account, busy = false, onSave }) {
       "\u767D\u540D\u5355\u4E3A\u7A7A\uFF1B\u4FDD\u5B58\u540E\u8BE5\u673A\u5668\u4EBA\u4F1A\u62D2\u7EDD\u6240\u6709\u5165\u7AD9\u6D88\u606F\u3002"
     ) : null,
     error ? h(FeedbackToast, { text: error, tone: "error" }) : null,
-    h(
+    dirty || busy ? h(
       "div",
       { className: "dtg-accessActions" },
       h(ActionButton, {
+        type: "button",
+        variant: "ghost",
+        size: "sm",
+        shape: "pill",
+        disabled: busy,
+        onClick: discard
+      }, "\u653E\u5F03"),
+      h(ActionButton, {
         type: "submit",
+        variant: "primary",
+        size: "sm",
+        shape: "pill",
         className: "ddt-button",
-        "data-kind": "secondary",
+        "data-kind": "primary",
         disabled: busy,
         loading: busy
       }, "\u4FDD\u5B58\u8BBF\u95EE\u8BBE\u7F6E")
-    )
+    ) : null
   );
 }
 var channel3 = createTokenChannelSettings({
@@ -7800,8 +7871,8 @@ var React18 = __toESM(require("react"), 1);
 // plugin-src/client/channels/wecom/styles.js
 var WECOM_STYLE_ID = "xmanrui-dsh-im-wecom-settings";
 var CSS8 = String.raw`
-.dwecom-page { --ddt-accent: #3370ff; --ddt-accent-deep: #245bdb; --ddt-accent-wash: #eef4ff; }
-.dwecom-avatar, .dwecom-brand { color: #3370ff; background: #fff; border: 1px solid var(--dsw-alias-border-l2, #e5e6eb); }
+.dwecom-page { --ddt-accent: var(--dsw-alias-state-business-primary); }
+.dwecom-avatar, .dwecom-brand { color: var(--dsw-alias-state-business-primary); background: var(--dsw-alias-bg-layer-1); border: 0.5px solid var(--dsw-alias-border-l2); }
 .dwecom-avatar svg, .dwecom-brand svg { display: block; }
 `;
 function installWecomStyles() {
@@ -7824,6 +7895,9 @@ var Button11 = React18.forwardRef(function Button12({ children, kind = "secondar
   return h(ActionButton, {
     ...props,
     ref,
+    variant: kind === "primary" ? "primary" : "outline",
+    size: className.includes("dim-cardAction") ? "sm" : "md",
+    shape: "pill",
     type: "button",
     className: `ddt-button ${className}`.trim(),
     "data-kind": kind
@@ -7841,7 +7915,7 @@ function checkedTime4(value) {
     return "\u521A\u521A";
   }
 }
-function Heading4({ totals, adding, busy, onAdd, onCredential, credentialOpen, addButtonRef }) {
+function Heading4({ totals, adding, busy, primaryAction, onAdd, onCredential, credentialOpen, addButtonRef }) {
   return h(
     "div",
     { className: "ddt-heading" },
@@ -7852,7 +7926,7 @@ function Heading4({ totals, adding, busy, onAdd, onCredential, credentialOpen, a
         "div",
         { className: "dim-bindActions" },
         h(Button11, {
-          kind: "primary",
+          kind: primaryAction ? "primary" : "secondary",
           className: "dim-scanButton",
           onClick: onAdd,
           disabled: adding || busy,
@@ -7902,7 +7976,7 @@ function EmptyView4({ busy, onStart }) {
           h("span", null, "\u5C1A\u672A\u7ED1\u5B9A\u4F01\u4E1A\u5FAE\u4FE1\u673A\u5668\u4EBA")
         ),
         h("h3", null, "\u4F7F\u7528\u4F01\u4E1A\u5FAE\u4FE1 App \u626B\u7801\u521B\u5EFA\u667A\u80FD\u673A\u5668\u4EBA"),
-        h("p", null, "\u626B\u7801\u7531\u817E\u8BAF\u5B98\u65B9\u9875\u9762\u5B8C\u6210\uFF0C\u4E0D\u9700\u8981\u624B\u52A8\u586B\u5199 Bot ID \u6216 Secret\u3002\u521B\u5EFA\u6210\u529F\u540E\uFF0C\u673A\u5668\u4EBA\u4F1A\u81EA\u52A8\u8FDE\u63A5 DeepSeek Harness\u3002"),
+        h("p", null, "\u626B\u7801\u7531\u817E\u8BAF\u5B98\u65B9\u9875\u9762\u5B8C\u6210\uFF0C\u4E0D\u9700\u8981\u624B\u52A8\u586B\u5199 Bot ID \u6216 Secret\u3002\u521B\u5EFA\u6210\u529F\u540E\uFF0C\u673A\u5668\u4EBA\u4F1A\u81EA\u52A8\u8FDE\u63A5 Wisle\u3002"),
         h(
           "div",
           { className: "ddt-actions dim-viewActions" },
@@ -7967,7 +8041,7 @@ function QrPanel3({ provision, now, busy, onRefresh, onCancel }) {
           h("span", null, refreshing ? "\u6B63\u5728\u5237\u65B0\u4E8C\u7EF4\u7801" : "\u7B49\u5F85\u4F01\u4E1A\u5FAE\u4FE1 App \u626B\u7801")
         ),
         h("h3", null, "\u4F7F\u7528\u4F01\u4E1A\u5FAE\u4FE1 App \u5B8C\u6210\u667A\u80FD\u673A\u5668\u4EBA\u6388\u6743"),
-        h("p", null, "\u4F01\u4E1A\u5FAE\u4FE1\u5B98\u65B9\u9875\u9762\u4F1A\u521B\u5EFA\u4E00\u4E2A\u667A\u80FD\u673A\u5668\u4EBA\uFF0C\u5E76\u628A\u8FDE\u63A5\u51ED\u636E\u5B89\u5168\u4EA4\u7ED9\u672C\u673A Harness Host\u3002"),
+        h("p", null, "\u4F01\u4E1A\u5FAE\u4FE1\u5B98\u65B9\u9875\u9762\u4F1A\u521B\u5EFA\u4E00\u4E2A\u667A\u80FD\u673A\u5668\u4EBA\uFF0C\u5E76\u628A\u8FDE\u63A5\u51ED\u636E\u5B89\u5168\u4EA4\u7ED9\u672C\u673A Wisle\u3002"),
         h(
           "ol",
           { className: "ddt-steps dim-steps" },
@@ -8018,7 +8092,7 @@ function RemoveConfirmation4({ account, busy, error, feedbackSequence, onConfirm
   return h(
     ConfirmDialog,
     { className: "ddt-confirm dim-confirm", role: "alertdialog", onClose: onCancel, busy: Boolean(busy), error, feedbackSequence },
-    h("strong", null, `\u4ECE DeepSeek Harness \u79FB\u9664\u201C${account.bot.name}\u201D\uFF1F`),
+    h("strong", null, `\u4ECE Wisle \u79FB\u9664\u201C${account.bot.name}\u201D\uFF1F`),
     h("p", null, "\u8FD9\u4F1A\u505C\u6B62\u6D88\u606F\u8FDE\u63A5\uFF0C\u5E76\u5220\u9664\u672C\u673A\u4FDD\u5B58\u7684\u5E94\u7528\u51ED\u636E\u3001\u673A\u5668\u4EBA\u914D\u7F6E\u53CA\u4F1A\u8BDD\u6620\u5C04\u3002\u4F01\u4E1A\u5FAE\u4FE1\u5E73\u53F0\u4E2D\u7684\u673A\u5668\u4EBA\u4E0D\u4F1A\u88AB\u81EA\u52A8\u5220\u9664\u3002"),
     h(
       "div",
@@ -8467,6 +8541,7 @@ function WecomSettingsTab({ rpcCall }) {
       totals: model.totals,
       adding: Boolean(provision),
       busy,
+      primaryAction: !credentialOpen && !provision && model.bots.length > 0,
       onAdd: () => void startProvisioning(),
       onCredential: () => {
         setCredentialOpen((value) => !value);
@@ -8647,12 +8722,15 @@ var Button13 = React19.forwardRef(function Button14({ children, kind = "secondar
   return h(ActionButton, {
     ...props,
     ref,
+    variant: kind === "primary" ? "primary" : "outline",
+    size: className.includes("dim-cardAction") ? "sm" : "md",
+    shape: "pill",
     type: "button",
     className: `dxw-button ${className}`.trim(),
     "data-kind": kind
   }, children);
 });
-function Heading5({ totals, adding, busy, onAdd, addButtonRef }) {
+function Heading5({ totals, adding, busy, primaryAction, onAdd, addButtonRef }) {
   return h(
     "div",
     { className: "dxw-heading" },
@@ -8660,7 +8738,7 @@ function Heading5({ totals, adding, busy, onAdd, addButtonRef }) {
       "div",
       { className: "dxw-tools" },
       h(Button13, {
-        kind: "primary",
+        kind: primaryAction ? "primary" : "secondary",
         className: "dim-scanButton",
         onClick: onAdd,
         disabled: adding || busy,
@@ -8700,8 +8778,8 @@ function EmptyView5({ onStart, busy }) {
           h("span", { className: "dxw-dot dim-stateDot" }),
           h("span", null, "\u5C1A\u672A\u7ED1\u5B9A\u5FAE\u4FE1")
         ),
-        h("h3", null, "\u626B\u4E00\u6B21\u7801\uFF0C\u5C31\u80FD\u5728\u5FAE\u4FE1\u91CC\u4F7F\u7528 Harness"),
-        h("p", null, "\u4E8C\u7EF4\u7801\u7531\u817E\u8BAF\u5FAE\u4FE1 iLink \u670D\u52A1\u7B7E\u53D1\u3002\u7528\u624B\u673A\u5FAE\u4FE1\u626B\u63CF\u5E76\u786E\u8BA4\u540E\uFF0C\u8D26\u53F7\u51ED\u636E\u4F1A\u76F4\u63A5\u5199\u5165 Harness Host\uFF0C\u6D4F\u89C8\u5668\u4E0D\u4F1A\u6536\u5230 bot_token\u3002"),
+        h("h3", null, "\u626B\u4E00\u6B21\u7801\uFF0C\u5C31\u80FD\u5728\u5FAE\u4FE1\u91CC\u4F7F\u7528 Wisle"),
+        h("p", null, "\u4E8C\u7EF4\u7801\u7531\u817E\u8BAF\u5FAE\u4FE1 iLink \u670D\u52A1\u7B7E\u53D1\u3002\u7528\u624B\u673A\u5FAE\u4FE1\u626B\u63CF\u5E76\u786E\u8BA4\u540E\uFF0C\u8D26\u53F7\u51ED\u636E\u4F1A\u76F4\u63A5\u5199\u5165\u672C\u673A Wisle\uFF0C\u9875\u9762\u4E0D\u4F1A\u63A5\u89E6\u767B\u5F55\u51ED\u636E\u3002"),
         h(
           "div",
           { className: "dxw-actions dim-viewActions" },
@@ -8739,7 +8817,7 @@ function QrPanel4({ provision, now, busy, onRefresh, onCancel }) {
           { className: "dxw-qrFrame dim-qrFrame" },
           source && !imageFailed ? h("img", {
             src: source,
-            alt: "\u7528\u4E8E\u628A\u5FAE\u4FE1\u673A\u5668\u4EBA\u7ED1\u5B9A\u5230 DeepSeek Harness \u7684\u4E00\u6B21\u6027\u4E8C\u7EF4\u7801",
+            alt: "\u7528\u4E8E\u628A\u5FAE\u4FE1\u673A\u5668\u4EBA\u7ED1\u5B9A\u5230 Wisle \u7684\u4E00\u6B21\u6027\u4E8C\u7EF4\u7801",
             onError: () => setImageFailed(true)
           }) : h("div", { className: "dxw-qrFallback dim-qrFallback" }, "\u4E8C\u7EF4\u7801\u56FE\u7247\u672A\u5C31\u7EEA\uFF0C\u8BF7\u4F7F\u7528\u5907\u7528\u94FE\u63A5\u3002"),
           expired ? h("div", { className: "dxw-expired dim-qrExpired" }, "\u4E8C\u7EF4\u7801\u5DF2\u8FC7\u671F\n\u8BF7\u91CD\u65B0\u751F\u6210") : null
@@ -8829,6 +8907,9 @@ function VerificationPanel({ provision, busy, onSubmit, onCancel }) {
         }),
         h(ActionButton, {
           type: "submit",
+          variant: "primary",
+          size: "md",
+          shape: "pill",
           className: "dxw-button",
           "data-kind": "primary",
           disabled: !valid || busy,
@@ -8845,7 +8926,7 @@ function ProgressPanel2({ scanned, onCancel, busy }) {
     { className: "dxw-card dxw-loading dim-surfaceCard dim-loadingView", "aria-busy": "true" },
     h("div", { className: "dxw-spinner dim-spinner" }),
     h("h3", null, scanned ? "\u5FAE\u4FE1\u5DF2\u786E\u8BA4\uFF0C\u6B63\u5728\u542F\u52A8\u6D88\u606F\u8FDE\u63A5" : "\u6B63\u5728\u51C6\u5907\u5FAE\u4FE1\u4E8C\u7EF4\u7801"),
-    h("p", null, scanned ? "\u6B63\u5728\u4FDD\u5B58\u51ED\u636E\u5E76\u9A8C\u8BC1 Harness \u4E0E\u5FAE\u4FE1\u957F\u8F6E\u8BE2\u3002" : "\u6B63\u5728\u8054\u7CFB\u817E\u8BAF\u5FAE\u4FE1 iLink \u670D\u52A1\u3002"),
+    h("p", null, scanned ? "\u6B63\u5728\u4FDD\u5B58\u51ED\u636E\u5E76\u9A8C\u8BC1 Wisle \u4E0E\u5FAE\u4FE1\u957F\u8F6E\u8BE2\u3002" : "\u6B63\u5728\u8054\u7CFB\u817E\u8BAF\u5FAE\u4FE1 iLink \u670D\u52A1\u3002"),
     onCancel ? h(
       "div",
       { className: "dxw-actions dim-viewActions", style: { justifyContent: "center", marginTop: 14 } },
@@ -8964,8 +9045,8 @@ function AccountCard4({
     removing ? h(
       ConfirmDialog,
       { className: "dxw-confirm dim-confirm", role: "alertdialog", onClose: onCancelRemove, busy: Boolean(busy), error: removeError, feedbackSequence: removeFeedbackSequence },
-      h("strong", null, "\u4ECE\u6B64 Harness \u79FB\u9664\u8FD9\u4E2A\u5FAE\u4FE1\u8D26\u53F7\uFF1F"),
-      h("p", null, "\u8FD9\u4F1A\u505C\u6B62\u6D88\u606F\u8FDE\u63A5\uFF0C\u5E76\u5220\u9664\u672C\u673A\u4FDD\u5B58\u7684 bot_token\u3001\u8D26\u53F7\u914D\u7F6E\u548C\u4F1A\u8BDD\u6620\u5C04\u3002\u5176\u4ED6\u5FAE\u4FE1\u8D26\u53F7\u4E0D\u53D7\u5F71\u54CD\u3002"),
+      h("strong", null, "\u4ECE Wisle \u79FB\u9664\u8FD9\u4E2A\u5FAE\u4FE1\u8D26\u53F7\uFF1F"),
+      h("p", null, "\u8FD9\u4F1A\u505C\u6B62\u6D88\u606F\u8FDE\u63A5\uFF0C\u5E76\u5220\u9664\u672C\u673A\u4FDD\u5B58\u7684\u767B\u5F55\u51ED\u636E\u3001\u8D26\u53F7\u914D\u7F6E\u548C\u4F1A\u8BDD\u6620\u5C04\u3002\u5176\u4ED6\u5FAE\u4FE1\u8D26\u53F7\u4E0D\u53D7\u5F71\u54CD\u3002"),
       h(
         "div",
         { className: "dxw-actions dim-viewActions" },
@@ -9406,6 +9487,7 @@ function WeixinSettingsTab({ rpcCall }) {
       totals: model.totals,
       adding: Boolean(provision),
       busy,
+      primaryAction: !provision && model.bots.length > 0,
       onAdd: () => void startProvisioning(),
       addButtonRef
     }),
@@ -9449,89 +9531,88 @@ var WEIXIN_STYLE_ID = "xmanrui-dsh-im-weixin-settings";
 var CSS9 = String.raw`
 .dxw-page {
   --dxw-accent: #07c160;
-  --dxw-accent-dark: #05994c;
-  --dxw-success: var(--dsw-alias-state-success-primary, #20a162);
-  --dxw-warning: var(--dsw-alias-state-warn-primary, #d97706);
-  --dxw-error: var(--dsw-alias-state-error-primary, #d54941);
+  --dxw-success: var(--dsw-alias-state-success-primary);
+  --dxw-warning: var(--dsw-alias-state-warn-primary);
+  --dxw-error: var(--dsw-alias-state-error-primary);
   width: 100%;
   max-width: 880px;
   display: flex;
   flex-direction: column;
   gap: 18px;
   padding: 2px 0 28px;
-  color: var(--dsw-alias-label-primary, #1f2329);
+  color: var(--dsw-alias-label-primary);
   box-sizing: border-box;
 }
 .dxw-page *, .dxw-page *::before, .dxw-page *::after { box-sizing: border-box; }
 .dxw-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
 .dxw-heading h2, .dxw-heading p, .dxw-card h3, .dxw-card p { margin: 0; }
-.dxw-eyebrow { color: var(--dsw-alias-label-tertiary, #8f959e); font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 3px; }
-.dxw-heading h2 { font-size: 20px; line-height: 28px; font-weight: 700; }
-.dxw-heading p { color: var(--dsw-alias-label-secondary, #646a73); font-size: 13px; line-height: 20px; margin-top: 5px; white-space: nowrap; }
+.dxw-eyebrow { color: var(--dsw-alias-label-tertiary); font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 3px; }
+.dxw-heading h2 { font-size: 16px; line-height: 24px; font-weight: 600; }
+.dxw-heading p { color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 20px; margin-top: 5px; white-space: nowrap; }
 .dxw-tools, .dxw-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .dxw-tools { width: 100%; justify-content: space-between; flex-wrap: nowrap; }
-.dxw-badge { display: inline-flex; align-items: center; gap: 7px; min-height: 30px; padding: 0 11px; border-radius: 999px; color: var(--dsw-alias-label-secondary, #646a73); background: var(--dsw-alias-bg-module-platform, #f2f3f5); font-size: 12px; white-space: nowrap; }
-.dxw-dot { width: 8px; height: 8px; border-radius: 50%; background: #aeb3bb; flex: none; }
+.dxw-badge { display: inline-flex; align-items: center; gap: 7px; min-height: 30px; padding: 0 11px; border-radius: 999px; color: var(--dsw-alias-label-secondary); background: var(--dsw-alias-bg-module-platform); font-size: 12px; white-space: nowrap; }
+.dxw-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dsw-alias-label-tertiary); flex: none; }
 .dxw-dot[data-tone="success"] { background: var(--dxw-success); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dxw-success) 14%, transparent); }
 .dxw-dot[data-tone="warning"] { background: var(--dxw-warning); }
 .dxw-dot[data-tone="error"] { background: var(--dxw-error); }
-.dxw-button { height: 36px; min-height: 36px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 18px; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; color: var(--dsw-alias-label-primary); background: transparent; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; text-decoration: none; box-shadow: none; transition: border-color .15s ease, background .15s ease, transform .15s ease; }
+.dxw-button { height: 36px; min-height: 36px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-button); padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; color: var(--dsw-alias-label-primary); background: transparent; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; text-decoration: none; box-shadow: none; transition: border-color .15s ease, background .15s ease, transform .15s ease; }
 .dxw-button:hover:not(:disabled) { border-color: var(--dsw-alias-border-l2); background: var(--dsw-alias-interactive-bg-hover); }
 .dxw-button:active:not(:disabled) { transform: translateY(1px); }
-.dxw-button:focus-visible, .dxw-input:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: 2px; }
+.dxw-button:focus-visible, .dxw-input:focus-visible { outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-alias-state-business-primary); outline-offset: 2px; }
 .dxw-button:disabled { cursor: not-allowed; opacity: .55; }
 .dxw-button[data-kind="primary"] { color: var(--dsw-alias-label-primary-foreground); border: none; background: var(--dsw-alias-button-primary-fill); }
 .dxw-button[data-kind="primary"]:hover:not(:disabled) { background: var(--dsw-alias-button-primary-hover); }
 .dxw-button[data-kind="danger"] { color: var(--dxw-error); }
-.dxw-card { overflow: hidden; border: 1px solid var(--dsw-alias-border-l2); border-radius: 14px; background: var(--dsw-alias-bg-layer-1); box-shadow: none; }
+.dxw-card { overflow: hidden; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); background: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-1)); box-shadow: none; }
 .dxw-cardBody { padding: 24px; }
 .dxw-empty { min-height: 230px; display: grid; grid-template-columns: minmax(0, 1fr) 180px; align-items: center; gap: 30px; }
-.dxw-empty h3 { font-size: 18px; margin-bottom: 8px; }
-.dxw-empty p { max-width: 560px; color: var(--dsw-alias-label-secondary, #646a73); line-height: 1.65; }
+.dxw-empty h3 { font-size: 16px; line-height: 24px; font-weight: 600; margin-bottom: 8px; }
+.dxw-empty p { max-width: 560px; color: var(--dsw-alias-label-secondary); line-height: 1.65; }
 .dxw-empty .dxw-actions { margin-top: 20px; }
-.dxw-logo { width: 110px; height: 110px; display: grid; place-items: center; justify-self: center; border-radius: 28px; color: white; background: var(--dxw-accent); box-shadow: none; }
+.dxw-logo { width: 110px; height: 110px; display: grid; place-items: center; justify-self: center; border-radius: 28px; color: var(--dsw-alias-label-on-color); background: var(--dxw-accent); box-shadow: none; }
 .dxw-logo svg { width: 62px; height: 62px; }
 .dxw-qrLayout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 34px; align-items: center; }
 .dxw-qrColumn { display: flex; flex-direction: column; align-items: center; gap: 12px; }
-.dxw-qrFrame { position: relative; width: 270px; aspect-ratio: 1; display: grid; place-items: center; overflow: hidden; padding: 10px; border: 1px solid var(--dsw-alias-border-l2, #e5e6eb); border-radius: 16px; background: white; }
+.dxw-qrFrame { position: relative; width: 270px; aspect-ratio: 1; display: grid; place-items: center; overflow: hidden; padding: 10px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-layer-1); }
 .dxw-qrFrame img { display: block; width: 100%; height: 100%; object-fit: contain; }
-.dxw-qrFallback { padding: 24px; text-align: center; color: #646a73; }
-.dxw-expired { position: absolute; inset: 0; display: grid; place-items: center; padding: 30px; color: white; text-align: center; font-weight: 600; background: rgb(31 35 41 / 76%); backdrop-filter: blur(3px); }
-.dxw-countdown { width: 270px; color: var(--dsw-alias-label-secondary, #646a73); font-size: 12px; }
+.dxw-qrFallback { padding: 24px; text-align: center; color: var(--dsw-alias-label-secondary); }
+.dxw-expired { position: absolute; inset: 0; display: grid; place-items: center; padding: 30px; color: var(--dsw-alias-label-primary); text-align: center; font-weight: 600; background: color-mix(in srgb, var(--dsw-alias-bg-base) 90%, transparent); backdrop-filter: var(--dsw-menu-backdrop-filter); }
+.dxw-countdown { width: 270px; color: var(--dsw-alias-label-secondary); font-size: 12px; }
 .dxw-countdown div { display: flex; justify-content: space-between; margin-bottom: 6px; }
-.dxw-progress { height: 4px; overflow: hidden; border-radius: 99px; background: #eef0f3; }
+.dxw-progress { height: 4px; overflow: hidden; border-radius: 99px; background: var(--dsw-alias-bg-module-platform); }
 .dxw-progress span { display: block; width: var(--dxw-progress); height: 100%; background: var(--dsw-alias-state-business-primary); transition: width .2s linear; }
-.dxw-qrCopy h3 { margin: 9px 0 8px; font-size: 18px; }
-.dxw-qrCopy > p { color: var(--dsw-alias-label-secondary, #646a73); line-height: 1.65; }
-.dxw-steps { margin: 18px 0 22px; padding-left: 22px; color: var(--dsw-alias-label-secondary, #646a73); font-size: 13px; line-height: 1.9; }
-.dxw-stateLabel { display: inline-flex; align-items: center; gap: 8px; color: var(--dsw-alias-label-secondary, #646a73); font-size: 12px; font-weight: 600; }
+.dxw-qrCopy h3 { margin: 9px 0 8px; font-size: 16px; line-height: 24px; font-weight: 600; }
+.dxw-qrCopy > p { color: var(--dsw-alias-label-secondary); line-height: 1.65; }
+.dxw-steps { margin: 18px 0 22px; padding-left: 22px; color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 1.9; }
+.dxw-stateLabel { display: inline-flex; align-items: center; gap: 8px; color: var(--dsw-alias-label-secondary); font-size: 12px; font-weight: 600; }
 .dxw-verify { max-width: 560px; margin: 0 auto; padding: 32px; text-align: center; }
-.dxw-verify h3 { margin: 8px 0; font-size: 19px; }
-.dxw-verify p { color: var(--dsw-alias-label-secondary, #646a73); line-height: 1.6; }
+.dxw-verify h3 { margin: 8px 0; font-size: 16px; line-height: 24px; font-weight: 600; }
+.dxw-verify p { color: var(--dsw-alias-label-secondary); line-height: 1.6; }
 .dxw-codeRow { display: flex; justify-content: center; gap: 10px; margin: 24px 0 10px; }
-.dxw-input { width: 190px; height: 42px; padding: 0 14px; border: 1px solid var(--dsw-alias-border-l2, #dfe1e5); border-radius: 9px; background: var(--dsw-alias-bg-layer-1, white); color: inherit; font: inherit; font-size: 18px; letter-spacing: .16em; text-align: center; }
-.dxw-statusNotice, .dxw-error { display: flex; align-items: center; gap: 10px; padding: 13px 15px; border: 1px solid color-mix(in srgb, var(--dxw-error) 28%, transparent); border-radius: 10px; color: var(--dxw-error); background: color-mix(in srgb, var(--dxw-error) 7%, transparent); font-size: 13px; }
+.dxw-input { width: 190px; height: 36px; padding: 0 12px; border: 0.5px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font: inherit; font-size: 16px; letter-spacing: .16em; text-align: center; }
+.dxw-statusNotice, .dxw-error { display: flex; align-items: center; gap: 10px; padding: 13px 15px; border: 0.5px solid color-mix(in srgb, var(--dxw-error) 28%, transparent); border-radius: var(--dsw-radius-sm); color: var(--dxw-error); background: color-mix(in srgb, var(--dxw-error) 7%, transparent); font-size: 13px; }
 .dxw-error { align-items: flex-start; flex-direction: column; padding: 22px; }
-.dxw-error h3 { font-size: 17px; }
-.dxw-errorCode { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 11px; opacity: .8; }
+.dxw-error h3 { font-size: 16px; line-height: 24px; font-weight: 600; }
+.dxw-errorCode { font-family: var(--ds-font-family-code, ui-monospace, SFMono-Regular, monospace); font-size: 11px; opacity: .8; }
 .dxw-listHeading { display: flex; justify-content: space-between; align-items: center; margin: 2px 0 9px; }
 .dxw-listHeading h3 { margin: 0; font-size: 14px; }
 .dxw-list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
 .dxw-accountTop { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .dxw-accountIdentity { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.dxw-avatar { width: 42px; height: 42px; display: grid; place-items: center; flex: none; border-radius: 12px; color: white; background: var(--dxw-accent); }
+.dxw-avatar { width: 42px; height: 42px; display: grid; place-items: center; flex: none; border-radius: var(--dsw-radius-md); color: var(--dsw-alias-label-on-color); background: var(--dxw-accent); }
 .dxw-accountIdentity h3 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
-.dxw-accountIdentity p { color: var(--dsw-alias-label-secondary, #646a73); font: 12px ui-monospace, SFMono-Regular, monospace; margin-top: 4px; }
-.dxw-health { display: inline-flex; align-items: center; gap: 7px; color: var(--dsw-alias-label-secondary, #646a73); font-size: 12px; white-space: nowrap; }
-.dxw-accountFooter { display: flex; align-items: center; justify-content: space-between; gap: 15px; padding-top: 16px; border-top: 1px solid var(--dsw-alias-border-l1, #eef0f3); }
+.dxw-accountIdentity p { color: var(--dsw-alias-label-secondary); font: 12px var(--ds-font-family-code, ui-monospace, SFMono-Regular, monospace); margin-top: 4px; }
+.dxw-health { display: inline-flex; align-items: center; gap: 7px; color: var(--dsw-alias-label-secondary); font-size: 12px; white-space: nowrap; }
+.dxw-accountFooter { display: flex; align-items: center; justify-content: space-between; gap: 15px; padding-top: 16px; border-top: 0.5px solid var(--dsw-alias-border-l1); }
 .dxw-accountFooter .dxw-actions { flex: none; flex-wrap: nowrap; gap: 8px; margin-top: 0; }
 .dxw-accountFooter .dxw-button { flex: none; white-space: nowrap; }
-.dxw-summary { color: var(--dsw-alias-label-secondary, #646a73); font-size: 12px; }
-.dxw-confirm { padding: 18px 24px; border-top: 1px solid color-mix(in srgb, var(--dxw-error) 25%, transparent); background: color-mix(in srgb, var(--dxw-error) 5%, transparent); }
+.dxw-summary { color: var(--dsw-alias-label-secondary); font-size: 12px; }
+.dxw-confirm { padding: 18px 24px; border-top: 0.5px solid color-mix(in srgb, var(--dxw-error) 25%, transparent); background: color-mix(in srgb, var(--dxw-error) 5%, transparent); }
 .dxw-confirm strong { display: block; font-size: 14px; margin-bottom: 6px; }
-.dxw-confirm p { color: var(--dsw-alias-label-secondary, #646a73); font-size: 12px; line-height: 1.55; }
+.dxw-confirm p { color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.55; }
 .dxw-confirm .dxw-actions { margin-top: 13px; }
-.dxw-loading { padding: 36px; color: var(--dsw-alias-label-secondary, #646a73); text-align: center; }
+.dxw-loading { padding: 36px; color: var(--dsw-alias-label-secondary); text-align: center; }
 .dxw-spinner { width: 24px; height: 24px; margin: 0 auto 12px; border: 3px solid var(--dsw-alias-border-l2); border-top-color: var(--dsw-alias-state-business-primary); border-radius: 50%; animation: dxw-spin .8s linear infinite; }
 .dxw-visuallyHidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @keyframes dxw-spin { to { transform: rotate(360deg); } }
@@ -9686,40 +9767,41 @@ function formatRemaining6(milliseconds) {
 
 // plugin-src/client/channels/whatsapp/index.js
 var React20 = __toESM(require("react"), 1);
+var import_dsh_client_ui_primitives6 = require("@deepseek-ai/dsh-client-ui-primitives");
 
 // plugin-src/client/channels/whatsapp/styles.js
 var WHATSAPP_STYLE_ID = "xmanrui-dsh-im-whatsapp-settings";
 var CSS10 = String.raw`
-.dwa-page { --ddt-accent: #25d366; --ddt-accent-deep: #128c7e; --ddt-accent-wash: #eafbf0; }
-.dwa-avatar { color: #fff; background: #25d366; }
+.dwa-page { --ddt-accent: #25d366; }
+.dwa-avatar { color: var(--dsw-alias-label-on-color); background: #25d366; }
 .dwa-avatar svg { display: block; }
-.dwa-access { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--dsw-alias-border-l2, #dfe1e5); border-radius: 10px; background: var(--dsw-alias-bg-layer-2, #f7f8fa); }
+.dwa-access { display: grid; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 0.5px solid var(--dsw-alias-border-l1); }
 .dwa-accessHeading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.dwa-accessHeading > strong { font-size: 13px; }
+.dwa-accessHeading > strong { font-size: 13px; line-height: 20px; font-weight: 500; color: var(--dsw-alias-label-primary); }
 .dwa-accessStatus { min-width: 0; display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; }
-.dwa-accessBadge { flex: none; padding: 3px 8px; border-radius: 999px; color: #08785f; background: #eafbf0; font-size: 11px; font-weight: 700; }
-.dwa-accessBadge[data-mode="private-allowlist"] { color: #0f6f8f; background: #eaf7fd; }
-.dwa-accessBadge[data-mode="open"] { color: #a15c00; background: #fff3d6; }
+.dwa-accessBadge { flex: none; padding: 2px 8px; border-radius: 999px; color: var(--dsw-alias-state-success-primary); background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 12%, transparent); font-size: 11px; line-height: 16px; font-weight: 600; }
+.dwa-accessBadge[data-mode="private-allowlist"] { color: var(--dsw-alias-state-business-primary); background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent); }
+.dwa-accessBadge[data-mode="open"] { color: var(--dsw-alias-state-warn-primary); background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 12%, transparent); }
 .dwa-accessHelp { position: relative; display: inline-flex; flex: none; }
-.dwa-accessHelpButton { width: 20px; height: 20px; display: grid; place-items: center; padding: 0; border: 1px solid var(--dsw-alias-border-l2); border-radius: 50%; color: var(--dsw-alias-label-secondary); background: var(--dsw-alias-bg-layer-1); font: inherit; font-size: 12px; line-height: 1; font-weight: 700; cursor: help; }
-.dwa-accessHelpButton:hover { border-color: var(--dsw-alias-border-l2); color: var(--dsw-alias-label-primary); background: var(--dsw-alias-interactive-bg-hover); }
-.dwa-accessHelpButton:focus-visible { outline: none; border-color: var(--dsw-alias-state-business-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-state-business-primary) 18%, transparent); }
-.dwa-accessTooltip { position: absolute; top: calc(100% + 8px); right: 0; z-index: 30; width: 270px; max-width: min(290px, calc(100vw - 48px)); display: grid; gap: 8px; padding: 10px 11px; border: 1px solid var(--dsw-alias-border-l2, #dfe1e5); border-radius: 9px; color: var(--dsw-alias-label-primary, #1f2329); background: var(--dsw-alias-bg-layer-3, #fff); box-shadow: 0 10px 28px rgb(31 35 41 / 16%); opacity: 0; visibility: hidden; transform: translateY(-3px); pointer-events: none; transition: opacity .15s ease, transform .15s ease, visibility .15s ease; }
+.dwa-accessHelpButton { width: 18px; height: 18px; display: grid; place-items: center; padding: 0; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: 50%; color: var(--dsw-alias-label-secondary); background: transparent; font: inherit; font-size: 11px; line-height: 1; font-weight: 600; cursor: help; }
+.dwa-accessHelpButton:hover { color: var(--dsw-alias-label-primary); background: var(--dsw-alias-interactive-bg-hover); }
+.dwa-accessHelpButton:focus-visible { outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 2px; }
+.dwa-accessTooltip { position: absolute; top: calc(100% + 8px); right: 0; z-index: 30; width: 270px; max-width: min(290px, calc(100vw - 48px)); display: grid; gap: 8px; padding: 10px 12px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-3); box-shadow: var(--dsw-shadow-lv2); opacity: 0; visibility: hidden; transform: translateY(-3px); pointer-events: none; transition: opacity .15s ease, transform .15s ease, visibility .15s ease; }
 .dwa-accessTooltipItem { display: grid; gap: 2px; }
-.dwa-accessTooltipItem + .dwa-accessTooltipItem { padding-top: 8px; border-top: 1px solid var(--dsw-alias-border-l2, #eef0f3); }
-.dwa-accessTooltipItem strong { font-size: 12px; line-height: 17px; }
-.dwa-accessTooltipItem > span { color: var(--dsw-alias-label-secondary, #646a73); font-size: 11px; line-height: 16px; }
+.dwa-accessTooltipItem + .dwa-accessTooltipItem { padding-top: 8px; border-top: 0.5px solid var(--dsw-alias-border-l1); }
+.dwa-accessTooltipItem strong { font-size: 12px; line-height: 18px; font-weight: 600; }
+.dwa-accessTooltipItem > span { color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }
 .dwa-accessHelp:hover .dwa-accessTooltip, .dwa-accessHelp:focus-within .dwa-accessTooltip { opacity: 1; visibility: visible; transform: translateY(0); }
-.dwa-accessField { display: grid; gap: 5px; color: var(--dsw-alias-label-primary, #1f2329); font-size: 12px; font-weight: 600; }
-.dwa-accessField select, .dwa-accessField textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--dsw-alias-border-l1, #c9cdd4); border-radius: 7px; color: inherit; background: var(--dsw-alias-bg-layer-1, #fff); font: inherit; font-weight: 400; }
-.dwa-accessField select { height: 34px; padding: 0 9px; }
-.dwa-accessField textarea { min-height: 68px; padding: 8px 9px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-.dwa-accessField textarea:disabled { color: var(--dsw-alias-label-tertiary, #8f959e); background: var(--dsw-alias-bg-module-platform, #f2f3f5); cursor: not-allowed; resize: none; opacity: 1; }
-.dwa-accessField small { color: var(--dsw-alias-label-secondary, #646a73); font-weight: 400; }
-.dwa-accessWarning, .dwa-accessError { margin: 0; font-size: 12px; line-height: 1.5; }
-.dwa-accessWarning { color: #a15c00; }
-.dwa-accessError { color: var(--dsw-alias-state-error-primary, #d83931); }
-.dwa-accessActions { display: flex; justify-content: flex-end; }
+.dwa-accessField { display: grid; gap: 6px; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; font-weight: 500; }
+.dwa-accessField textarea { width: 100%; box-sizing: border-box; min-height: 76px; padding: 8px 12px; border: 0.5px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-sm); color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-base); font: 13px/20px var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, monospace); resize: vertical; outline: none; }
+.dwa-accessField textarea::placeholder { color: var(--dsw-alias-label-tertiary); }
+.dwa-accessField textarea:focus-visible { border-color: var(--dsw-alias-state-business-primary); outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 1px; }
+.dwa-accessField textarea:disabled { color: var(--dsw-alias-label-tertiary); background: var(--dsw-alias-bg-module-platform); cursor: not-allowed; resize: none; opacity: 0.6; }
+.dwa-accessField small { color: var(--dsw-alias-label-tertiary); font-weight: 400; }
+.dwa-accessWarning, .dwa-accessError { margin: 0; font-size: 12px; line-height: 18px; }
+.dwa-accessWarning { color: var(--dsw-alias-state-warn-primary); }
+.dwa-accessError { color: var(--dsw-alias-state-error-primary); }
+.dwa-accessActions { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 8px; padding-top: 4px; }
 `;
 function installWhatsappStyles() {
   if (typeof document === "undefined") return () => {
@@ -9758,6 +9840,8 @@ function WhatsappAccessSettings({ account, busy = false, onSave }) {
   const policy = accessPolicyFor(account);
   const sourceNumbers = policy.allowedNumbers.join("\n");
   const helpId = React20.useId();
+  const modeId = React20.useId();
+  const numbersId = React20.useId();
   const [accessMode, setAccessMode] = React20.useState(policy.accessMode);
   const [allowedNumbers, setAllowedNumbers] = React20.useState(sourceNumbers);
   const [error, setError] = React20.useState(null);
@@ -9766,6 +9850,13 @@ function WhatsappAccessSettings({ account, busy = false, onSave }) {
     setAllowedNumbers(sourceNumbers);
     setError(null);
   }, [policy.accessMode, sourceNumbers]);
+  const dirty = accessMode !== policy.accessMode || allowedNumbers.trim() !== sourceNumbers.trim();
+  const discard = () => {
+    if (busy) return;
+    setAccessMode(policy.accessMode);
+    setAllowedNumbers(sourceNumbers);
+    setError(null);
+  };
   const save = async (event) => {
     event.preventDefault();
     setError(null);
@@ -9833,30 +9924,33 @@ function WhatsappAccessSettings({ account, busy = false, onSave }) {
       )
     ),
     h(
-      "label",
+      "div",
       { className: "dwa-accessField" },
-      h("span", null, "\u6A21\u5F0F"),
-      h(
-        "select",
-        {
-          value: accessMode,
-          disabled: busy,
-          "aria-label": "WhatsApp \u8BBF\u95EE\u6A21\u5F0F",
-          onChange: (event) => {
-            setAccessMode(event.target.value);
-            setError(null);
-          }
-        },
-        h("option", { value: "self-only" }, "\u4EC5\u81EA\u5DF1\u6A21\u5F0F\uFF08\u9ED8\u8BA4\uFF09"),
-        h("option", { value: "private-allowlist" }, "\u6307\u5B9A\u8054\u7CFB\u4EBA\u6A21\u5F0F"),
-        h("option", { value: "open" }, "\u5F00\u653E\u54CD\u5E94\u6A21\u5F0F")
-      )
+      h("label", { htmlFor: modeId }, "\u6A21\u5F0F"),
+      h(import_dsh_client_ui_primitives6.SettingsSelect, {
+        id: modeId,
+        variant: "block",
+        size: "sm",
+        value: accessMode,
+        disabled: busy,
+        "aria-label": "WhatsApp \u8BBF\u95EE\u6A21\u5F0F",
+        options: [
+          { id: "self-only", label: "\u4EC5\u81EA\u5DF1\u6A21\u5F0F\uFF08\u9ED8\u8BA4\uFF09" },
+          { id: "private-allowlist", label: "\u6307\u5B9A\u8054\u7CFB\u4EBA\u6A21\u5F0F" },
+          { id: "open", label: "\u5F00\u653E\u54CD\u5E94\u6A21\u5F0F" }
+        ],
+        onChange: (nextMode) => {
+          setAccessMode(nextMode);
+          setError(null);
+        }
+      })
     ),
     allowlistEnabled ? h(
-      "label",
+      "div",
       { className: "dwa-accessField" },
-      h("span", null, "\u5141\u8BB8\u79C1\u804A\u7684 WhatsApp \u7535\u8BDD\u53F7\u7801"),
+      h("label", { htmlFor: numbersId }, "\u5141\u8BB8\u79C1\u804A\u7684 WhatsApp \u7535\u8BDD\u53F7\u7801"),
       h("textarea", {
+        id: numbersId,
         value: allowedNumbers,
         disabled: busy,
         rows: 3,
@@ -9875,23 +9969,37 @@ function WhatsappAccessSettings({ account, busy = false, onSave }) {
       "\u767D\u540D\u5355\u4E3A\u7A7A\uFF1B\u4FDD\u5B58\u540E\u5C06\u53EA\u63A5\u53D7\u81EA\u804A\u6D88\u606F\u3002"
     ) : null,
     error ? h(FeedbackToast, { text: error, tone: "error" }) : null,
-    h(
+    dirty || busy ? h(
       "div",
       { className: "dwa-accessActions" },
       h(ActionButton, {
+        type: "button",
+        variant: "ghost",
+        size: "sm",
+        shape: "pill",
+        disabled: busy,
+        onClick: discard
+      }, "\u653E\u5F03"),
+      h(ActionButton, {
         type: "submit",
+        variant: "primary",
+        size: "sm",
+        shape: "pill",
         className: "ddt-button",
-        "data-kind": "secondary",
+        "data-kind": "primary",
         disabled: busy,
         loading: busy
       }, "\u4FDD\u5B58\u8BBF\u95EE\u8BBE\u7F6E")
-    )
+    ) : null
   );
 }
 var Button15 = React20.forwardRef(function Button16({ children, kind = "secondary", className = "", ...props }, ref) {
   return h(ActionButton, {
     ...props,
     ref,
+    variant: kind === "primary" ? "primary" : "outline",
+    size: className.includes("dim-cardAction") ? "sm" : "md",
+    shape: "pill",
     type: "button",
     className: `ddt-button ${className}`.trim(),
     "data-kind": kind
@@ -9918,7 +10026,7 @@ function connectionTestNotice3(value) {
   }
   return value?.testMessage ? "\u8FDE\u63A5\u68C0\u67E5\u5B8C\u6210\uFF0C\u4F46\u6D4B\u8BD5\u6D88\u606F\u53D1\u9001\u5931\u8D25\u3002" : null;
 }
-function Heading6({ totals, busy, onAdd, addButtonRef }) {
+function Heading6({ totals, busy, primaryAction, onAdd, addButtonRef }) {
   return h(
     "div",
     { className: "ddt-heading" },
@@ -9929,7 +10037,7 @@ function Heading6({ totals, busy, onAdd, addButtonRef }) {
         "div",
         { className: "dim-bindActions" },
         h(Button15, {
-          kind: "primary",
+          kind: primaryAction ? "primary" : "secondary",
           className: "dim-scanButton",
           onClick: onAdd,
           disabled: busy,
@@ -10061,7 +10169,7 @@ function ProvisionView3({ provision, busy, onRetry, onClose }) {
       },
       h("div", { className: "ddt-spinner dim-spinner" }),
       h("h3", null, starting ? "\u6B63\u5728\u751F\u6210 WhatsApp \u4E8C\u7EF4\u7801" : "\u5DF2\u626B\u7801\uFF0C\u6B63\u5728\u8FDE\u63A5 WhatsApp"),
-      h("p", null, starting ? "\u6B63\u5728\u5EFA\u7ACB\u5B89\u5168\u7684\u5173\u8054\u8BBE\u5907\u4F1A\u8BDD\u3002" : "\u5173\u8054\u8BBE\u5907\u6B63\u5728\u63A5\u5165 DeepSeek Harness\u3002")
+      h("p", null, starting ? "\u6B63\u5728\u5EFA\u7ACB\u5B89\u5168\u7684\u5173\u8054\u8BBE\u5907\u4F1A\u8BDD\u3002" : "\u5173\u8054\u8BBE\u5907\u6B63\u5728\u63A5\u5165 Wisle\u3002")
     );
   }
   const error = provision.error ?? {
@@ -10090,7 +10198,7 @@ function RemoveConfirmation5({ account, busy, error, feedbackSequence, onConfirm
   return h(
     ConfirmDialog,
     { className: "ddt-confirm dim-confirm", role: "alertdialog", onClose: onCancel, busy: Boolean(busy), error, feedbackSequence },
-    h("strong", null, `\u4ECE DeepSeek Harness \u79FB\u9664\u201C${account.bot.name}\u201D\uFF1F`),
+    h("strong", null, `\u4ECE Wisle \u79FB\u9664\u201C${account.bot.name}\u201D\uFF1F`),
     h("p", null, "\u8FD9\u4F1A\u505C\u6B62\u6D88\u606F\u8FDE\u63A5\uFF0C\u5E76\u5220\u9664\u672C\u673A\u4FDD\u5B58\u7684 WhatsApp \u5173\u8054\u8BBE\u5907\u548C\u4F1A\u8BDD\u6620\u5C04\u3002"),
     h(
       "div",
@@ -10500,6 +10608,7 @@ function WhatsappSettingsTab({ rpcCall }) {
     h(Heading6, {
       totals: model.totals,
       busy,
+      primaryAction: !provision && model.bots.length > 0,
       onAdd: () => void startProvisioning(false),
       addButtonRef
     }),
@@ -10602,65 +10711,65 @@ var CSS11 = String.raw`
   font-family: var(--dsw-font-family);
 }
 .dim-page *, .dim-page *::before, .dim-page *::after { box-sizing: border-box; }
-.dim-layout { display: grid; grid-template-columns: 174px 1px minmax(0, 1fr); gap: 24px; align-items: start; }
-.dim-rail { max-height: 520px; display: grid; align-content: start; gap: 8px; overflow-y: auto; padding: 1px 4px 1px 1px; }
+.dim-layout { display: grid; grid-template-columns: 174px 0.5px minmax(0, 1fr); gap: 24px; align-items: start; }
+.dim-rail { position: sticky; top: 0; align-self: start; max-height: calc(100vh - 96px); display: grid; align-content: start; gap: 2px; overflow-y: auto; padding: 2px; }
 .dim-channel {
   width: 100%;
-  min-height: 48px;
+  min-height: 44px;
   display: grid;
   grid-template-columns: 30px minmax(0, 1fr);
   align-items: center;
   gap: 10px;
-  padding: 8px 12px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 12px;
+  padding: 7px 10px;
+  border: none;
+  border-radius: var(--dsw-radius-sm);
   color: var(--dsw-alias-label-primary);
   background: transparent;
   box-shadow: none;
   font: inherit;
+  font-weight: 500;
   text-align: left;
   cursor: pointer;
-  transition: border-color .16s ease, background .16s ease, color .16s ease;
+  transition: background .16s ease, color .16s ease;
 }
 .dim-channel:hover {
-  border-color: var(--dsw-alias-border-l2);
   background: var(--dsw-alias-interactive-bg-hover);
 }
 .dim-channel[aria-selected="true"] {
-  border-color: var(--dsw-alias-border-l2);
   color: var(--dsw-alias-label-primary);
-  background: var(--dsw-specific-sidebar-nav-item-active, var(--dsw-alias-interactive-bg-active));
+  background: var(--dsw-alias-interactive-bg-active);
 }
 .dim-channel:focus-visible {
   outline: 2px solid var(--dsw-alias-state-business-primary);
   outline-offset: 2px;
 }
-.dim-logo { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; box-shadow: none; }
+.dim-logo { width: 30px; height: 30px; display: grid; place-items: center; border-radius: var(--dsw-radius-sm); box-shadow: none; }
 .dim-logo svg { display: block; width: 20px; height: 20px; }
-.dim-logoWeixin { color: white; background: #07c160; }
+.dim-logoWeixin { color: var(--dsw-alias-label-on-color); background: #07c160; }
 .dim-logoWeixin svg { width: 19px; height: 19px; }
-.dim-logoFeishu { background: var(--dsw-alias-bg-layer-1); border: 1px solid var(--dsw-alias-border-l2); }
+.dim-logoFeishu { background: var(--dsw-alias-bg-layer-1); border: 0.5px solid var(--dsw-alias-border-l2); }
 .dim-logoFeishu svg { width: 28px; height: 28px; }
-.dim-logoDingtalk { color: white; background: #1677ff; }
+.dim-logoDingtalk { color: var(--dsw-alias-label-on-color); background: #1677ff; }
 .dim-logoDingtalk svg { width: 24px; height: 24px; }
-.dim-logoQq { color: white; background: #1677ff; }
+.dim-logoQq { color: var(--dsw-alias-label-on-color); background: #1677ff; }
 .dim-logoQq svg { width: 21px; height: 21px; }
-.dim-logoWecom { background: var(--dsw-alias-bg-layer-1); border: 1px solid var(--dsw-alias-border-l2); }
+.dim-logoWecom { background: var(--dsw-alias-bg-layer-1); border: 0.5px solid var(--dsw-alias-border-l2); }
 .dim-logoWecom svg { width: 22px; height: 22px; }
-.dim-logoTelegram { color: white; background: #229ed9; }
+.dim-logoTelegram { color: var(--dsw-alias-label-on-color); background: #229ed9; }
 .dim-logoTelegram svg { width: 21px; height: 21px; }
-.dim-logoOffice { color: white; background: var(--dsw-alias-state-business-primary); }
+.dim-logoOffice { color: var(--dsw-alias-label-on-color); background: var(--dsw-alias-state-business-primary); }
 .dim-logoOffice svg { width: 23px; height: 23px; }
-.dim-logoDiscord { color: white; background: #5865f2; }
+.dim-logoDiscord { color: var(--dsw-alias-label-on-color); background: #5865f2; }
 .dim-logoDiscord svg { width: 21px; height: 21px; }
-.dim-logoSlack { color: white; background: #4a154b; }
+.dim-logoSlack { color: var(--dsw-alias-label-on-color); background: #4a154b; }
 .dim-logoSlack svg { width: 21px; height: 21px; }
-.dim-logoWhatsapp { color: white; background: #25d366; }
+.dim-logoWhatsapp { color: var(--dsw-alias-label-on-color); background: #25d366; }
 .dim-logoWhatsapp svg { width: 21px; height: 21px; }
 .dim-channelCopy { min-width: 0; display: grid; }
-.dim-channelCopy strong { overflow: hidden; color: inherit; font-size: 14px; line-height: 20px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.dim-channelCopy strong { overflow: hidden; color: inherit; font-size: 14px; line-height: 20px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.dim-channel[aria-selected="true"] .dim-channelCopy strong { font-weight: 600; }
 .dim-channelNote { overflow: hidden; color: var(--dsw-alias-label-tertiary); font-size: 10px; line-height: 13px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-.dim-divider { width: 1px; min-height: 520px; background: var(--dsw-alias-border-l1); }
+.dim-divider { width: 0.5px; min-height: 520px; background: var(--dsw-alias-border-l1); }
 .dim-panel { min-width: 0; container-type: inline-size; }
 .dim-loopbackRecovery {
   display: flex;
@@ -10669,8 +10778,8 @@ var CSS11 = String.raw`
   gap: 16px;
   margin: 0 0 14px;
   padding: 14px 16px;
-  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary) 30%, var(--dsw-alias-border-l2));
-  border-radius: 12px;
+  border: 0.5px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary) 30%, var(--dsw-alias-border-l2));
+  border-radius: var(--dsw-radius-md);
   color: var(--dsw-alias-label-primary);
   background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 8%, var(--dsw-alias-bg-layer-1));
 }
@@ -10737,25 +10846,31 @@ var CSS11 = String.raw`
   cursor: pointer;
   transform: none;
 }
-.dim-panel .bxf-headingTools .dim-scanButton,
-.dim-panel .dxw-tools .dim-scanButton,
-.dim-panel .ddt-tools .dim-scanButton {
+.dim-panel .bxf-headingTools .dim-scanButton[data-kind="primary"],
+.dim-panel .dxw-tools .dim-scanButton[data-kind="primary"],
+.dim-panel .ddt-tools .dim-scanButton[data-kind="primary"] {
   border: none;
   color: var(--dsw-alias-label-primary-foreground);
   background: var(--dsw-alias-button-primary-fill);
 }
-.dim-panel .bxf-headingTools .dim-scanButton:hover:not(:disabled),
-.dim-panel .dxw-tools .dim-scanButton:hover:not(:disabled),
-.dim-panel .ddt-tools .dim-scanButton:hover:not(:disabled) {
+.dim-panel .bxf-headingTools .dim-scanButton[data-kind="primary"]:hover:not(:disabled),
+.dim-panel .dxw-tools .dim-scanButton[data-kind="primary"]:hover:not(:disabled),
+.dim-panel .ddt-tools .dim-scanButton[data-kind="primary"]:hover:not(:disabled) {
   background: var(--dsw-alias-button-primary-hover);
 }
+.dim-panel .bxf-headingTools .dim-scanButton:not([data-kind="primary"]),
+.dim-panel .dxw-tools .dim-scanButton:not([data-kind="primary"]),
+.dim-panel .ddt-tools .dim-scanButton:not([data-kind="primary"]),
 .dim-panel .bxf-headingTools .dim-credentialButton,
 .dim-panel .dxw-tools .dim-credentialButton,
 .dim-panel .ddt-tools .dim-credentialButton {
-  border: 1px solid var(--dsw-alias-border-l2);
+  border: 0.5px solid var(--dsw-alias-border-l2);
   color: var(--dsw-alias-label-primary);
   background: transparent;
 }
+.dim-panel .bxf-headingTools .dim-scanButton:not([data-kind="primary"]):hover:not(:disabled),
+.dim-panel .dxw-tools .dim-scanButton:not([data-kind="primary"]):hover:not(:disabled),
+.dim-panel .ddt-tools .dim-scanButton:not([data-kind="primary"]):hover:not(:disabled),
 .dim-panel .bxf-headingTools .dim-credentialButton:hover:not(:disabled),
 .dim-panel .dxw-tools .dim-credentialButton:hover:not(:disabled),
 .dim-panel .ddt-tools .dim-credentialButton:hover:not(:disabled) {
@@ -10801,9 +10916,9 @@ var CSS11 = String.raw`
 .dim-panel .dim-surfaceCard {
   position: relative;
   overflow: hidden;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 12px;
-  background: var(--dsw-alias-bg-layer-1);
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-1));
   box-shadow: none;
 }
 .dim-panel .dim-surfaceCard::before { display: none; }
@@ -10818,17 +10933,17 @@ var CSS11 = String.raw`
   min-width: 0;
   height: 36px;
   padding: 0 12px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-sm);
   outline: none;
   color: var(--dsw-alias-label-primary);
-  background: var(--dsw-alias-bg-module-platform);
+  background: var(--dsw-alias-bg-base);
   font: 13px/20px var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, monospace);
   transition: border-color .16s ease;
 }
-.dim-panel .dim-credentialField input:focus {
+.dim-panel .dim-credentialField input:focus-visible {
   border-color: var(--dsw-alias-state-business-primary);
-  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 1px;
 }
 .dim-panel .dim-credentialField input::placeholder { color: var(--dsw-alias-label-tertiary); font-family: inherit; }
@@ -10846,8 +10961,8 @@ var CSS11 = String.raw`
   display: grid;
   place-items: center;
   padding: 0;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 50%;
   color: var(--dsw-alias-label-secondary);
   background: transparent;
   font: inherit;
@@ -10876,11 +10991,11 @@ var CSS11 = String.raw`
   align-items: baseline;
   gap: 5px;
   padding: 8px 10px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-sm);
   color: var(--dsw-alias-label-secondary);
   background: var(--dsw-alias-bg-layer-3);
-  box-shadow: var(--dsw-alias-shadow-lv2, 0 4px 16px rgb(0 0 0 / 8%));
+  box-shadow: var(--dsw-shadow-lv2);
   font-size: 13px;
   line-height: 20px;
   font-weight: 400;
@@ -10924,8 +11039,8 @@ var CSS11 = String.raw`
 .dim-panel .dim-viewActions .ddt-button {
   height: 36px;
   padding: 0 14px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 18px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-button);
   color: var(--dsw-alias-label-primary);
   background: transparent;
   box-shadow: none;
@@ -10969,8 +11084,8 @@ var CSS11 = String.raw`
   place-items: center;
   overflow: hidden;
   padding: 10px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 12px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
   background: var(--dsw-alias-bg-layer-1);
 }
 .dim-panel .dim-qrFrame::before { display: none; }
@@ -11041,8 +11156,8 @@ var CSS11 = String.raw`
   align-items: flex-start;
   gap: 10px;
   padding: 12px 14px;
-  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 22%, var(--dsw-alias-border-l2));
-  border-radius: 12px;
+  border: 0.5px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 22%, var(--dsw-alias-border-l2));
+  border-radius: var(--dsw-radius-md);
   color: var(--dsw-alias-state-error-primary);
   background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 8%, var(--dsw-alias-bg-layer-1));
   font-size: 13px;
@@ -11060,10 +11175,10 @@ var CSS11 = String.raw`
 .dim-panel .dim-inlineError > div { min-width: 0; }
 .dim-panel .dim-inlineError h3 { margin: 0; color: inherit; font-size: 16px; line-height: 24px; font-weight: 600; }
 .dim-panel .dim-inlineError p { margin: 8px 0 0; color: inherit; font-size: 14px; line-height: 22px; }
-.dim-panel .dim-confirm { padding: 16px 20px; border-top: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-interactive-bg-hover); }
+.dim-panel .dim-confirm { padding: 16px 20px; border-top: 0.5px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-interactive-bg-hover); }
 .dim-panel .dim-confirm strong, .dim-panel .dim-confirm h4 { margin: 0; color: var(--dsw-alias-label-primary); font-size: 14px; line-height: 22px; font-weight: 600; }
 .dim-panel .dim-confirm p { margin: 8px 0 0; color: var(--dsw-alias-label-secondary); font-size: 14px; line-height: 22px; }
-.dim-panel .dim-cardFooter { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 8px; border-top: 1px solid var(--dsw-alias-border-l1); }
+.dim-panel .dim-cardFooter { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 8px; border-top: 0.5px solid var(--dsw-alias-border-l1); }
 .dim-panel .dim-workspace {
   min-width: 0;
   display: grid;
@@ -11073,8 +11188,8 @@ var CSS11 = String.raw`
   row-gap: 4px;
   margin-top: 8px;
   padding: 8px 12px;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: 8px;
+  border: 0.5px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-sm);
   background: var(--dsw-alias-bg-module-platform);
 }
 .dim-panel .dim-workspaceHeader { display: contents; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }
@@ -11113,8 +11228,8 @@ var CSS11 = String.raw`
   row-gap: 4px;
   margin-top: 8px;
   padding: 8px 12px;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: 8px;
+  border: 0.5px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-sm);
   background: var(--dsw-alias-bg-module-platform);
 }
 .dim-panel .dim-presetHeader {
@@ -11138,8 +11253,8 @@ var CSS11 = String.raw`
   display: grid;
   place-items: center;
   padding: 0;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 50%;
   color: var(--dsw-alias-label-secondary);
   background: transparent;
   font: inherit;
@@ -11163,11 +11278,11 @@ var CSS11 = String.raw`
   z-index: 30;
   width: min(320px, 100%);
   padding: 8px 10px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-sm);
   color: var(--dsw-alias-label-primary);
   background: var(--dsw-alias-bg-layer-3);
-  box-shadow: var(--dsw-alias-shadow-lv2, 0 4px 16px rgb(0 0 0 / 8%));
+  box-shadow: var(--dsw-shadow-lv2);
   font-size: 13px;
   line-height: 20px;
   font-weight: 400;
@@ -11183,19 +11298,10 @@ var CSS11 = String.raw`
 .dim-panel .dim-presetStatus { grid-column: 2; grid-row: 1; color: var(--dsw-alias-label-tertiary); font-size: 12px; white-space: nowrap; }
 .dim-panel .dim-presetSelect {
   min-width: 0;
-  max-width: 100%;
+  width: 100%;
   grid-column: 1 / -1;
   grid-row: 2;
-  height: 32px;
-  padding: 0 8px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
-  color: var(--dsw-alias-label-primary);
-  background: var(--dsw-alias-bg-layer-1);
-  font: inherit;
-  font-size: 12px;
 }
-.dim-panel .dim-presetSelect:disabled { cursor: not-allowed; opacity: .4; }
 .dim-panel .dim-presetError { grid-column: 1 / -1; grid-row: 3; margin: 0; color: var(--dsw-alias-state-error-primary); font-size: 12px; line-height: 18px; }
 .dim-directoryPickerBackdrop {
   --dim-blue: var(--dsw-alias-state-business-primary);
@@ -11217,14 +11323,15 @@ var CSS11 = String.raw`
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   overflow: hidden;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 24px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-dialog);
   outline: none;
   color: var(--dsw-alias-label-primary);
-  background: var(--dsw-alias-bg-layer-1);
-  box-shadow: var(--dsw-alias-shadow-lv3, 0 12px 40px rgb(0 0 0 / 12%));
+  background: var(--dsw-alias-bg-layer-2);
+  backdrop-filter: var(--dsw-menu-backdrop-filter);
+  box-shadow: var(--dsw-shadow-lv3);
 }
-.dim-directoryPickerHeader { min-width: 0; padding: 20px 24px 16px; border-bottom: 1px solid var(--dsw-alias-border-l1); }
+.dim-directoryPickerHeader { min-width: 0; padding: 20px 24px 16px; border-bottom: 0.5px solid var(--dsw-alias-border-l1); }
 .dim-directoryPickerHeader h3 { margin: 0 0 12px; color: var(--dsw-alias-label-primary); font-size: 16px; line-height: 24px; font-weight: 600; }
 .dim-directoryPickerHeader > p { margin: 0; color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 20px; }
 .dim-directoryCrumbs { min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; color: var(--dsw-alias-label-tertiary); }
@@ -11294,8 +11401,8 @@ var CSS11 = String.raw`
   gap: 12px;
   margin: 8px 0 0;
   padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 22%, var(--dsw-alias-border-l2));
-  border-radius: 8px;
+  border: 0.5px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 22%, var(--dsw-alias-border-l2));
+  border-radius: var(--dsw-radius-sm);
   color: var(--dsw-alias-state-error-primary);
   background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 7%, var(--dsw-alias-bg-layer-1));
   font-size: 12px;
@@ -11319,8 +11426,8 @@ var CSS11 = String.raw`
   align-items: center;
   gap: 14px;
   padding: 16px 20px;
-  border-top: 1px solid var(--dsw-alias-border-l1);
-  background: var(--dsw-alias-bg-layer-1);
+  border-top: 0.5px solid var(--dsw-alias-border-l1);
+  background: transparent;
 }
 .dim-directoryHidden {
   display: inline-flex;
@@ -11342,9 +11449,9 @@ var CSS11 = String.raw`
   width: 16px;
   height: 16px;
   flex: 0 0 16px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 4px;
-  background: var(--dsw-alias-bg-layer-1);
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-xs);
+  background: var(--dsw-alias-bg-base);
 }
 .dim-directoryHidden[aria-pressed="true"] .dim-directoryHiddenBox {
   border-color: var(--dsw-alias-button-primary-fill);
@@ -11366,8 +11473,8 @@ var CSS11 = String.raw`
 .dim-directoryPickerActions button {
   height: 36px;
   padding: 0 14px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 18px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-button);
   color: var(--dsw-alias-label-primary);
   background: transparent;
   font: inherit;
@@ -11410,8 +11517,8 @@ var CSS11 = String.raw`
   flex: none;
   height: 28px;
   padding: 0 10px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 14px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-button-sm);
   color: var(--dsw-alias-label-primary);
   background: transparent;
   font: inherit;
@@ -11429,9 +11536,9 @@ var CSS11 = String.raw`
   width: 100%;
   max-width: 100%;
   overflow: hidden;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 12px;
-  background: var(--dsw-alias-bg-layer-1);
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-1));
   box-shadow: none;
 }
 .dim-panel .dim-botCard::before { display: none; }
@@ -11505,10 +11612,9 @@ var CSS11 = String.raw`
 }
 @media (max-width: 840px) {
   .dim-layout { grid-template-columns: minmax(0, 1fr); gap: 18px; }
-  .dim-rail { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dim-rail { position: static; grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: none; overflow: visible; padding-right: 1px; }
   .dim-divider { display: none; }
-  .dim-rail { max-height: none; overflow: visible; padding-right: 1px; }
-  .dim-channel { min-height: 48px; }
+  .dim-channel { min-height: 44px; }
 }
 @media (max-width: 720px) {
   .dim-panel .dim-botCardTop { flex-direction: column; align-items: stretch; }
@@ -11536,14 +11642,12 @@ var CSS11 = String.raw`
 .dim-controlBusy { position: relative; display: block; min-width: 0; }
 .dim-preset > .dim-controlBusy, .dim-responseMode > .dim-controlBusy { grid-column: 1 / -1; grid-row: 2; }
 .dim-controlBusy > select { display: block; width: 100%; }
-.dim-confirmBackdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 24px; background: var(--dsw-alias-mask-bg, rgba(0,0,0,.35)); }
-.dim-confirmDialog { width: min(480px, 100%); max-height: calc(100vh - 48px); overflow: auto; box-sizing: border-box; padding: 20px; border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-lg); background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); box-shadow: var(--dsw-shadow-lv3); font-size: 14px; line-height: 22px; }
-.dim-confirmDialog strong, .dim-confirmDialog h4 { margin: 0; font: inherit; font-weight: 600; }
-.dim-confirmDialog p { margin: 8px 0 16px; color: var(--dsw-alias-label-secondary); }
+.dim-confirmBackdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 24px; background: var(--dsw-alias-bg-mask-1); backdrop-filter: var(--dsw-mask-blur); }
+.dim-confirmDialog { width: min(460px, 100%); max-height: calc(100vh - 48px); overflow: auto; box-sizing: border-box; padding: 22px 24px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-dialog); background: var(--dsw-alias-bg-layer-2); backdrop-filter: var(--dsw-menu-backdrop-filter); color: var(--dsw-alias-label-primary); box-shadow: var(--dsw-elevation-prominent, var(--dsw-shadow-lv3)); font-size: 14px; line-height: 22px; }
+.dim-confirmDialog strong, .dim-confirmDialog h4 { margin: 0; font-size: 16px; line-height: 24px; font-weight: 500; }
+.dim-confirmDialog p { margin: 8px 0 18px; color: var(--dsw-alias-label-secondary); }
 .dim-confirmDialog .dim-viewActions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
-.dim-confirmDialog button { position: relative; padding: 6px 10px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .dim-confirmDialog button[data-kind="danger"] { color: var(--dsw-alias-state-error-primary); }
-.dim-confirmDialog button:disabled { opacity: .5; cursor: not-allowed; }
 @keyframes dim-feedback-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .dim-controlSpinner { animation: none; } }
 .dim-panel .dim-pairingCard {
@@ -11558,7 +11662,7 @@ var CSS11 = String.raw`
   justify-content: space-between;
   gap: 12px;
 }
-.dim-panel .dim-pairingHeaderCopy { min-width: 0; display: grid; gap: 4px; }
+.dim-panel .dim-pairingHeaderCopy { flex: 1 1 auto; min-width: 0; display: grid; gap: 4px; }
 .dim-panel .dim-pairingTitle {
   margin: 0;
   color: var(--dsw-alias-label-primary);
@@ -11573,28 +11677,13 @@ var CSS11 = String.raw`
   font-size: 12px;
   line-height: 18px;
 }
-.dim-panel .dim-pairingFeedback {
-  margin: 0;
-  padding: 8px 12px;
-  border-radius: 8px;
-  font-size: 12px;
-  line-height: 18px;
-}
-.dim-panel .dim-pairingFeedback--success {
-  color: var(--dsw-alias-state-success-primary, #1f7a4c);
-  background: color-mix(in srgb, var(--dsw-alias-state-success-primary, #1f7a4c) 10%, transparent);
-}
-.dim-panel .dim-pairingFeedback--error {
-  color: var(--dsw-alias-state-error-primary);
-  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent);
-}
 .dim-panel .dim-pairingBotList { display: grid; gap: 10px; }
 .dim-panel .dim-pairingBotItem {
   display: grid;
   gap: 10px;
   padding: 12px 14px;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: 10px;
+  border: 0.5px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-sm);
   background: var(--dsw-alias-bg-module-platform);
 }
 .dim-panel .dim-pairingBotHead {
@@ -11620,11 +11709,11 @@ var CSS11 = String.raw`
   font-weight: 500;
   color: var(--dsw-alias-label-secondary);
   background: var(--dsw-alias-bg-layer-1);
-  border: 1px solid var(--dsw-alias-border-l2);
+  border: 0.5px solid var(--dsw-alias-border-l2);
 }
 .dim-panel .dim-pairingState.is-paired {
-  color: var(--dsw-alias-state-success-primary, #1f7a4c);
-  border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary, #1f7a4c) 35%, var(--dsw-alias-border-l2));
+  color: var(--dsw-alias-state-success-primary);
+  border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 35%, var(--dsw-alias-border-l2));
 }
 .dim-panel .dim-pairingOwnerRow {
   display: flex;
@@ -11644,14 +11733,14 @@ var CSS11 = String.raw`
   gap: 10px;
   flex-wrap: wrap;
   padding: 8px 10px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-sm);
   background: var(--dsw-alias-bg-layer-1);
 }
 .dim-panel .dim-pairingPendingInfo { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .dim-panel .dim-pairingCode {
   padding: 2px 8px;
-  border-radius: 6px;
+  border-radius: var(--dsw-radius-xs);
   background: var(--dim-blue-soft);
   color: var(--dim-blue);
   font: 700 13px/18px var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, monospace);
@@ -11664,14 +11753,17 @@ var CSS11 = String.raw`
 .dim-panel .dim-pairingRejectBtn,
 .dim-panel .dim-pairingDangerBtn,
 .dim-panel .dim-pairingCodeSubmit {
-  height: 30px;
+  flex-shrink: 0;
+  white-space: nowrap;
+  height: 28px;
   padding: 0 12px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 15px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-button-sm);
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font: inherit;
   font-size: 12px;
+  line-height: 18px;
   font-weight: 500;
   cursor: pointer;
 }
@@ -11690,14 +11782,21 @@ var CSS11 = String.raw`
 .dim-panel .dim-pairingCodeInput {
   flex: 1 1 180px;
   min-width: 140px;
-  height: 32px;
-  padding: 0 10px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
-  background: var(--dsw-alias-bg-layer-1);
-  color: var(--dsw-alias-label-primary);
-  font: 13px/18px var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, monospace);
+  width: auto;
+}
+.dim-panel .dim-pairingCodeInput input {
+  font: 13px/20px var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, monospace);
   text-transform: uppercase;
+}
+.dim-panel .dxw-input {
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-base);
+}
+.dim-panel .dxw-input:focus-visible {
+  border-color: var(--dsw-alias-state-business-primary);
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 1px;
 }
 `;
 function installImStyles() {
@@ -11716,6 +11815,7 @@ function installImStyles() {
 
 // plugin-src/client/single-owner-pairing.js
 var React21 = __toESM(require("react"), 1);
+var import_dsh_client_ui_primitives7 = require("@deepseek-ai/dsh-client-ui-primitives");
 var SINGLE_OWNER_ACCESS_CHANNEL = "/dsh-im";
 var SINGLE_OWNER_ACCESS_ENDPOINTS = Object.freeze({
   status: "access/status",
@@ -11835,8 +11935,17 @@ function SingleOwnerPairingPanel({
   const [busyKey, setBusyKey] = React21.useState("");
   const [codeInputs, setCodeInputs] = React21.useState({});
   const [feedback, setFeedback] = React21.useState(null);
+  const [feedbackSequence, setFeedbackSequence] = React21.useState(0);
   const [revokeTarget, setRevokeTarget] = React21.useState(null);
   const mountedRef = React21.useRef(true);
+  const pushFeedback = React21.useCallback((next) => {
+    if (!next) {
+      setFeedback(null);
+      return;
+    }
+    setFeedbackSequence((current) => current + 1);
+    setFeedback(next);
+  }, []);
   React21.useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -11857,13 +11966,13 @@ function SingleOwnerPairingPanel({
       setBots(list);
       setPassiveLoadError("");
       if (manual) {
-        setFeedback({ tone: "success", text: "\u914D\u5BF9\u72B6\u6001\u5DF2\u5237\u65B0\u3002" });
+        pushFeedback({ tone: "success", text: "\u914D\u5BF9\u72B6\u6001\u5DF2\u5237\u65B0\u3002" });
       }
     } catch (error) {
       if (!mountedRef.current || signal?.aborted) return;
       const message = error instanceof Error ? error.message : String(error);
       if (manual) {
-        setFeedback({ tone: "error", text: message });
+        pushFeedback({ tone: "error", text: message });
       } else {
         setPassiveLoadError(message);
       }
@@ -11904,11 +12013,11 @@ function SingleOwnerPairingPanel({
         await loadStatus({ manual: false });
       }
       setPassiveLoadError("");
-      setFeedback({ tone: "success", text: successText });
+      pushFeedback({ tone: "success", text: successText });
       return true;
     } catch (error) {
       if (!mountedRef.current) return false;
-      setFeedback({
+      pushFeedback({
         tone: "error",
         text: error instanceof Error ? error.message : String(error)
       });
@@ -11947,7 +12056,7 @@ function SingleOwnerPairingPanel({
     event.preventDefault();
     const rawCode = cleanText(codeInputs[bot.botId] ?? "").toUpperCase();
     if (!/^[A-Z0-9]{4,12}$/.test(rawCode)) {
-      setFeedback({ tone: "error", text: "\u8BF7\u8F93\u5165 4-12 \u4F4D\u5B57\u6BCD\u6216\u6570\u5B57\u914D\u5BF9\u77ED\u7801\u3002" });
+      pushFeedback({ tone: "error", text: "\u8BF7\u8F93\u5165 4-12 \u4F4D\u5B57\u6BCD\u6216\u6570\u5B57\u914D\u5BF9\u77ED\u7801\u3002" });
       return;
     }
     const ok = await runMutation(
@@ -12008,20 +12117,26 @@ function SingleOwnerPairingPanel({
         )
       ),
       h(ActionButton, {
+        variant: "outline",
+        size: "sm",
+        shape: "pill",
         className: "dim-pairingRefreshBtn",
         "data-pairing-action": "refresh",
         loading: refreshing,
+        feedback: refreshing ? "\u5237\u65B0\u4E2D\u2026" : void 0,
+        "aria-label": refreshing ? "\u5237\u65B0\u4E2D\u2026" : "\u5237\u65B0",
         disabled: busyKey !== "",
         onClick: () => {
           void loadStatus({ manual: true });
         }
       }, "\u5237\u65B0")
     ),
-    feedback ? h("p", {
-      className: `dim-pairingFeedback dim-pairingFeedback--${feedback.tone}`,
-      "data-pairing-feedback": feedback.tone,
-      role: "status"
-    }, feedback.text) : null,
+    feedback ? h(FeedbackToast, {
+      text: feedback.text,
+      tone: feedback.tone === "success" ? "success" : "error",
+      holdMs: feedback.tone === "success" ? 4e3 : null,
+      sequence: feedbackSequence
+    }) : null,
     loading ? h("p", { className: "dim-pairingHint" }, "\u6B63\u5728\u8BFB\u53D6\u5355\u4EBA\u914D\u5BF9\u72B6\u6001\u2026") : bots.length === 0 ? h(
       "p",
       { className: "dim-pairingHint", "data-pairing-empty": "true" },
@@ -12123,8 +12238,9 @@ function SingleOwnerPairingPanel({
                   void handleApproveCode(event, bot);
                 }
               },
-              h("input", {
+              h(import_dsh_client_ui_primitives7.Input, {
                 type: "text",
+                variant: "form",
                 className: "dim-pairingCodeInput",
                 "aria-label": "\u914D\u5BF9\u77ED\u7801",
                 placeholder: "\u8F93\u5165\u79C1\u804A\u6536\u5230\u7684\u914D\u5BF9\u77ED\u7801",
@@ -12163,15 +12279,20 @@ function SingleOwnerPairingPanel({
       h(
         "div",
         { className: "dim-viewActions" },
-        h("button", {
-          type: "button",
+        h(ActionButton, {
+          variant: "outline",
+          size: "sm",
+          shape: "pill",
           disabled: busyKey !== "",
           onClick: () => setRevokeTarget(null)
         }, "\u53D6\u6D88"),
-        h("button", {
-          type: "button",
+        h(ActionButton, {
+          variant: "outline",
+          size: "sm",
+          shape: "pill",
           "data-kind": "danger",
           "data-pairing-action": "confirm-revoke",
+          loading: busyKey === `revoke:${revokeTarget.botId}`,
           disabled: busyKey !== "",
           onClick: () => {
             void handleConfirmRevoke();

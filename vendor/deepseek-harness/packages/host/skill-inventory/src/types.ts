@@ -61,6 +61,8 @@ export interface SkillInventoryEntry {
   readonly writable: boolean
   readonly modelInvocable: boolean
   readonly userInvocable: boolean
+  /** Set when discovery listed this skill but reading its definition failed. */
+  readonly readError?: string
 }
 
 /** Catalog snapshot. */

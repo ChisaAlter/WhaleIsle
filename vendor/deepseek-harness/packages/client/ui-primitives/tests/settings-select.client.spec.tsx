@@ -142,4 +142,41 @@ describe('SettingsSelect', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Pick' }))
     expect(screen.getByRole('menu')).toBeTruthy()
   })
+
+  it('supports compact sm sizing and forwards trigger id and aria-invalid', () => {
+    render(
+      <SettingsSelect
+        id="compact-select"
+        size="sm"
+        aria-invalid
+        aria-label="Compact pick"
+        value="a"
+        options={OPTIONS}
+        onChange={() => {}}
+      />,
+    )
+    const trigger = screen.getByRole('button', { name: 'Compact pick' })
+    expect(trigger.id).toBe('compact-select')
+    expect(trigger.getAttribute('aria-invalid')).toBe('true')
+    expect(trigger.classList.contains(css.sm!)).toBe(true)
+  })
+
+  it('supports aria-labelledby and valueId for external section headings', () => {
+    render(
+      <div>
+        <h4 id="section-heading">Search provider</h4>
+        <SettingsSelect
+          id="provider-select"
+          aria-labelledby="section-heading provider-select-value"
+          valueId="provider-select-value"
+          value="a"
+          options={OPTIONS}
+          onChange={() => {}}
+        />
+      </div>,
+    )
+    const trigger = screen.getByRole('button', { name: 'Search provider Alpha' })
+    expect(trigger.getAttribute('aria-labelledby')).toBe('section-heading provider-select-value')
+    expect(document.getElementById('provider-select-value')?.textContent).toBe('Alpha')
+  })
 })

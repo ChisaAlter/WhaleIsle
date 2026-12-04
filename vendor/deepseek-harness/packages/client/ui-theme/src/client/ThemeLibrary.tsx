@@ -4,8 +4,10 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
-import { writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
+import {
+  Button, IconCheckOutlineRegular, IconCopyOutline16, IconEditOutline16,
+  IconRightUpOutline14, IconTrashOutline16, Toast, writeClipboard,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import { getReservedThemeIds } from '../builtin-families.ts'
 import {
   duplicateThemeFamily, normalizeImportedThemeFamily,
@@ -15,6 +17,21 @@ import {
 import { ThemeEditor } from './ThemeEditor.tsx'
 import type { ThemeKey } from './locales.ts'
 import css from './AppearanceSection.module.css'
+
+const BUILTIN_FAMILY_NAME_KEYS: Partial<Record<string, ThemeKey>> = {
+  midnight: 'family.midnight',
+  celadon: 'family.celadon',
+  violet: 'family.violet',
+  amber: 'family.amber',
+  paper: 'family.paper',
+  contrast: 'family.contrast',
+}
+
+function formatThemeFamilyName(family: ThemeFamily, t: (key: ThemeKey) => string): string {
+  if (family.origin !== 'builtin') return family.name
+  const key = BUILTIN_FAMILY_NAME_KEYS[family.id]
+  return key !== undefined ? t(key) : family.name
+}
 
 /**
  * Render the theme library grid and editor.
@@ -44,6 +61,8 @@ export function ThemeLibrary({
 }) {
   const fileRef = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState<ThemeFamily | null>(null)
+  const [importError, setImportError] = useState<{ id: number; text: string } | null>(null)
+  const importErrorId = useRef(0)
 
   // The preview layer belongs to the open editor; leaving the page (or
   // unmounting mid-edit) must restore the stored theme.
@@ -70,7 +89,7 @@ export function ThemeLibrary({
     const source = families.find(family => family.id === activeDarkThemeId)
       ?? families.find(family => family.id === activeLightThemeId)
       ?? families[0]!
-    openDraft(duplicateThemeFamily(source, reserved))
+    openDraft(duplicateThemeFamily({ ...source, name: formatThemeFamilyName(source, t) }, reserved))
   }
 
   const saveDraft = (next: ThemeFamily): void => {
@@ -85,8 +104,10 @@ export function ThemeLibrary({
       const raw = await file.text()
       const imported = normalizeImportedThemeFamily(parseThemeFamilyJson(raw), reserved)
       setCustomThemes(replaceCustomTheme(customThemes, imported))
+      setImportError(null)
     } catch {
-      /* invalid JSON or schema — leave the library unchanged */
+      importErrorId.current += 1
+      setImportError({ id: importErrorId.current, text: t('library.importFailed') })
     }
   }
 
@@ -99,7 +120,7 @@ export function ThemeLibrary({
         type="button"
         className={clsx(css.half, active && css.halfActive)}
         style={{ background: seeds.background, color: seeds.foreground }}
-        aria-label={`${family.name} ${t(mode === 'light' ? 'editor.light' : 'editor.dark')}`}
+        aria-label={`${formatThemeFamilyName(family, t)} ${t(mode === 'light' ? 'editor.light' : 'editor.dark')}`}
         aria-pressed={active}
         onClick={() => { setThemeHalf(mode, family.id) }}
       >
@@ -114,7 +135,7 @@ export function ThemeLibrary({
           {t(mode === 'light' ? 'appearance.light' : 'appearance.dark')}
           {current ? <span className={css.halfCurrent}>{t('library.currentMode')}</span> : null}
         </span>
-        {active ? <span className={css.halfBadge} aria-hidden="true">✓</span> : null}
+        {active ? <span className={css.halfBadge} aria-hidden="true"><IconCheckOutlineRegular size={10} /></span> : null}
       </button>
     )
   }
@@ -149,16 +170,16 @@ export function ThemeLibrary({
               {half(family, 'dark')}
             </div>
             <div className={css.cardFoot}>
-              <p className={css.cardName}>{family.name}</p>
+              <p className={css.cardName}>{formatThemeFamilyName(family, t)}</p>
               <div className={css.cardActions}>
                 <button
                   type="button"
                   className={css.iconButton}
                   aria-label={t('library.duplicate')}
                   title={t('library.duplicate')}
-                  onClick={() => { openDraft(duplicateThemeFamily(family, reserved)) }}
+                  onClick={() => { openDraft(duplicateThemeFamily({ ...family, name: formatThemeFamilyName(family, t) }, reserved)) }}
                 >
-                  +
+                  <IconCopyOutline16 size={14} />
                 </button>
                 {family.origin === 'custom' ? (
                   <>
@@ -169,7 +190,7 @@ export function ThemeLibrary({
                       title={t('library.edit')}
                       onClick={() => { openDraft(family) }}
                     >
-                      ✎
+                      <IconEditOutline16 size={14} />
                     </button>
                     <button
                       type="button"
@@ -178,7 +199,7 @@ export function ThemeLibrary({
                       title={t('library.export')}
                       onClick={() => { void writeClipboard(serializeThemeFamily(family)) }}
                     >
-                      ↗
+                      <IconRightUpOutline14 />
                     </button>
                     <button
                       type="button"
@@ -189,7 +210,7 @@ export function ThemeLibrary({
                         setCustomThemes(customThemes.filter(item => item.id !== family.id))
                       }}
                     >
-                      ×
+                      <IconTrashOutline16 size={14} />
                     </button>
                   </>
                 ) : null}
@@ -206,6 +227,14 @@ export function ThemeLibrary({
           onChange={updateDraft}
           onSave={() => { saveDraft(draft) }}
           onCancel={closeDraft}
+        />
+      ) : null}
+      {importError !== null ? (
+        <Toast
+          key={importError.id}
+          tone="error"
+          text={importError.text}
+          onDone={() => { setImportError(null) }}
         />
       ) : null}
     </div>

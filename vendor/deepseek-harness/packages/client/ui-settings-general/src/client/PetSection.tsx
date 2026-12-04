@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Button, SegmentedTabs, SettingsSelect, Switch, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, SegmentedTabs, SettingsGroup, SettingsPage, SettingsPageHeader, SettingsRow, SettingsSelect, Switch, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import { desktopShell } from './desktop-shell.ts'
@@ -71,24 +71,6 @@ function routeId(provider: string, model: string): string {
   return `${provider}\n${model}`
 }
 
-/** Flat Setting-Cell row: title (+ optional desc) left, control right. */
-function Row({ title, desc, error, children }: {
-  title: string
-  desc?: string | undefined
-  error?: string | undefined
-  children?: ReactNode
-}): ReactNode {
-  return (
-    <div className={css.item} title={error}>
-      <div className={css.itemText}>
-        <div className={css.itemTitle}>{title}</div>
-        {desc ? <div className={css.itemDesc} title={desc}>{desc}</div> : null}
-      </div>
-      {children}
-    </div>
-  )
-}
-
 /** Render the whale settings column: every control writes through on change. */
 export function PetSection({ t, modelCatalog, renderSlot }: PetSectionProps): ReactNode {
   const shell = desktopShell()
@@ -98,11 +80,8 @@ export function PetSection({ t, modelCatalog, renderSlot }: PetSectionProps): Re
   const [lookRoutes, setLookRoutes] = useState<readonly LookRoute[] | undefined>(undefined)
   const [lookLoadError, setLookLoadError] = useState('')
   const [error, setError] = useState('')
-  const [readError, setReadError] = useState('')
   const [configLoading, setConfigLoading] = useState(Boolean(shell?.getConfig))
   const [saving, setSaving] = useState<string | null>(null)
-  const [whaleBusy, setWhaleBusy] = useState(false)
-  const [whaleError, setWhaleError] = useState('')
   const [notice, setNotice] = useState<{ id: number; text: string } | null>(null)
   const noticeId = useRef(0)
   const [view, setView] = useState<'assistant' | 'desktop'>('assistant')
@@ -114,11 +93,9 @@ export function PetSection({ t, modelCatalog, renderSlot }: PetSectionProps): Re
       setEnabled(config?.live2dPet?.enabled !== false)
       setSettings(config?.live2dPet?.settings ?? {})
       setWhaleAssistant(config?.whaleAssistantEnabled !== false)
-      setReadError('')
     }).catch((caught: unknown) => {
       if (cancelled) return
       const message = caught instanceof Error ? caught.message : String(caught)
-      setReadError(message)
       setNotice({ id: ++noticeId.current, text: t('feedback.readError', { message }) })
     }).finally(() => { if (!cancelled) setConfigLoading(false) })
     return () => { cancelled = true }
@@ -228,35 +205,11 @@ export function PetSection({ t, modelCatalog, renderSlot }: PetSectionProps): Re
     : undefined
   const lookCurrent = lookValue === '' && stale !== undefined ? stale.id : lookValue
 
-  const toggleWhale = useCallback((next: boolean) => {
-    if (!shell?.saveConfig) return
-    const previous = whaleAssistant
-    setWhaleAssistant(next)
-    setWhaleBusy(true)
-    void shell.saveConfig({ whaleAssistantEnabled: next }).then(saved => {
-      if (saved.whaleAssistantEnabled !== next) {
-        setWhaleAssistant(typeof saved.whaleAssistantEnabled === 'boolean' ? saved.whaleAssistantEnabled : previous)
-        const text = t(saved.restartCancelled === true ? 'feedback.restartCancelled' : 'feedback.notSaved')
-        setWhaleError(text)
-        setNotice({ id: ++noticeId.current, text })
-        return
-      }
-      setWhaleError('')
-      setNotice(null)
-    }).catch((caught: unknown) => {
-      setWhaleAssistant(previous)
-      const text = t('feedback.saveError', { message: caught instanceof Error ? caught.message : String(caught) })
-      setWhaleError(text)
-      setNotice({ id: ++noticeId.current, text })
-    }).finally(() => { setWhaleBusy(false) })
-  }, [shell, t, whaleAssistant])
-
-  const blocked = configLoading || saving !== null || whaleBusy
+  const blocked = configLoading || saving !== null
 
   return (
-    <div className={css.section} title={readError ? t('feedback.readError', { message: readError }) : undefined}>
-      <h2 className={css.heading}>{t('pet.nav')}</h2>
-      <p className={css.intro}>{t('pet.intro')}</p>
+    <SettingsPage className={css.page}>
+      <SettingsPageHeader title={t('pet.nav')} description={t('pet.intro')} />
       <SegmentedTabs
         label={t('pet.nav')}
         items={[
@@ -269,167 +222,212 @@ export function PetSection({ t, modelCatalog, renderSlot }: PetSectionProps): Re
       />
       <div id="whale-settings-assistant-panel" role="tabpanel" aria-labelledby="whale-settings-assistant-tab" hidden={view !== 'assistant'} className={css.panel}>
         <div className={css.form}>
-          <div className={css.group}>{t('pet.group.assistant')}</div>
-          <Row title={t('pet.whaleAssistant')} desc={t('pet.whaleAssistantDesc')}>
-            <Switch
-              label={t('pet.whaleAssistant')}
-              checked={whaleAssistant}
-              disabled={blocked}
-              loading={configLoading || whaleBusy}
-              title={whaleError || undefined}
-              onChange={toggleWhale}
-            />
-          </Row>
+          {!configLoading && !whaleAssistant && (
+            <SettingsGroup title={t('pet.group.assistant')}>
+              <SettingsRow
+                title={t('pet.assistantDisabledTitle')}
+                description={t('pet.assistantDisabledDesc')}
+              />
+            </SettingsGroup>
+          )}
           {renderSlot('settings.pet.item', {})}
         </div>
       </div>
       <div id="whale-settings-desktop-panel" role="tabpanel" aria-labelledby="whale-settings-desktop-tab" hidden={view !== 'desktop'} className={css.panel}>
         <div className={css.form}>
-          <div className={css.group}>{t('pet.group.look')}</div>
-          <Row title={t('pet.enabled')} desc={t('pet.enabledDesc')}>
-            <Switch
-              label={t('pet.enabled')}
-              checked={enabled}
-              disabled={blocked}
-              loading={configLoading || saving === 'enabled'}
-              onChange={(next: boolean) => { setEnabled(next); void save({ enabled: next }) }}
+          <SettingsGroup title={t('pet.group.look')}>
+            <SettingsRow
+              title={t('pet.enabled')}
+              description={t('pet.enabledDesc')}
+              control={(
+                <Switch
+                  label={t('pet.enabled')}
+                  checked={enabled}
+                  disabled={blocked}
+                  loading={configLoading || saving === 'enabled'}
+                  onChange={(next: boolean) => { setEnabled(next); void save({ enabled: next }) }}
+                />
+              )}
             />
-          </Row>
+            <SettingsRow
+              title={t('pet.scaleOpacity')}
+              control={(
+                <div className={css.inlineControls}>
+                  <span className={css.miniToggle}>
+                    <span>{t('pet.scale')}</span>
+                    <SettingsSelect
+                      variant="inline"
+                      align="end"
+                      aria-label={t('pet.scale')}
+                      disabled={blocked}
+                      loading={configLoading || saving === 'scale'}
+                      value={String(settings.scale ?? 1)}
+                      options={SCALE_OPTIONS.map(v => ({ id: v, label: `${Math.round(Number(v) * 100)}%` }))}
+                      onChange={(id) => patch({ scale: Number(id) })}
+                    />
+                  </span>
+                  <span className={css.miniToggle}>
+                    <span>{t('pet.opacity')}</span>
+                    <SettingsSelect
+                      variant="inline"
+                      align="end"
+                      aria-label={t('pet.opacity')}
+                      disabled={blocked}
+                      loading={configLoading || saving === 'opacity'}
+                      value={String(settings.opacity ?? 1)}
+                      options={OPACITY_OPTIONS.map(v => ({ id: v, label: `${Math.round(Number(v) * 100)}%` }))}
+                      onChange={(id) => patch({ opacity: Number(id) })}
+                    />
+                  </span>
+                </div>
+              )}
+            />
+            <SettingsRow
+              title={t('pet.personality')}
+              description={t('pet.personalityDesc')}
+              control={(
+                <SettingsSelect
+                  variant="inline"
+                  align="end"
+                  aria-label={t('pet.personality')}
+                  disabled={blocked}
+                  loading={configLoading || saving === 'personality'}
+                  value={settings.personality ?? 'natural'}
+                  options={PERSONALITY_OPTIONS.map(([id, key]) => ({ id, label: t(key) }))}
+                  onChange={(id) => patch({ personality: id })}
+                />
+              )}
+            />
+          </SettingsGroup>
 
-          <Row title={t('pet.scaleOpacity')}>
-            <SettingsSelect
-              variant="inline"
-              align="end"
-              aria-label={t('pet.scale')}
-              disabled={blocked}
-              loading={configLoading || saving === 'scale'}
-              value={String(settings.scale ?? 1)}
-              options={SCALE_OPTIONS.map(v => ({ id: v, label: `${Math.round(Number(v) * 100)}%` }))}
-              onChange={(id) => patch({ scale: Number(id) })}
+          <SettingsGroup title={t('pet.group.behavior')}>
+            <SettingsRow
+              title={t('pet.activity')}
+              description={t('pet.activityDesc')}
+              control={(
+                <SettingsSelect
+                  variant="inline"
+                  align="end"
+                  aria-label={t('pet.activity')}
+                  disabled={blocked}
+                  loading={configLoading || saving === 'activity'}
+                  value={settings.activity ?? 'balanced'}
+                  options={ACTIVITY_OPTIONS.map(([id, key]) => ({ id, label: t(key) }))}
+                  onChange={(id) => patch({ activity: id })}
+                />
+              )}
             />
-            <SettingsSelect
-              variant="inline"
-              align="end"
-              aria-label={t('pet.opacity')}
-              disabled={blocked}
-              loading={configLoading || saving === 'opacity'}
-              value={String(settings.opacity ?? 1)}
-              options={OPACITY_OPTIONS.map(v => ({ id: v, label: `${Math.round(Number(v) * 100)}%` }))}
-              onChange={(id) => patch({ opacity: Number(id) })}
+            <SettingsRow
+              title={t('pet.autonomy')}
+              description={t('pet.autonomyDesc')}
+              control={(
+                <div className={css.inlineControls}>
+                  <span className={css.miniToggle}>
+                    <span>{t('pet.selfTalk')}</span>
+                    <Switch
+                      label={t('pet.selfTalk')}
+                      checked={settings.selfTalk === true}
+                      disabled={blocked}
+                      loading={configLoading || saving === 'selfTalk'}
+                      onChange={(next: boolean) => patch({ selfTalk: next })}
+                    />
+                  </span>
+                  <span className={css.miniToggle}>
+                    <span>{t('pet.wander')}</span>
+                    <Switch
+                      label={t('pet.wander')}
+                      checked={settings.wander === true}
+                      disabled={blocked}
+                      loading={configLoading || saving === 'wander'}
+                      onChange={(next: boolean) => patch({ wander: next })}
+                    />
+                  </span>
+                </div>
+              )}
             />
-          </Row>
-          <Row title={t('pet.personality')} desc={t('pet.personalityDesc')}>
-            <SettingsSelect
-              variant="inline"
-              align="end"
-              aria-label={t('pet.personality')}
-              disabled={blocked}
-              loading={configLoading || saving === 'personality'}
-              value={settings.personality ?? 'natural'}
-              options={PERSONALITY_OPTIONS.map(([id, key]) => ({ id, label: t(key) }))}
-              onChange={(id) => patch({ personality: id })}
+            <SettingsRow
+              title={t('pet.dragMode')}
+              description={t('pet.dragModeDesc')}
+              control={(
+                <SettingsSelect
+                  variant="inline"
+                  align="end"
+                  aria-label={t('pet.dragMode')}
+                  disabled={blocked}
+                  loading={configLoading || saving === 'lockPosition'}
+                  value={settings.lockPosition === true
+                    ? 'locked'
+                    : settings.shiftToDrag === true ? 'shift' : 'free'}
+                  options={DRAG_OPTIONS.map(([id, key]) => ({ id, label: t(key) }))}
+                  onChange={(id) => patch(id === 'locked'
+                    ? { lockPosition: true, shiftToDrag: false }
+                    : id === 'shift'
+                      ? { lockPosition: false, shiftToDrag: true }
+                      : { lockPosition: false, shiftToDrag: false })}
+                />
+              )}
             />
-          </Row>
-          <div className={css.group}>{t('pet.group.behavior')}</div>
-          <Row title={t('pet.activity')} desc={t('pet.activityDesc')}>
-            <SettingsSelect
-              variant="inline"
-              align="end"
-              aria-label={t('pet.activity')}
-              disabled={blocked}
-              loading={configLoading || saving === 'activity'}
-              value={settings.activity ?? 'balanced'}
-              options={ACTIVITY_OPTIONS.map(([id, key]) => ({ id, label: t(key) }))}
-              onChange={(id) => patch({ activity: id })}
-            />
-          </Row>
-          <Row title={t('pet.autonomy')} desc={t('pet.autonomyDesc')}>
-            <span className={css.miniToggle}>
-              <span>{t('pet.selfTalk')}</span>
-              <Switch
-                label={t('pet.selfTalk')}
-                checked={settings.selfTalk === true}
-                disabled={blocked}
-                loading={configLoading || saving === 'selfTalk'}
-                onChange={(next: boolean) => patch({ selfTalk: next })}
+            {TOGGLE_ROWS.map(([key, labelKey]) => (
+              <SettingsRow
+                key={key}
+                title={t(labelKey)}
+                description={key === 'powerSave' ? t('pet.powerSaveDesc') : undefined}
+                control={(
+                  <Switch
+                    label={t(labelKey)}
+                    checked={settings[key] === true}
+                    disabled={blocked}
+                    loading={configLoading || saving === key}
+                    onChange={(next: boolean) => patch({ [key]: next })}
+                  />
+                )}
               />
-            </span>
-            <span className={css.miniToggle}>
-              <span>{t('pet.wander')}</span>
-              <Switch
-                label={t('pet.wander')}
-                checked={settings.wander === true}
-                disabled={blocked}
-                loading={configLoading || saving === 'wander'}
-                onChange={(next: boolean) => patch({ wander: next })}
-              />
-            </span>
-          </Row>
-          <Row title={t('pet.dragMode')} desc={t('pet.dragModeDesc')}>
-            <SettingsSelect
-              variant="inline"
-              align="end"
-              aria-label={t('pet.dragMode')}
-              disabled={blocked}
-              loading={configLoading || saving === 'lockPosition'}
-              value={settings.lockPosition === true
-                ? 'locked'
-                : settings.shiftToDrag === true ? 'shift' : 'free'}
-              options={DRAG_OPTIONS.map(([id, key]) => ({ id, label: t(key) }))}
-              onChange={(id) => patch(id === 'locked'
-                ? { lockPosition: true, shiftToDrag: false }
-                : id === 'shift'
-                  ? { lockPosition: false, shiftToDrag: true }
-                  : { lockPosition: false, shiftToDrag: false })}
+            ))}
+          </SettingsGroup>
+
+          <SettingsGroup title={t('pet.group.link')}>
+            <SettingsRow
+              title={t('pet.chat')}
+              description={t('pet.chatDesc')}
+              control={(
+                <Switch
+                  label={t('pet.chat')}
+                  checked={settings.chatEnabled === true}
+                  disabled={blocked}
+                  loading={configLoading || saving === 'chatEnabled'}
+                  onChange={(next: boolean) => patch({ chatEnabled: next })}
+                />
+              )}
             />
-          </Row>
-          {TOGGLE_ROWS.map(([key, labelKey]) => (
-            <Row
-              key={key}
-              title={t(labelKey)}
-              desc={key === 'powerSave' ? t('pet.powerSaveDesc') : undefined}
+            <SettingsRow
+              title={t('pet.lookModel')}
+              description={t('pet.lookModelDesc')}
+              control={(
+                <SettingsSelect
+                  variant="inline"
+                  align="end"
+                  aria-label={t('pet.lookModel')}
+                  disabled={blocked || (lookRoutes === undefined && lookLoadError === '')}
+                  loading={configLoading || saving === 'lookModel' || (lookRoutes === undefined && lookLoadError === '')}
+                  value={lookCurrent}
+                  placeholder={t('pet.lookModelOff')}
+                  options={[
+                    { id: '', label: t('pet.lookModelOff') },
+                    ...stale === undefined ? [] : [stale],
+                    ...known.map(route => ({
+                      id: routeId(route.provider, route.model),
+                      label: `${route.providerName} / ${route.modelName}`,
+                    })),
+                  ]}
+                  onChange={onLookChange}
+                />
+              )}
             >
-              <Switch
-                label={t(labelKey)}
-                checked={settings[key] === true}
-                disabled={blocked}
-                loading={configLoading || saving === key}
-                onChange={(next: boolean) => patch({ [key]: next })}
-              />
-            </Row>
-          ))}
-
-          <div className={css.group}>{t('pet.group.link')}</div>
-          <Row title={t('pet.chat')} desc={t('pet.chatDesc')}>
-            <Switch
-              label={t('pet.chat')}
-              checked={settings.chatEnabled === true}
-              disabled={blocked}
-              loading={configLoading || saving === 'chatEnabled'}
-              onChange={(next: boolean) => patch({ chatEnabled: next })}
-            />
-          </Row>
-          <Row title={t('pet.lookModel')} desc={t('pet.lookModelDesc')}
-            error={lookLoadError ? t('pet.lookModelLoadFailed', { message: lookLoadError }) : undefined}>
-            <SettingsSelect
-              variant="inline"
-              align="end"
-              aria-label={t('pet.lookModel')}
-              disabled={blocked || (lookRoutes === undefined && lookLoadError === '')}
-              loading={configLoading || saving === 'lookModel' || (lookRoutes === undefined && lookLoadError === '')}
-              value={lookCurrent}
-              placeholder={t('pet.lookModelOff')}
-              options={[
-                { id: '', label: t('pet.lookModelOff') },
-                ...stale === undefined ? [] : [stale],
-                ...known.map(route => ({
-                  id: routeId(route.provider, route.model),
-                  label: `${route.providerName} / ${route.modelName}`,
-                })),
-              ]}
-              onChange={onLookChange}
-            />
-          </Row>
+              {lookLoadError ? (
+                <p className={css.rowError}>{t('pet.lookModelLoadFailed', { message: lookLoadError })}</p>
+              ) : null}
+            </SettingsRow>
+          </SettingsGroup>
 
           <div className={css.actions}>
             <Button
@@ -447,7 +445,7 @@ export function PetSection({ t, modelCatalog, renderSlot }: PetSectionProps): Re
           </div>
         </div>
       </div>
-      {notice !== null && <Toast key={notice.id} text={notice.text} onDone={() => { setNotice(null) }} />}
-    </div>
+      {notice !== null && <Toast key={notice.id} text={notice.text} tone="error" onDone={() => { setNotice(null) }} />}
+    </SettingsPage>
   )
 }

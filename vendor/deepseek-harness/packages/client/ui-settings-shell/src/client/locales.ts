@@ -7,7 +7,7 @@ export type ShellSettingsLocaleKey =
   | 'title' | 'description'
   | 'timeoutMs' | 'timeoutMsHint' | 'maxOutputBytes' | 'maxOutputBytesHint'
   | 'overridden' | 'reset' | 'readOnly' | 'unavailable'
-  | 'save' | 'saving' | 'saveFailed' | 'invalidNumber'
+  | 'save' | 'saving' | 'saveFailed' | 'dirty' | 'discard' | 'invalidNumber'
 
 /** English copy. */
 export const en: Record<ShellSettingsLocaleKey, string> = {
@@ -24,6 +24,8 @@ export const en: Record<ShellSettingsLocaleKey, string> = {
   save: 'Save',
   saving: 'Saving…',
   saveFailed: 'The deployment did not accept these values; they were left for you to correct.',
+  dirty: 'You have unsaved changes',
+  discard: 'Discard',
   invalidNumber: 'Enter a number, or leave blank to use the default.',
 }
 
@@ -42,6 +44,8 @@ export const zh: Record<ShellSettingsLocaleKey, string> = {
   save: '保存',
   saving: '保存中…',
   saveFailed: '本部署没有接受这些值，已保留供你修改。',
+  dirty: '有未保存的更改',
+  discard: '放弃',
   invalidNumber: '请填数字；留空表示使用默认值。',
 }
 
@@ -51,7 +55,15 @@ export const zh: Record<ShellSettingsLocaleKey, string> = {
  * @returns the labels the shared settings form renders.
  */
 export function formLabels(t: (key: ShellSettingsLocaleKey) => string): SettingsFormLabels {
-  return { unavailable: t('unavailable'), readOnly: t('readOnly'), saveFailed: t('saveFailed'), save: t('save'), saving: t('saving') }
+  return {
+    unavailable: t('unavailable'),
+    readOnly: t('readOnly'),
+    saveFailed: t('saveFailed'),
+    save: t('save'),
+    saving: t('saving'),
+    dirty: t('dirty'),
+    discard: t('discard'),
+  }
 }
 
 /** Japanese copy, checked against the English keys. */
@@ -68,6 +80,8 @@ export const ja = {
   'unavailable': 'このプラグインは読み込まれていないため、現在設定できません。',
   'save': '保存',
   'saving': '保存中…',
+  'dirty': '未保存の変更があります',
+  'discard': '破棄',
   'saveFailed': 'デプロイがこれらの値を受け付けませんでした。修正のため残されています。',
   'invalidNumber': '数値を入力するか、空欄のままにするとデフォルトが使用されます。',
 } satisfies Record<keyof typeof en, string>
@@ -87,6 +101,8 @@ export const es = {
   save: 'Guardar',
   saving: 'Guardando…',
   saveFailed: 'El despliegue no aceptó estos valores; quedaron para que usted los corrigiera.',
+  dirty: 'Tienes cambios sin guardar',
+  discard: 'Descartar',
   invalidNumber: 'Ingrese un número o déjelo en blanco para usar el valor predeterminado.',
 } satisfies Record<keyof typeof en, string>
 
@@ -105,6 +121,8 @@ export const fr = {
   save: 'Enregistrer',
   saving: 'Sauvegarde…',
   saveFailed: "Le déploiement n'a pas accepté ces valeurs ; ils vous ont été laissés à corriger.",
+  dirty: 'Vous avez des modifications non enregistrées',
+  discard: 'Ignorer',
   invalidNumber: 'Entrez un numéro ou laissez ce champ vide pour utiliser la valeur par défaut.',
 } satisfies Record<keyof typeof en, string>
 
@@ -123,6 +141,8 @@ export const de = {
   save: 'Speichern',
   saving: 'Speichern…',
   saveFailed: 'Die Bereitstellung hat diese Werte nicht akzeptiert. Sie mussten sie korrigieren.',
+  dirty: 'Es gibt ungespeicherte Änderungen',
+  discard: 'Verwerfen',
   invalidNumber: 'Geben Sie eine Zahl ein oder lassen Sie das Feld leer, um den Standardwert zu verwenden.',
 } satisfies Record<keyof typeof en, string>
 
@@ -141,6 +161,8 @@ export const ru = {
   save: 'Сохранить',
   saving: 'Сохранение…',
   saveFailed: 'Развертывание не приняло эти значения; их оставили вам на исправление.',
+  dirty: 'Есть несохранённые изменения',
+  discard: 'Отменить',
   invalidNumber: 'Введите число или оставьте поле пустым, чтобы использовать значение по умолчанию.',
 } satisfies Record<keyof typeof en, string>
 
@@ -159,5 +181,7 @@ export const pt = {
   save: 'Salvar',
   saving: 'Salvando…',
   saveFailed: 'A implantação não aceitou esses valores; eles foram deixados para você corrigir.',
+  dirty: 'Há alterações não salvas',
+  discard: 'Descartar',
   invalidNumber: 'Insira um número ou deixe em branco para usar o padrão.',
 } satisfies Record<keyof typeof en, string>

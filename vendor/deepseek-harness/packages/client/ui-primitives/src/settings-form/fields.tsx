@@ -7,7 +7,9 @@
  */
 
 import { useState, type ReactNode } from 'react'
+import clsx from 'clsx'
 import { IconInfoOutlineRegular } from '../icons/index.tsx'
+import { Input } from '../Input.tsx'
 import { Tag } from '../Tag.tsx'
 import { Tooltip } from '../Tooltip.tsx'
 import css from './fields.module.css'
@@ -94,9 +96,10 @@ export function SettingsValueField(props: Omit<SettingsFieldProps, 'hint'> & {
           )
           : null}
       </div>
-      <Tooltip label={props.invalidLabel} disabled={!props.invalid} side="bottom" portal><input
+      <Tooltip label={props.invalidLabel} disabled={!props.invalid} side="bottom" portal><Input
         id={props.id}
-        className={css.input}
+        variant="form"
+        className={clsx(css.control, props.numeric === true && css.numeric)}
         type="text"
         {...props.numeric === true ? { inputMode: 'numeric' as const } : {}}
         {...props.invalid ? { 'aria-invalid': true } : {}}
@@ -139,9 +142,10 @@ export function SettingsSecretField(props: Pick<SettingsFieldProps, 'id' | 'labe
           <Tag tone={props.configured ? 'neutral' : 'quiet'}>{props.stateLabel}</Tag>
         </span>
       </div>
-      <input
+      <Input
         id={props.id}
-        className={css.input}
+        variant="form"
+        className={css.control}
         type="password"
         autoComplete="new-password"
         value={props.text}

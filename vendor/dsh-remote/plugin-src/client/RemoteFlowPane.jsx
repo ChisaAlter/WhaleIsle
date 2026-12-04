@@ -1,7 +1,30 @@
 import * as React from 'react'
-import { Button, FileTypeIcon, IconChevronUpOutline14, IconFolderClose16, IconPlusOutline16, IconRefreshOutline16, Input, Modal, SettingsSelect, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
+import {
+  Button,
+  FileTypeIcon,
+  IconChevronRightOutline14,
+  IconChevronUpOutline14,
+  IconFolderClose16,
+  IconPlusOutline16,
+  IconRefreshOutline16,
+  Input,
+  Modal,
+  SettingsSelect,
+  StateDot,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import { parentRemotePath, remoteApi, remoteCrumbs } from './api.js'
 import { RemoteFeedback } from './Feedback.jsx'
+import { MachineForm } from './MachineForm.jsx'
+
+function HomeOutlineIcon({ size = 14 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2.5 7.2 8 2.6l5.5 4.6" />
+      <path d="M4 6.2v6.9a.7.7 0 0 0 .7.7h6.6a.7.7 0 0 0 .7-.7V6.2" />
+      <path d="M6.6 13.8V9.6h2.8v4.2" />
+    </svg>
+  )
+}
 
 /**
  * The「远程」tab of the workspace picker. The owner (ui-directory-picker-browse)
@@ -10,7 +33,7 @@ import { RemoteFeedback } from './Feedback.jsx'
  * Picking a directory asks the host for the local mirror and hands THAT path
  * to `onPicked` — the owner's workspace adoption stays remote-agnostic.
  */
-export function RemoteFlowPane({ open, active, busy, onPicked, onCancel, onError, t }) {
+export function RemoteFlowPane({ open, active, busy, onPicked, onCancel, onError, canOpenSettings, onOpenSettings, t }) {
   const [machines, setMachines] = React.useState(null)
   const [machineId, setMachineId] = React.useState('')
   const [connected, setConnected] = React.useState(false)
@@ -25,6 +48,7 @@ export function RemoteFlowPane({ open, active, busy, onPicked, onCancel, onError
   const [mkdirName, setMkdirName] = React.useState('')
   const [creatingDir, setCreatingDir] = React.useState(false)
   const [mkdirError, setMkdirError] = React.useState('')
+  const [quickAddOpen, setQuickAddOpen] = React.useState(false)
   const loadedOnce = React.useRef(false)
 
   const list = React.useCallback((dir) => {
@@ -136,6 +160,8 @@ export function RemoteFlowPane({ open, active, busy, onPicked, onCancel, onError
   const rootLabel = platform === 'windows' ? t('picker.rootPc') : '/'
   const pending = busy || loading || loadingMachines || choosing || creatingDir
   const unavailable = pending || !machineId
+  const hasMachines = Array.isArray(machines) && machines.length > 0
+  const showSettingsLink = typeof canOpenSettings === 'function' && canOpenSettings() && typeof onOpenSettings === 'function'
 
   return (
     <div className="dshr-flow">
@@ -143,12 +169,38 @@ export function RemoteFlowPane({ open, active, busy, onPicked, onCancel, onError
       <div className="dshr-flowContent">
       {machines === null ? (
         <div className="dshr-flowStatus">
-          {err ? <Button variant="outline" onClick={loadMachines} disabled={pending} loading={loadingMachines}>{t('explorer.retry')}</Button> : <div className="dshr-caption" role="status">{t('picker.loading')}</div>}
+          {err ? <Button variant="outline" size="sm" shape="pill" onClick={loadMachines} disabled={pending} loading={loadingMachines}>{t('explorer.retry')}</Button> : <div className="dshr-caption" role="status">{t('picker.loading')}</div>}
         </div>
       ) : machines.length === 0 ? (
         <div className="dshr-emptyState">
           <span>{t('picker.machineEmpty')}</span>
           <span className="dshr-caption">{t('picker.machineEmptyHint')}</span>
+          <div className="dshr-emptyActions">
+            <Button
+              variant="outline"
+              size="sm"
+              shape="pill"
+              icon={<IconPlusOutline16 size={14} />}
+              disabled={busy}
+              onClick={() => setQuickAddOpen(true)}
+            >
+              {t('picker.quickAdd')}
+            </Button>
+            {showSettingsLink ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                shape="pill"
+                disabled={busy}
+                onClick={() => {
+                  if (onCancel) onCancel()
+                  onOpenSettings()
+                }}
+              >
+                {t('picker.openSettings')}
+              </Button>
+            ) : null}
+          </div>
         </div>
       ) : <>
       <div className="dshr-row">
@@ -172,9 +224,15 @@ export function RemoteFlowPane({ open, active, busy, onPicked, onCancel, onError
           className="dshr-grow dshr-mono"
           aria-label={t('picker.pathPlaceholder')}
         />
-        <button type="button" className="dshr-iconBtn" title={t('picker.home')} aria-label={t('picker.home')} onClick={goHome} disabled={unavailable}>~</button>
-        <button type="button" className="dshr-iconBtn" title={t('picker.up')} aria-label={t('picker.up')} onClick={goUp} disabled={unavailable || !path}><IconChevronUpOutline14 /></button>
-        <Button variant="ghost" size="sm" className="dshr-iconBtn" title={t('picker.refresh')} aria-label={t('picker.refresh')} onClick={() => list(path)} disabled={unavailable} loading={loading}><IconRefreshOutline16 /></Button>
+        <Button variant="ghost" size="sm" className="dshr-iconBtn" title={t('picker.home')} aria-label={t('picker.home')} onClick={goHome} disabled={unavailable}>
+          <HomeOutlineIcon size={14} />
+        </Button>
+        <Button variant="ghost" size="sm" className="dshr-iconBtn" title={t('picker.up')} aria-label={t('picker.up')} onClick={goUp} disabled={unavailable || !path}>
+          <IconChevronUpOutline14 size={14} />
+        </Button>
+        <Button variant="ghost" size="sm" className="dshr-iconBtn" title={t('picker.refresh')} aria-label={t('picker.refresh')} onClick={() => list(path)} disabled={unavailable} loading={loading}>
+          <IconRefreshOutline16 size={14} />
+        </Button>
       </div>
 
       {path ? (
@@ -182,7 +240,7 @@ export function RemoteFlowPane({ open, active, busy, onPicked, onCancel, onError
           <button type="button" className="dshr-crumb" disabled={unavailable} onClick={() => list('')}>{rootLabel}</button>
           {crumbs.parts && crumbs.parts.map((c, i) => (
             <React.Fragment key={c.path}>
-              <span>{crumbs.sep === '\\' ? '\\' : '›'}</span>
+              <IconChevronRightOutline14 size={12} className="dshr-crumbChevron" />
               <button type="button" disabled={unavailable} className={'dshr-crumb' + (i === crumbs.parts.length - 1 ? ' dshr-crumbLast' : '')} onClick={() => list(c.path)}>{c.name}</button>
             </React.Fragment>
           ))}
@@ -191,7 +249,7 @@ export function RemoteFlowPane({ open, active, busy, onPicked, onCancel, onError
 
       <div className="dshr-list">
         {loading && items === null ? <div className="dshr-listEmpty">{t('picker.loading')}</div> : null}
-        {!loading && items === null && err ? <div className="dshr-flowStatus"><Button variant="outline" onClick={() => selectMachine(machineId)} disabled={unavailable}>{t('explorer.retry')}</Button></div> : null}
+        {!loading && items === null && err ? <div className="dshr-flowStatus"><Button variant="outline" size="sm" shape="pill" onClick={() => selectMachine(machineId)} disabled={unavailable}>{t('explorer.retry')}</Button></div> : null}
         {items !== null && items.length === 0 ? <div className="dshr-listEmpty">{t('picker.noDirs')}</div> : null}
         {(items || []).map((it) => {
           const isDir = it.type === 'dir' || !!it.drive
@@ -215,14 +273,16 @@ export function RemoteFlowPane({ open, active, busy, onPicked, onCancel, onError
       </div>
 
       <div className="dshr-flowFooter">
-        <Button variant="outline" icon={<IconPlusOutline16 size={14} />} onClick={() => { setMkdirName(''); setMkdirError(''); setMkdirOpen(true) }} disabled={unavailable || !path || !connected}>
-          {t('picker.mkdir')}
-        </Button>
+        {hasMachines ? (
+          <Button variant="outline" shape="pill" icon={<IconPlusOutline16 size={14} />} onClick={() => { setMkdirName(''); setMkdirError(''); setMkdirOpen(true) }} disabled={unavailable || !path || !connected}>
+            {t('picker.mkdir')}
+          </Button>
+        ) : null}
         <div className="dshr-flowActions">
-        <Button variant="outline" onClick={onCancel} disabled={busy || choosing}>{t('form.cancel')}</Button>
-        <Button variant="primary" onClick={choose} disabled={unavailable || !path || !connected} loading={choosing}>
-          {t('picker.choose')}
-        </Button>
+          <Button variant="outline" shape="pill" onClick={onCancel} disabled={busy || choosing}>{t('form.cancel')}</Button>
+          <Button variant="primary" shape="pill" onClick={choose} disabled={unavailable || !path || !connected} loading={choosing}>
+            {t('picker.choose')}
+          </Button>
         </div>
       </div>
 
@@ -231,18 +291,30 @@ export function RemoteFlowPane({ open, active, busy, onPicked, onCancel, onError
         title={t('picker.mkdir')} closeLabel={t('common.close')}
         footer={(
           <React.Fragment>
-            <Button variant="ghost" size="sm" onClick={() => setMkdirOpen(false)} disabled={creatingDir}>{t('form.cancel')}</Button>
-            <Button variant="primary" size="sm" onClick={confirmMkdir} disabled={creatingDir || !mkdirName.trim()} loading={creatingDir}>{t('picker.mkdir')}</Button>
+            <Button variant="ghost" size="sm" shape="pill" onClick={() => setMkdirOpen(false)} disabled={creatingDir}>{t('form.cancel')}</Button>
+            <Button variant="primary" size="sm" shape="pill" onClick={confirmMkdir} disabled={creatingDir || !mkdirName.trim()} loading={creatingDir}>{t('picker.mkdir')}</Button>
           </React.Fragment>
         )}
       >
         <RemoteFeedback error={mkdirError} t={t} actions={[{ label: t('explorer.retry'), disabled: creatingDir || !mkdirName.trim(), onClick: confirmMkdir }]} />
         <Input
+          variant="form"
           value={mkdirName} onChange={(e) => setMkdirName(e.target.value)}
           placeholder={t('picker.mkdirName')} disabled={creatingDir} data-modal-autofocus
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); confirmMkdir() } }}
         />
       </Modal>
+
+      <MachineForm
+        open={open && active && quickAddOpen}
+        t={t}
+        machine={null}
+        onSaved={() => {
+          setQuickAddOpen(false)
+          loadMachines()
+        }}
+        onCancel={() => setQuickAddOpen(false)}
+      />
     </div>
   )
 }

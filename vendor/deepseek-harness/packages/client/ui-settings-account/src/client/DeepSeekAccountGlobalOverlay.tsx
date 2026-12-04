@@ -102,8 +102,8 @@ export function DeepSeekAccountGlobalOverlay({
 
   return (
     <>
-      {signInNotice > 0 && <Toast key={signInNotice} text={t('modelSignInRequired')} onDone={() => { setSignInNotice(0) }} />}
-      {expiryNotice && <Toast text={t('sessionExpired')} onDone={() => { setExpiryNotice(false) }} />}
+      {signInNotice > 0 && <Toast key={signInNotice} tone="warning" text={t('modelSignInRequired')} onDone={() => { setSignInNotice(0) }} />}
+      {expiryNotice && <Toast tone="warning" text={t('sessionExpired')} onDone={() => { setExpiryNotice(false) }} />}
       {account.loginVisible && !account.onboarding && (
         <SignInDialog
           account={account}

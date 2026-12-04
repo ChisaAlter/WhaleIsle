@@ -237,6 +237,7 @@ describe('FloatingPreviewButton', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: en['preview.floating'] }))
     const failure = await screen.findByRole('alert')
+    expect(failure.getAttribute('data-tone')).toBe('error')
     expect(within(failure).getByText('Could not open the separate preview window.')).toBeTruthy()
     expect(within(failure).getByRole('button', { name: en['preview.floating'] })).toBeTruthy()
     expect(previewOpenFileWindow).toHaveBeenCalledTimes(1)

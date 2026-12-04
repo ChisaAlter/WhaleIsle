@@ -33,6 +33,7 @@ html {
 
 body {
   border-radius: 20px;
+  corner-shape: round;
   overflow: hidden;
 }
 
@@ -86,6 +87,7 @@ body[data-harness-covered] *::after {
   height: 100%;
   min-height: 0;
   border-radius: 20px;
+  corner-shape: round;
   overflow: hidden;
   background: var(--boot-scene);
   opacity: 1;

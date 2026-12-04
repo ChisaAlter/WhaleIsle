@@ -29,34 +29,8 @@
 }
 
 .textarea {
-  display: block;
-  width: 100%;
   min-height: 148px;
-  box-sizing: border-box;
-  padding: 12px 14px;
-  border: 0.5px solid var(--dsw-alias-border-l4);
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-bg-layer-1);
-  color: var(--dsw-alias-label-primary);
-  font: inherit;
-  font-size: 14px;
-  line-height: 22px;
   resize: vertical;
-}
-
-.textarea::placeholder {
-  color: var(--dsw-alias-label-placeholder);
-}
-
-.textarea:focus {
-  --dsw-focus-ring-color: var(--dsw-alias-border-l3);
-  outline: none;
-  border-color: var(--dsw-alias-border-l3);
-  box-shadow: 0 0 0 1px var(--dsw-focus-ring-color);
-}
-
-.textarea:disabled {
-  opacity: 0.6;
 }
 
 .counter {
@@ -69,6 +43,6 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .textarea {
-    transition: border-color var(--dsw-alias-motion-fast, 120ms) ease;
+    transition: border-color var(--ds-transition-duration-fast) ease;
   }
 }

@@ -253,10 +253,28 @@ test('bot-soul: starterSoul, proposalSoul, and bilingual soulDescription extract
     watches: 'GitHub PRs and checks',
     does: 'Keeps a readiness checklist.',
     reports: 'Here, weekday mornings',
-  }, { templateName: 'Release readiness' });
+  }, { templateName: 'Release readiness', locale: 'en-US' });
   assert.ok(prop.includes('## How I work'));
   assert.ok(prop.includes('## Never'));
   assert.equal(shared.soulDescription(prop), 'Tracks release blockers and summarizes PR status.');
+
+  const zhProp = shared.proposalSoul('发布助手', {
+    purpose: '跟进发布阻断并汇总 PR 状态。',
+    watches: '代码提交与 CI 检查',
+    does: '维护发布就绪清单',
+    reports: '每个工作日早间',
+  }, { templateName: '发布就绪检查', locale: 'zh-CN' });
+  assert.ok(zhProp.includes('## 工作方式'));
+  assert.ok(zhProp.includes('## 禁止事项'));
+  assert.ok(zhProp.includes('在主人明确许可前'));
+  assert.ok(!zhProp.includes('## Never'));
+  assert.equal(shared.soulDescription(zhProp), '跟进发布阻断并汇总 PR 状态。');
+
+  const defaultZhProp = shared.proposalSoul('默认助手', {
+    purpose: '协助排查线上问题。',
+  });
+  assert.ok(defaultZhProp.includes('## 禁止事项'));
+  assert.ok(!defaultZhProp.includes('## Never'));
   assert.equal(shared.soulDescription('# 鲸鱼娘\r\n\r\n负责跟进每日发布进度与代码审查。\r\n\r\n## 规则'), '负责跟进每日发布进度与代码审查。');
 });
 

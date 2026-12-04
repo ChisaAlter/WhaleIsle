@@ -77,14 +77,21 @@ test('update-center reuses buttons across ticks, implements tablist/radiogroup/f
   const fs = require('node:fs');
   const path = require('node:path');
   const vm = require('node:vm');
+  const html = fs.readFileSync(path.join(__dirname, 'update-center.html'), 'utf8');
   const css = fs.readFileSync(path.join(__dirname, 'update-center.css'), 'utf8');
   const tokensCss = fs.readFileSync(path.join(__dirname, '../shared/dsh-webui-tokens.css'), 'utf8');
   assert.match(tokensCss, /--dsw-alias-switch-thumb:/);
   assert.match(css, /var\(--dsw-alias-switch-thumb\)/);
-  assert.match(css, /var\(--dsw-shadow-lv2\)/);
-  assert.match(css, /var\(--dsw-elevation-panel\)/);
+  assert.match(css, /\.toggle input\s*\{[^}]*width:\s*36px[^}]*border:\s*0\.5px solid var\(--dsw-alias-border-l3\)/s);
+  assert.match(css, /\.toggle input:checked::after\s*\{[^}]*translateX\(16px\)/s);
+  assert.doesNotMatch(css, /\.toggle input::after\s*\{[^}]*box-shadow/s);
+  assert.match(css, /\.segmented button\s*\{[^}]*border-radius:\s*var\(--dsw-radius-sm\)/s);
+  assert.doesNotMatch(css, /\.segmented button\[aria-checked="true"\]\s*\{[^}]*var\(--dsw-elevation-panel\)/s);
   assert.doesNotMatch(css, /--dsw-elevation-subtle/);
   assert.match(css, /#bar-fill[\s\S]*?transform:\s*scaleX\(0\)/);
+  assert.doesNotMatch(html, /id="proxy-error"/);
+  assert.match(html, /href="feedback\.css"/);
+  assert.match(html, /src="feedback\.js"/);
 
   class El {
     constructor(tag = 'div', id = '') {
@@ -170,7 +177,7 @@ test('update-center reuses buttons across ticks, implements tablist/radiogroup/f
   center.appendChild(progress);
   for (const id of ['headline', 'badge', 'subline', 'bar-fill', 'progress-text', 'problem', 'problem-text',
     'problem-actions', 'content', 'notes', 'notes-tabs', 'notes-body', 'routes', 'auto-download', 'proxy',
-    'proxy-error', 'actions', 'close']) {
+    'actions', 'close']) {
     const tag = (id === 'proxy' || id === 'auto-download') ? 'input' : (id === 'close' ? 'button' : 'div');
     center.appendChild(make(id, tag));
   }
@@ -201,21 +208,39 @@ test('update-center reuses buttons across ticks, implements tablist/radiogroup/f
     },
     progress: { received: 10 * MB, total: 100 * MB, bytesPerSecond: 2 * MB, etaSeconds: 45 },
   };
+  let rejectProxy = false;
+  const notices = [];
+  let closedToasts = 0;
   const api = {
     state: async () => initial,
     subscribe: (fn) => { onPush = fn; return () => {}; },
     onTheme: () => () => {},
     onWindowState: () => () => {},
-    command: async (id, arg) => { calls.push([id, arg]); return initial; },
+    command: async (id, arg) => {
+      calls.push([id, arg]);
+      if (id === 'setProxy' && rejectProxy) {
+        throw new Error("Error invoking remote method 'shell:update-center-command': Error: 仅支持 HTTP 代理");
+      }
+      return initial;
+    },
     close: async () => {},
   };
   const sandbox = {
     document: doc,
-    window: { whaleUpdateCenter: api },
+    window: {
+      whaleUpdateCenter: api,
+      shellFeedback: {
+        notice: (opts) => {
+          notices.push(opts);
+          return { close: () => { closedToasts += 1; } };
+        },
+      },
+    },
     location: { search: '' },
     URLSearchParams,
     console,
     Date,
+    Error,
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, 'update-center.js'), 'utf8'), sandbox);
   await new Promise((r) => setImmediate(r));
@@ -242,6 +267,7 @@ test('update-center reuses buttons across ticks, implements tablist/radiogroup/f
   radios[0].dispatch('keydown', { key: 'ArrowRight' });
   assert.equal(doc.activeElement, radios[1]);
   assert.deepEqual(calls.at(-1), ['setRoute', 'github']);
+  await new Promise((r) => setImmediate(r));
 
   const focusables = center.querySelectorAll('focusable');
   focusables.at(-1).focus();
@@ -249,4 +275,35 @@ test('update-center reuses buttons across ticks, implements tablist/radiogroup/f
     fn({ key: 'Tab', shiftKey: false, preventDefault() {} });
   }
   assert.equal(doc.activeElement, focusables[0], 'Tab wraps inside dialog');
+
+  const proxy = byId.get('proxy');
+  rejectProxy = true;
+  proxy.value = 'socks5://bad';
+  proxy.dispatch('change');
+  await new Promise((r) => setImmediate(r));
+  assert.equal(proxy.getAttribute('aria-invalid'), 'true');
+  assert.equal(notices.length, 1);
+  assert.equal(notices[0].tone, 'error');
+  assert.equal(notices[0].body, '仅支持 HTTP 代理');
+
+  rejectProxy = false;
+  proxy.value = 'http://127.0.0.1:7890';
+  proxy.dispatch('change');
+  await new Promise((r) => setImmediate(r));
+  assert.equal(proxy.getAttribute('aria-invalid'), 'false');
+  assert.equal(closedToasts, 1);
+});
+
+test('update-center stylesheet themes full-viewport backdrop, 28px rounded close button, and monochrome toggle', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const html = fs.readFileSync(path.join(__dirname, 'update-center.html'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'update-center.css'), 'utf8');
+  assert.match(html, /<body\b[^>]*class="[^"]*\bupdate-center\b/);
+  assert.match(html, /<button\b[^>]*id="close"[^>]*class="[^"]*\bclose\b/);
+  assert.match(css, /body\.update-center::before\s*\{[^}]*background:\s*var\(--dsw-alias-bg-base\);[^}]*backdrop-filter:\s*none;/s);
+  assert.match(css, /main#center\s+header\s+\.close\s*\{[^}]*width:\s*28px;[^}]*height:\s*28px;[^}]*border-radius:\s*var\(--dsw-radius-sm\);[^}]*background:\s*transparent;/s);
+  assert.match(css, /main#center\s+header\s+\.close:hover:not\(:disabled\)\s*\{[^}]*background:\s*var\(--dsw-alias-interactive-bg-hover\);/s);
+  assert.match(css, /\.toggle\s+input:checked\s*\{[^}]*background:\s*var\(--dsw-alias-switch-track-checked\);/s);
+  assert.match(css, /\.toggle\s+input:checked::after\s*\{[^}]*background:\s*var\(--dsw-alias-switch-thumb-checked\);/s);
 });

@@ -20,9 +20,24 @@ describe('deriveThemeTokens', () => {
     const tokens = deriveThemeTokens(LIGHT)
     expect(tokens['--dsw-alias-bg-base']).toBe('#ffffff')
     expect(tokens['--dsw-alias-label-primary']).toBe('#0f1115')
+    expect(tokens['--dsw-alias-label-primary-foreground']).toBe('#ffffff')
+    expect(tokens['--dsw-alias-button-primary-fill']).toBe('#0f1115')
+    expect(tokens['--dsw-alias-button-primary-hover']).not.toBe('#4176e6')
     expect(tokens['--dsw-alias-brand-primary']).toBe('#4176e6')
     expect(tokens['--dsw-alias-state-business-primary']).toBe('#4176e6')
     expect(tokens['--dsw-alias-button-info-fill']).toBe('#4176e6')
+    expect(contrastRatio(tokens['--dsw-alias-label-primary-foreground']!, tokens['--dsw-alias-button-primary-fill']!)).toBeGreaterThanOrEqual(7)
+    expect(contrastRatio(tokens['--dsw-alias-label-primary-foreground']!, tokens['--dsw-alias-button-primary-hover']!)).toBeGreaterThanOrEqual(7)
+
+    const darkTokens = deriveThemeTokens(DARK)
+    expect(darkTokens['--dsw-alias-button-primary-fill']).toBe(DARK.foreground)
+    expect(darkTokens['--dsw-alias-button-primary-hover']).not.toBe(DARK.accent)
+    expect(contrastRatio(darkTokens['--dsw-alias-label-primary-foreground']!, darkTokens['--dsw-alias-button-primary-fill']!)).toBeGreaterThanOrEqual(7)
+
+    const warmAccentLight = deriveThemeTokens({ ...LIGHT, accent: '#eab308' })
+    expect(warmAccentLight['--dsw-alias-button-primary-fill']).toBe('#0f1115')
+    expect(warmAccentLight['--dsw-alias-label-primary-foreground']).toBe('#ffffff')
+    expect(contrastRatio(warmAccentLight['--dsw-alias-label-primary-foreground']!, warmAccentLight['--dsw-alias-label-primary']!)).toBeGreaterThanOrEqual(7)
     expect(tokens['--dsw-specific-bubble']).toMatch(/^#/)
     expect(tokens['--dsw-specific-bubble']).not.toBe('#ffffff')
     expect(tokens['--dsw-specific-sidebar-fill']).not.toBe('#ffffff')
@@ -84,6 +99,61 @@ describe('deriveThemeTokens', () => {
     expect(contrastRatio(active, layer2)).toBeGreaterThanOrEqual(NAV_ITEM_ACTIVE_MIN_CONTRAST)
     expect(contrastRatio(accent, layer2)).toBeGreaterThanOrEqual(NAV_ITEM_ACTIVE_ACCENT_MIN_CONTRAST)
     expect(contrastRatio(accent, layer2)).toBeGreaterThan(contrastRatio(active, layer2))
+  })
+
+  it('keeps switch track, thumb, and primary button fill strictly achromatic when custom foreground is colored', () => {
+    const customLight = deriveThemeTokens({
+      accent: '#4176e6',
+      background: '#ffffff',
+      foreground: '#132fb0',
+      contrast: 46,
+    })
+    expect(customLight['--dsw-alias-switch-track-checked']).toBe('#0f1115')
+    expect(customLight['--dsw-alias-switch-thumb-checked']).toBe('#ffffff')
+    expect(customLight['--dsw-alias-button-primary-fill']).toBe('#0f1115')
+
+    const customDark = deriveThemeTokens({
+      accent: '#6ea8ff',
+      background: '#151517',
+      foreground: '#132fb0',
+      contrast: 46,
+    })
+    expect(customDark['--dsw-alias-switch-track-checked']).toBe('#f5f5f5')
+    expect(customDark['--dsw-alias-switch-thumb-checked']).toBe('#0f1115')
+    expect(customDark['--dsw-alias-button-primary-fill']).toBe('#f5f5f5')
+  })
+
+  it('locks achromatic controls against theme overrides and honors explicit light/dark mode', () => {
+    const overriddenLight = deriveThemeTokens({
+      ...LIGHT,
+      foreground: '#eef1f8',
+      overrides: {
+        '--dsw-alias-button-primary-fill': '#c96442',
+        '--dsw-alias-button-primary-hover': '#b45436',
+        '--dsw-alias-label-primary-foreground': '#fffdf8',
+        '--dsw-alias-switch-track-checked': '#2563eb',
+        '--dsw-alias-switch-thumb-checked': '#dbeafe',
+      },
+    }, 'light')
+    expect(overriddenLight['--dsw-alias-button-primary-fill']).toBe('#0f1115')
+    expect(overriddenLight['--dsw-alias-label-primary-foreground']).toBe('#ffffff')
+    expect(overriddenLight['--dsw-alias-switch-track-checked']).toBe('#0f1115')
+    expect(overriddenLight['--dsw-alias-switch-thumb-checked']).toBe('#ffffff')
+    expect(contrastRatio(overriddenLight['--dsw-alias-label-primary-foreground']!, overriddenLight['--dsw-alias-button-primary-fill']!)).toBeGreaterThanOrEqual(7)
+
+    const overriddenDark = deriveThemeTokens({
+      ...DARK,
+      foreground: '#1a1b1f',
+      overrides: {
+        '--dsw-alias-button-primary-fill': '#d97757',
+        '--dsw-alias-switch-track-checked': '#3b82f6',
+      },
+    }, 'dark')
+    expect(overriddenDark['--dsw-alias-button-primary-fill']).toBe('#f5f5f5')
+    expect(overriddenDark['--dsw-alias-label-primary-foreground']).toBe('#0f1115')
+    expect(overriddenDark['--dsw-alias-switch-track-checked']).toBe('#f5f5f5')
+    expect(overriddenDark['--dsw-alias-switch-thumb-checked']).toBe('#0f1115')
+    expect(contrastRatio(overriddenDark['--dsw-alias-label-primary-foreground']!, overriddenDark['--dsw-alias-button-primary-fill']!)).toBeGreaterThanOrEqual(7)
   })
 })
 

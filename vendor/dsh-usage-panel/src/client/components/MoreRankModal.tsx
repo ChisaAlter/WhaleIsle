@@ -2,7 +2,7 @@
 // Same row template as the cards (dsw-ust-table-head + dsw-ust-srow), pages
 // through the host ranking inside the dialog with its own 显示更多 button.
 import { useState } from 'react'
-import { Button, Modal, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Modal, SettingsSelect, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ProjectRow, SessionSummary } from '../../shared/contract.ts'
 import { fmtTokens } from '../../shared/format.ts'
 import { costCentsFor, sumCostCents, totalCostCents } from '../../shared/cost.ts'
@@ -86,21 +86,30 @@ export function MoreRankModal({ kind, i18n, rpc, open, onClose }: MoreRankModalP
   const body = loadError !== null && (kind === 'sessions' ? sessions.length === 0 : projects.length === 0) ? (
     <div className="dsw-ust-bill-loading">
       <div>{t('billing.loadError', { msg: loadError })}</div>
-      <button type="button" className="dsw-ust-bill-cancel" onClick={() => resetAndFetch(sort)}>
+      <Button variant="outline" size="sm" onClick={() => resetAndFetch(sort)}>
         {t('billing.retry')}
-      </button>
+      </Button>
     </div>
   ) : (
     <div className="dsw-ust-more-modal">
       <div className="dsw-ust-card-head">
         <span className="dsw-ust-card-sub">{t('sessions.sub')}</span>
-        <label className="dsw-ust-sort">
+        <div className="dsw-ust-sort">
           <span>{t('sort.by')}</span>
-          <select value={sort} disabled={loading || loadingMore} onChange={(e) => resetAndFetch(e.target.value as 'tokens' | 'cost')}>
-            <option value="tokens">{t('sort.tokens')}</option>
-            <option value="cost">{t('sort.cost')}</option>
-          </select>
-        </label>
+          <SettingsSelect
+            variant="inline"
+            size="sm"
+            align="end"
+            aria-label={t('sort.by')}
+            value={sort}
+            disabled={loading || loadingMore}
+            options={[
+              { id: 'tokens', label: t('sort.tokens') },
+              { id: 'cost', label: t('sort.cost') },
+            ]}
+            onChange={(id) => resetAndFetch(id as 'tokens' | 'cost')}
+          />
+        </div>
       </div>
       <div className="dsw-ust-table-head">
         <span className="dsw-ust-th-rank">#</span>
@@ -181,6 +190,7 @@ export function MoreRankModal({ kind, i18n, rpc, open, onClose }: MoreRankModalP
         <Toast
           key={appendError.id}
           text={appendError.text}
+          tone="error"
           holdMs={null}
           dismissLabel={t('billing.close')}
           actions={[{ label: t('billing.retry'), onClick: () => fetchPage(kind === 'sessions' ? sessions.length : projects.length, sort, true) }]}

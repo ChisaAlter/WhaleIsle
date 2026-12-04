@@ -66,7 +66,6 @@ export function TranscriptViewRow({
         title={t('settings.transcript.title')}
         description={t('settings.transcript.description')}
         value={mode}
-        selectedLabel={t(LABELS[mode])}
         options={TRANSCRIPT_VIEW_MODES.map(id => ({ id, label: t(LABELS[id]) }))}
         onSelect={(value) => { setTranscriptView(value as TranscriptViewMode) }}
       />
@@ -74,7 +73,6 @@ export function TranscriptViewRow({
         title={t('settings.collapse.title')}
         description={t('settings.collapse.description')}
         value={timing}
-        selectedLabel={t(COLLAPSE_LABELS[timing])}
         options={COLLAPSE_TIMINGS.map(id => ({ id, label: t(COLLAPSE_LABELS[id]) }))}
         onSelect={(value) => { setCollapseTiming(value as CollapseTiming) }}
       />
@@ -83,7 +81,6 @@ export function TranscriptViewRow({
           title={t('settings.foldedReplies.title')}
           description={t('settings.foldedReplies.description')}
           value={replies}
-          selectedLabel={t(FOLDED_REPLY_LABELS[replies])}
           options={FOLDED_REPLIES.map(id => ({ id, label: t(FOLDED_REPLY_LABELS[id]) }))}
           onSelect={(value) => { setFoldedReplies(value as FoldedReplies) }}
         />

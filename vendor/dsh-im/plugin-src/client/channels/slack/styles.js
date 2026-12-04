@@ -1,19 +1,19 @@
 export const SLACK_STYLE_ID = 'xmanrui-dsh-im-slack-settings';
 
 const CSS = String.raw`
-.dsl-page { --ddt-accent: #4a154b; --ddt-accent-deep: #321033; --ddt-accent-wash: #f7eef7; }
-.dsl-avatar { color: #fff; background: #4a154b; }
+.dsl-page { --ddt-accent: #4a154b; }
+.dsl-avatar { color: var(--dsw-alias-label-on-color); background: #4a154b; }
 .dsl-avatar svg { display: block; }
 .dsl-setup { display: grid; gap: 18px; }
-.dsl-guide { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 18px; padding: 16px; border: 1px solid color-mix(in srgb, #4a154b 18%, var(--dsw-alias-border-l2, #e5e6eb)); border-radius: 11px; background: color-mix(in srgb, #4a154b 4%, var(--dsw-alias-bg-layer-1, #fff)); }
+.dsl-guide { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 18px; padding: 16px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-module-platform); }
 .dsl-guideCopy { min-width: 0; }
-.dsl-guideCopy strong { display: block; margin-bottom: 5px; color: var(--dsw-alias-label-primary, #1f2329); font-size: 13px; }
-.dsl-guideCopy p { margin: 0; color: var(--dsw-alias-label-secondary, #646a73); font-size: 12px; line-height: 1.6; }
+.dsl-guideCopy strong { display: block; margin-bottom: 5px; color: var(--dsw-alias-label-primary); font-size: 13px; }
+.dsl-guideCopy p { margin: 0; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.6; }
 .dsl-guideActions { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .dsl-guideActions .ddt-button { white-space: nowrap; }
-.dsl-copyState { color: var(--dsw-alias-state-success-primary, #20a162); }
+.dsl-copyState { color: var(--dsw-alias-state-success-primary); }
 .dsl-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.dsl-tokenHint { grid-column: 1 / -1; margin: -4px 0 0; color: var(--dsw-alias-label-tertiary, #8f959e); font-size: 11px; line-height: 1.55; }
+.dsl-tokenHint { grid-column: 1 / -1; margin: -4px 0 0; color: var(--dsw-alias-label-tertiary); font-size: 11px; line-height: 1.55; }
 @container (max-width: 680px) {
   .dsl-guide { grid-template-columns: minmax(0, 1fr); }
   .dsl-guideActions { justify-content: flex-start; }

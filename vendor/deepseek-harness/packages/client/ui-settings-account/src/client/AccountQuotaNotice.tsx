@@ -64,7 +64,7 @@ export function AccountQuotaNotice({ matched, openPlatformPage, useAccount, useP
   if (accountStatus === undefined && !accountFailed && openPlatformPage !== undefined) return null
   // Signed out, unavailable, or without the native host, use generic notice copy.
   if (!signedIn || openPlatformPage === undefined) {
-    return <Toast text={message} icon={<IconWarningOutlineRegular size={18} />} onDone={dismiss} />
+    return <Toast tone="warning" text={message} icon={<IconWarningOutlineRegular size={18} />} onDone={dismiss} />
   }
   // Defer the Modal until the native page closes; do not mount hidden focus or
   // Escape handlers under the opaque view.

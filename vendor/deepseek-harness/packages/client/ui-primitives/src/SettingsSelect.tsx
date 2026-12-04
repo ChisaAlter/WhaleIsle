@@ -4,8 +4,8 @@
  * uses the shared menu surface instead of the OS dropdown.
  */
 
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import { forwardRef, useCallback, useLayoutEffect, useRef, useState } from 'react'
+import type { FocusEventHandler, MouseEventHandler, PointerEventHandler, ReactNode } from 'react'
 import clsx from 'clsx'
 import { FlipText } from './FlipText.tsx'
 import { IconChevronDownOutlineRegular } from './icons/index.tsx'
@@ -34,9 +34,17 @@ export interface SettingsSelectProps {
   /** Commit a new selection. */
   onChange: (id: string) => void
   /** Accessible name of the trigger. */
-  'aria-label': string
+  'aria-label'?: string | undefined
+  /** Element IDs labeling the trigger when an external label names it. */
+  'aria-labelledby'?: string | undefined
+  /** Optional DOM id attached to the displayed label text. */
+  valueId?: string | undefined
   /** Validation description associated with the trigger. */
   'aria-describedby'?: string | undefined
+  /** Validation error state reflected on the trigger button. */
+  'aria-invalid'?: boolean | 'true' | 'false' | undefined
+  /** Optional DOM id attached to the trigger button for `<label htmlFor>`. */
+  id?: string | undefined
   /** Disable the trigger and block opens. */
   disabled?: boolean
   /**
@@ -49,6 +57,8 @@ export interface SettingsSelectProps {
    * `block` — full-width trigger for form fields (vision model, protocol, …).
    */
   variant?: 'inline' | 'block'
+  /** Trigger height scale: `'md'` 36px (default) or `'sm'` 30px compact. */
+  size?: 'md' | 'sm' | undefined
   /**
    * Menu alignment relative to the trigger.
    * Trailing Setting-Cell pills use `end` so the list stays on the control.
@@ -56,6 +66,12 @@ export interface SettingsSelectProps {
   align?: 'start' | 'end'
   /** Extra class on the outer wrapper. */
   className?: string | undefined
+  onPointerEnter?: PointerEventHandler<HTMLButtonElement> | undefined
+  onPointerLeave?: PointerEventHandler<HTMLButtonElement> | undefined
+  onPointerDown?: PointerEventHandler<HTMLButtonElement> | undefined
+  onFocus?: FocusEventHandler<HTMLButtonElement> | undefined
+  onBlur?: FocusEventHandler<HTMLButtonElement> | undefined
+  onClick?: MouseEventHandler<HTMLButtonElement> | undefined
 }
 
 /**
@@ -63,21 +79,37 @@ export interface SettingsSelectProps {
  * @param props - value, options, and chrome.
  * @returns the selector.
  */
-export function SettingsSelect({
+export const SettingsSelect = forwardRef<HTMLButtonElement, SettingsSelectProps>(function SettingsSelect({
   value,
   options,
   onChange,
   'aria-label': ariaLabel,
+  'aria-labelledby': ariaLabelledBy,
+  valueId,
   'aria-describedby': ariaDescribedBy,
+  'aria-invalid': ariaInvalid,
+  id,
   disabled = false,
   loading = false,
   placeholder = '',
   variant = 'inline',
+  size = 'md',
   align = 'start',
   className,
-}: SettingsSelectProps): ReactNode {
+  onPointerEnter,
+  onPointerLeave,
+  onPointerDown,
+  onFocus,
+  onBlur,
+  onClick,
+}, ref): ReactNode {
   const [open, setOpen] = useState(false)
-  const triggerRef = useRef<HTMLButtonElement>(null)
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const attachTrigger = useCallback((element: HTMLButtonElement | null) => {
+    triggerRef.current = element
+    if (typeof ref === 'function') ref(element)
+    else if (ref !== null) ref.current = element
+  }, [ref])
   const getTriggerRect = useCallback(() => triggerRef.current?.getBoundingClientRect() ?? null, [])
   const selected = options.find(option => option.id === value)
   const label = selected?.label ?? (value === '' ? placeholder : value)
@@ -97,8 +129,8 @@ export function SettingsSelect({
           ...(option.disabled === true ? { disabled: true as const } : {}),
         }))}
         selectedId={selected === undefined ? undefined : value}
-        onSelect={(id) => {
-          onChange(id)
+        onSelect={(selectedId) => {
+          onChange(selectedId)
           setOpen(false)
         }}
         align={align}
@@ -110,18 +142,30 @@ export function SettingsSelect({
         className={block ? css.menuFill : undefined}
         anchor={(
           <button
-            ref={triggerRef}
+            ref={attachTrigger}
+            id={id}
             type="button"
-            className={css.trigger}
+            className={clsx(css.trigger, size === 'sm' && css.sm)}
             aria-label={ariaLabel}
+            aria-labelledby={ariaLabelledBy}
             aria-describedby={ariaDescribedBy}
+            aria-invalid={ariaInvalid}
             aria-haspopup="menu"
             aria-expanded={open && !blocked}
             aria-busy={loading || undefined}
             disabled={blocked}
-            onClick={() => { setOpen(current => !current) }}
+            onPointerEnter={onPointerEnter}
+            onPointerLeave={onPointerLeave}
+            onPointerDown={onPointerDown}
+            onFocus={onFocus}
+            onBlur={onBlur}
+            onClick={(event) => {
+              onClick?.(event)
+              setOpen(current => !current)
+            }}
           >
             <FlipText
+              id={valueId}
               className={clsx(css.label, selected === undefined && value === '' && placeholder !== '' && css.placeholder)}
               text={loading ? restingLabel.current : label}
             />
@@ -132,4 +176,4 @@ export function SettingsSelect({
       />
     </div>
   )
-}
+})

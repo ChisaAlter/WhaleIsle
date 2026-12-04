@@ -1,5 +1,6 @@
 /** Controlled native checkbox with a caller-owned visible and accessible label. */
 
+import type { ReactNode } from 'react'
 import clsx from 'clsx'
 import { IconCheckOutlineRegular } from './icons/index.tsx'
 import css from './Checkbox.module.css'
@@ -19,7 +20,7 @@ import css from './Checkbox.module.css'
 export function Checkbox({ checked, onChange, label, 'aria-label': ariaLabel, disabled = false, title, className, modalAutofocus = false }: {
   checked: boolean
   onChange: (next: boolean) => void
-  label: string
+  label: ReactNode
   /** Accessible label when repeated choices need their group identity. */
   'aria-label'?: string
   disabled?: boolean

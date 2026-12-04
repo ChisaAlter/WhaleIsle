@@ -6,6 +6,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-ui-surfaces/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
+import { IconFilesDiffOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { DiffPanel, type DiffPanelInjected } from './DiffPanel.tsx'
 import { appendToDraft } from './draft.ts'
 import { en, NS, zh, type DiffKey } from './locales.ts'
@@ -63,6 +64,7 @@ export function apply(ctx: Context): void {
       order: 30,
       title: () => t('guide.title'),
       description: () => t('guide.description'),
+      icon: IconFilesDiffOutlineRegular,
     }],
   }), 'ui-diff: page type')
 
