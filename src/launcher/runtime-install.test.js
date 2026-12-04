@@ -999,3 +999,46 @@ test('startExternalDesktop records a spawn-failed verdict in the boot log', asyn
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('task-control-client uses process.kill(pid, 0) by default and bounds callPeer timeout to 25000ms', async () => {
+  const { pidAlive, callPeer } = require('./task-control-client');
+  assert.equal(pidAlive(process.pid), true);
+  assert.equal(pidAlive(2 ** 29), false);
+
+  const timeouts = [];
+  const origSetTimeout = global.setTimeout;
+  global.setTimeout = /** @type {any} */ ((fn, ms, ...args) => {
+    timeouts.push(ms);
+    return origSetTimeout(fn, ms, ...args);
+  });
+  try {
+    const res = await callPeer({ url: 'http://127.0.0.1:1', token: 'tok' }, 'stop-desktop', {}, {
+      fetchImpl: async () => ({ ok: true, json: async () => ({ ok: true }) }),
+    });
+    assert.deepEqual(res, { ok: true });
+    assert.equal(timeouts[0], 25_000);
+  } finally {
+    global.setTimeout = origSetTimeout;
+  }
+});
+
+test('stopExternalDesktop works with async execFile probe and tuned wait budgets', async () => {
+  let stage = 0;
+  const result = await runtimeInstall.stopExternalDesktop({
+    platform: 'win32',
+    target: { productName: 'Wisle' },
+    stateDir: () => '',
+    stopGraceMs: 20,
+    forceWaitMs: 50,
+    execFile: (_cmd, _args, _opts, cb) => {
+      cb(null, stage < 2 ? '"Wisle.exe","2222"\r\n' : '');
+    },
+    execFileSync: (_cmd, args) => {
+      if (args.includes('/F')) stage = 2;
+      else stage = 1;
+      return '';
+    },
+  });
+  assert.deepEqual(result, { ok: true, stopped: true });
+  assert.equal(stage, 2);
+});

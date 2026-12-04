@@ -90,11 +90,12 @@ function createAppLifecycle({ state, dsh, harness, quitApp, openLauncher, confir
       // Like quit, an explicit stop proceeds after a short drain even with work
       // still running.
       const result = await taskProtection.coordinate('stop', /** @type {Record<string, any>} */ ({
-        terminal: true, preConfirmed: true, force: true, drainTimeoutMs: 10_000,
+        terminal: true, preConfirmed: true, force: true, drainTimeoutMs: 3000,
       }));
       if (!result.proceeded) {
         return { ok: false, code: result.code || 'cancelled' };
       }
+      state.quitting = true;
       setTimeout(() => quitApp(), 250);
       return { ok: true, quit: true };
     },
@@ -102,12 +103,13 @@ function createAppLifecycle({ state, dsh, harness, quitApp, openLauncher, confir
       // Same explicit-consent rule as onPeerStop: the launcher's install/更新
       // click already authorized replacing the running desktop.
       const result = await taskProtection.coordinate('install', /** @type {Record<string, any>} */ ({
-        terminal: true, preConfirmed: true, force: true, drainTimeoutMs: 10_000,
+        terminal: true, preConfirmed: true, force: true, drainTimeoutMs: 3000,
       }));
       if (!result.proceeded) {
         return { ok: false, code: result.code || 'cancelled' };
       }
       // Flush the response before the process starts its protected quit.
+      state.quitting = true;
       setTimeout(() => quitApp(), 250);
       return { ok: true, quit: true };
     },
@@ -225,9 +227,26 @@ function createAppLifecycle({ state, dsh, harness, quitApp, openLauncher, confir
    * Returns a promise that settles only after the preview close has completed —
    * restart/reload/quit must not proceed while a BrowserView teardown is still
    * in flight, or a raced detach leaves a half-removed view behind.
-   * @param {{ stopWatchers?: boolean }} [options]
+   * @param {{ stopWatchers?: boolean, desktopStop?: boolean }} [options]
    */
   async function cleanupDesktopResources(options = {}) {
+    if (options.desktopStop) {
+      if (state.bgDesktop) {
+        try {
+          if (typeof state.bgDesktop.hasActiveSession === 'function' && state.bgDesktop.hasActiveSession()) {
+            await Promise.resolve(state.bgDesktop.executeCommand?.({ action: 'stop' }));
+          }
+          await Promise.resolve(state.bgDesktop.closePanel?.());
+        } catch (error) {
+          dsh.log(`后台桌面清理失败：${/** @type {any} */ (error).message}`, 'app');
+        }
+      }
+      if (state.platformView && typeof state.platformView.close === 'function') {
+        await Promise.resolve(state.platformView.close()).catch((error) => {
+          dsh.log(`平台视图关闭失败：${/** @type {any} */ (error).message}`, 'app');
+        });
+      }
+    }
     if (!state.desktopResources) {
       await flushBootLogs();
       return;
@@ -248,6 +267,21 @@ function createAppLifecycle({ state, dsh, harness, quitApp, openLauncher, confir
       dsh.log(`预览清理失败：${/** @type {any} */ (error).message}`, 'app');
     });
     await flushBootLogs();
+  }
+
+  /**
+   * Stop the desktop runtime and auxiliary resources while keeping the launcher open.
+   */
+  async function stopDesktop() {
+    await cleanupDesktopResources({ desktopStop: true });
+    if (harness && typeof harness.stopDesktop === 'function') {
+      await harness.stopDesktop();
+    } else if (dsh && typeof dsh.stop === 'function' && isDesktopKernelRunning()) {
+      await dsh.stop();
+    }
+    sendToLauncher('shell:desktop-stopped', typeof harness?.snapshot === 'function'
+      ? harness.snapshot()
+      : (typeof dsh?.snapshot === 'function' ? dsh.snapshot() : { state: 'idle' }));
   }
 
   /**
@@ -480,6 +514,7 @@ function createAppLifecycle({ state, dsh, harness, quitApp, openLauncher, confir
     taskProtection,
     taskControlPeer,
     startDesktopFromLauncher,
+    stopDesktop,
     pickWorkspace,
     cleanupDesktopResources,
     restartWithCleanup,

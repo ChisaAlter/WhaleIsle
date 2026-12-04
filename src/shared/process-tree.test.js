@@ -129,7 +129,7 @@ test('win32 runs taskkill /pid /T /F with the dsh timeout and confirms the exit'
   assert.equal(calls.length, 1);
   assert.equal(calls[0].command, 'taskkill');
   assert.deepEqual(calls[0].args, ['/pid', String(DEAD_PID), '/T', '/F']);
-  assert.equal(calls[0].options.timeout, 2500);
+  assert.equal(calls[0].options.timeout, 8000);
   assert.equal(calls[0].options.windowsHide, true);
 });
 
@@ -165,4 +165,24 @@ test('windowsProcessStartTime returns UTC ISO timestamp for the current process'
   const ts = windowsProcessStartTime(process.pid);
   assert.match(ts, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{7}Z$/);
   assert.equal(windowsProcessStartTime(DEAD_PID), '');
+});
+
+test('win32 succeeds when taskkill times out after the tree already exited', async () => {
+  const run = (_cmd, _args, _opts, callback) => {
+    const err = Object.assign(new Error('taskkill timed out'), { killed: true, code: 'ETIMEDOUT' });
+    callback(err);
+  };
+  const stopped = await killProcessTree(DEAD_PID, { platform: 'win32', run, graceMs: 60 });
+  assert.equal(stopped, true);
+});
+
+test('win32 throws PROCESS_TREE_STOP_FAILED when taskkill times out and process remains alive', async () => {
+  const run = (_cmd, _args, _opts, callback) => {
+    const err = Object.assign(new Error('taskkill timed out'), { killed: true, code: 'ETIMEDOUT' });
+    callback(err);
+  };
+  await assert.rejects(
+    killProcessTree(process.pid, { platform: 'win32', run, graceMs: 60 }),
+    (error) => error.code === 'PROCESS_TREE_STOP_FAILED',
+  );
 });

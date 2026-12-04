@@ -431,9 +431,16 @@ async function checkDesktopUpdate({ route, timeoutMs } = {}, deps = {}) {
 
 // --- External process control (slim package owns no in-process runtime) ----
 
+/** @param {any} [deps] */
 function probeDesktopRunning(deps = {}) {
   const target = deps.target !== undefined ? deps.target : runtimeTarget();
   return installDetect.probeDesktopProcess({ ...deps, target });
+}
+
+/** @param {any} [deps] */
+function probeDesktopRunningAsync(deps = {}) {
+  const target = deps.target !== undefined ? deps.target : runtimeTarget();
+  return installDetect.probeDesktopProcessAsync({ ...deps, target });
 }
 
 const START_ALIVE_MS = 12_000;
@@ -471,6 +478,10 @@ function resolveBootLogPath(logMod, deps) {
   }
 }
 
+/**
+ * @param {string[]} [argv]
+ * @param {any} [deps]
+ */
 async function startExternalDesktop(argv = [], deps = {}) {
   const info = installedInfo({ fresh: true, deps });
   if (!info.registeredInstall || !info.installPath) {
@@ -521,7 +532,7 @@ async function startExternalDesktop(argv = [], deps = {}) {
   // the end of a short grace window.
   const aliveMs = deps.aliveMs ?? START_ALIVE_MS;
   const pollMs = deps.pollMs ?? START_POLL_MS;
-  const probe = () => probeDesktopRunning({ ...deps });
+  const probe = () => probeDesktopRunningAsync({ ...deps });
   const deadline = Date.now() + aliveMs;
   let seen = false;
   while (Date.now() < deadline) {
@@ -531,7 +542,7 @@ async function startExternalDesktop(argv = [], deps = {}) {
       await bootLog.flush?.();
       return { ok: false, error: spawnError.message || 'runtime-spawn-failed', exe };
     }
-    const alive = probe();
+    const alive = await probe();
     if (alive) {
       seen = true;
       continue;
@@ -543,7 +554,7 @@ async function startExternalDesktop(argv = [], deps = {}) {
       return { ok: false, error: 'runtime-exited', exe };
     }
   }
-  const alive = probe();
+  const alive = await probe();
   bootLog.line(`launcher verdict: ${alive ? 'launched' : seen ? 'runtime-exited' : 'runtime-never-started'}`);
   await bootLog.flush?.();
   return alive
@@ -551,6 +562,7 @@ async function startExternalDesktop(argv = [], deps = {}) {
     : { ok: false, error: seen ? 'runtime-exited' : 'runtime-never-started', exe };
 }
 
+/** @param {any} [deps] */
 async function stopExternalDesktop(deps = {}) {
   const target = deps.target !== undefined ? deps.target : (runtimeTarget() || installDetect.DESKTOP_TARGET);
   // Product renames change the exe image name — installed runtimes carry
@@ -559,8 +571,8 @@ async function stopExternalDesktop(deps = {}) {
     ? installDetect.productNames(target.productName)
     : [target.productName];
   const exec = deps.execFileSync || execFileSync;
-  const probe = () => probeDesktopRunning({ ...deps, target });
-  if (!probe()) {
+  const probe = () => probeDesktopRunningAsync({ ...deps, target });
+  if (!(await probe())) {
     return { ok: true, stopped: false };
   }
   // Prefer the task-control handshake: a new desktop runs its own protection
@@ -570,20 +582,20 @@ async function stopExternalDesktop(deps = {}) {
     return { ok: false, cancelled: true, error: handshake.code, stopped: false };
   }
   if (handshake.ok === true) {
-    await waitUntilGone(probe, deps.exitWaitMs ?? 30000);
+    await waitUntilGone(probe, deps.exitWaitMs ?? 10_000);
   } else {
     // Legacy desktop (no peer file) or a busy/unreachable peer: WM_CLOSE is
-    // the graceful normal exit.
+    // the graceful normal exit, but closeToTray can intercept it cleanly only briefly.
     taskkillImages(exec, images, []);
-    await waitUntilGone(probe, deps.stopGraceMs ?? 15000);
+    await waitUntilGone(probe, deps.stopGraceMs ?? 3000);
   }
   // An explicit stop or update is never refused because the desktop did not
   // leave by itself: end the process tree as the last step.
-  if (probe()) {
+  if (await probe()) {
     taskkillImages(exec, images, ['/F', '/T']);
-    await waitUntilGone(probe, deps.forceWaitMs ?? 10000);
+    await waitUntilGone(probe, deps.forceWaitMs ?? 5000);
   }
-  if (probe()) {
+  if (await probe()) {
     return {
       ok: false,
       stopped: false,
@@ -606,10 +618,10 @@ function taskkillImages(exec, images, flags) {
 
 async function waitUntilGone(probe, timeoutMs) {
   const deadline = Date.now() + timeoutMs;
-  while (probe() && Date.now() < deadline) {
+  while (await probe() && Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, Math.min(250, Math.max(0, deadline - Date.now()))));
   }
-  return !probe();
+  return !(await probe());
 }
 
 /**
@@ -650,21 +662,22 @@ async function requestPeerStop(op, deps = {}) {
  * target supports it, otherwise a graceful WM_CLOSE plus confirmation that
  * the process is really gone, and a forced end of the process tree when it
  * stays. Only the user's own cancel stops the install.
+ * @param {any} [deps]
  */
 async function ensureExternalDesktopExited(deps = {}) {
-  const probe = () => probeDesktopRunning({ ...deps });
-  if (!probe()) {
+  const probe = () => probeDesktopRunningAsync({ ...deps });
+  if (!(await probe())) {
     return { ok: true, wasRunning: false };
   }
   const handshake = await requestPeerStop('prepare-install', deps);
-  if (handshake.ok === true && await waitUntilGone(probe, deps.exitWaitMs ?? 30000)) {
+  if (handshake.ok === true && await waitUntilGone(probe, deps.exitWaitMs ?? 10_000)) {
     return { ok: true, wasRunning: true, via: 'peer' };
   }
   if (handshake.code === 'peer-cancelled') {
     return { ok: false, code: 'cancelled', cancelled: true };
   }
   const stop = await stopExternalDesktop(deps);
-  if (stop.ok !== true || probe()) {
+  if (stop.ok !== true || await probe()) {
     return {
       ok: false,
       code: stop.error || 'desktop-still-running',
@@ -684,5 +697,6 @@ module.exports = {
   stopExternalDesktop,
   ensureExternalDesktopExited,
   probeDesktopRunning,
+  probeDesktopRunningAsync,
   waitForInstall,
 };

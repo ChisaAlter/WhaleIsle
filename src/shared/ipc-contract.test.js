@@ -583,10 +583,11 @@ test('every literal push channel in main/launcher code is a contract event', () 
     }
   }
   // Parameterized helpers carry literals at their call sites.
-  const callers = [path.join(SRC, 'main', 'index.js'), path.join(SRC, 'main', 'harness-controller.js'),
-    path.join(SRC, 'main', 'launcher-gate.js'), path.join(SRC, 'main', 'window.js'),
-    path.join(SRC, 'main', 'preview.js'), path.join(SRC, 'main', 'pty.js'),
-    path.join(SRC, 'launcher', 'launcher-confirm.js')];
+  const callers = [path.join(SRC, 'main', 'index.js'), path.join(SRC, 'main', 'app-lifecycle.js'),
+    path.join(SRC, 'main', 'harness-controller.js'), path.join(SRC, 'main', 'launcher-gate.js'),
+    path.join(SRC, 'main', 'window.js'), path.join(SRC, 'main', 'preview.js'),
+    path.join(SRC, 'main', 'pty.js'), path.join(SRC, 'launcher', 'launcher-confirm.js'),
+    path.join(SRC, 'launcher', 'launcher-service.js')];
   for (const file of callers) {
     const src = fs.readFileSync(file, 'utf8');
     for (const m of src.matchAll(/\b(?:sendToBoot|sendToLauncher|sendToHost|publish)\('([^']+)'/g)) {

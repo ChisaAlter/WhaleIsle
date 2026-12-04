@@ -837,6 +837,10 @@ function createLauncherWindow() {
   if (launcherWindow && !launcherWindow.isDestroyed()) {
     return launcherWindow;
   }
+  const theme = typeof currentTheme === 'function' ? currentTheme() : null;
+  const minimalMode = Boolean(require('./render-mode').getMinimalMode?.());
+  const isDark = theme?.scheme !== 'light';
+  const launcherBg = theme?.bg || (isDark ? '#151517' : '#ffffff');
   launcherWindow = new BrowserWindow({
     ...shellWindowChrome({
       width: 1060,
@@ -846,9 +850,11 @@ function createLauncherWindow() {
       show: false,
       icon: iconImage(),
     }),
+    // Pre-set dark/light backgroundColor so Chromium never flashes default white on cold start.
+    backgroundColor: launcherBg,
     webPreferences: {
       preload: preloadFile(),
-      additionalArguments: ['--dshd-shell-role=launcher'],
+      additionalArguments: ['--dshd-shell-role=launcher', ...(minimalMode ? ['--dshd-minimal=1'] : [])],
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -875,9 +881,13 @@ function createLauncherWindow() {
 function showLauncher({ activate = true } = {}) {
   const win = createLauncherWindow();
   if (win.isDestroyed()) return Promise.resolve(win);
+  const theme = typeof currentTheme === 'function' ? currentTheme() : null;
+  const isDark = theme?.scheme !== 'light';
   const ready = isLauncherLoaded(win) && !win._dshLauncherLoad
     ? Promise.resolve()
-    : (win._dshLauncherLoad ||= Promise.resolve(win.loadFile(rendererFile('launcher.html'))).then(() => {
+    : (win._dshLauncherLoad ||= Promise.resolve(win.loadFile(rendererFile('launcher.html'), {
+      query: { dark: isDark ? '1' : '0' },
+    })).then(() => {
       win._dshLauncherLoad = null;
       if (win.isDestroyed()) {
         win._dshPendingMessages = [];
@@ -914,7 +924,8 @@ function sendToLauncher(channel, payload) {
   }
   const queued = (win._dshPendingMessages ||= []);
   if (channel === 'shell:show-tab' || channel === 'shell:update-progress'
-    || channel === 'shell:desktop-ready' || channel === 'shell:desktop-failed') {
+    || channel === 'shell:desktop-ready' || channel === 'shell:desktop-failed'
+    || channel === 'shell:desktop-stopped') {
     const existing = queued.findIndex((/** @type {any} */ item) => item.channel === channel);
     if (existing !== -1) queued.splice(existing, 1);
   }

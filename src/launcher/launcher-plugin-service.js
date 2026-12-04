@@ -1,5 +1,7 @@
 'use strict';
 
+const { renameWithRetrySync } = require('../shared/fs-safe');
+
 /**
  * Plugin forensics, disable/enable/remove and recovery operations extracted
  * from launcher-service.js so both modules stay below the 800-line ceiling
@@ -55,7 +57,7 @@ function createPluginConfigIO(deps) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const tmp = `${file}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(next, null, 2), 'utf8');
-    fs.renameSync(tmp, file);
+    renameWithRetrySync(tmp, file, { rename: fs.renameSync.bind(fs) });
     return next;
   }
 
@@ -228,7 +230,7 @@ function createLauncherPluginService(deps) {
         fs.mkdirSync(path.dirname(configFile), { recursive: true });
         const tmp = `${configFile}.tmp`;
         fs.writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`, 'utf8');
-        fs.renameSync(tmp, configFile);
+        renameWithRetrySync(tmp, configFile, { rename: fs.renameSync.bind(fs) });
       } catch (error) {
         const err = /** @type {any} */ (error);
         return { ok: false, error: err?.message || 'config-write-failed' };

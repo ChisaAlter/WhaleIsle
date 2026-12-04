@@ -6,9 +6,27 @@
 // construction (no such webContents can exist).
 const { createLauncherService } = require('../launcher/launcher-service');
 const { registerLauncherChannels, configPayload } = require('../main/ipc-launcher');
+const { loadConfig } = require('../main/config');
+const { getMinimalMode } = require('../main/render-mode');
 const ipcComponents = require('../main/ipc-components');
 const ipcDelta = require('../main/ipc-delta');
 const runtimeInstall = require('../launcher/runtime-install');
+
+const renderModeChannel = {
+  /** @param {{ handle: (channel: string, listener: () => unknown) => void }} ctx */
+  register(ctx) {
+    ctx.handle('shell:get-render-mode', () => {
+      if (loadConfig().minimalRender === true) {
+        return true;
+      }
+      try {
+        return getMinimalMode() === true;
+      } catch {
+        return false;
+      }
+    });
+  },
+};
 
 /** @param {{launcherConfirm?: {ask?: unknown, register?: (ctx: any) => void}}} [options] */
 function registerSlimIpc({ launcherConfirm } = {}) {
@@ -39,7 +57,7 @@ function registerSlimIpc({ launcherConfirm } = {}) {
     harness: null,
     startDesktop: startExternal,
     recordBootRestart: async () => {},
-    extraChannels: [ipcComponents, ipcDelta, ...(launcherConfirm ? [launcherConfirm] : [])],
+    extraChannels: [renderModeChannel, ipcComponents, ipcDelta, ...(launcherConfirm ? [launcherConfirm] : [])],
   });
 }
 

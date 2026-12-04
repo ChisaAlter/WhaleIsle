@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { spawn, execFileSync } = require('child_process');
+const { spawn, execFile, execFileSync } = require('child_process');
 const { app } = require('electron');
 const { openExternalFixedTarget } = require('../main/open-external');
 
@@ -18,7 +18,7 @@ const WINDOWS_UNINSTALL_REL = 'Software\\Microsoft\\Windows\\CurrentVersion\\Uni
 const WINDOWS_UNINSTALL_WOW = 'Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall';
 const SETTINGS_APPS_URL = 'ms-settings:appsfeatures';
 
-/** @typedef {{ target?: { appId?: string, productName?: string }, execFileSync?: typeof execFileSync, statSync?: typeof fs.statSync, existsSync?: typeof fs.existsSync, platform?: string, isPackaged?: boolean, spawn?: typeof spawn }} InstallDeps */
+/** @typedef {{ target?: { appId?: string, productName?: string }, execFile?: typeof execFile, execFileSync?: typeof execFileSync, statSync?: typeof fs.statSync, existsSync?: typeof fs.existsSync, platform?: string, isPackaged?: boolean, spawn?: typeof spawn }} InstallDeps */
 
 // `deps.target` selects which product's install registration to inspect.
 // Absent → self (today's full package installs the desktop identity).
@@ -727,6 +727,42 @@ function probeDesktopProcess(deps = {}) {
   return false;
 }
 
+/**
+ * Non-blocking async equivalent of {@link probeDesktopProcess} for poll loops.
+ * Falls back to {@link probeDesktopProcess} only when callers inject a sync seam.
+ * @param {InstallDeps} [deps]
+ */
+async function probeDesktopProcessAsync(deps = {}) {
+  if (resolvePlatform(deps) !== 'win32') {
+    return false;
+  }
+  if (typeof deps.execFileSync === 'function' && typeof deps.execFile !== 'function') {
+    return probeDesktopProcess(deps);
+  }
+  const target = resolveTarget(deps);
+  const execTasklistAsync = deps.execFile || execFile;
+  for (const name of productNames(target.productName)) {
+    try {
+      const out = await new Promise((resolve, reject) => {
+        execTasklistAsync('tasklist', [
+          '/FI', `IMAGENAME eq ${name}.exe`,
+          '/FO', 'CSV',
+          '/NH',
+        ], { encoding: 'utf8', windowsHide: true, timeout: 4000 }, (error, stdout) => {
+          if (error) reject(error);
+          else resolve(stdout ? String(stdout) : '');
+        });
+      });
+      if (new RegExp(`"${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.exe"`, 'i').test(String(out))) {
+        return true;
+      }
+    } catch {
+      // try the other executable name
+    }
+  }
+  return false;
+}
+
 module.exports = {
   APP_ID,
   PRODUCT_NAME,
@@ -739,6 +775,7 @@ module.exports = {
   launchUninstaller,
   findRegisteredWindowsInstall,
   probeDesktopProcess,
+  probeDesktopProcessAsync,
   desktopExeCandidates,
   productNames,
   parseRegBlock,

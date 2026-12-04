@@ -1,5 +1,5 @@
 const { app, dialog } = require('electron');
-const { getLauncherWindow, getMainWindow, dismissMainWindow } = require('../main/window');
+const { getLauncherWindow, getMainWindow, dismissMainWindow, sendToLauncher } = require('../main/window');
 const update = require('../main/update');
 const dataImport = require('../main/data-import');
 const marketInstall = require('../main/marketplace-install');
@@ -18,6 +18,16 @@ const { isLauncherPackage, runtimeTarget, desktopStateDir, desktopUserDataDir } 
 const importGuard = require('../main/import-guard');
 const { startupRecoveryGuidance } = require('../shared/launcher-recovery');
 const { createPluginConfigIO, createLauncherPluginService } = require('./launcher-plugin-service');
+
+const STOP_INTERRUPTIBLE_MAINTENANCE_KINDS = new Set([
+  'start',
+  'retry',
+  'restart',
+  'boot-restart',
+  'plugin-recovery',
+  'auto-recovery',
+  'reload-start',
+]);
 
 function configLocale(config = loadConfig()) {
   return config.locale === 'en' ? 'en' : 'zh';
@@ -133,10 +143,13 @@ function createLauncherService(deps) {
     }
   }
 
-  /** Run the cleanup helper and await it when it returns a promise. */
-  async function runDesktopCleanup() {
+  /**
+   * Run the cleanup helper and await it when it returns a promise.
+   * @param {Record<string, any>} [options]
+   */
+  async function runDesktopCleanup(options) {
     if (typeof stopDesktopCleanup === 'function') {
-      await stopDesktopCleanup();
+      await stopDesktopCleanup(options);
     }
   }
 
@@ -520,38 +533,58 @@ function createLauncherService(deps) {
     }
   }
 
+  /** @returns {{ ok: true, release: () => void } | { ok: false, response: Record<string, any> }} */
+  function acquireStopMaintenanceSlot() {
+    const owner = importGuard.maintenanceOwner?.();
+    if (owner) {
+      return STOP_INTERRUPTIBLE_MAINTENANCE_KINDS.has(owner.kind)
+        ? { ok: true, release: () => {} }
+        : { ok: false, response: { ok: false, error: 'operation-in-progress', owner: owner.kind || '' } };
+    }
+    if (typeof importGuard.acquireMaintenance !== 'function') return { ok: true, release: () => {} };
+    const guard = acquireMaintenanceSlot('stop');
+    if (guard) return { ok: true, release: () => releaseMaintenanceSlot(guard) };
+    const nextOwner = importGuard.maintenanceOwner?.();
+    if (nextOwner && STOP_INTERRUPTIBLE_MAINTENANCE_KINDS.has(nextOwner.kind)) return { ok: true, release: () => {} };
+    return { ok: false, response: { ok: false, error: 'operation-in-progress', owner: nextOwner?.kind || '' } };
+  }
+
+  function desktopSnapshotPayload() {
+    if (typeof harness?.snapshot === 'function') return harness.snapshot();
+    if (typeof dsh?.snapshot === 'function') return dsh.snapshot();
+    return { state: 'idle' };
+  }
+
   async function stopOp() {
-    if (isLauncherPackage()) {
-      // The managed desktop is another process: ask its peer endpoint to run
-      // task protection; a desktop without the handshake gets a graceful
-      // close, never a force kill.
-      return runtimeInstall.stopExternalDesktop();
+    const slot = acquireStopMaintenanceSlot();
+    if (!slot.ok) return slot.response;
+    const releaseSlot = slot.release;
+    try {
+      if (isLauncherPackage()) {
+        const res = await runtimeInstall.stopExternalDesktop();
+        if (res && res.ok) sendToLauncher?.('shell:desktop-stopped', { state: 'idle' });
+        return res;
+      }
+      const wasRunning = kernelIsRunning(dsh);
+      const result = await protection.coordinate('stop', {
+        preConfirmed: true,
+        force: true,
+        drainTimeoutMs: 3000,
+        commit: async () => {
+          await runDesktopCleanup({ desktopStop: true });
+          if (harness && typeof harness.stopDesktop === 'function') await harness.stopDesktop();
+          else await stopKernelIfRunning();
+          dismissMainWindow();
+        },
+      });
+      if (!result.proceeded) {
+        return { ok: false, cancelled: result.code === 'cancelled', error: result.code || 'stopped' };
+      }
+      sendToLauncher?.('shell:desktop-stopped', desktopSnapshotPayload());
+      return { ok: true, stopped: wasRunning ? kernelIsRunning(dsh) === false : false };
+    } finally {
+      releaseSlot();
     }
-    const wasRunning = kernelIsRunning(dsh);
-    const result = await protection.coordinate('stop', {
-      // The stop button is explicit consent — inspect/acquire/drain still run,
-      // but no second confirmation may stand between the click and the stop,
-      // and unfinished work cannot veto it after a short drain.
-      preConfirmed: true,
-      force: true,
-      drainTimeoutMs: 10_000,
-      commit: async () => {
-        await runDesktopCleanup();
-        if (harness && typeof harness.stopDesktop === 'function') {
-          await harness.stopDesktop();
-        } else {
-          await stopKernelIfRunning();
-        }
-        dismissMainWindow();
-      },
-    });
-    if (!result.proceeded) {
-      return { ok: false, cancelled: result.code === 'cancelled', error: result.code || 'stopped' };
-    }
-    return {
-      ok: true,
-      stopped: wasRunning ? kernelIsRunning(dsh) === false : false,
-    };
   }
 
   const pluginService = createLauncherPluginService({
@@ -656,10 +689,12 @@ function createLauncherService(deps) {
     async listReleases() {
       if (isLauncherPackage()) {
         const route = configuredRoute() || 'github';
+        const installed = installedInfo();
+        const current = installed?.version || '';
         const result = await releaseSource.listFor(route, {
-          installedVersion: installedInfo().version,
+          installedVersion: current,
         });
-        return { ...result, installed: installedInfo() };
+        return { ...result, current, installed };
       }
       return update.listReleases();
     },
