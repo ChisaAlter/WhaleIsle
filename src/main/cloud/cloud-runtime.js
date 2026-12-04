@@ -21,6 +21,8 @@ const {
   createAuthAttemptController,
   resolveServerTargetOrigin,
   probeServerInfoForAuth,
+  resolveTargetOriginAndPersist,
+  formatDesktopCloudStatus,
 } = require('./cloud-runtime-helpers');
 const { tryGetDesktopDshHome } = require('../../shared/dsh-home');
 const { CloudBackedCredentialProvider } = require('./credential-broker');
@@ -424,18 +426,9 @@ function createCloudRuntime(options) {
 
   /** @param {string | undefined} requestedOrigin */
   function resolveAuthTargetOrigin(requestedOrigin) {
-    const candidate = typeof requestedOrigin === 'string' && requestedOrigin.trim()
-      ? requestedOrigin.trim()
-      : serverConfig.serverOrigin;
-    if (!candidate) {
-      throw createCloudError('SERVER_ORIGIN_REQUIRED', '请先填写服务器地址');
-    }
-    const targetOrigin = normalizeServerOrigin(candidate);
-    if (targetOrigin !== serverConfig.serverOrigin) {
-      const nextMode = officialOrigin && targetOrigin === officialOrigin ? 'official' : 'self-hosted';
-      serverConfig = saveServerPreference(userDataDir, nextMode, targetOrigin);
-    }
-    return targetOrigin;
+    const resolved = resolveTargetOriginAndPersist(requestedOrigin, serverConfig, userDataDir, officialOrigin);
+    serverConfig = resolved.nextServerConfig;
+    return resolved.targetOrigin;
   }
 
   /**
@@ -735,16 +728,7 @@ function createCloudRuntime(options) {
     now,
   });
 
-  function getDesktopCloudStatus() {
-    const snapshot = getState();
-    return {
-      ok: true,
-      signedIn: snapshot.signedIn,
-      serverOrigin: snapshot.serverOrigin || null,
-      activeSpaceId: snapshot.activeSpaceId || null,
-      deviceId: snapshot.deviceState?.deviceId || null,
-    };
-  }
+  const getDesktopCloudStatus = () => formatDesktopCloudStatus(getState());
 
   function buildHandoffContext() {
     return {

@@ -553,6 +553,44 @@ async function probeServerInfoForAuth(apiClient, targetOrigin, onBeforeThrow) {
   }
 }
 
+/**
+ * Resolve requested vs configured server origin for auth flows, updating stored preference if switched.
+ * @param {string | undefined} requestedOrigin
+ * @param {{ mode: 'official' | 'self-hosted', serverOrigin: string }} currentConfig
+ * @param {string} userDataDir
+ * @param {string} officialOrigin
+ * @returns {{ targetOrigin: string, nextServerConfig: { mode: 'official' | 'self-hosted', serverOrigin: string } }}
+ */
+function resolveTargetOriginAndPersist(requestedOrigin, currentConfig, userDataDir, officialOrigin) {
+  const candidate = typeof requestedOrigin === 'string' && requestedOrigin.trim()
+    ? requestedOrigin.trim()
+    : currentConfig.serverOrigin;
+  if (!candidate) {
+    throw createCloudError('SERVER_ORIGIN_REQUIRED', '请先填写服务器地址');
+  }
+  const targetOrigin = normalizeServerOrigin(candidate);
+  let nextServerConfig = currentConfig;
+  if (targetOrigin !== currentConfig.serverOrigin) {
+    const nextMode = officialOrigin && targetOrigin === officialOrigin ? 'official' : 'self-hosted';
+    nextServerConfig = saveServerPreference(userDataDir, nextMode, targetOrigin);
+  }
+  return { targetOrigin, nextServerConfig };
+}
+
+/**
+ * Format public desktop cloud status payload for `getDesktopCloudStatus`.
+ * @param {Record<string, any>} snapshot
+ */
+function formatDesktopCloudStatus(snapshot) {
+  return {
+    ok: true,
+    signedIn: snapshot.signedIn,
+    serverOrigin: snapshot.serverOrigin || null,
+    activeSpaceId: snapshot.activeSpaceId || null,
+    deviceId: snapshot.deviceState?.deviceId || null,
+  };
+}
+
 module.exports = {
   TUNNEL_CAPABILITIES,
   resolveConfiguredOfficialOrigin,
@@ -573,4 +611,6 @@ module.exports = {
   createAuthAttemptController,
   resolveServerTargetOrigin,
   probeServerInfoForAuth,
+  resolveTargetOriginAndPersist,
+  formatDesktopCloudStatus,
 };
