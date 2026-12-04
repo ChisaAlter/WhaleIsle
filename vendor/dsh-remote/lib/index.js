@@ -41,7 +41,7 @@ import { searchRemote } from './search.js'
 import { resolveMirror, poolKey, lookupSessionCwd, encodeSegmentSafe, readSessionHeaderCwd, requestSessionHint } from './binding.js'
 import { TaskManager } from './tasks.js'
 import { ForwardManager } from './forwards.js'
-import { loadMachines as _loadMachines, saveMachines as _saveMachines, sanitizeMachine as _sanitizeMachine, applyMachine as _applyMachine, machineId as _machineId, passphraseSecretId, proxyPasswordSecretId, buildAndPersistMachine, deleteMachineSecrets, upsertConnectedMachine, createActivePoolSwitcher } from './registry.js'
+import { loadMachines as _loadMachines, saveMachines as _saveMachines, sanitizeMachine as _sanitizeMachine, applyMachine as _applyMachine, machineId as _machineId, passphraseSecretId, proxyPasswordSecretId, buildAndPersistMachine, deleteMachineSecrets, upsertConnectedMachine, createActivePoolSwitcher, applyMachineWithSecrets, clearSharedPoolState } from './registry.js'
 import { registerHttpTransports } from './http-transport.js'
 import { SshPool } from './pool.js'
 import { createFsRoutes } from './routes-fs.js'
@@ -271,30 +271,6 @@ export async function apply(ctx, config) {
   pool.passphraseResolver = async () => machinePassphrase(activeMachine())
   pool.proxyPasswordResolver = async () => machineProxyPassword(activeMachine())
 
-  // ── active-machine pool switcher & helpers ────────────────────────────────
-  const clearActivePoolState = async () => {
-    ephemeral = null
-    if (!config.host) return
-    // Clear host + workspace directly (applyMachine keeps the old workspace
-    // when the incoming value is empty — it must not be used for a full reset).
-    config.host = ''
-    config.port = 22
-    config.username = ''
-    config.password = ''
-    config.workspace = ''
-    pool.setTarget({ host: '', port: 22, username: '', workspace: '' })
-    // Also stop any auto-push watcher bound to the old machine workspace.
-    // (autoPushWatchers is declared later; read it lazily to avoid TDZ.)
-    if (typeof autoPushWatchers !== 'undefined' && autoPushWatchers) {
-      for (const [, entry] of autoPushWatchers) {
-        if (!entry) continue
-        try { entry.watcher && entry.watcher.close() } catch { /* Continue releasing the remaining file watchers after an individual close fails. */ }
-        if (entry.timer) clearTimeout(entry.timer)
-      }
-      autoPushWatchers.clear()
-    }
-  }
-
   const activeSwitcher = createActivePoolSwitcher({
     resolveMachine: activeMachine,
     resolveSecrets: async (m) => {
@@ -305,30 +281,21 @@ export async function apply(ctx, config) {
       ])
       return { pw, passphrase, proxyPassword }
     },
-    applyConfig: (m, { pw, passphrase, proxyPassword }) => {
-      const resolvedProxy = m.proxy && m.proxy.host
-        ? { ...m.proxy, password: proxyPassword || m.proxy.password || '' }
-        : undefined
-      applyMachine(config, {
-        ...m,
-        password: pw || m.password || '',
-        passphrase: passphrase || m.passphrase || '',
-        proxy: resolvedProxy,
+    applyConfig: (m, secrets) => {
+      applyMachineWithSecrets(config, pool, m, secrets)
+    },
+    setPoolTarget: () => {},
+    clearActive: () => {
+      clearSharedPoolState({
+        config,
+        pool,
+        autoPushWatchers: typeof autoPushWatchers !== 'undefined' ? autoPushWatchers : null,
+        clearEphemeral: () => { ephemeral = null },
       })
     },
-    setPoolTarget: () => {
-      pool.setTarget({
-        host: config.host, port: config.port, username: config.username,
-        password: config.password, privateKeyPath: config.privateKeyPath,
-        passphrase: config.passphrase, workspace: config.workspace,
-        useAgent: config.useAgent, keyboardInteractive: config.keyboardInteractive,
-        proxy: config.proxy, hostKeyMode: config.hostKeyMode,
-      })
-    },
-    clearActive: clearActivePoolState,
   })
 
-  const applyActiveMachine = () => activeSwitcher.applyActive()
+  const applyActiveMachine = (expectedEpoch) => activeSwitcher.applyActive(expectedEpoch)
 
   // ── per-machine SSH pools (session-bound) ─────────────────────────────────
   // The `pool` above stays the ACTIVE-machine pool: it backs the settings page,
@@ -437,24 +404,26 @@ export async function apply(ctx, config) {
       // Explicit "active remote = none": saved machines stay in the registry
       // (issue #13) but nothing is bound to the pool anymore.
       saveMachines(machines, null)
+      const myEpoch = activeSwitcher.claimEpoch()
       store.currentId = null
       ephemeral = null
-      await clearActiveMachine()
-      return true
+      await activeSwitcher.clearActive(myEpoch)
+      return activeSwitcher.isCurrent(myEpoch) ? 'ok' : 'superseded'
     }
     const i = machineIndex(id)
-    if (i < 0) return false
+    if (i < 0) return 'not_found'
     saveMachines(machines, id)
+    const myEpoch = activeSwitcher.claimEpoch()
     store.currentId = id
     ephemeral = null
-    await applyActiveMachine()
-    return true
+    const applied = await applyActiveMachine(myEpoch)
+    return applied && activeSwitcher.isCurrent(myEpoch) ? 'ok' : 'superseded'
   }
 
   /** Unbind the pool + live config from any machine: the plugin starts in a
    * pure "no remote context" state (issue #13). The host stays configured for
    * tool fallback, but no machine workspace leaks into this session. */
-  const clearActiveMachine = () => activeSwitcher.clearActive()
+  const clearActiveMachine = (expectedEpoch) => activeSwitcher.clearActive(expectedEpoch)
 
   // If no stored current, adopt a CLI-provided default as the active machine —
   // UNLESS the user explicitly cleared the current machine (currentId: null in
@@ -476,9 +445,13 @@ export async function apply(ctx, config) {
   if (store.currentId) {
     const i = machineIndex(store.currentId)
     if (i >= 0 && machines[i] && machines[i].host) {
+      const bootCurrentId = store.currentId
       setImmediate(async () => {
         try {
-          await applyActiveMachine()
+          if (store.currentId !== bootCurrentId || ephemeral) return
+          const myEpoch = activeSwitcher.claimEpoch()
+          const applied = await applyActiveMachine(myEpoch)
+          if (!applied || !activeSwitcher.isCurrent(myEpoch)) return
           await pool.exec('echo dsh-remote-restore', { timeoutMs: Math.min(config.commandTimeoutMs || 20000, 15000) })
         } catch {
           // Offline / bad credentials: leave pool unconnected; UI falls back
@@ -928,15 +901,22 @@ export async function apply(ctx, config) {
           password: args.password !== undefined ? String(args.password) : '',
           privateKeyPath: args.privateKeyPath || '',
         }
+        const myEpoch = activeSwitcher.claimEpoch()
         if (args.save !== false) {
-          store.currentId = await upsertConnectedMachine({
+          const savedId = await upsertConnectedMachine({
             machines, rec, platformBackend, secretsDir: secretsDir(), persistPassword, deleteSecret,
           })
-          saveMachines(machines, store.currentId)
+          if (!activeSwitcher.isCurrent(myEpoch)) {
+            return { text: 'Connection superseded by a newer machine selection.' }
+          }
+          saveMachines(machines, savedId)
+          store.currentId = savedId
           ephemeral = null
-          await applyActiveMachine()
+          const applied = await applyActiveMachine(myEpoch)
+          if (!applied || !activeSwitcher.isCurrent(myEpoch)) {
+            return { text: 'Connection superseded by a newer machine selection.' }
+          }
         } else {
-          activeSwitcher.invalidate()
           ephemeral = { id: machineId(), name: host, ...rec }
           pool.setTarget({
             host, port: port || 22, username: user,
@@ -945,7 +925,13 @@ export async function apply(ctx, config) {
           })
         }
         try {
+          if (!activeSwitcher.isCurrent(myEpoch)) {
+            return { text: 'Connection superseded by a newer machine selection.' }
+          }
           const res = await pool.exec('echo ok', { timeoutMs: 8000 })
+          if (!activeSwitcher.isCurrent(myEpoch)) {
+            return { text: 'Connection superseded by a newer machine selection.' }
+          }
           if (res.code !== 0 && !res.stdout) {
             audit('connect', `connect ${user}@${host}:${port || 22}`, res.code)
             return { text: 'connect failed: ' + (res.stderr || 'exit ' + res.code) }
@@ -953,6 +939,9 @@ export async function apply(ctx, config) {
           audit('connect', `connect ${user}@${host}:${port || 22}`, 0)
           return { text: `Connected to ${host} as ${user}.\n\npick a workspace with rw_pick_workspace (path=<abs>).` }
         } catch (err) {
+          if (!activeSwitcher.isCurrent(myEpoch)) {
+            return { text: 'Connection superseded by a newer machine selection.' }
+          }
           throw new Error(friendlyMessage(err, { host, port }))
         }
       },
@@ -1919,8 +1908,10 @@ export async function apply(ctx, config) {
         // UI. Hoisting it (and defaulting to {}) makes the failure path total:
         // this handler now always answers with JSON.
         let payload = {}
+        let myEpoch = 0
         try {
           payload = parseJsonObject(await readBody(req, res))
+          myEpoch = activeSwitcher.claimEpoch()
           pool.setTarget({
             host: payload.host,
             port: payload.port,
@@ -1930,8 +1921,14 @@ export async function apply(ctx, config) {
             workspace: payload.workspace,
           })
           await pool.exec('echo ok', { timeoutMs: Math.min(config.commandTimeoutMs, 8000) })
+          if (!activeSwitcher.isCurrent(myEpoch)) {
+            return sendJson(res, 409, { ok: false, superseded: true, error: 'connection superseded by a newer machine switch' })
+          }
           return sendJson(res, 200, { ok: true, ...status() })
         } catch (err) {
+          if (myEpoch && !activeSwitcher.isCurrent(myEpoch)) {
+            return sendJson(res, 409, { ok: false, superseded: true, error: 'connection superseded by a newer machine switch' })
+          }
           return sendJson(res, (err && err.httpStatus) || 500, { ok: false, error: friendlyMessage(err, { host: payload.host, port: payload.port }) })
         }
       },
@@ -2133,9 +2130,10 @@ export async function apply(ctx, config) {
                 // Issue #13: deleting the current machine leaves NO active
                 // remote context (never auto-promote a sibling — that would
                 // make an unrelated machine leak into the session again).
-                store.currentId = null
                 saveMachines(machines, null)
-                await clearActiveMachine()
+                const myEpoch = activeSwitcher.claimEpoch()
+                store.currentId = null
+                await clearActiveMachine(myEpoch)
               } else {
                 saveMachines(machines, store.currentId)
               }
@@ -2228,11 +2226,17 @@ export async function apply(ctx, config) {
           // Issue #13: an empty id is an explicit "active remote = none" —
           // saved machines stay in the registry but nothing is current.
           if (!id) {
-            await setCurrent('')
+            const clearRes = await setCurrent('')
+            if (clearRes === 'superseded') {
+              return sendJson(res, 409, { ok: false, superseded: true, error: 'selection superseded by a newer machine switch' })
+            }
             return sendJson(res, 200, { ok: true, currentId: null, ...status() })
           }
-          const okSet = await setCurrent(id)
-          if (!okSet) return sendJson(res, 404, { ok: false, error: 'machine not found' })
+          const setRes = await setCurrent(id)
+          if (setRes === 'not_found') return sendJson(res, 404, { ok: false, error: 'machine not found' })
+          if (setRes === 'superseded') {
+            return sendJson(res, 409, { ok: false, superseded: true, error: 'selection superseded by a newer machine switch' })
+          }
           return sendJson(res, 200, { ok: true, ...status() })
         } catch (err) {
           return sendJson(res, 500, { ok: false, error: String((err && err.message) || err) })

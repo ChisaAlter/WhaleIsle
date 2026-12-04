@@ -311,6 +311,56 @@ export async function upsertConnectedMachine({
 }
 
 /**
+ * Apply resolved secrets onto `config` and update the shared `pool` target.
+ */
+export function applyMachineWithSecrets(config, pool, m, { pw = '', passphrase = '', proxyPassword = '' } = {}) {
+  const resolvedProxy = m.proxy && m.proxy.host
+    ? { ...m.proxy, password: proxyPassword || m.proxy.password || '' }
+    : undefined
+  applyMachine(config, {
+    ...m,
+    password: pw || m.password || '',
+    passphrase: passphrase || m.passphrase || '',
+    proxy: resolvedProxy,
+  })
+  pool.setTarget({
+    host: config.host,
+    port: config.port,
+    username: config.username,
+    password: config.password,
+    privateKeyPath: config.privateKeyPath,
+    passphrase: config.passphrase,
+    workspace: config.workspace,
+    useAgent: config.useAgent,
+    keyboardInteractive: config.keyboardInteractive,
+    proxy: config.proxy,
+    hostKeyMode: config.hostKeyMode,
+  })
+}
+
+/**
+ * Unbind shared `config`, `pool`, and auto-push watchers when leaving a remote machine.
+ */
+export function clearSharedPoolState({ config, pool, autoPushWatchers, clearEphemeral }) {
+  clearEphemeral()
+  if (!config.host) return
+  config.host = ''
+  config.port = 22
+  config.username = ''
+  config.password = ''
+  config.workspace = ''
+  pool.setTarget({ host: '', port: 22, username: '', workspace: '' })
+  if (autoPushWatchers) {
+    for (const [, entry] of autoPushWatchers) {
+      if (!entry) continue
+      try { entry.watcher && entry.watcher.close() } catch { /* Continue releasing remaining watchers. */ }
+      if (entry.timer) clearTimeout(entry.timer)
+    }
+    autoPushWatchers.clear()
+  }
+}
+
+/**
  * Coordinate async secret lookup and active connection-pool updates so
  * slow out-of-order credential resolution cannot overwrite a newer selection.
  */
@@ -323,22 +373,32 @@ export function createActivePoolSwitcher({
 }) {
   let epoch = 0
   return {
+    claimEpoch() {
+      epoch += 1
+      return epoch
+    },
+    isCurrent(expectedEpoch) {
+      return expectedEpoch === epoch
+    },
     invalidate() {
       epoch += 1
     },
-    async applyActive() {
-      const myEpoch = ++epoch
+    async applyActive(expectedEpoch) {
+      const myEpoch = expectedEpoch ?? ++epoch
+      if (myEpoch !== epoch) return false
       const m = resolveMachine()
       if (!m || !m.host) return false
       const secrets = await resolveSecrets(m)
       if (myEpoch !== epoch) return false
       applyConfig(m, secrets)
       setPoolTarget(m, secrets)
-      return true
+      return myEpoch === epoch
     },
-    async clearActive() {
-      epoch += 1
+    async clearActive(expectedEpoch) {
+      const myEpoch = expectedEpoch ?? ++epoch
+      if (myEpoch !== epoch) return false
       await clearActive()
+      return myEpoch === epoch
     },
   }
 }

@@ -184,4 +184,24 @@ test('createActivePoolSwitcher drops late secret resolution after a newer switch
   assert.equal(await clearedA, false)
   assert.equal(activeConfigHost, '')
   assert.equal(activePoolHost, '')
+
+  // Claiming an epoch for direct /dsh-remote/connect invalidates in-flight applyActive
+  current = { id: 'm-a', host: 'a.example', password: '' }
+  const applyEpochA = switcher.claimEpoch()
+  const applyBeforeConnect = switcher.applyActive(applyEpochA)
+  const connectEpoch = switcher.claimEpoch()
+  activeConfigHost = 'direct.example'
+  activePoolHost = 'direct.example'
+  releaseSecretA()
+  assert.equal(await applyBeforeConnect, false)
+  assert.equal(switcher.isCurrent(applyEpochA), false)
+  assert.equal(switcher.isCurrent(connectEpoch), true)
+  assert.equal(activePoolHost, 'direct.example')
+
+  // Pre-claimed epoch before async save refuses to apply when clearActive supersedes it
+  const saveEpoch = switcher.claimEpoch()
+  await switcher.clearActive()
+  assert.equal(switcher.isCurrent(saveEpoch), false)
+  assert.equal(await switcher.applyActive(saveEpoch), false)
+  assert.equal(activePoolHost, '')
 })

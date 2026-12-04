@@ -434,6 +434,38 @@ test('createLinkedServersOps serializes reads and mutations to prevent stale cac
     releaseDeferred();
     await pGetCleared;
     assert.equal(fs.existsSync(cacheFile), false);
+
+    // 5) Switching session while queued behind slow GET rejects queued POST without hitting B's server
+    holdNext = true;
+    const postCountBeforeSwitch = events.filter((e) => e === 'start:POST').length;
+    const pGetBeforeSwitch = ops.listLinkedServers();
+    const pQueuedPost = ops.createLinkedServer({ name: 'CrossUser', serverOrigin: 'https://cross.example.com' });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    session = {
+      serverOrigin: 'https://cloud.wisle.ai',
+      accessToken: 'tok_user_b',
+      userId: 'usr_b',
+    };
+    releaseDeferred();
+    await assert.rejects(
+      () => pGetBeforeSwitch,
+      (err) => Boolean(err && typeof err === 'object' && 'code' in err && err.code === 'CLOUD_SESSION_CHANGED'),
+    );
+    await assert.rejects(
+      () => pQueuedPost,
+      (err) => Boolean(err && typeof err === 'object' && 'code' in err && err.code === 'CLOUD_SESSION_CHANGED'),
+    );
+    assert.equal(events.filter((e) => e === 'start:POST').length, postCountBeforeSwitch);
+
+    // 6) Validation failures always reject asynchronously as Promises rather than throwing synchronously
+    await assert.rejects(
+      () => ops.createLinkedServer(/** @type {any} */ (null)),
+      (err) => Boolean(err && typeof err === 'object' && 'code' in err && err.code === 'VALIDATION_ERROR'),
+    );
+    await assert.rejects(
+      () => ops.createLinkedServer({ name: '', serverOrigin: 'not-a-url' }),
+      (err) => Boolean(err && typeof err === 'object' && 'code' in err && err.code === 'VALIDATION_ERROR'),
+    );
   } finally {
     fs.rmSync(userDataDir, { recursive: true, force: true });
   }

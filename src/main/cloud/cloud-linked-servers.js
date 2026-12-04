@@ -360,10 +360,10 @@ function createLinkedServersOps(deps) {
     return { ok: true, enabled: false, oidcIssuer, servers: cached.servers, cached: true };
   }
 
-  function listLinkedServers() {
+  async function listLinkedServers() {
+    const startClearEpoch = clearEpoch;
+    const captured = captureSession();
     return serializeDirectoryOp(async () => {
-      const startClearEpoch = clearEpoch;
-      const captured = captureSession();
       if (!captured) {
         const cached = readCache();
         return {
@@ -374,6 +374,7 @@ function createLinkedServersOps(deps) {
           cached: true,
         };
       }
+      assertSameSession(captured);
       const { notFound, data } = await requestLinkedApi(
         captured.serverOrigin,
         captured.accessToken,
@@ -404,10 +405,12 @@ function createLinkedServersOps(deps) {
   }
 
   /** @param {Record<string, any>} payload */
-  function createLinkedServer(payload) {
+  async function createLinkedServer(payload) {
     if (!isPlainObject(payload)) {
-      return Promise.reject(createCloudError('VALIDATION_ERROR', 'createLinkedServer payload must be an object'));
+      throw createCloudError('VALIDATION_ERROR', 'createLinkedServer payload must be an object');
     }
+    const startClearEpoch = clearEpoch;
+    const captured = requireSession();
     const name = normalizeNonEmptyId(payload.name, 'name', 80);
     const serverOrigin = validateLinkedServerOrigin(payload.serverOrigin);
     const oidcProviderId = normalizeOidcProviderId(payload.oidcProviderId);
@@ -415,8 +418,7 @@ function createLinkedServersOps(deps) {
       ? normalizeNonEmptyId(payload.serverId, 'serverId', 128)
       : (payload.serverId === null ? null : undefined);
     return serializeDirectoryOp(async () => {
-      const startClearEpoch = clearEpoch;
-      const captured = requireSession();
+      assertSameSession(captured);
       const { data } = await requestLinkedApi(
         captured.serverOrigin,
         captured.accessToken,
@@ -445,15 +447,16 @@ function createLinkedServersOps(deps) {
   }
 
   /** @param {Record<string, any>} payload */
-  function updateLinkedServer(payload) {
+  async function updateLinkedServer(payload) {
     if (!isPlainObject(payload)) {
-      return Promise.reject(createCloudError('VALIDATION_ERROR', 'updateLinkedServer payload must be an object'));
+      throw createCloudError('VALIDATION_ERROR', 'updateLinkedServer payload must be an object');
     }
+    const startClearEpoch = clearEpoch;
+    const captured = requireSession();
     const id = normalizeNonEmptyId(payload.id, 'id', 128);
     const body = buildUpdatePayload(payload);
     return serializeDirectoryOp(async () => {
-      const startClearEpoch = clearEpoch;
-      const captured = requireSession();
+      assertSameSession(captured);
       const { data } = await requestLinkedApi(
         captured.serverOrigin,
         captured.accessToken,
@@ -478,14 +481,15 @@ function createLinkedServersOps(deps) {
   }
 
   /** @param {{ id: string }} payload */
-  function rotateLinkedServerSecret(payload) {
+  async function rotateLinkedServerSecret(payload) {
     if (!isPlainObject(payload)) {
-      return Promise.reject(createCloudError('VALIDATION_ERROR', 'rotateLinkedServerSecret payload must be an object'));
+      throw createCloudError('VALIDATION_ERROR', 'rotateLinkedServerSecret payload must be an object');
     }
+    const startClearEpoch = clearEpoch;
+    const captured = requireSession();
     const id = normalizeNonEmptyId(payload.id, 'id', 128);
     return serializeDirectoryOp(async () => {
-      const startClearEpoch = clearEpoch;
-      const captured = requireSession();
+      assertSameSession(captured);
       const { data } = await requestLinkedApi(
         captured.serverOrigin,
         captured.accessToken,
@@ -507,14 +511,15 @@ function createLinkedServersOps(deps) {
   }
 
   /** @param {{ id: string }} payload */
-  function deleteLinkedServer(payload) {
+  async function deleteLinkedServer(payload) {
     if (!isPlainObject(payload)) {
-      return Promise.reject(createCloudError('VALIDATION_ERROR', 'deleteLinkedServer payload must be an object'));
+      throw createCloudError('VALIDATION_ERROR', 'deleteLinkedServer payload must be an object');
     }
+    const startClearEpoch = clearEpoch;
+    const captured = requireSession();
     const id = normalizeNonEmptyId(payload.id, 'id', 128);
     return serializeDirectoryOp(async () => {
-      const startClearEpoch = clearEpoch;
-      const captured = requireSession();
+      assertSameSession(captured);
       await requestLinkedApi(
         captured.serverOrigin,
         captured.accessToken,
