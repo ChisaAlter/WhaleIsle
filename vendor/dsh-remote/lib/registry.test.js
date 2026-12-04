@@ -6,6 +6,7 @@ import test from 'node:test'
 import { persistPassword } from './credential.js'
 import {
   buildAndPersistMachine,
+  createActivePoolSwitcher,
   deleteMachineSecrets,
   loadMachines,
   passphraseSecretId,
@@ -144,4 +145,43 @@ test('saveMachines cleans temp file and throws when atomic target is blocked', (
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test('createActivePoolSwitcher drops late secret resolution after a newer switch or clear', async () => {
+  let current = { id: 'm-a', host: 'a.example', password: '' }
+  let activeConfigHost = ''
+  let activePoolHost = ''
+  let releaseSecretA
+  const switcher = createActivePoolSwitcher({
+    resolveMachine: () => current,
+    resolveSecrets: async (m) => {
+      if (m.id === 'm-a') {
+        await new Promise((resolve) => { releaseSecretA = resolve })
+        return { pw: 'secret-a', passphrase: '', proxyPassword: '' }
+      }
+      return { pw: 'secret-b', passphrase: '', proxyPassword: '' }
+    },
+    applyConfig: (m) => { activeConfigHost = m.host },
+    setPoolTarget: (m) => { activePoolHost = m.host },
+    clearActive: async () => { activeConfigHost = ''; activePoolHost = '' },
+  })
+
+  const slowA = switcher.applyActive()
+  current = { id: 'm-b', host: 'b.example', password: '' }
+  assert.equal(await switcher.applyActive(), true)
+  assert.equal(activeConfigHost, 'b.example')
+  assert.equal(activePoolHost, 'b.example')
+
+  releaseSecretA()
+  assert.equal(await slowA, false)
+  assert.equal(activeConfigHost, 'b.example')
+  assert.equal(activePoolHost, 'b.example')
+
+  current = { id: 'm-a', host: 'a.example', password: '' }
+  const clearedA = switcher.applyActive()
+  await switcher.clearActive()
+  releaseSecretA()
+  assert.equal(await clearedA, false)
+  assert.equal(activeConfigHost, '')
+  assert.equal(activePoolHost, '')
 })

@@ -311,13 +311,14 @@ test('createLinkedServersOps rejects stale responses across active-session chang
   }
 });
 
-test('createLinkedServersOps prevents late listLinkedServers responses from overwriting newer cache writes', async () => {
-  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wisle-linked-epoch-'));
+test('createLinkedServersOps serializes reads and mutations to prevent stale cache overwrites', async () => {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wisle-linked-serial-'));
+  const cacheFile = path.join(userDataDir, 'cloud-linked-servers.json');
   try {
     let session = {
       serverOrigin: 'https://cloud.wisle.ai',
-      accessToken: 'tok_user_epoch',
-      userId: 'usr_epoch',
+      accessToken: 'tok_user_serial',
+      userId: 'usr_serial',
     };
     const firstSrv = {
       id: 'first',
@@ -341,10 +342,10 @@ test('createLinkedServersOps prevents late listLinkedServers responses from over
       createdAtMs: 2,
       updatedAtMs: 2,
     };
-    let releaseSlowGet;
-    let releaseSlowPatch;
-    let getMode = 'slow-initial';
-    let patchName = 'Patched First';
+    let serverDb = [firstSrv];
+    let releaseDeferred;
+    let holdNext = false;
+    const events = [];
     const ops = createLinkedServersOps({
       userDataDir,
       officialOrigin: 'https://cloud.wisle.ai',
@@ -354,7 +355,14 @@ test('createLinkedServersOps prevents late listLinkedServers responses from over
       signInExternalOAuth: async () => ({}),
       fetchImpl: async (url, init) => {
         const method = init?.method || 'GET';
+        events.push(`start:${method}`);
+        if (holdNext) {
+          holdNext = false;
+          await new Promise((resolve) => { releaseDeferred = resolve; });
+        }
         if (method === 'POST') {
+          serverDb = [...serverDb, secondSrv];
+          events.push('end:POST');
           return jsonRes(201, {
             server: secondSrv,
             oidcClientSecret: 'wos_second',
@@ -363,66 +371,69 @@ test('createLinkedServersOps prevents late listLinkedServers responses from over
           });
         }
         if (method === 'PATCH') {
-          await new Promise((resolve) => { releaseSlowPatch = resolve; });
-          return jsonRes(200, { server: { ...firstSrv, name: patchName } });
+          serverDb = serverDb.map((s) => (s.id === 'first' ? { ...s, name: 'Renamed First' } : s));
+          events.push('end:PATCH');
+          return jsonRes(200, { server: serverDb.find((s) => s.id === 'first') });
         }
         if (method === 'DELETE') {
+          serverDb = serverDb.filter((s) => s.id !== 'first');
+          events.push('end:DELETE');
           return jsonRes(200, { deleted: true });
         }
         if (String(url).startsWith('https://second.example.com')) {
+          events.push('end:404');
           return jsonRes(404, { ok: false, error: 'not linked' });
         }
-        if (getMode === 'fast-both') {
-          return jsonRes(200, {
-            enabled: true,
-            oidcIssuer: 'https://cloud.wisle.ai',
-            servers: [firstSrv, secondSrv],
-          });
-        }
-        await new Promise((resolve) => { releaseSlowGet = resolve; });
+        events.push('end:GET');
         return jsonRes(200, {
           enabled: true,
           oidcIssuer: 'https://cloud.wisle.ai',
-          servers: [firstSrv],
+          servers: serverDb,
         });
       },
     });
 
-    // 1) Slow GET ([first]) + concurrent POST (second) merges cleanly into ['first', 'second']
-    const slowListPromise = ops.listLinkedServers();
+    // 1) Slow GET + concurrent POST: POST waits for GET to commit, cache keeps ['first', 'second']
+    holdNext = true;
+    const pGet1 = ops.listLinkedServers();
+    const pPost = ops.createLinkedServer({ name: 'Second', serverOrigin: 'https://second.example.com' });
     await new Promise((resolve) => setTimeout(resolve, 10));
-    await ops.createLinkedServer({ name: 'Second', serverOrigin: 'https://second.example.com' });
-    releaseSlowGet();
-    const slowRes = await slowListPromise;
-    assert.deepEqual(slowRes.servers.map((s) => s.id), ['first', 'second']);
+    assert.deepEqual(events, ['start:GET']);
+    releaseDeferred();
+    await Promise.all([pGet1, pPost]);
+    assert.deepEqual(events, ['start:GET', 'end:GET', 'start:POST', 'end:POST']);
+    assert.deepEqual(JSON.parse(fs.readFileSync(cacheFile, 'utf8')).servers.map((s) => s.id), ['first', 'second']);
 
-    // 2) Slow GET-1 ([first]) finishing AFTER fast GET-2 ([first, second]) must not roll back cache
-    getMode = 'slow-stale';
-    const staleGetPromise = ops.listLinkedServers();
+    // 2) Slow PATCH + concurrent GET: GET sees post-PATCH state instead of overwriting with stale snapshot
+    holdNext = true;
+    const pPatch = ops.updateLinkedServer({ id: 'first', name: 'Renamed First' });
+    const pGet2 = ops.listLinkedServers();
     await new Promise((resolve) => setTimeout(resolve, 10));
-    getMode = 'fast-both';
-    const freshGetRes = await ops.listLinkedServers();
-    assert.deepEqual(freshGetRes.servers.map((s) => s.id), ['first', 'second']);
-    releaseSlowGet();
-    const staleGetRes = await staleGetPromise;
-    assert.deepEqual(staleGetRes.servers.map((s) => s.id), ['first', 'second']);
+    assert.equal(events.at(-1), 'start:PATCH');
+    releaseDeferred();
+    const [, get2Res] = await Promise.all([pPatch, pGet2]);
+    assert.equal(get2Res.servers.find((s) => s.id === 'first')?.name, 'Renamed First');
 
-    // 3) Slow PATCH (first) finishing AFTER DELETE (first) must not resurrect first
-    const slowPatchPromise = ops.updateLinkedServer({ id: 'first', name: 'Patched First' });
+    // 3) Slow DELETE + concurrent GET: deleted 'first' is never resurrected
+    holdNext = true;
+    const pDel = ops.deleteLinkedServer({ id: 'first' });
+    const pGet3 = ops.listLinkedServers();
     await new Promise((resolve) => setTimeout(resolve, 10));
-    await ops.deleteLinkedServer({ id: 'first' });
-    releaseSlowPatch();
-    await slowPatchPromise;
+    assert.equal(events.at(-1), 'start:DELETE');
+    releaseDeferred();
+    const [, get3Res] = await Promise.all([pDel, pGet3]);
+    assert.deepEqual(get3Res.servers.map((s) => s.id), ['second']);
+    assert.deepEqual(JSON.parse(fs.readFileSync(cacheFile, 'utf8')).servers.map((s) => s.id), ['second']);
 
-    // Switching to self-hosted (reads local cache) must see ['second'] without resurrected 'first'
-    session = {
-      serverOrigin: 'https://second.example.com',
-      accessToken: 'tok_self',
-      userId: 'usr_self',
-    };
-    const fallbackRes = await ops.listLinkedServers();
-    assert.equal(fallbackRes.cached, true);
-    assert.deepEqual(fallbackRes.servers.map((s) => s.id), ['second']);
+    // 4) clearCache() during in-flight GET prevents cleared cache from being re-written
+    holdNext = true;
+    const pGetCleared = ops.listLinkedServers();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    ops.clearCache();
+    assert.equal(fs.existsSync(cacheFile), false);
+    releaseDeferred();
+    await pGetCleared;
+    assert.equal(fs.existsSync(cacheFile), false);
   } finally {
     fs.rmSync(userDataDir, { recursive: true, force: true });
   }

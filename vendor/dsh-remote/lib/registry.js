@@ -309,3 +309,36 @@ export async function upsertConnectedMachine({
   else machines.push(saved.rec)
   return id
 }
+
+/**
+ * Coordinate async secret lookup and active connection-pool updates so
+ * slow out-of-order credential resolution cannot overwrite a newer selection.
+ */
+export function createActivePoolSwitcher({
+  resolveMachine,
+  resolveSecrets,
+  applyConfig,
+  setPoolTarget,
+  clearActive,
+}) {
+  let epoch = 0
+  return {
+    invalidate() {
+      epoch += 1
+    },
+    async applyActive() {
+      const myEpoch = ++epoch
+      const m = resolveMachine()
+      if (!m || !m.host) return false
+      const secrets = await resolveSecrets(m)
+      if (myEpoch !== epoch) return false
+      applyConfig(m, secrets)
+      setPoolTarget(m, secrets)
+      return true
+    },
+    async clearActive() {
+      epoch += 1
+      await clearActive()
+    },
+  }
+}

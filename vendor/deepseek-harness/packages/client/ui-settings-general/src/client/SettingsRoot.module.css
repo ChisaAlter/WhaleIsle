@@ -512,11 +512,9 @@
   }
 }
 
-/* Hide the floating dsh-pad ball cleanly whenever a non-exiting modal dialog is open. */
-:global(:root:has([data-dsh-motion="overlay"]:not([aria-hidden="true"]):not([data-state="closed"]):not([hidden]) [role="dialog"][aria-modal="true"]:not([aria-hidden="true"]):not([hidden])) .dshpad-root:has(#dshpad-ball)),
-:global(:root:has([data-dsh-motion="overlay"]:not([aria-hidden="true"]):not([data-state="closed"]):not([hidden]) [role="dialog"][aria-modal="true"]:not([aria-hidden="true"]):not([hidden])) .dshpad-root:has(#dshpad-ball) #dshpad-ball),
-:global(:root:has(:not([data-dsh-motion="overlay"]):not([aria-hidden="true"]):not([hidden]) > [role="dialog"][aria-modal="true"]:not([aria-hidden="true"]):not([hidden])) .dshpad-root:has(#dshpad-ball)),
-:global(:root:has(:not([data-dsh-motion="overlay"]):not([aria-hidden="true"]):not([hidden]) > [role="dialog"][aria-modal="true"]:not([aria-hidden="true"]):not([hidden])) .dshpad-root:has(#dshpad-ball) #dshpad-ball) {
+/* Hide the floating dsh-pad ball cleanly whenever a visible, non-exiting modal dialog is open. */
+:global(:root:has([role="dialog"][aria-modal="true"]:not([aria-hidden="true"]):not([data-state="closed"]):not([hidden]):not([aria-hidden="true"] *):not([data-state="closed"] *):not([hidden] *)) .dshpad-root:has(#dshpad-ball)),
+:global(:root:has([role="dialog"][aria-modal="true"]:not([aria-hidden="true"]):not([data-state="closed"]):not([hidden]):not([aria-hidden="true"] *):not([data-state="closed"] *):not([hidden] *)) .dshpad-root:has(#dshpad-ball) #dshpad-ball) {
   opacity: 0 !important;
   visibility: hidden !important;
   pointer-events: none !important;

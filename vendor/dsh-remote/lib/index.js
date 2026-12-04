@@ -41,7 +41,7 @@ import { searchRemote } from './search.js'
 import { resolveMirror, poolKey, lookupSessionCwd, encodeSegmentSafe, readSessionHeaderCwd, requestSessionHint } from './binding.js'
 import { TaskManager } from './tasks.js'
 import { ForwardManager } from './forwards.js'
-import { loadMachines as _loadMachines, saveMachines as _saveMachines, sanitizeMachine as _sanitizeMachine, applyMachine as _applyMachine, machineId as _machineId, passphraseSecretId, proxyPasswordSecretId, buildAndPersistMachine, deleteMachineSecrets, upsertConnectedMachine } from './registry.js'
+import { loadMachines as _loadMachines, saveMachines as _saveMachines, sanitizeMachine as _sanitizeMachine, applyMachine as _applyMachine, machineId as _machineId, passphraseSecretId, proxyPasswordSecretId, buildAndPersistMachine, deleteMachineSecrets, upsertConnectedMachine, createActivePoolSwitcher } from './registry.js'
 import { registerHttpTransports } from './http-transport.js'
 import { SshPool } from './pool.js'
 import { createFsRoutes } from './routes-fs.js'
@@ -271,31 +271,64 @@ export async function apply(ctx, config) {
   pool.passphraseResolver = async () => machinePassphrase(activeMachine())
   pool.proxyPasswordResolver = async () => machineProxyPassword(activeMachine())
 
-  const applyActiveMachine = async () => {
-    const m = activeMachine()
-    if (!m || !m.host) return
-    const [pw, passphrase, proxyPassword] = await Promise.all([
-      machinePassword(m),
-      machinePassphrase(m),
-      machineProxyPassword(m),
-    ])
-    const resolvedProxy = m.proxy && m.proxy.host
-      ? { ...m.proxy, password: proxyPassword || m.proxy.password || '' }
-      : undefined
-    applyMachine(config, {
-      ...m,
-      password: pw || m.password || '',
-      passphrase: passphrase || m.passphrase || '',
-      proxy: resolvedProxy,
-    })
-    pool.setTarget({
-      host: config.host, port: config.port, username: config.username,
-      password: config.password, privateKeyPath: config.privateKeyPath,
-      passphrase: config.passphrase, workspace: config.workspace,
-      useAgent: config.useAgent, keyboardInteractive: config.keyboardInteractive,
-      proxy: config.proxy, hostKeyMode: config.hostKeyMode,
-    })
+  // ── active-machine pool switcher & helpers ────────────────────────────────
+  const clearActivePoolState = async () => {
+    ephemeral = null
+    if (!config.host) return
+    // Clear host + workspace directly (applyMachine keeps the old workspace
+    // when the incoming value is empty — it must not be used for a full reset).
+    config.host = ''
+    config.port = 22
+    config.username = ''
+    config.password = ''
+    config.workspace = ''
+    pool.setTarget({ host: '', port: 22, username: '', workspace: '' })
+    // Also stop any auto-push watcher bound to the old machine workspace.
+    // (autoPushWatchers is declared later; read it lazily to avoid TDZ.)
+    if (typeof autoPushWatchers !== 'undefined' && autoPushWatchers) {
+      for (const [, entry] of autoPushWatchers) {
+        if (!entry) continue
+        try { entry.watcher && entry.watcher.close() } catch { /* Continue releasing the remaining file watchers after an individual close fails. */ }
+        if (entry.timer) clearTimeout(entry.timer)
+      }
+      autoPushWatchers.clear()
+    }
   }
+
+  const activeSwitcher = createActivePoolSwitcher({
+    resolveMachine: activeMachine,
+    resolveSecrets: async (m) => {
+      const [pw, passphrase, proxyPassword] = await Promise.all([
+        machinePassword(m),
+        machinePassphrase(m),
+        machineProxyPassword(m),
+      ])
+      return { pw, passphrase, proxyPassword }
+    },
+    applyConfig: (m, { pw, passphrase, proxyPassword }) => {
+      const resolvedProxy = m.proxy && m.proxy.host
+        ? { ...m.proxy, password: proxyPassword || m.proxy.password || '' }
+        : undefined
+      applyMachine(config, {
+        ...m,
+        password: pw || m.password || '',
+        passphrase: passphrase || m.passphrase || '',
+        proxy: resolvedProxy,
+      })
+    },
+    setPoolTarget: () => {
+      pool.setTarget({
+        host: config.host, port: config.port, username: config.username,
+        password: config.password, privateKeyPath: config.privateKeyPath,
+        passphrase: config.passphrase, workspace: config.workspace,
+        useAgent: config.useAgent, keyboardInteractive: config.keyboardInteractive,
+        proxy: config.proxy, hostKeyMode: config.hostKeyMode,
+      })
+    },
+    clearActive: clearActivePoolState,
+  })
+
+  const applyActiveMachine = () => activeSwitcher.applyActive()
 
   // ── per-machine SSH pools (session-bound) ─────────────────────────────────
   // The `pool` above stays the ACTIVE-machine pool: it backs the settings page,
@@ -421,28 +454,7 @@ export async function apply(ctx, config) {
   /** Unbind the pool + live config from any machine: the plugin starts in a
    * pure "no remote context" state (issue #13). The host stays configured for
    * tool fallback, but no machine workspace leaks into this session. */
-  const clearActiveMachine = async () => {
-    ephemeral = null
-    if (!config.host) return
-    // Clear host + workspace directly (applyMachine keeps the old workspace
-    // when the incoming value is empty — it must not be used for a full reset).
-    config.host = ''
-    config.port = 22
-    config.username = ''
-    config.password = ''
-    config.workspace = ''
-    pool.setTarget({ host: '', port: 22, username: '', workspace: '' })
-    // Also stop any auto-push watcher bound to the old machine workspace.
-    // (autoPushWatchers is declared later; read it lazily to avoid TDZ.)
-    if (typeof autoPushWatchers !== 'undefined' && autoPushWatchers) {
-      for (const [, entry] of autoPushWatchers) {
-        if (!entry) continue
-        try { entry.watcher && entry.watcher.close() } catch { /* Continue releasing the remaining file watchers after an individual close fails. */ }
-        if (entry.timer) clearTimeout(entry.timer)
-      }
-      autoPushWatchers.clear()
-    }
-  }
+  const clearActiveMachine = () => activeSwitcher.clearActive()
 
   // If no stored current, adopt a CLI-provided default as the active machine —
   // UNLESS the user explicitly cleared the current machine (currentId: null in
@@ -924,6 +936,7 @@ export async function apply(ctx, config) {
           ephemeral = null
           await applyActiveMachine()
         } else {
+          activeSwitcher.invalidate()
           ephemeral = { id: machineId(), name: host, ...rec }
           pool.setTarget({
             host, port: port || 22, username: user,

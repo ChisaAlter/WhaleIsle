@@ -560,9 +560,10 @@ const WAVE5_FORK_FILE_MARKERS = [
   {
     file: 'packages/client/ui-settings-general/src/client/SettingsRoot.module.css',
     includes: [
-      '[data-dsh-motion="overlay"]:not([aria-hidden="true"]):not([data-state="closed"]):not([hidden])',
+      '[role="dialog"][aria-modal="true"]:not([aria-hidden="true"]):not([data-state="closed"]):not([hidden]):not([aria-hidden="true"] *):not([data-state="closed"] *):not([hidden] *)',
       'visibility: hidden !important;',
     ],
+    excludes: [':not([data-dsh-motion="overlay"])'],
   },
   {
     file: 'packages/client/ui-conversation/src/client/settings/BeamSettingsModal.module.css',
