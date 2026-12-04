@@ -173,6 +173,7 @@ function mount(
   } = {},
 ) {
   const sessionId = 'sessionId' in options ? options.sessionId : SID
+  const activeId = sessionId ?? SID
   const root = sid('root')
   const parent = sid('parent')
   const rootRow = { id: root, displayTitle: 'Root', running: false, retainedBy: {}, blank: false, updatedAt: 1 }
@@ -182,7 +183,7 @@ function mount(
   }
   const summaryTitle = options.summaryPresentation?.title ?? 'Child'
   const childRow = {
-    id: SID, displayTitle: summaryTitle, parentId: options.nestedSubagent === true ? parent : root,
+    id: activeId, displayTitle: summaryTitle, parentId: options.nestedSubagent === true ? parent : root,
     cwd: options.summaryCwd ?? '/projects/one', running: false, blank: options.summaryBlank ?? false, updatedAt: 3,
     retainedBy: { mainView: 1 },
     ...(options.summaryOrigin === undefined ? {} : { origin: options.summaryOrigin }),
@@ -194,12 +195,12 @@ function mount(
   const listed = options.omitSummaryRow !== true
   const sessions = createSnapshotStore<SessionListState>({
     ids: listed
-      ? [root, ...options.nestedSubagent === true ? [parent] : [], SID]
+      ? [root, ...options.nestedSubagent === true ? [parent] : [], activeId]
       : [root],
     byId: {
       [root]: rootRow,
       ...listed && options.nestedSubagent === true && { [parent]: parentRow },
-      ...listed && { [SID]: childRow },
+      ...listed && { [activeId]: childRow },
     },
     phase: 'ready', projectionsBySession: {},
   })
@@ -265,7 +266,7 @@ function mount(
       return (
         <ConversationSessionHeader
           hideChrome={(owner as Pick<ConversationSessionHeaderSlotProps, 'hideChrome'>).hideChrome}
-          sessionId={SID}
+          sessionId={activeId}
           SessionProvider={({ children }) => children}
           useSession={useSession}
           useConversation={useConversation}
@@ -299,7 +300,7 @@ function mount(
     if (key === 'conversation.session') {
       return (
         <ConversationSession
-          sessionId={SID}
+          sessionId={activeId}
           SessionProvider={({ children }) => children}
           useSession={useSession}
           useConversation={useConversation}
@@ -332,7 +333,7 @@ function mount(
       const bar = owner as ComposerBarOwnerProps
       return (
         <InputBar
-          sessionId={SID}
+          sessionId={activeId}
           SessionProvider={({ children }) => children}
           useContextMenu={contextMenuHook()} useResource={useResource}
           useSession={useSession}
@@ -411,7 +412,7 @@ function mount(
   }) => {
     if (options.headerOnly) return null
     const common: ConversationViewsProps = {
-      sessionId: SID,
+      sessionId: activeId,
       SessionProvider,
       useSession,
       useConversation,
@@ -1368,13 +1369,16 @@ describe('ConversationRoot resident composer', () => {
     const coldCall = cold.heroOptionsOwner() as { onOpenWorkspacePicker?: () => void } | undefined
     expect(typeof coldCall?.onOpenWorkspacePicker).toBe('function')
 
+    const cloudId = sid('cloud:sp-1:ses-1')
     const cloudSession = mount(
-      { ...sessionSnapshotOf({ blank: true }), id: sid('cloud:sp-1:ses-1') },
-      [{ ...sessionSummaryOf(), id: sid('cloud:sp-1:ses-1'), cwd: '/workspace' }],
+      sessionSnapshotOf({ sessionId: cloudId, blank: true }),
       [],
-      { sessionId: sid('cloud:sp-1:ses-1') },
+      undefined,
+      { sessionId: cloudId, summaryBlank: true, summaryCwd: '/workspace' },
     )
-    expect(cloudSession.view.getByRole('textbox').getAttribute('aria-disabled')).not.toBe('true')
+    const cloudBox = within(cloudSession.view.container).getByRole('textbox')
+    expect(cloudBox.getAttribute('aria-disabled')).not.toBe('true')
+    expect(cloudBox.getAttribute('aria-haspopup')).toBeNull()
   })
 
   it('hands the New Session options the draft-carrying open', () => {

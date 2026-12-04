@@ -301,9 +301,8 @@ describe('Toast', () => {
 
   it('prefers a usable side gutter over squeezing toast below renderedHeight into a 4px vertical sliver', async () => {
     const measured = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      // At 1024x768, header top=36 -> band [24, 28] is only 4px high, while right gutter is 1024 - 20 - (820 + 8) = 176px.
-      if (this.hasAttribute('data-dsh-modal-header')) return new DOMRect(204, 36, 616, 62)
-      if (this.hasAttribute('data-dsh-modal-footer')) return new DOMRect(204, 712, 616, 36)
+      // At 1024x768, dialog rect [36..748] leaves only a 4px vertical band [24, 28], while right gutter is 1024 - 20 - (820 + 8) = 176px.
+      if (this.getAttribute('role') === 'dialog') return new DOMRect(204, 36, 616, 712)
       if (this.hasAttribute('data-dsh-toast')) return new DOMRect(584, 684, 420, 64)
       return new DOMRect()
     })
@@ -311,8 +310,7 @@ describe('Toast', () => {
       return this.hasAttribute('data-dsh-toast-stack') ? 64 : 0
     })
     try {
-      render(<section><Modal open title="Tall dialog" closeLabel="Close dialog" onClose={() => {}}
-        footer={<button>Cancel</button>}><input aria-label="Dialog field" /></Modal>
+      render(<section><Modal open headless title="Tall dialog" onClose={() => {}}><input aria-label="Dialog field" /></Modal>
       <Toast text="Notification" holdMs={null} onDone={() => {}} actions={[{ label: 'Dismiss', onClick: () => {} }]} /></section>)
       await settle()
       const stack = screen.getByRole('alert').parentElement!
