@@ -1043,7 +1043,7 @@ test('slim ipc registers shell:get-render-mode and window factory honors minimal
     isLauncherNavigationUrl: () => false,
     isLauncherLoaded: () => false,
     currentTheme: () => ({ scheme, bg }),
-    require: () => ({ getMinimalMode: () => true }),
+    getMinimalMode: () => true,
   });
   const darkWin = api.createLauncherWindow();
   assert.equal(darkWin.options.backgroundColor, '#151517');

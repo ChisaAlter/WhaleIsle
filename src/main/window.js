@@ -21,6 +21,7 @@ const { WINDOW_MATERIAL_ARGUMENT, windowsAcrylicSupported } = require('./window-
 const { prepareWindowAcrylic } = require('./window-acrylic');
 const { applyHarnessCookieToSession, launchTokenFromUrl, loadUrlAfterRedeem } = require('./harness-browser-auth');
 const { createForegroundPolicy } = require('./foreground');
+const { getMinimalMode } = require('./render-mode');
 // Render hints (src/main/gpu-tier.js), resolved once after ready. The Harness
 // view waits briefly for them because its preload reads them from argv.
 const RENDER_HINTS_WAIT_MS = 3000;
@@ -838,7 +839,7 @@ function createLauncherWindow() {
     return launcherWindow;
   }
   const theme = typeof currentTheme === 'function' ? currentTheme() : null;
-  const minimalMode = Boolean(require('./render-mode').getMinimalMode?.());
+  const minimalMode = typeof getMinimalMode === 'function' && Boolean(getMinimalMode());
   const isDark = theme?.scheme !== 'light';
   const launcherBg = theme?.bg || (isDark ? '#151517' : '#ffffff');
   launcherWindow = new BrowserWindow({
