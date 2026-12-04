@@ -95,17 +95,19 @@ button.danger > .shell-button-overlay { color: var(--dsw-alias-state-error-prima
   width: max-content;
   max-width: 100%;
   padding: 9px 14px;
+  background: var(--dsw-alias-bg-layer-3);
+  backdrop-filter: none;
   animation: shell-feedback-in 160ms ease-out;
 }
 
 .shell-feedback-toast[data-tone='error'] {
   --dsw-elevation-stroke-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 34%, var(--dsw-alias-border-l2));
-  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 8%, var(--dsw-specific-menu));
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 8%, var(--dsw-alias-bg-layer-3));
 }
 
 .shell-feedback-toast[data-tone='warning'] {
   --dsw-elevation-stroke-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 32%, var(--dsw-alias-border-l2));
-  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 8%, var(--dsw-specific-menu));
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 8%, var(--dsw-alias-bg-layer-3));
 }
 
 .shell-feedback-toast[data-tone='success'] {
@@ -273,4 +275,11 @@ button.danger > .shell-button-overlay { color: var(--dsw-alias-state-error-prima
   .shell-button-spinner { animation: none; }
   .shell-button-label.is-scrolling { overflow-x: auto; scrollbar-width: none; pointer-events: auto; }
   .shell-button-label.is-scrolling .shell-button-label-text { animation: none; }
+}
+
+html[data-dsh-minimal] .shell-feedback-toast,
+html[data-dsh-minimal] .shell-feedback-pane,
+html[data-dsh-minimal] .shell-feedback-task-summary {
+  backdrop-filter: none;
+  box-shadow: var(--dsw-elevation-stroke);
 }

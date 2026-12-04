@@ -119,6 +119,13 @@ test('resolveLatestMagpieRelease preserves prerelease tag suffixes, paginates CN
   assert.equal(rcRel.tag, 'v0.2.0-rc.1');
   assert.equal(rcRel.url, 'https://github.com/yetone/magpie/releases/download/v0.2.0-rc.1/magpie-cli-windows-amd64.exe');
 
+  const fullDesktopPage = (offset) => Array.from({ length: 30 }, (_, i) => ({
+    id: `rel-${offset + i}`,
+    tag_name: `v0.3.${offset + i}`,
+    draft: false,
+    prerelease: false,
+    assets: [],
+  }));
   const requestedPages = [];
   const page2Rel = await resolveLatestMagpieRelease({
     route: 'cnb',
@@ -128,13 +135,11 @@ test('resolveLatestMagpieRelease preserves prerelease tag suffixes, paginates CN
       const s = String(url);
       if (s.includes('/-/releases?page_size=')) {
         requestedPages.push(s);
-        if (s.includes('page=3')) {
-          return new Response(JSON.stringify([]), { status: 200 });
-        }
         if (!s.includes('page=2')) {
-          return new Response(JSON.stringify([{ tag_name: 'v0.3.20', draft: false, prerelease: false, assets: [] }]), { status: 200 });
+          return new Response(JSON.stringify(fullDesktopPage(1)), { status: 200 });
         }
         return new Response(JSON.stringify([{
+          id: 'rel-magpie-1',
           tag_name: 'magpie-v0.1.4800',
           draft: false,
           prerelease: false,
@@ -150,8 +155,39 @@ test('resolveLatestMagpieRelease preserves prerelease tag suffixes, paginates CN
       return new Response('', { status: 404 });
     },
   });
-  assert.equal(requestedPages.length, 3);
+  // Stops immediately after finding candidates on a short (<30) page without fetching page 3
+  assert.equal(requestedPages.length, 2);
   assert.equal(page2Rel.version, '0.1.4800');
+
+  let shortPageCalls = 0;
+  await assert.rejects(
+    () => resolveLatestMagpieRelease({
+      route: 'cnb',
+      platform: 'darwin',
+      arch: 'arm64',
+      fetchImpl: async () => {
+        shortPageCalls += 1;
+        return new Response(JSON.stringify([{ tag_name: 'v0.3.21', draft: false, prerelease: false, assets: [] }]), { status: 200 });
+      },
+    }),
+    /尚未同步/,
+  );
+  assert.equal(shortPageCalls, 1);
+
+  let dupPageCalls = 0;
+  await assert.rejects(
+    () => resolveLatestMagpieRelease({
+      route: 'cnb',
+      platform: 'darwin',
+      arch: 'arm64',
+      fetchImpl: async () => {
+        dupPageCalls += 1;
+        return new Response(JSON.stringify(fullDesktopPage(100)), { status: 200 });
+      },
+    }),
+    /尚未同步/,
+  );
+  assert.equal(dupPageCalls, 2);
 
   let maxPageCalls = 0;
   await assert.rejects(
@@ -159,9 +195,11 @@ test('resolveLatestMagpieRelease preserves prerelease tag suffixes, paginates CN
       route: 'cnb',
       platform: 'darwin',
       arch: 'arm64',
-      fetchImpl: async () => {
+      fetchImpl: async (url) => {
         maxPageCalls += 1;
-        return new Response(JSON.stringify([{ tag_name: 'v0.3.21', draft: false, prerelease: false, assets: [] }]), { status: 200 });
+        const pageMatch = String(url).match(/page=(\d+)/);
+        const page = pageMatch ? Number(pageMatch[1]) : 1;
+        return new Response(JSON.stringify(fullDesktopPage(page * 100)), { status: 200 });
       },
     }),
     /尚未同步/,

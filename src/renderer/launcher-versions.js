@@ -7,6 +7,30 @@ function badge(text, warn) {
   return h('span', { class: `badge${warn ? ' warn' : ''}` }, text);
 }
 
+/** @param {any} value */
+function normalizeRelVer(value) {
+  return String(value || '').trim().replace(/^v/i, '');
+}
+
+/** @param {any} payload */
+function releaseIsRunning(payload) {
+  const slim = typeof lastStatus !== 'undefined' && lastStatus?.launcherPackage === true;
+  if (slim && typeof desktopIsRunning === 'function') {
+    return desktopIsRunning(lastStatus?.desktop);
+  }
+  return Boolean(payload?.current);
+}
+
+/** @param {any} row @param {any} payload */
+function isRowCurrent(row, payload) {
+  if (!row) return false;
+  if (row.current) return true;
+  const activeVer = normalizeRelVer(payload?.current || payload?.installed?.version);
+  if (!activeVer) return false;
+  const rowVer = normalizeRelVer(row.version || row.tag);
+  return Boolean(rowVer) && rowVer === activeVer;
+}
+
 function uninstallErrorHint(result) {
   if (result?.message) {
     return result.message;
@@ -18,27 +42,34 @@ function uninstallErrorHint(result) {
   return labels[result?.error] || result?.error || '无法启动卸载程序';
 }
 
-function renderVersionLead(installed, current) {
+/** @param {any} installed @param {any} current @param {boolean} running */
+function formatVersionSubtext(installed, current, running) {
+  if (!installed?.installPath) return '';
+  const slim = typeof lastStatus !== 'undefined' && lastStatus?.launcherPackage === true;
+  const sameInstalledVer = current && installed?.version
+    && normalizeRelVer(installed.version) === normalizeRelVer(current);
+  if (running && installed.registeredInstall && !(slim && sameInstalledVer)) {
+    const installedVer = installed.version ? ` v${normalizeRelVer(installed.version)}` : '';
+    return `本机安装${installedVer} · 安装位置 ${installed.installPath}`;
+  }
+  return `${running && !installed.registeredInstall ? '运行位置' : '安装位置'} ${installed.installPath}`;
+}
+
+/** @param {any} installed @param {any} current @param {boolean} [running] */
+function renderVersionLead(installed, current, running = Boolean(current)) {
   const version = current || installed?.version || '';
-  $('ver-label').textContent = current ? '当前运行' : '本机版本';
+  $('ver-label').textContent = running ? '当前运行' : '本机版本';
   const runningFromSource = Boolean(installed?.runningFromSource);
   const label = version
-    ? `v${String(version).replace(/^v/i, '')}${runningFromSource ? ' · 源码运行' : ''}`
+    ? `v${normalizeRelVer(version)}${runningFromSource ? ' · 源码运行' : ''}`
     : (runningFromSource ? '源码运行' : (installed?.registeredInstall === false ? '未安装' : '版本未知'));
   $('ver-num').textContent = label;
   const sub = $('ver-now-sub');
   if (sub) {
-    if (installed?.installPath) {
-      sub.textContent = current && installed.registeredInstall
-        ? `本机安装${installed.version ? ` v${String(installed.version).replace(/^v/i, '')}` : ''} · 安装位置 ${installed.installPath}`
-        : `${current && !installed.registeredInstall ? '运行位置' : '安装位置'} ${installed.installPath}`;
-      sub.hidden = false;
-      sub.title = installed.installPath;
-    } else {
-      sub.textContent = '';
-      sub.hidden = true;
-      sub.title = '';
-    }
+    const subText = formatVersionSubtext(installed, current, running);
+    sub.textContent = subText;
+    sub.hidden = !subText;
+    sub.title = subText ? installed.installPath : '';
   }
   const noteNode = $('installed-uninstall-note');
   const note = installed?.uninstallNote || '';
@@ -69,8 +100,8 @@ function bindVersionActions(root) {
   });
 }
 
-function releaseActionLabel(row) {
-  if (row.current || !row.installable) {
+function releaseActionLabel(row, current = Boolean(row?.current)) {
+  if (current || !row?.installable) {
     return null;
   }
   if (row.newer) {
@@ -79,9 +110,9 @@ function releaseActionLabel(row) {
   return '切换至此版本';
 }
 
-function releaseActionButtons(row, rowDelta) {
+function releaseActionButtons(row, rowDelta, current = Boolean(row?.current)) {
   const parts = [];
-  const label = releaseActionLabel(row);
+  const label = releaseActionLabel(row, current);
   // The update center picks the cheapest transfer itself; no per-row choice.
   const delta = updateCenterApi() ? null : rowDelta;
   if (delta && label) {
@@ -94,8 +125,8 @@ function releaseActionButtons(row, rowDelta) {
       class: `${delta ? 'ghost' : 'primary'} small`,
       dataset: { installTag: row.tag || '', installKind: kind },
     }, label));
-  } else if (!row.current) {
-    const reason = row.installable ? '不可用' : '无安装包';
+  } else if (!current) {
+    const reason = row?.installable ? '不可用' : '无安装包';
     parts.push(h('button', { type: 'button', class: 'ghost small', disabled: true }, reason));
   }
   return parts;
@@ -105,7 +136,7 @@ const { plainReleaseNotes } = typeof module !== 'undefined' && module.exports
   ? require('../shared/release-notes')
   : window.releaseNotes;
 
-function releaseDetailNode(row, delta, running) {
+function releaseDetailNode(row, delta, running, current = Boolean(row?.current)) {
   const meta = [];
   if (row.publishedAt) {
     meta.push(`发布于 ${String(row.publishedAt).slice(0, 10)}`);
@@ -116,42 +147,45 @@ function releaseDetailNode(row, delta, running) {
     meta.push('无 Setup 安装包');
   }
   if (delta) {
-    meta.push(`增量包 ${delta.assetName || ''}${delta.size ? ` · ${formatBytes(delta.size)}` : ''}`.trim());
+    meta.push(`增量包 ${delta.name || delta.assetName || ''}${delta.size ? ` · ${formatBytes(delta.size)}` : ''}`.trim());
   }
   const notes = plainReleaseNotes(row.notes);
-  const actions = releaseActionButtons(row, delta);
+  const actions = releaseActionButtons(row, delta, current);
   return h('div', { class: 'rel-detail', hidden: true },
     h('div', { class: 'rel-detail-meta row-meta' }, meta.join(' · ')),
     h('p', { class: 'rel-notes' }, notes || '该版本未提供更新说明。'),
     actions.length
       ? h('div', { class: 'rel-detail-actions' }, ...actions)
-      : (row.current ? h('div', { class: 'row-meta' }, `当前${running ? '正在运行' : '已安装'}此版本`) : null));
+      : (current ? h('div', { class: 'row-meta' }, `当前${running ? '正在运行' : '已安装'}此版本`) : null));
 }
 
+/** @param {any} payload */
 function renderReleases(payload) {
-  renderVersionLead(payload?.installed, payload?.current);
+  const running = releaseIsRunning(payload);
+  renderVersionLead(payload?.installed, payload?.current, running);
   const list = $('release-list');
   const rows = payload && Array.isArray(payload.releases) ? payload.releases : [];
   const deltas = (payload && payload.deltas) || lastStatus?.deltas || {};
   const cachedDeltas = Array.isArray(deltas) ? deltas : (deltas.available || []);
+  /** @param {string} tag */
   const deltaFor = (tag) => {
     if (!tag) {
       return null;
     }
-    const hit = cachedDeltas.find((entry) => entry && entry.tag === tag);
+    const hit = cachedDeltas.find((/** @type {any} */ entry) => entry && entry.tag === tag);
     return hit || (Array.isArray(deltas) ? null : deltas[tag] || null);
   };
   const badgeEl = $('ver-badge');
   const cta = $('ver-cta');
-  const updateRow = rows.find((row) => row && row.newer && row.installable)
-    || rows.find((row) => row && row.newer);
+  const updateRow = rows.find((/** @type {any} */ row) => row && !isRowCurrent(row, payload) && row.newer && row.installable)
+    || rows.find((/** @type {any} */ row) => row && !isRowCurrent(row, payload) && row.newer);
   if (updateRow) {
     const delta = updateRow.delta || deltaFor(updateRow.tag);
     badgeEl.textContent = `发现新版本 ${updateRow.tag || updateRow.version || ''}`;
     badgeEl.className = 'badge blue';
     badgeEl.hidden = false;
     if (cta) {
-      mount(cta, ...releaseActionButtons(updateRow, delta));
+      mount(cta, ...releaseActionButtons(updateRow, delta, false));
       bindVersionActions(cta);
     }
   } else {
@@ -168,12 +202,13 @@ function renderReleases(payload) {
     mount(list, h('li', {}, h('span', { class: 'row-meta' }, payload?.message || '暂无可列出的正式版。')));
     return;
   }
-  const latestIdx = rows.findIndex((row) => row && !row.prerelease);
-  mount(list, ...rows.map((row, index) => {
-    const delta = row && row.newer ? (row.delta || deltaFor(row.tag)) : null;
+  const latestIdx = rows.findIndex((/** @type {any} */ row) => row && !row.prerelease);
+  mount(list, ...rows.map((/** @type {any} */ row, /** @type {number} */ index) => {
+    const current = isRowCurrent(row, payload);
+    const delta = row && !current && row.newer ? (row.delta || deltaFor(row.tag)) : null;
     const marks = [
       index === latestIdx ? h('span', { class: 'badge green' }, '最新') : null,
-      row.current ? badge('当前') : null,
+      current ? badge('当前') : null,
       row.prerelease ? badge('预发布') : null,
       delta ? h('span', { class: 'badge blue' }, `增量${formatBytes(delta.size) ? ` ${formatBytes(delta.size)}` : ''}`) : null,
       row.installable ? null : badge('无安装包', true),
@@ -190,10 +225,10 @@ function renderReleases(payload) {
         h('span', { class: 'row-main' },
           h('span', { class: 'row-title' }, `${row.tag || row.version || ''} `, ...marks),
           h('span', { class: 'row-meta' }, metaBits.join(' · '))),
-        row.current ? h('span', { class: 'row-meta' }, payload?.current ? '运行中' : '已安装') : null,
+        current ? h('span', { class: 'row-meta' }, running ? '运行中' : '已安装') : null,
         h('svg', { class: 'rel-chev', viewBox: '0 0 16 16', 'aria-hidden': 'true' },
           h('path', { fill: 'currentColor', d: 'M8 10.6 3.7 6.3l1.1-1.1L8 8.4l3.2-3.2 1.1 1.1z' }))),
-      releaseDetailNode(row, delta, Boolean(payload?.current)));
+      releaseDetailNode(row, delta, running, current));
   }));
   list.querySelectorAll('[data-rel-toggle]').forEach((line) => {
     line.addEventListener('click', () => {
@@ -241,7 +276,7 @@ function renderVersionsHead(status) {
   const routes = Array.isArray(status?.routes) ? status.routes : [];
   const routeId = status?.downloadRoute || '';
   const routeName = routeId ? routeLabel(routes, routeId) : '';
-  const show = Boolean(status?.launcherPackage) && Boolean(routeName);
+  const show = Boolean(routeName) && routes.length > 0;
   if (routeNode) {
     routeNode.textContent = routeName;
   }

@@ -7,7 +7,7 @@ const PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
  * @typedef {(cmd: string, args: string[], timeoutMs: number, run: any) => Promise<string>} ExecTimedFn
  * @typedef {{ confirmedManagedShell?: boolean, expectedCommand?: string }} WindowsShellContext
  */
-/** @type {{ OpenProcess: Function, CloseHandle: Function, GetProcessTimes: Function, FILETIME: unknown } | null | undefined} */
+/** @type {{ OpenProcess: Function, CloseHandle: Function, GetProcessTimes: Function, QueryFullProcessImageNameW: Function, FILETIME: unknown } | null | undefined} */
 let winTimesApi;
 
 function loadWinTimesApi() {
@@ -28,14 +28,71 @@ function loadWinTimesApi() {
       GetProcessTimes: kernel32.func(
         'bool __stdcall GetProcessTimes(void* hProcess, _Out_ DshWinProcessFileTime* lpCreationTime, _Out_ DshWinProcessFileTime* lpExitTime, _Out_ DshWinProcessFileTime* lpKernelTime, _Out_ DshWinProcessFileTime* lpUserTime)',
       ),
+      QueryFullProcessImageNameW: kernel32.func(
+        'bool __stdcall QueryFullProcessImageNameW(void* hProcess, uint32 dwFlags, void* lpExeName, _Inout_ uint32* lpdwSize)',
+      ),
       CloseHandle: kernel32.func('bool __stdcall CloseHandle(void* hObject)'),
       FILETIME,
     };
   } catch {
-    // Koffi or kernel32 bindings unavailable; fall back to the PowerShell start-time path.
+    // Koffi or kernel32 bindings unavailable; fall back to process CLI queries.
     winTimesApi = null;
   }
   return winTimesApi;
+}
+
+/**
+ * Read a Windows process image basename without spawning tasklist.exe.
+ * Returns `''` when the process is gone or cannot be opened; returns `null`
+ * only when the native API is unavailable so callers can fall back.
+ * @param {number} pid
+ * @returns {string | null}
+ */
+function readWindowsImageNameNative(pid) {
+  const numericPid = Number(pid);
+  if (!Number.isInteger(numericPid) || numericPid <= 0) return '';
+  const api = loadWinTimesApi();
+  if (!api || typeof api.QueryFullProcessImageNameW !== 'function') return null;
+  const handle = api.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, numericPid);
+  if (!handle) return '';
+  try {
+    const maxChars = 4096;
+    const buf = Buffer.allocUnsafe(maxChars * 2);
+    const size = [maxChars];
+    if (!api.QueryFullProcessImageNameW(handle, 0, buf, size)) return '';
+    const count = Number(size[0]);
+    if (!Number.isInteger(count) || count <= 0 || count > maxChars) return '';
+    const fullPath = buf.toString('utf16le', 0, count * 2);
+    return path.win32.basename(fullPath);
+  } catch {
+    return '';
+  } finally {
+    try { api.CloseHandle(handle); } catch { /* Handle already closed or invalid. */ }
+  }
+}
+
+/**
+ * Non-blocking Windows process image basename via QueryFullProcessImageNameW,
+ * falling back to `tasklist` (5000ms timeout) only when a test injects `run`
+ * or Koffi is unavailable.
+ * @param {number} pid
+ * @param {any} run
+ * @param {any} defaultRun
+ * @param {ExecTimedFn} execTimed
+ * @returns {Promise<string>}
+ */
+async function windowsProcessImageName(pid, run, defaultRun, execTimed) {
+  if (run === defaultRun) {
+    const native = readWindowsImageNameNative(pid);
+    if (native !== null) return native;
+  }
+  try {
+    const out = (await execTimed('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], 5000, run)).trim();
+    const match = out.match(/^"([^"]+)"/);
+    return match ? match[1] : '';
+  } catch {
+    return '';
+  }
 }
 
 /**
@@ -207,6 +264,7 @@ module.exports = {
   pidFileShellContext,
   trackManagedShell,
   managedShellStopContext,
+  windowsProcessImageName,
   windowsProcessStartTime,
   isOwnedHarnessCommandLine,
   isSafeWindowsShell,

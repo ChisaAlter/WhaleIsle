@@ -3,19 +3,40 @@
 // 插件页与恢复提示：取证面板、行动按钮与刷新。
 // 启动器按功能拆分的经典脚本：与页面其余脚本共享同一全局作用域，跨文件函数与状态在调用时解析。
 
-function pluginErrorHint(code) {
-  const recovery = window.launcherRecovery;
-  if (recovery && typeof recovery.pluginErrorLabel === 'function') {
-    return recovery.pluginErrorLabel(code);
+/** @type {Record<string, string>} */
+const LAUNCHER_PLUGIN_ERROR_LABELS = {
+  preset: '桌面预置插件不可移除。',
+  'official-template': '官方模板插件不可禁用。',
+  'desktop-builtin': '桌面内置组件不可禁用。',
+  'missing-name': '缺少插件名称。',
+  'missing-names': '缺少插件名称。',
+  'import-in-progress': '正在执行数据导入，请等待完成后再修改插件。',
+  'maintenance-in-progress': '当前正在执行安装或维护操作，请稍后再试。',
+  'import-recovery-blocked': '存在未完成的导入恢复事务，请先处理后再重试。',
+  'stop-failed': '停止桌面端失败，无法对齐插件变更。',
+  'verify-failed': '配置或恢复状态校验失败，请重试。',
+  'config-write-failed': '写入插件配置失败，请检查权限后重试。',
+};
+
+/** @param {any} input */
+function pluginErrorHint(input) {
+  const code = typeof input === 'string'
+    ? input
+    : (input && typeof input === 'object' ? String(input.error || input.code || '') : '');
+  if (code && LAUNCHER_PLUGIN_ERROR_LABELS[code]) {
+    return LAUNCHER_PLUGIN_ERROR_LABELS[code];
   }
-  const labels = {
-    preset: '桌面预置插件不可移除。',
-    'official-template': '官方模板插件不可禁用。',
-    'desktop-builtin': '桌面内置组件不可禁用。',
-    'missing-name': '缺少插件名称。',
-    'missing-names': '缺少插件名称。',
-  };
-  return labels[code] || code || '操作失败';
+  const recovery = window.launcherRecovery;
+  if (recovery && typeof recovery.pluginErrorLabel === 'function' && code) {
+    const recovered = recovery.pluginErrorLabel(code);
+    if (recovered && recovered !== code) {
+      return recovered;
+    }
+  }
+  if (typeof ERROR_LABELS !== 'undefined' && code && ERROR_LABELS[code]) {
+    return ERROR_LABELS[code];
+  }
+  return errText(input, '操作失败');
 }
 
 function evidenceLines(forensics, name) {
@@ -161,28 +182,45 @@ function renderHomeRecoverySuspects(guidance) {
   btn.dataset.names = suspects.join('\0');
 }
 
+/** @param {HTMLDetailsElement} board @param {string} verdict */
+function syncRecoveryBoardOpenState(board, verdict) {
+  const verdictNode = $('home-recovery-verdict');
+  const prevVerdict = verdictNode ? verdictNode.textContent : '';
+  if (desktopActionError) {
+    board.open = true;
+  } else if (prevVerdict !== verdict) {
+    board.open = false;
+  }
+  if (verdictNode) verdictNode.textContent = verdict;
+}
+
+/** @param {any} status @param {any} recovery @param {any} forensics @param {any} recoveryApi */
+function shouldShowRecoveryBoard(status, recovery, forensics, recoveryApi) {
+  if (desktopActionBusy()) return false;
+  if (desktopActionError || recovery?.skipUserPlugins) return true;
+  if (recoveryApi?.skippedBuiltins?.(status?.lastStart)?.length) return true;
+  return !desktopIsRunning(status?.desktop)
+    && Boolean(recoveryApi?.shouldShowRecovery?.(status?.lastStart, recovery, forensics, status?.desktop));
+}
+
+/** @param {any} status */
 function renderHomeRecovery(status) {
-  const board = $('home-recovery');
+  const board = /** @type {HTMLDetailsElement | null} */ ($('home-recovery'));
+  if (!board) return;
   const forensics = status?.forensics;
   const recovery = status?.recovery || forensics?.recovery || status?.desktop?.pluginRecovery;
   const recoveryApi = window.launcherRecovery;
   const guidance = recoveryApi.startupRecoveryGuidance(status);
   renderHomeRecoveryGuidance(guidance);
-  const show = !desktopActionBusy() && Boolean(desktopActionError || recovery?.skipUserPlugins
-    || recoveryApi?.skippedBuiltins?.(status?.lastStart)?.length
-    || (!desktopIsRunning(status?.desktop)
-      && recoveryApi?.shouldShowRecovery?.(status?.lastStart, recovery, forensics, status?.desktop)));
+  const show = shouldShowRecoveryBoard(status, recovery, forensics, recoveryApi);
   board.hidden = !show;
-  if (!show) {
-    board.open = false;
-    return;
-  }
+  if (!show) { board.open = false; return; }
   const verdict = (desktopActionError && errText(desktopActionError, '启动或关闭未完成')) || (recoveryApi?.recoveryVerdict
     ? recoveryApi.recoveryVerdict(status?.lastStart, recovery, forensics) : '');
-  if ($('home-recovery-verdict').textContent !== verdict) board.open = false;
-  $('home-recovery-verdict').textContent = verdict;
+  syncRecoveryBoardOpenState(board, verdict);
   const builtinsOnly = desktopIsRunning(status?.desktop) && !desktopActionError && !recovery?.skipUserPlugins;
-  $('home-recovery-list').hidden = builtinsOnly || !forensics?.plugins?.length;
+  const listEl = $('home-recovery-list');
+  if (listEl) listEl.hidden = builtinsOnly || !forensics?.plugins?.length;
   renderPluginBoard(forensics, {
     listId: 'home-recovery-list',
     sortSuspectsFirst: true,
@@ -208,7 +246,7 @@ async function actPlugin(method, name, button) {
       void refreshStatus();
     }
     if (result && result.ok === false) {
-      setHint(pluginErrorHint(result.error));
+      setHint(pluginErrorHint(result));
       return;
     }
     if (aligning && result && result.harnessRestarted === false && result.error) {

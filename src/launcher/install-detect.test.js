@@ -158,3 +158,29 @@ test('NSIS UUIDv5 uninstall keys match builder-util-runtime and prevent Wisle La
   assert.equal(launcherOnly.registeredInstall, false);
   assert.equal(launcherOnly.installPath, '');
 });
+
+test('probeDesktopProcessAsync uses non-blocking execFile and respects sync fallback seam', async () => {
+  let asyncCalls = 0;
+  const hit = await detect.probeDesktopProcessAsync({
+    platform: 'win32',
+    target: { productName: 'Wisle' },
+    execFile: (_cmd, _args, _opts, cb) => {
+      asyncCalls += 1;
+      cb(null, '"Wisle.exe","1234","Console","1","10,000 K"\r\n');
+    },
+    execFileSync: () => {
+      throw new Error('must prefer async execFile when provided');
+    },
+  });
+  assert.equal(hit, true);
+  assert.equal(asyncCalls, 1);
+
+  const syncCompat = await detect.probeDesktopProcessAsync({
+    platform: 'win32',
+    target: { productName: 'Wisle' },
+    execFileSync: () => '"Wisle.exe","5555"\r\n',
+  });
+  assert.equal(syncCompat, true);
+
+  assert.equal(await detect.probeDesktopProcessAsync({ platform: 'linux' }), false);
+});

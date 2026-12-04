@@ -19,10 +19,7 @@ const LOCK_RETRY_INITIAL_MS = 20;
 const LOCK_RETRY_MAX_MS = 200;
 const DEFAULT_LOCK_WAIT_MS = 2000;
 
-const sleepSync = (() => {
-  const cell = new Int32Array(new SharedArrayBuffer(4));
-  return /** @param {number} ms */ (ms) => Atomics.wait(cell, 0, 0, ms);
-})();
+const CORRUPT_LOCK_GRACE_MS = 200;
 
 const sleepAsync = (/** @type {number} */ ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -40,14 +37,26 @@ function readText(file) {
 }
 
 /**
- * Check whether an `<target>.lock` holder PID (`<pid>\n`) has exited (`ESRCH`).
- * @param {string} record
+ * Check whether an `<target>.lock` holder PID (`<pid>\n`) has exited (`ESRCH`)
+ * or the lockfile content is corrupted/abandoned.
+ * @param {string | undefined} record
+ * @param {string} lockPath
  * @returns {boolean}
  */
-function holderExited(record) {
-  if (!/^\d+\n$/.test(record)) return false;
+function isLockRecordReclaimable(record, lockPath) {
+  if (typeof record !== 'string') return false;
+  if (!record) {
+    try {
+      const stat = fs.lstatSync(lockPath);
+      return Date.now() - stat.mtimeMs >= CORRUPT_LOCK_GRACE_MS;
+    } catch {
+      return false;
+    }
+  }
+  if (!/^\d+\r?\n?$/.test(record)) return true;
   const pid = Number(record.trim());
-  if (pid === 0 || pid > 0x7fffffff || pid === process.pid) return false;
+  if (!Number.isSafeInteger(pid) || pid <= 0 || pid > 0x7fffffff) return true;
+  if (pid === process.pid) return false;
   try {
     process.kill(pid, 0);
     return false;
@@ -84,8 +93,8 @@ function isLockContentionSync(error, lockPath) {
 /** @param {string} lockPath */
 function takeOverExitedLockSync(lockPath) {
   const record = readLockRecordSync(lockPath);
-  if (record === undefined || !holderExited(record)) return false;
-  const claim = `${lockPath}.takeover-${createHash('sha256').update(record).digest('hex').slice(0, 16)}`;
+  if (!isLockRecordReclaimable(record, lockPath)) return false;
+  const claim = `${lockPath}.takeover-${createHash('sha256').update(/** @type {string} */ (record)).digest('hex').slice(0, 16)}`;
   try {
     fs.writeFileSync(claim, `${process.pid}\n`, { mode: 0o600, flag: 'wx' });
   } catch (error) {
@@ -94,52 +103,11 @@ function takeOverExitedLockSync(lockPath) {
     throw error;
   }
   try {
-    if (readLockRecordSync(lockPath) !== record || !holderExited(record)) return false;
+    const current = readLockRecordSync(lockPath);
+    if (current !== record || !isLockRecordReclaimable(current, lockPath)) return false;
     return safeRemoveSync(lockPath).ok;
   } finally {
     safeRemoveSync(claim);
-  }
-}
-
-/**
- * Synchronous DSH-compatible `<target>.lock` (`wx` + `${process.pid}\n` + `ESRCH` takeover).
- * @template T
- * @param {string} targetFile
- * @param {() => T} operation
- * @param {{ waitMs?: number }} [options]
- * @returns {T}
- */
-function withFileLockSync(targetFile, operation, options = {}) {
-  const lockPath = `${targetFile}.lock`;
-  fs.mkdirSync(path.dirname(targetFile), { recursive: true });
-  const deadline = Date.now() + (options.waitMs ?? DEFAULT_LOCK_WAIT_MS);
-  let delayMs = LOCK_RETRY_INITIAL_MS;
-  let retriedPerm = false;
-  for (;;) {
-    try {
-      fs.writeFileSync(lockPath, `${process.pid}\n`, { mode: 0o600, flag: 'wx' });
-      break;
-    } catch (error) {
-      if (!isLockContentionSync(error, lockPath)) {
-        const code = /** @type {NodeJS.ErrnoException | null} */ (error)?.code;
-        if (process.platform !== 'win32' || code !== 'EPERM' || retriedPerm) throw error;
-        retriedPerm = true;
-      } else if (takeOverExitedLockSync(lockPath)) {
-        continue;
-      }
-    }
-    if (Date.now() >= deadline) {
-      const err = new Error(`dsh-sync: timed out waiting for writer lock at ${lockPath}`);
-      /** @type {any} */ (err).code = 'FILE_LOCK_TIMEOUT';
-      throw err;
-    }
-    sleepSync(delayMs);
-    delayMs = Math.min(delayMs * 2, LOCK_RETRY_MAX_MS);
-  }
-  try {
-    return operation();
-  } finally {
-    safeRemoveSync(lockPath);
   }
 }
 
@@ -298,7 +266,13 @@ function removeGatewayRefs(text, refs) {
  * @param {string[]} refs
  * @returns {{ changed: boolean }}
  */
-function detachChannels(dshHome, names, refs) {
+/**
+ * @param {string} dshHome
+ * @param {string[]} names
+ * @param {string[]} refs
+ * @returns {Promise<{ changed: boolean }>}
+ */
+async function detachChannels(dshHome, names, refs) {
   if (typeof dshHome !== 'string' || !dshHome.trim()) return { changed: false };
   let changed = false;
   const patchTargets = [
@@ -307,7 +281,7 @@ function detachChannels(dshHome, names, refs) {
   ];
   for (const { file, lockTarget } of patchTargets) {
     if (!fs.existsSync(file)) continue;
-    withFileLockSync(lockTarget, () => {
+    await withFileLock(lockTarget, async () => {
       const text = readText(file);
       const next = text ? removeOwnedChannelBlocks(text, names, refs) : null;
       if (next !== null) {
@@ -318,7 +292,7 @@ function detachChannels(dshHome, names, refs) {
   }
   const credentials = path.join(dshHome, '.credentials.yaml');
   if (fs.existsSync(credentials)) {
-    withFileLockSync(credentials, () => {
+    await withFileLock(credentials, async () => {
       const text = readText(credentials);
       const next = text ? removeGatewayRefs(text, refs) : null;
       if (next !== null) {
@@ -332,13 +306,13 @@ function detachChannels(dshHome, names, refs) {
 
 /** Detach legacy WhaleBridge channel (`providers.whalebridge` + `WHALEBRIDGE_GATEWAY_KEY`). */
 /** @param {string} dshHome */
-function detachWhaleBridgeDshChannel(dshHome) {
+async function detachWhaleBridgeDshChannel(dshHome) {
   return detachChannels(dshHome, ['whalebridge'], [WHALEBRIDGE_REF]);
 }
 
 /** Detach Magpie channels (`magpie`, `magpie-responses`, `magpie-anthropic`) + `MAGPIE_GATEWAY_KEY`. */
 /** @param {string} dshHome */
-function detachMagpieDshChannels(dshHome) {
+async function detachMagpieDshChannels(dshHome) {
   return detachChannels(dshHome, MAGPIE_CHANNEL_NAMES, [MAGPIE_REF, MAGPIE_LEGACY_REF]);
 }
 
@@ -346,12 +320,13 @@ function detachMagpieDshChannels(dshHome) {
  * Ensure `<dshHome>/profiles/web/cordis.patch.yml` exists before spawning Magpie,
  * so upstream `internal/agent/dsh.go` never falls back to `profiles/desktop/`.
  * @param {string} dshHome
+ * @returns {Promise<void>}
  */
-function ensureDshWebProfileExists(dshHome) {
+async function ensureDshWebProfileExists(dshHome) {
   if (typeof dshHome !== 'string' || !dshHome.trim()) return;
   const patchFile = path.join(dshHome, ...PROFILE_PATCH);
   if (fs.existsSync(patchFile)) return;
-  withFileLockSync(path.join(dshHome, ...PROFILE_LOCK_TARGET), () => {
+  await withFileLock(path.join(dshHome, ...PROFILE_LOCK_TARGET), async () => {
     if (fs.existsSync(patchFile)) return;
     fs.mkdirSync(path.dirname(patchFile), { recursive: true });
     atomicWriteFileSync(patchFile, '[]\n');
@@ -392,9 +367,9 @@ function readDshDefaultModel(dshHome) {
  * @param {string} dshHome
  * @param {string} fromProvider
  * @param {string} toProvider
- * @returns {boolean}
+ * @returns {Promise<boolean>}
  */
-function remapDshDefaultModel(dshHome, fromProvider, toProvider) {
+async function remapDshDefaultModel(dshHome, fromProvider, toProvider) {
   if (typeof dshHome !== 'string' || !dshHome.trim()) return false;
   let updated = false;
   const targets = [
@@ -403,7 +378,7 @@ function remapDshDefaultModel(dshHome, fromProvider, toProvider) {
   ];
   for (const { file, lockTarget } of targets) {
     if (!fs.existsSync(file)) continue;
-    withFileLockSync(lockTarget, () => {
+    await withFileLock(lockTarget, async () => {
       const text = readText(file);
       if (!text) return;
       const eol = text.includes('\r\n') ? '\r\n' : '\n';
@@ -491,11 +466,11 @@ function ensureVersionedCredentialsLayout(raw) {
  * `<dshHome>/.credentials.yaml` without clobbering any non-Magpie value already
  * set by the user.
  * @param {string} dshHome
- * @returns {boolean}
+ * @returns {Promise<boolean>}
  */
-function ensureMagpieCredentialRef(dshHome) {
+async function ensureMagpieCredentialRef(dshHome) {
   const file = path.join(dshHome, '.credentials.yaml');
-  return withFileLockSync(file, () => {
+  return withFileLock(file, async () => {
     const raw = readText(file);
     if (!raw.trim()) {
       fs.mkdirSync(dshHome, { recursive: true });
@@ -692,8 +667,8 @@ function upsertMagpieChannelsAst(raw, channels) {
  */
 async function syncDshToMagpieGateway({ dshHome, gatewayAddr, fetchJson, fetchImpl }) {
   if (typeof dshHome !== 'string' || !dshHome.trim()) return { synced: false };
-  ensureDshWebProfileExists(dshHome);
-  ensureMagpieCredentialRef(dshHome);
+  await ensureDshWebProfileExists(dshHome);
+  await ensureMagpieCredentialRef(dshHome);
   const apiKey = readMagpieGatewayKey(dshHome);
   const addr = toLoopbackHostPort(gatewayAddr);
   // Fetch models BEFORE acquiring the file lock so network I/O never stalls DSH writers.
@@ -745,5 +720,5 @@ module.exports = {
   readDshDefaultModel,
   remapDshDefaultModel,
   syncDshToMagpieGateway,
-  withFileLockSync,
+  withFileLock,
 };

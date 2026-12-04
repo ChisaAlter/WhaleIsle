@@ -144,6 +144,33 @@ function assertHttpsUrl(rawUrl, label) {
 }
 
 const CNB_MAX_PAGES = 3;
+const CNB_PAGE_SIZE = 100;
+// CNB caps `/releases` responses at 30 items regardless of `page_size=100`,
+// so a page with fewer than 30 items cannot have a non-empty subsequent page.
+const CNB_MIN_PAGE_CAP = 30;
+
+/**
+ * Parse a CNB release row into a tracked Magpie candidate if unseen and valid.
+ * @param {any} release
+ * @param {Set<string>} seen
+ * @returns {{ seenNew: boolean, candidate: { release: any, version: string } | null }}
+ */
+function classifyCnbRelease(release, seen) {
+  const key = String(release?.id ?? release?.tag_name ?? '');
+  if (key) {
+    if (seen.has(key)) return { seenNew: false, candidate: null };
+    seen.add(key);
+  }
+  if (!release || release.draft || release.prerelease || typeof release.tag_name !== 'string') {
+    return { seenNew: true, candidate: null };
+  }
+  if (!release.tag_name.startsWith(CNB_TAG_PREFIX)) {
+    return { seenNew: true, candidate: null };
+  }
+  const version = release.tag_name.slice(CNB_TAG_PREFIX.length);
+  const candidate = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version) ? { release, version } : null;
+  return { seenNew: true, candidate };
+}
 
 /**
  * @param {string} apiBase
@@ -151,10 +178,11 @@ const CNB_MAX_PAGES = 3;
  */
 async function collectCnbCandidates(apiBase, fetchImpl) {
   const candidates = [];
+  const seen = new Set();
   for (let page = 1; page <= CNB_MAX_PAGES; page += 1) {
     const pageUrl = page === 1
-      ? `${apiBase}/releases?page_size=100`
-      : `${apiBase}/releases?page_size=100&page=${page}`;
+      ? `${apiBase}/releases?page_size=${CNB_PAGE_SIZE}`
+      : `${apiBase}/releases?page_size=${CNB_PAGE_SIZE}&page=${page}`;
     const resp = await httpGet(pageUrl, {
       fetchImpl,
       headers: { Accept: 'application/vnd.cnb.api+json' },
@@ -164,14 +192,14 @@ async function collectCnbCandidates(apiBase, fetchImpl) {
     }
     const releases = await resp.json();
     const list = Array.isArray(releases) ? releases : [];
-    for (const r of list) {
-      if (!r || r.draft || r.prerelease || typeof r.tag_name !== 'string' || !r.tag_name.startsWith(CNB_TAG_PREFIX)) continue;
-      const version = r.tag_name.slice(CNB_TAG_PREFIX.length);
-      if (/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) {
-        candidates.push({ release: r, version });
-      }
+    let newItems = 0;
+    for (const item of list) {
+      const { seenNew, candidate } = classifyCnbRelease(item, seen);
+      if (seenNew) newItems += 1;
+      if (candidate) candidates.push(candidate);
     }
-    if (list.length === 0) break;
+    if (list.length < CNB_MIN_PAGE_CAP || newItems === 0) break;
+    if (candidates.length > 0 && list.length < CNB_PAGE_SIZE) break;
   }
   candidates.sort((a, b) => compareVersions(b.version, a.version));
   return candidates;

@@ -26,8 +26,11 @@ function iconClose() {
 }
 
 function mountWindowControls(host) {
-  if (!host) {
+  if (!host || host.dataset?.wcMounted === '1') {
     return;
+  }
+  if (host.dataset) {
+    host.dataset.wcMounted = '1';
   }
   const hideMin = host.dataset.minimize === 'false';
   const hideMax = host.dataset.maximize === 'false';
@@ -100,3 +103,6 @@ window.addEventListener('resize', syncWindowHairline);
   mq.addEventListener?.('change', () => { syncWindowHairline(); watchWindowDpr(); }, { once: true });
 })();
 document.querySelectorAll('.window-controls').forEach(mountWindowControls);
+if (typeof window !== 'undefined') {
+  /** @type {Window & { mountWindowControls?: typeof mountWindowControls }} */ (window).mountWindowControls = mountWindowControls;
+}

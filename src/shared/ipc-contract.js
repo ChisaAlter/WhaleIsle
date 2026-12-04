@@ -240,6 +240,7 @@ const IPC_CONTRACT = Object.freeze([
   { channel: 'shell:show-tab', kind: 'event', roles: LAUNCHER_ONLY },
   { channel: 'shell:desktop-failed', kind: 'event', roles: LAUNCHER_ONLY },
   { channel: 'shell:desktop-ready', kind: 'event', roles: LAUNCHER_ONLY },
+  { channel: 'shell:desktop-stopped', kind: 'event', roles: LAUNCHER_ONLY },
   { channel: 'shell:launcher-hint', kind: 'event', roles: LAUNCHER_ONLY },
 
   // --- Marketplace / plugins (harness) ----------------------------------------

@@ -876,3 +876,185 @@ test('bgDesktop API is exposed only on the harness surface and routes to expecte
     assert.equal(other.bgDesktop, undefined);
   }
 });
+
+test('launcher exposes onDesktopStopped and guards rejected shell:get-render-mode at startup', async (t) => {
+  const subscribed = [];
+  const renderer = {
+    invoke: async () => {},
+    send: () => {},
+    on: (ch, fn) => subscribed.push([ch, fn]),
+    removeListener: () => {},
+  };
+  const launcher = buildShellApi('launcher', renderer);
+  const unsub = launcher.onDesktopStopped(() => {});
+  assert.equal(subscribed[0][0], 'shell:desktop-stopped');
+  unsub();
+  assert.equal(buildShellApi('harness', renderer).onDesktopStopped, undefined);
+
+  withMainFrame(t, true);
+  const savedWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const savedDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  t.after(() => {
+    if (savedWindow) Object.defineProperty(globalThis, 'window', savedWindow);
+    else delete globalThis.window;
+    if (savedDocument) Object.defineProperty(globalThis, 'document', savedDocument);
+    else delete globalThis.document;
+  });
+
+  const attrs = new Map();
+  const root = {
+    dataset: {},
+    hasAttribute: (name) => attrs.has(name),
+    toggleAttribute: (name, value) => {
+      if (value) attrs.set(name, '');
+      else attrs.delete(name);
+    },
+  };
+  globalThis.window = { addEventListener() {} };
+  globalThis.document = {
+    documentElement: root,
+    readyState: 'complete',
+    dispatchEvent() {},
+  };
+  loadPreload(['electron', '--dshd-shell-role=launcher'], {
+    ipcRenderer: {
+      ...fakeRenderer(),
+      invoke: async (ch) => {
+        if (ch === 'shell:get-render-mode') throw new Error('No handler registered');
+        return undefined;
+      },
+    },
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(attrs.has('data-dsh-minimal'), false);
+});
+
+test('slim main-launcher openLauncher re-attaches close and show listeners on recreated window', async () => {
+  const mainLauncherSrc = require('node:fs').readFileSync(path.join(__dirname, '..', 'main-launcher', 'index.js'), 'utf8');
+  const EventEmitter = require('node:events');
+  const vm = require('node:vm');
+  class FakeWin extends EventEmitter {
+    constructor() { super(); this.hidden = false; }
+    isDestroyed() { return false; }
+    hide() { this.hidden = true; }
+  }
+  const boundClose = [];
+  const drains = [];
+  let currentWin = new FakeWin();
+  const sliceStart = mainLauncherSrc.indexOf('const boundLauncherWindows = new WeakSet();');
+  const sliceEnd = mainLauncherSrc.indexOf('const drainParkedUpdateCheck =', sliceStart);
+  assert.ok(sliceStart >= 0 && sliceEnd > sliceStart);
+  const api = vm.runInNewContext(`${mainLauncherSrc.slice(sliceStart, sliceEnd)}\n({ openLauncher, attachLauncherWindowListeners })`, {
+    WeakSet,
+    bindLauncherClose: (w) => {
+      boundClose.push(w);
+      w.on('close', () => w.hide());
+    },
+    prepareLauncher: async () => currentWin,
+    showLauncher: async () => {
+      currentWin.emit('show');
+      return currentWin;
+    },
+    drainParkedUpdateCheck: { drain: (arg) => drains.push(arg) },
+  });
+
+  const first = await api.openLauncher();
+  assert.equal(boundClose.length, 1);
+  assert.equal(drains.length, 2); // once on show event, once from openLauncher
+  first.emit('close');
+  assert.equal(first.hidden, true);
+
+  // Recreate a new window instance after close/destroy: listeners must re-attach before show.
+  currentWin = new FakeWin();
+  const second = await api.openLauncher();
+  assert.equal(boundClose.length, 2);
+  assert.equal(drains.length, 4);
+  second.emit('close');
+  assert.equal(second.hidden, true);
+});
+
+test('slim ipc registers shell:get-render-mode and window factory honors minimalRender + launcher theme', () => {
+  const registered = new Map();
+  const slimIpcPath = path.join(__dirname, '..', 'main-launcher', 'ipc.js');
+  const Module = require('node:module');
+  const realLoad = Module._load;
+  const cached = require.cache[slimIpcPath];
+  try {
+    let minimalConfig = true;
+    const mocks = {
+      '../launcher/launcher-service': { createLauncherService: () => ({}) },
+      '../main/ipc-launcher': {
+        configPayload: (v) => v,
+        registerLauncherChannels: ({ extraChannels = [] }) => {
+          for (const mod of extraChannels) {
+            mod?.register?.({ handle: (ch, fn) => registered.set(ch, fn) });
+          }
+        },
+      },
+      '../main/config': { loadConfig: () => ({ minimalRender: minimalConfig }) },
+      '../main/render-mode': { getMinimalMode: () => false },
+      '../main/ipc-components': {},
+      '../main/ipc-delta': {},
+      '../launcher/runtime-install': {},
+    };
+    Module._load = function(id, parent, isMain) {
+      if (parent?.filename === slimIpcPath && Object.hasOwn(mocks, id)) return mocks[id];
+      return realLoad.call(this, id, parent, isMain);
+    };
+    delete require.cache[slimIpcPath];
+    require(slimIpcPath).registerSlimIpc({});
+    assert.equal(typeof registered.get('shell:get-render-mode'), 'function');
+    assert.equal(registered.get('shell:get-render-mode')(), true);
+    minimalConfig = false;
+    assert.equal(registered.get('shell:get-render-mode')(), false);
+  } finally {
+    Module._load = realLoad;
+    if (cached) require.cache[slimIpcPath] = cached;
+    else delete require.cache[slimIpcPath];
+  }
+
+  // Verify createLauncherWindow passes --dshd-minimal=1 and pre-sets dark/light backgroundColor.
+  const winSrc = require('node:fs').readFileSync(path.join(__dirname, '..', 'main', 'window.js'), 'utf8');
+  const EventEmitter = require('node:events');
+  const vm = require('node:vm');
+  class FakeWin extends EventEmitter {
+    constructor(opts) { super(); this.options = opts; this.webContents = { isDestroyed: () => false, send() {}, getURL: () => '' }; }
+    isDestroyed() { return false; }
+    loadFile(file, opts) { this.loaded = { file, opts }; return Promise.resolve(); }
+    show() {}
+  }
+  const factorySrc = winSrc.slice(winSrc.indexOf('function createLauncherWindow'), winSrc.indexOf('/** Create or reuse the launcher'));
+  const showSrc = winSrc.slice(winSrc.indexOf('function showLauncher'), winSrc.indexOf('/** Create or reuse the launcher'));
+  const sendSrc = winSrc.slice(winSrc.indexOf('function sendToLauncher'), winSrc.indexOf('function closeLauncherWindow'));
+  let scheme = 'dark';
+  let bg = '#151517';
+  const api = vm.runInNewContext(`let launcherWindow = null;\nfunction getLauncherWindow() { return launcherWindow; }\n${factorySrc}\n${showSrc}\n${sendSrc}\n({ createLauncherWindow, showLauncher, sendToLauncher, reset: () => { launcherWindow = null; } })`, {
+    BrowserWindow: FakeWin,
+    shellWindowChrome: (o) => o,
+    iconImage: () => null,
+    preloadFile: () => 'preload.js',
+    rendererFile: (f) => f,
+    attachWindowsAppDetails() {},
+    markWindowTransparent() {},
+    attachIntegratedChrome() {},
+    hideNativeMenu() {},
+    attachPrivilegedNavigationGuards() {},
+    attachRendererRecovery() {},
+    isLauncherNavigationUrl: () => false,
+    isLauncherLoaded: () => false,
+    currentTheme: () => ({ scheme, bg }),
+    getMinimalMode: () => true,
+  });
+  const darkWin = api.createLauncherWindow();
+  assert.equal(darkWin.options.backgroundColor, '#151517');
+  assert.ok(darkWin.options.webPreferences.additionalArguments.includes('--dshd-minimal=1'));
+  api.sendToLauncher('shell:desktop-stopped', { state: 'idle' });
+  api.sendToLauncher('shell:desktop-stopped', { state: 'ready' });
+  assert.equal(darkWin._dshPendingMessages.filter((m) => m.channel === 'shell:desktop-stopped').length, 1);
+
+  api.reset();
+  scheme = 'light';
+  bg = '#ffffff';
+  const lightWin = api.createLauncherWindow();
+  assert.equal(lightWin.options.backgroundColor, '#ffffff');
+});

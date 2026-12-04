@@ -7,7 +7,14 @@
 const fs = require('fs');
 const path = require('path');
 const { spawn, execFile, execFileSync } = require('child_process');
-const { spawnTreeOptions, signalProcessTree, killProcessTree } = require('../../shared/process-tree');
+const { renameWithRetry } = require('../../shared/fs-safe');
+const {
+  spawnTreeOptions,
+  signalProcessTree,
+  killProcessTree,
+  readProcessStartTimeSync,
+  sameProcessStartTime,
+} = require('../../shared/process-tree');
 
 const LOG_MAX_BYTES = 256 * 1024;
 
@@ -37,6 +44,38 @@ function isPidAlive(pid, deps = {}) {
     if (code === 'ESRCH') return false;
     throw error;
   }
+}
+
+/**
+ * Verify a component registry record PID is still alive and has not been reused by another process.
+ * @param {{ pid?: any, startTime?: string } | null | undefined} rec
+ * @param {LifecycleDeps & { readProcessStartTime?: (pid: number) => string }} [deps]
+ */
+function isComponentPidAlive(rec, deps = {}) {
+  if (!rec || !isPidAlive(rec.pid, deps)) {
+    return false;
+  }
+  if (rec.startTime) {
+    const readStart = typeof deps.readProcessStartTime === 'function'
+      ? deps.readProcessStartTime
+      : readProcessStartTimeSync;
+    const currentStart = readStart(rec.pid);
+    if (currentStart && !sameProcessStartTime(currentStart, rec.startTime)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * @param {number} pid
+ * @param {LifecycleDeps & { readProcessStartTime?: (pid: number) => string }} [deps]
+ */
+function readStartTime(pid, deps = {}) {
+  if (!Number.isInteger(pid) || pid <= 0) return '';
+  if (typeof deps.readProcessStartTime === 'function') return deps.readProcessStartTime(pid) || '';
+  if (typeof deps.processKill === 'function') return '';
+  return readProcessStartTimeSync(pid);
 }
 
 // Synchronous forced kill for paths that cannot await (the before-quit
@@ -164,10 +203,10 @@ function spawnComponent({ entryFile, dir, dataDir: dataPath, logFile: logPath, i
 // how `url` reaches the panel.
 /**
  * @param {string} file
- * @param {{ timeoutMs?: number, pollMs?: number, isDead?: () => boolean }} [options]
+ * @param {{ timeoutMs?: number, pollMs?: number, isDead?: () => boolean, expectedPid?: number | null }} [options]
  * @param {LifecycleDeps} [deps]
  */
-async function waitForStateFile(file, { timeoutMs = 4000, pollMs = 200, isDead } = {}, deps = {}) {
+async function waitForStateFile(file, { timeoutMs = 4000, pollMs = 200, isDead, expectedPid } = {}, deps = {}) {
   const fsp = deps.fs || fs;
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -177,7 +216,9 @@ async function waitForStateFile(file, { timeoutMs = 4000, pollMs = 200, isDead }
     try {
       const parsed = JSON.parse(fsp.readFileSync(file, 'utf8'));
       if (parsed && typeof parsed === 'object' && parsed.pid) {
-        return parsed;
+        if (expectedPid == null || Number(parsed.pid) === Number(expectedPid)) {
+          return parsed;
+        }
       }
     } catch {
       // not written yet / mid-write
@@ -246,13 +287,123 @@ async function removeDir(dir, deps = {}) {
   }
 }
 
+/**
+ * Wait up to `graceMs` for a PID to exit.
+ * @param {number} pid
+ * @param {number} [graceMs]
+ * @param {LifecycleDeps} [deps]
+ */
+async function waitStopped(pid, graceMs = 4000, deps = {}) {
+  const deadline = Date.now() + graceMs;
+  while (Date.now() < deadline) {
+    if (!isPidAlive(pid, deps)) {
+      return true;
+    }
+    await new Promise((resolve) => setTimeout(resolve, Math.min(200, Math.max(0, deadline - Date.now()))));
+  }
+  return !isPidAlive(pid, deps);
+}
+
+/**
+ * Copy source dir to staging, verify via `verifyManifest(staging)`, and atomically swap into target.
+ * @param {{ srcDir: string, stagingDir: string, targetDir: string, verifyManifest: (dir: string) => any, onPhase?: (phase: string, percent: number) => void }} spec
+ * @param {LifecycleDeps} [deps]
+ */
+async function stageAndSwapDir({ srcDir, stagingDir, targetDir, verifyManifest, onPhase }, deps = {}) {
+  onPhase?.('copy', 30);
+  await removeDir(stagingDir, deps);
+  await copyDir(srcDir, stagingDir, deps);
+  onPhase?.('verify', 55);
+  const staged = verifyManifest(stagingDir);
+  if (!staged) {
+    await removeDir(stagingDir, deps);
+    throw Object.assign(new Error('staged payload failed manifest verification'), { code: 'bad-payload' });
+  }
+  onPhase?.('switch', 75);
+  if (!await removeDir(targetDir, deps)) {
+    await removeDir(stagingDir, deps);
+    throw Object.assign(new Error(`cannot replace ${targetDir}`), { code: 'switch-failed' });
+  }
+  const fsp = (deps.fs || fs).promises;
+  await fsp.mkdir(path.dirname(targetDir), { recursive: true });
+  try {
+    await renameWithRetry(stagingDir, targetDir, { rename: fsp.rename.bind(fsp) });
+  } catch (error) {
+    await removeDir(stagingDir, deps);
+    throw Object.assign(error instanceof Error ? error : new Error(String(error)), { code: 'switch-failed' });
+  }
+  return staged;
+}
+
+/** @param {any} arg */
+function normalizeTarget(arg) {
+  if (typeof arg === 'string') return { id: arg.trim(), version: '' };
+  if (arg && typeof arg === 'object') {
+    return {
+      id: typeof arg.id === 'string' ? arg.id.trim() : '',
+      version: typeof arg.version === 'string' ? arg.version.trim() : '',
+    };
+  }
+  return { id: '', version: '' };
+}
+
+/** @param {any} cat @param {any} rec @param {(a: string, b: string) => number} compareVersions */
+function formatListRow(cat, rec, compareVersions) {
+  const c = cat || {};
+  const r = rec || {};
+  const recVersion = r.version || '';
+  const latest = c.latest || recVersion;
+  const running = Boolean(rec && r.state === 'running');
+  const updateAvailable = Boolean(rec && c.latest && compareVersions(c.latest, recVersion) > 0);
+  const name = c.name || r.name || r.id;
+  return {
+    id: c.id || r.id,
+    name,
+    version: latest,
+    latest,
+    installedVersion: recVersion,
+    state: r.state || 'available',
+    description: c.description || '',
+    source: c.source || r.source || 'installed',
+    kind: c.kind || 'service',
+    pid: running ? r.pid : null,
+    url: running ? r.url : '',
+    previousVersion: r.previous || '',
+    updateAvailable,
+    orphan: !cat,
+    message: r.lastError || '',
+  };
+}
+
+/** @param {any} child @param {any} proc */
+function earlyChildExitReason(child, proc) {
+  if (proc.spawnError) return { code: 'spawn-failed', message: `启动失败：${proc.spawnError.message || proc.spawnError}` };
+  if (child.exitCode !== null && child.exitCode !== undefined) {
+    return { code: 'early-exit', message: `组件进程启动即退出（code ${child.exitCode}）。` };
+  }
+  if (child.signalCode !== null && child.signalCode !== undefined) {
+    return { code: 'early-exit', message: `组件进程启动即退出（signal ${child.signalCode}）。` };
+  }
+  if (proc.earlyExit !== undefined) {
+    return { code: 'early-exit', message: `组件进程启动即退出（code ${proc.earlyExit ?? '?'}）。` };
+  }
+  return null;
+}
+
 module.exports = {
   isPidAlive,
+  isComponentPidAlive,
+  readStartTime,
   killPid,
   killPidTree,
+  waitStopped,
   spawnComponent,
   waitForStateFile,
   readStateFile,
   copyDir,
   removeDir,
+  stageAndSwapDir,
+  normalizeTarget,
+  formatListRow,
+  earlyChildExitReason,
 };

@@ -722,7 +722,8 @@ test('failed Windows taskkill preserves a real owned process tree and PID until 
   await assert.rejects(h.manager.stop(), { code: 'DSH_STOP_FAILED' });
   assert.deepEqual(commands, ['tasklist', 'taskkill']);
   assert.equal(fallbackAttempts, 0, 'a parent-only signal must not discard tree ownership');
-  assert.equal(h.manager.state, 'stopping');
+  assert.equal(h.manager.state, 'error');
+  assert.equal(h.manager.failure?.phase, 'stop');
   assert.match(h.manager.error, /未停止/);
   assert.equal(h.manager.child, child);
   assert.equal(h.calls.clearPid, clearsBefore, 'a live process must retain its PID file');
@@ -1807,4 +1808,86 @@ test('Windows processStartTime uses non-blocking Koffi GetProcessTimes without s
   assert.ok(Date.now() - t0 < 500, 'native GetProcessTimes must avoid 3s PowerShell startup overhead');
   assert.match(mark, /^winft:\d+$/);
   assert.equal(await processStartTime(2 ** 29), '');
+});
+
+test('Windows processImageName uses native QueryFullProcessImageNameW and directChild skips tasklist', { skip: process.platform !== 'win32' }, async () => {
+  const { processImageName, isSafeToKill } = require('./dsh');
+  const t0 = Date.now();
+  const name = await processImageName(process.pid);
+  assert.ok(Date.now() - t0 < 500, 'native QueryFullProcessImageNameW must avoid spawning tasklist');
+  assert.equal(name.toLowerCase(), 'node.exe');
+  assert.equal(await processImageName(2 ** 29), '');
+  // Directly spawned child PIDs stay killable even if an injected tasklist seam times out.
+  let invoked = false;
+  const safe = await isSafeToKill(987654321, () => {
+    invoked = true;
+  }, { directChild: true });
+  assert.equal(safe, true);
+  assert.equal(invoked, false);
+});
+
+test('normal stop clears baseUrl and webReady before transitioning to idle', async (t) => {
+  const h = makeHarness();
+  t.after(h.cleanup);
+  h.setReachable(true);
+  await h.manager.start();
+  assert.ok(h.manager.baseUrl);
+  assert.equal(h.manager.webReady, true);
+  await h.manager.stop();
+  assert.equal(h.manager.state, 'idle');
+  assert.equal(h.manager.baseUrl, '');
+  assert.equal(h.manager.webReady, false);
+});
+
+test('stop catch clears dead target to idle and sets error state for still-alive target', async (t) => {
+  let alive = false;
+  const hDead = makeHarness({
+    deps: {
+      processAlive: () => alive,
+      killTree: async () => { throw new Error('taskkill race'); },
+    },
+  });
+  t.after(hDead.cleanup);
+  hDead.setReachable(true);
+  await hDead.manager.start();
+  await hDead.manager.stop();
+  assert.equal(hDead.manager.state, 'idle');
+  assert.equal(hDead.manager.child, null);
+  assert.equal(hDead.manager.baseUrl, '');
+  assert.equal(hDead.manager.webReady, false);
+
+  alive = true;
+  const hAlive = makeHarness({
+    deps: {
+      processAlive: () => alive,
+      killTree: async () => { throw new Error('still running'); },
+    },
+  });
+  t.after(hAlive.cleanup);
+  hAlive.setReachable(true);
+  await hAlive.manager.start();
+  await assert.rejects(hAlive.manager.stop(), /still running/);
+  assert.equal(hAlive.manager.state, 'error');
+  assert.equal(hAlive.manager.failure?.phase, 'stop');
+});
+
+test('stop() interrupts an in-flight start waiting on ensureMagpieRuntime immediately', async (t) => {
+  let releaseMagpie;
+  const magpieGate = new Promise((resolve) => { releaseMagpie = resolve; });
+  const h = makeHarness({
+    deps: {
+      ensureMagpieRuntime: () => magpieGate,
+    },
+  });
+  t.after(() => {
+    releaseMagpie?.();
+    h.cleanup();
+  });
+  const starting = h.manager.start();
+  await tick(20);
+  const t0 = Date.now();
+  await h.manager.stop();
+  await assert.rejects(starting, { code: 'DSH_CANCELLED' });
+  assert.ok(Date.now() - t0 < 500);
+  assert.equal(h.manager.state, 'idle');
 });

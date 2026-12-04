@@ -4097,15 +4097,10 @@
         "Type '{ version: string; installPath: string; packaged: boolean; runningFromSource: boolean; registeredInstall: boolean; uninstallAvailable: boolean; uninstallUsesSettings: boolean; uninstallNote: string; searchedPaths: string[]; }' is not assignable to type 'null'.": 1
       },
       "TS2339": {
-        "Property 'aliveMs' does not exist on type '{}'.": 1,
         "Property 'confirmUnverified' does not exist on type '{}'.": 1,
         "Property 'ensureDesktopExited' does not exist on type '{}'.": 2,
-        "Property 'execFileSync' does not exist on type '{}'.": 1,
         "Property 'existsSync' does not exist on type '{}'.": 2,
-        "Property 'exitWaitMs' does not exist on type '{}'.": 2,
         "Property 'expectedCheck' does not exist on type '{}'.": 2,
-        "Property 'forceWaitMs' does not exist on type '{}'.": 1,
-        "Property 'forensicsLog' does not exist on type '{}'.": 1,
         "Property 'installedInfo' does not exist on type '{}'.": 4,
         "Property 'isLauncherPackage' does not exist on type '{}'.": 2,
         "Property 'isPackaged' does not exist on type '{}'.": 2,
@@ -4115,15 +4110,13 @@
         "Property 'message' does not exist on type '{}'.": 1,
         "Property 'name' does not exist on type '{}'.": 1,
         "Property 'peerBody' does not exist on type '{}'.": 1,
-        "Property 'pollMs' does not exist on type '{}'.": 2,
+        "Property 'pollMs' does not exist on type '{}'.": 1,
         "Property 'releaseSource' does not exist on type '{}'.": 2,
         "Property 'route' does not exist on type '{}'.": 2,
-        "Property 'spawn' does not exist on type '{}'.": 1,
         "Property 'statSync' does not exist on type '{}'.": 2,
         "Property 'stateDir' does not exist on type '{}'.": 4,
-        "Property 'stopGraceMs' does not exist on type '{}'.": 1,
         "Property 'tag' does not exist on type '{}'.": 2,
-        "Property 'target' does not exist on type '{}'.": 6,
+        "Property 'target' does not exist on type '{}'.": 2,
         "Property 'timeoutMs' does not exist on type '{}'.": 1,
         "Property 'update' does not exist on type '{}'.": 1,
         "Property 'userDataDir' does not exist on type '{}'.": 1,
@@ -4133,7 +4126,6 @@
         "Variable 'runtimeAbort' implicitly has an 'any' type.": 2
       },
       "TS7006": {
-        "Parameter 'argv' implicitly has an 'any[]' type.": 1,
         "Parameter 'baseline' implicitly has an 'any' type.": 1,
         "Parameter 'child' implicitly has an 'any' type.": 2,
         "Parameter 'childDone' implicitly has an 'any' type.": 1,
@@ -4808,40 +4800,21 @@
         "Property 'baseUrl' does not exist on type '{}'.": 2,
         "Property 'bindable' does not exist on type '{}'.": 4,
         "Property 'bindableStatus' does not exist on type '{}'.": 2,
-        "Property 'buildLaunch' does not exist on type 'object'.": 1,
-        "Property 'clearPidFile' does not exist on type 'object'.": 1,
         "Property 'clearPidFile' does not exist on type '{}'.": 1,
         "Property 'code' does not exist on type 'Error'.": 5,
         "Property 'code' does not exist on type '{}'.": 1,
         "Property 'configSnapshot' does not exist on type '{}'.": 1,
         "Property 'defaultPatchFile' does not exist on type '{}'.": 1,
-        "Property 'ensureGhosttyAssetsInHarness' does not exist on type 'object'.": 1,
-        "Property 'ensurePackagedHarness' does not exist on type 'object'.": 1,
         "Property 'error' does not exist on type '{}'.": 2,
         "Property 'failure' does not exist on type '{}'.": 2,
-        "Property 'isReachable' does not exist on type 'object'.": 1,
         "Property 'isSafeToKill' does not exist on type '{}'.": 1,
-        "Property 'killTree' does not exist on type 'object'.": 1,
         "Property 'killTree' does not exist on type '{}'.": 1,
-        "Property 'loadConfig' does not exist on type 'object'.": 1,
         "Property 'message' does not exist on type '{}'.": 5,
-        "Property 'missingDesktopForkPackages' does not exist on type 'object'.": 1,
         "Property 'port' does not exist on type '{}'.": 1,
-        "Property 'probeHarnessReady' does not exist on type 'object'.": 1,
         "Property 'processAlive' does not exist on type '{}'.": 1,
-        "Property 'processStartTime' does not exist on type 'object'.": 1,
         "Property 'processStartTime' does not exist on type '{}'.": 1,
-        "Property 'readPidFile' does not exist on type 'object'.": 1,
         "Property 'readPidFile' does not exist on type '{}'.": 1,
-        "Property 'readPin' does not exist on type 'object'.": 1,
-        "Property 'resolveDshBin' does not exist on type 'object'.": 1,
-        "Property 'resolveNodeBin' does not exist on type 'object'.": 1,
-        "Property 'resolveNpx' does not exist on type 'object'.": 1,
-        "Property 'sleep' does not exist on type 'object'.": 1,
-        "Property 'sleep' does not exist on type '{}'.": 1,
-        "Property 'sourceHarnessStatus' does not exist on type 'object'.": 1,
-        "Property 'spawnHarness' does not exist on type 'object'.": 1,
-        "Property 'writePidFile' does not exist on type 'object'.": 1
+        "Property 'sleep' does not exist on type '{}'.": 1
       },
       "TS2554": {
         "Expected 0 arguments, but got 1.": 5
@@ -4868,7 +4841,7 @@
         "Parameter 'entry' implicitly has an 'any' type.": 1,
         "Parameter 'error' implicitly has an 'any' type.": 3,
         "Parameter 'gen' implicitly has an 'any' type.": 3,
-        "Parameter 'guard' implicitly has an 'any' type.": 3,
+        "Parameter 'guard' implicitly has an 'any' type.": 2,
         "Parameter 'host' implicitly has an 'any' type.": 9,
         "Parameter 'line' implicitly has an 'any' type.": 2,
         "Parameter 'log' implicitly has an 'any' type.": 1,
@@ -4881,7 +4854,6 @@
         "Parameter 'port' implicitly has an 'any' type.": 11,
         "Parameter 'raw' implicitly has an 'any' type.": 1,
         "Parameter 'readiness' implicitly has an 'any' type.": 2,
-        "Parameter 'root' implicitly has an 'any' type.": 1,
         "Parameter 'shell' implicitly has an 'any' type.": 1,
         "Parameter 'signal' implicitly has an 'any' type.": 3,
         "Parameter 'startPort' implicitly has an 'any' type.": 1,
@@ -4889,7 +4861,7 @@
         "Parameter 'state' implicitly has an 'any' type.": 1,
         "Parameter 'status' implicitly has an 'any' type.": 3,
         "Parameter 'stdout' implicitly has an 'any' type.": 1,
-        "Parameter 'url' implicitly has an 'any' type.": 2,
+        "Parameter 'url' implicitly has an 'any' type.": 1,
         "Parameter 'used' implicitly has an 'any' type.": 1,
         "Parameter 'value' implicitly has an 'any' type.": 1,
         "Parameter 'wantedPort' implicitly has an 'any' type.": 1
@@ -5483,7 +5455,7 @@
         "Variable 'serviceDeps' implicitly has an 'any' type.": 2
       },
       "TS7006": {
-        "Parameter '_event' implicitly has an 'any' type.": 2,
+        "Parameter '_event' implicitly has an 'any' type.": 1,
         "Parameter 'arg' implicitly has an 'any' type.": 2,
         "Parameter 'deps' implicitly has an 'any' type.": 1,
         "Parameter 'event' implicitly has an 'any' type.": 7,
@@ -7881,26 +7853,18 @@
         "Property 'whaleDom' does not exist on type 'Window & typeof globalThis'.": 1
       },
       "TS7005": {
-        "Variable 'stack' implicitly has an 'any' type.": 2,
-        "Variable 'timer' implicitly has an 'any' type.": 1
+        "Variable 'stack' implicitly has an 'any' type.": 2
       },
       "TS7006": {
         "Parameter 'busy' implicitly has an 'any' type.": 1,
         "Parameter 'button' implicitly has an 'any' type.": 3,
         "Parameter 'close' implicitly has an 'any' type.": 1,
         "Parameter 'label' implicitly has an 'any' type.": 4,
-        "Parameter 'node' implicitly has an 'any' type.": 1,
         "Parameter 'rect' implicitly has an 'any' type.": 1,
         "Parameter 'value' implicitly has an 'any' type.": 1
       },
-      "TS7031": {
-        "Binding element 'actions' implicitly has an 'any[]' type.": 1,
-        "Binding element 'body' implicitly has an 'any' type.": 1,
-        "Binding element 'holdMs' implicitly has an 'any' type.": 1
-      },
       "TS7034": {
-        "Variable 'stack' implicitly has type 'any' in some locations where its type cannot be determined.": 1,
-        "Variable 'timer' implicitly has type 'any' in some locations where its type cannot be determined.": 1
+        "Variable 'stack' implicitly has type 'any' in some locations where its type cannot be determined.": 1
       }
     },
     "src/renderer/file-preview.js": {
@@ -8012,9 +7976,6 @@
         "Property 'dshdErrText' does not exist on type 'Window & typeof globalThis'.": 1,
         "Property 'whaleDom' does not exist on type 'Window & typeof globalThis'.": 1
       },
-      "TS2345": {
-        "Argument of type '{ title: string; body: string; }' is not assignable to parameter of type '{ title?: string | undefined; body: any; tone?: string | undefined; holdMs: any; }'.": 1
-      },
       "TS2531": {
         "Object is possibly 'null'.": 1
       },
@@ -8044,9 +8005,8 @@
       },
       "TS7053": {
         "Element implicitly has an 'any' type because expression of type 'any' can't be used to index type '{ 'invalid-id': string; 'unknown-component': string; 'unknown-version': string; 'already-installed': string; 'not-installed': string; 'spawn-failed': string; 'early-exit': string; 'payload-missing': string; 'no-newer-version': string; 'nothing-to-rollback': string; 'rollback-payload-missing': string; busy: string; }'.": 1,
-        "Element implicitly has an 'any' type because expression of type 'any' can't be used to index type '{ available: string; installed: string; stopped: string; running: string; error: string; unsupported: string; }'.": 2,
+        "Element implicitly has an 'any' type because expression of type 'any' can't be used to index type '{ available: string; installed: string; stopped: string; running: string; error: string; unsupported: string; }'.": 1,
         "Element implicitly has an 'any' type because expression of type 'any' can't be used to index type '{ open: string; install: string; start: string; stop: string; update: string; rollback: string; uninstall: string; }'.": 3,
-        "Element implicitly has an 'any' type because expression of type 'any' can't be used to index type '{ running: string; error: string; }'.": 3,
         "Element implicitly has an 'any' type because expression of type 'any' can't be used to index type '{ service: string[]; tool: string[]; }'.": 1
       }
     },
@@ -8056,52 +8016,26 @@
         "'okBtn' is possibly 'null'.": 3
       },
       "TS2339": {
-        "Property 'activate' does not exist on type '{ orientation?: string | undefined; }'.": 1,
         "Property 'dataset' does not exist on type 'Element'.": 1,
         "Property 'dshdErrText' does not exist on type 'Window & typeof globalThis'.": 1,
-        "Property 'fade' does not exist on type '{}'.": 1,
-        "Property 'focus' does not exist on type 'Element'.": 3,
         "Property 'hidden' does not exist on type 'Element'.": 1,
         "Property 'shell' does not exist on type 'Window & typeof globalThis'.": 1,
         "Property 'shellFeedback' does not exist on type 'Window & typeof globalThis'.": 5,
         "Property 'tabIndex' does not exist on type 'Element'.": 1,
-        "Property 'test' does not exist on type 'string | RegExp'.": 1,
-        "Property 'title' does not exist on type '{}'.": 1,
-        "Property 'tone' does not exist on type '{}'.": 1,
         "Property 'whaleDom' does not exist on type 'Window & typeof globalThis'.": 1
       },
-      "TS2345": {
-        "Argument of type 'HTMLElement | null' is not assignable to parameter of type 'string | Node'.": 1,
-        "Argument of type '{ title: any; body: any; tone: any; }' is not assignable to parameter of type '{ title?: string | undefined; body: any; tone?: string | undefined; holdMs: any; }'.": 1
-      },
       "TS2531": {
-        "Object is possibly 'null'.": 4
-      },
-      "TS7005": {
-        "Variable 'confirmResolve' implicitly has an 'any' type.": 2
+        "Object is possibly 'null'.": 2
       },
       "TS7006": {
         "Parameter 'button' implicitly has an 'any' type.": 1,
         "Parameter 'event' implicitly has an 'any' type.": 3,
         "Parameter 'id' implicitly has an 'any' type.": 2,
-        "Parameter 'input' implicitly has an 'any' type.": 1,
         "Parameter 'name' implicitly has an 'any' type.": 1,
         "Parameter 'nextLabel' implicitly has an 'any' type.": 1,
         "Parameter 'nextShortLabel' implicitly has an 'any' type.": 1,
-        "Parameter 'ok' implicitly has an 'any' type.": 2,
-        "Parameter 'tablist' implicitly has an 'any' type.": 1,
-        "Parameter 'text' implicitly has an 'any' type.": 2
-      },
-      "TS7031": {
-        "Binding element 'body' implicitly has an 'any' type.": 2,
-        "Binding element 'holdMs' implicitly has an 'any' type.": 1,
-        "Binding element 'title' implicitly has an 'any' type.": 1
-      },
-      "TS7034": {
-        "Variable 'confirmResolve' implicitly has type 'any' in some locations where its type cannot be determined.": 1
-      },
-      "TS7053": {
-        "Element implicitly has an 'any' type because expression of type 'string' can't be used to index type '{ 'missing-tag': string; 'release-not-found': string; 'no-installer': string; 'confirmed-release-unavailable': string; 'desktop-still-running': string; 'runtime-not-installed': string; 'runtime-exe-missing': string; ... <n> more ...; 'dshd/lock-held': string; }'.": 4
+        "Parameter 'ok' implicitly has an 'any' type.": 1,
+        "Parameter 'text' implicitly has an 'any' type.": 1
       }
     },
     "src/renderer/launcher-feedback.child.cjs": {
@@ -8210,35 +8144,23 @@
     },
     "src/renderer/launcher-home.js": {
       "TS18047": {
-        "'bar.parentElement' is possibly 'null'.": 1,
-        "'btnCancel' is possibly 'null'.": 2,
-        "'progress' is possibly 'null'.": 8
+        "'bar.parentElement' is possibly 'null'.": 1
       },
       "TS2304": {
         "Cannot find name 'refreshReleases'.": 3,
         "Cannot find name 'renderVersionsHead'.": 1
       },
       "TS2339": {
-        "Property '__launcherComponents' does not exist on type 'Window & typeof globalThis'.": 2,
-        "Property 'checked' does not exist on type 'HTMLElement'.": 4,
-        "Property 'disabled' does not exist on type 'HTMLElement'.": 3,
-        "Property 'hidden' does not exist on type 'Element'.": 1,
-        "Property 'launcherRecovery' does not exist on type 'Window & typeof globalThis'.": 4,
+        "Property 'launcherRecovery' does not exist on type 'Window & typeof globalThis'.": 3,
         "Property 'message' does not exist on type '{}'.": 1,
         "Property 'shellFeedback' does not exist on type 'Window & typeof globalThis'.": 2
       },
-      "TS2345": {
-        "Argument of type '{ title: string; body: string; }' is not assignable to parameter of type '{ title?: string | undefined; body: any; tone?: string | undefined; holdMs: any; }'.": 3
-      },
       "TS2531": {
-        "Object is possibly 'null'.": 36
+        "Object is possibly 'null'.": 19
       },
       "TS7005": {
-        "Variable 'confirmResolve' implicitly has an 'any' type.": 1,
         "Variable 'desktopOperation' implicitly has an 'any' type.": 5,
-        "Variable 'lastStatus' implicitly has an 'any' type.": 20,
-        "Variable 'lastUpdateCheck' implicitly has an 'any' type.": 2,
-        "Variable 'updateNoticePanel' implicitly has an 'any' type.": 4
+        "Variable 'lastUpdateCheck' implicitly has an 'any' type.": 2
       },
       "TS7006": {
         "Parameter 'action' implicitly has an 'any' type.": 1,
@@ -8257,7 +8179,7 @@
         "Parameter 'prefix' implicitly has an 'any' type.": 1,
         "Parameter 'row' implicitly has an 'any' type.": 1,
         "Parameter 'state' implicitly has an 'any' type.": 1,
-        "Parameter 'status' implicitly has an 'any' type.": 6,
+        "Parameter 'status' implicitly has an 'any' type.": 5,
         "Parameter 'text' implicitly has an 'any' type.": 1,
         "Parameter 'view' implicitly has an 'any' type.": 3
       },
@@ -8266,13 +8188,11 @@
       },
       "TS7034": {
         "Variable 'desktopOperation' implicitly has type 'any' in some locations where its type cannot be determined.": 1,
-        "Variable 'lastStatus' implicitly has type 'any' in some locations where its type cannot be determined.": 1,
         "Variable 'lastUpdateCheck' implicitly has type 'any' in some locations where its type cannot be determined.": 1
       },
       "TS7053": {
         "Element implicitly has an 'any' type because expression of type 'any' can't be used to index type '{ ready: string; starting: string; stopping: string; error: string; stopped: string; idle: string; 'running-external': string; }'.": 1,
         "Element implicitly has an 'any' type because expression of type 'any' can't be used to index type '{ resolve: number; verify: number; install: number; 'install-wait': number; done: number; }'.": 1,
-        "Element implicitly has an 'any' type because expression of type 'any' can't be used to index type '{ resolve: string; verify: string; install: string; 'install-wait': string; done: string; cancelled: string; error: any; }'.": 1,
         "Element implicitly has an 'any' type because expression of type 'any' can't be used to index type '{ waiting: string; error: string; cancelled: string; done: string; }'.": 1,
         "Element implicitly has an 'any' type because expression of type 'string' can't be used to index type '{ resolve: string; download: string; verify: string; install: string; 'install-wait': string; }'.": 1
       }
@@ -8286,58 +8206,42 @@
         "Cannot find name 'badge'.": 6
       },
       "TS2339": {
-        "Property 'checked' does not exist on type 'Element'.": 3,
-        "Property 'checked' does not exist on type 'HTMLElement'.": 4,
+        "Property 'checked' does not exist on type 'Element'.": 2,
+        "Property 'checked' does not exist on type 'HTMLElement'.": 3,
         "Property 'dataset' does not exist on type 'Element'.": 4,
         "Property 'disabled' does not exist on type 'Element'.": 1,
         "Property 'disabled' does not exist on type 'HTMLElement'.": 1,
-        "Property 'foldState' does not exist on type '{}'.": 1,
         "Property 'hidden' does not exist on type 'Element'.": 2,
         "Property 'indeterminate' does not exist on type 'Element'.": 1,
-        "Property 'selections' does not exist on type '{}'.": 1,
         "Property 'shellFeedback' does not exist on type 'Window & typeof globalThis'.": 1,
         "Property 'silent' does not exist on type '{}'.": 1,
         "Property 'tabIndex' does not exist on type 'Element'.": 1,
         "Property 'value' does not exist on type 'Element'.": 2
       },
       "TS2531": {
-        "Object is possibly 'null'.": 16
-      },
-      "TS7005": {
-        "Variable 'extraSkillDirs' implicitly has an 'any[]' type.": 2,
-        "Variable 'importSourceHome' implicitly has an 'any' type.": 1,
-        "Variable 'lastStatus' implicitly has an 'any' type.": 1
+        "Object is possibly 'null'.": 13
       },
       "TS7006": {
         "Parameter 'cwd' implicitly has an 'any' type.": 1,
         "Parameter 'defaultChecked' implicitly has an 'any' type.": 1,
         "Parameter 'expanded' implicitly has an 'any' type.": 1,
-        "Parameter 'id' implicitly has an 'any' type.": 1,
-        "Parameter 'items' implicitly has an 'any' type.": 2,
+        "Parameter 'items' implicitly has an 'any' type.": 1,
         "Parameter 'key' implicitly has an 'any' type.": 2,
-        "Parameter 'name' implicitly has an 'any' type.": 6,
+        "Parameter 'name' implicitly has an 'any' type.": 5,
         "Parameter 'on' implicitly has an 'any' type.": 1,
         "Parameter 'options' implicitly has an 'any' type.": 1,
-        "Parameter 'payload' implicitly has an 'any' type.": 1,
         "Parameter 'reason' implicitly has an 'any' type.": 1,
         "Parameter 'rel' implicitly has an 'any' type.": 2,
-        "Parameter 'result' implicitly has an 'any' type.": 1,
-        "Parameter 'row' implicitly has an 'any' type.": 28,
-        "Parameter 'rows' implicitly has an 'any' type.": 3,
+        "Parameter 'row' implicitly has an 'any' type.": 5,
+        "Parameter 'rows' implicitly has an 'any' type.": 2,
         "Parameter 'selections' implicitly has an 'any' type.": 1,
         "Parameter 'source' implicitly has an 'any' type.": 1,
         "Parameter 'status' implicitly has an 'any' type.": 1,
         "Parameter 'targetId' implicitly has an 'any' type.": 1,
         "Parameter 'value' implicitly has an 'any' type.": 2
       },
-      "TS7034": {
-        "Variable 'extraSkillDirs' implicitly has type 'any[]' in some locations where its type cannot be determined.": 1,
-        "Variable 'importSourceHome' implicitly has type 'any' in some locations where its type cannot be determined.": 1
-      },
       "TS7053": {
         "Element implicitly has an 'any' type because expression of type 'any' can't be used to index type '{ 'llm-deepseek': string; 'llm-pi-ai': string; 'agent-default-model': string; 'vision-fallback': string; 'ui-theme': string; 'agents-md': string; }'.": 1,
-        "Element implicitly has an 'any' type because expression of type 'any' can't be used to index type '{ 'slim-import-unsupported': string; 'import-recovery-blocked': string; 'ambiguous-destination': string; 'transaction-needs-recovery': string; 'shutdown-committed': string; 'import-in-progress': string; }'.": 1,
-        "Element implicitly has an 'any' type because expression of type 'any' can't be used to index type '{ sessions: string; attachments: string; skills: string; plugins: string; presets: string; }'.": 1,
         "Element implicitly has an 'any' type because expression of type 'any' can't be used to index type '{ sessions: { name: string; hint: string; }; skills: { name: string; hint: string; }; plugins: { name: string; hint: string; }; mcp: { name: string; hint: string; }; settings: { name: string; hint: string; }; presets: { ...; }; }'.": 2
       }
     },
@@ -8352,7 +8256,6 @@
     },
     "src/renderer/launcher-plugins.js": {
       "TS18047": {
-        "'board' is possibly 'null'.": 3,
         "'btn' is possibly 'null'.": 1
       },
       "TS2304": {
@@ -8364,30 +8267,18 @@
         "Property 'disabled' does not exist on type 'HTMLElement'.": 1,
         "Property 'launcherRecovery' does not exist on type 'Window & typeof globalThis'.": 8,
         "Property 'listId' does not exist on type '{}'.": 1,
-        "Property 'open' does not exist on type 'HTMLElement'.": 2,
         "Property 'sortSuspectsFirst' does not exist on type '{}'.": 1,
         "Property 'summaryId' does not exist on type '{}'.": 2,
         "Property 'summaryText' does not exist on type '{}'.": 1
       },
-      "TS2531": {
-        "Object is possibly 'null'.": 3
-      },
-      "TS7005": {
-        "Variable 'lastStatus' implicitly has an 'any' type.": 2
-      },
       "TS7006": {
         "Parameter 'button' implicitly has an 'any' type.": 1,
-        "Parameter 'code' implicitly has an 'any' type.": 1,
         "Parameter 'forensics' implicitly has an 'any' type.": 6,
         "Parameter 'line' implicitly has an 'any' type.": 1,
         "Parameter 'method' implicitly has an 'any' type.": 1,
         "Parameter 'name' implicitly has an 'any' type.": 2,
         "Parameter 'row' implicitly has an 'any' type.": 4,
-        "Parameter 'sortSuspectsFirst' implicitly has an 'any' type.": 1,
-        "Parameter 'status' implicitly has an 'any' type.": 1
-      },
-      "TS7053": {
-        "Element implicitly has an 'any' type because expression of type 'any' can't be used to index type '{ preset: string; 'official-template': string; 'desktop-builtin': string; 'missing-name': string; 'missing-names': string; }'.": 1
+        "Parameter 'sortSuspectsFirst' implicitly has an 'any' type.": 1
       }
     },
     "src/renderer/launcher-routes.js": {
@@ -8416,7 +8307,6 @@
         "Parameter 'enabledList' implicitly has an 'any' type.": 1,
         "Parameter 'errText' implicitly has an 'any' type.": 1,
         "Parameter 'event' implicitly has an 'any' type.": 3,
-        "Parameter 'exceptWrap' implicitly has an 'any' type.": 1,
         "Parameter 'key' implicitly has an 'any' type.": 1,
         "Parameter 'list' implicitly has an 'any' type.": 1,
         "Parameter 'node' implicitly has an 'any' type.": 1,
@@ -8515,25 +8405,16 @@
       "TS2531": {
         "Object is possibly 'null'.": 2
       },
-      "TS7005": {
-        "Variable 'lastStatus' implicitly has an 'any' type.": 1
-      },
       "TS7006": {
         "Parameter 'button' implicitly has an 'any' type.": 2,
-        "Parameter 'current' implicitly has an 'any' type.": 1,
         "Parameter 'delta' implicitly has an 'any' type.": 1,
-        "Parameter 'entry' implicitly has an 'any' type.": 1,
-        "Parameter 'index' implicitly has an 'any' type.": 1,
-        "Parameter 'installed' implicitly has an 'any' type.": 1,
-        "Parameter 'payload' implicitly has an 'any' type.": 1,
         "Parameter 'picked' implicitly has an 'any' type.": 1,
         "Parameter 'result' implicitly has an 'any' type.": 1,
         "Parameter 'root' implicitly has an 'any' type.": 1,
-        "Parameter 'row' implicitly has an 'any' type.": 7,
+        "Parameter 'row' implicitly has an 'any' type.": 3,
         "Parameter 'rowDelta' implicitly has an 'any' type.": 1,
         "Parameter 'running' implicitly has an 'any' type.": 1,
         "Parameter 'status' implicitly has an 'any' type.": 1,
-        "Parameter 'tag' implicitly has an 'any' type.": 1,
         "Parameter 'text' implicitly has an 'any' type.": 1,
         "Parameter 'warn' implicitly has an 'any' type.": 1
       },
@@ -8544,45 +8425,26 @@
     "src/renderer/launcher.js": {
       "TS18047": {
         "'button' is possibly 'null'.": 2,
-        "'event.target' is possibly 'null'.": 2,
-        "'importCancelBtn' is possibly 'null'.": 4,
-        "'importRunBtn' is possibly 'null'.": 3
+        "'event.target' is possibly 'null'.": 2
       },
       "TS2304": {
         "Cannot find name 'refreshReleases'.": 1,
         "Cannot find name 'uninstallErrorHint'.": 1
       },
       "TS2339": {
-        "Property '__launcherComponents' does not exist on type 'Window & typeof globalThis'.": 1,
         "Property 'checked' does not exist on type 'Element'.": 1,
-        "Property 'checked' does not exist on type 'HTMLElement'.": 6,
-        "Property 'closeToTray' does not exist on type '{ quitAfterStart: any; autoStartDesktop: any; askOnUpdate: any; }'.": 1,
-        "Property 'closest' does not exist on type 'EventTarget'.": 4,
+        "Property 'closest' does not exist on type 'EventTarget'.": 2,
         "Property 'dataset' does not exist on type 'Element'.": 3,
         "Property 'disabled' does not exist on type 'Element'.": 2,
-        "Property 'disabled' does not exist on type 'HTMLElement'.": 3,
-        "Property 'focus' does not exist on type 'Element'.": 2,
-        "Property 'hidden' does not exist on type 'Element'.": 1,
+        "Property 'focus' does not exist on type 'Element'.": 1,
         "Property 'launcherRecovery' does not exist on type 'Window & typeof globalThis'.": 1,
-        "Property 'mountWindowControls' does not exist on type 'Window & typeof globalThis'.": 2,
         "Property 'value' does not exist on type 'Element'.": 1,
         "Property 'watchShellTheme' does not exist on type 'Window & typeof globalThis'.": 2
       },
-      "TS2345": {
-        "Argument of type '{ title: string; body: string; tone: string; }' is not assignable to parameter of type '{ title?: string | undefined; body: any; tone?: string | undefined; holdMs: any; }'.": 1
-      },
-      "TS2353": {
-        "Object literal may only specify known properties, and 'activate' does not exist in type '{ orientation?: string | undefined; }'.": 2
-      },
       "TS2531": {
-        "Object is possibly 'null'.": 51
+        "Object is possibly 'null'.": 40
       },
       "TS7005": {
-        "Variable 'centerView' implicitly has an 'any' type.": 1,
-        "Variable 'confirmResolve' implicitly has an 'any' type.": 1,
-        "Variable 'extraSkillDirs' implicitly has an 'any[]' type.": 1,
-        "Variable 'importProgressPanel' implicitly has an 'any' type.": 2,
-        "Variable 'lastStatus' implicitly has an 'any' type.": 1,
         "Variable 'lastUpdateCheck' implicitly has an 'any' type.": 2,
         "Variable 'restoreImportCancel' implicitly has an 'any' type.": 1
       },
@@ -8590,7 +8452,6 @@
         "Parameter 'control' implicitly has an 'any' type.": 1,
         "Parameter 'error' implicitly has an 'any' type.": 1,
         "Parameter 'payload' implicitly has an 'any' type.": 6,
-        "Parameter 'tab' implicitly has an 'any' type.": 2,
         "Parameter 'view' implicitly has an 'any' type.": 1
       },
       "TS7034": {

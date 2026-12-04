@@ -650,3 +650,193 @@ test('finalizeQuit cancels and waits for a busy prior coordinator instead of con
   assert.equal(exitCalls, 0);
   void releaseConfirm;
 });
+
+test('release skips POST /release when host has already stopped', async () => {
+  let hostAlive = true;
+  const ops = [];
+  const protection = createTaskProtection({
+    getBaseUrl: () => 'http://127.0.0.1:3080',
+    hostRunning: () => hostAlive,
+    fetchImpl: async (url) => {
+      const op = String(url).split('/').pop();
+      ops.push(op);
+      if (op === 'inspect') {
+        return { ok: true, json: async () => CLEAN_INSPECTION };
+      }
+      if (op === 'acquire') {
+        return { ok: true, json: async () => ({ ok: true, lockId: 'lock-dead-host' }) };
+      }
+      return { ok: true, json: async () => ({ ok: true }) };
+    },
+    confirm: async () => true,
+  });
+  const result = await protection.coordinate('stop', {
+    preConfirmed: true,
+    force: true,
+    commit: async () => {
+      hostAlive = false;
+    },
+  });
+  assert.equal(result.proceeded, true);
+  assert.ok(!ops.includes('release'), 'release must not POST to an exited Host');
+});
+
+test('preConfirmed + force inspect timeout is capped <= 2000ms and acquire timeout is drainMs + 2500ms', async () => {
+  const timeouts = [];
+  const origSetTimeout = global.setTimeout;
+  global.setTimeout = /** @type {any} */ ((fn, ms, ...args) => {
+    timeouts.push({ ms });
+    return origSetTimeout(fn, ms, ...args);
+  });
+  try {
+    const protection = createTaskProtection({
+      getBaseUrl: () => 'http://127.0.0.1:3080',
+      hostRunning: () => true,
+      inspectTimeoutMs: 5000,
+      fetchImpl: async (url) => {
+        const op = String(url).split('/').pop();
+        if (op === 'inspect') return { ok: true, json: async () => CLEAN_INSPECTION };
+        if (op === 'acquire') return { ok: true, json: async () => ({ ok: true, lockId: 'l1' }) };
+        return { ok: true, json: async () => ({ ok: true }) };
+      },
+      confirm: async () => true,
+    });
+    await protection.coordinate('stop', {
+      preConfirmed: true,
+      force: true,
+      drainTimeoutMs: 3000,
+      commit: async () => {},
+    });
+    // inspect <= 2000, acquire = max(5000, 3000 + 2500) = 5500, release = 5000
+    assert.equal(timeouts[0].ms, 2000);
+    assert.equal(timeouts[1].ms, 5500);
+  } finally {
+    global.setTimeout = origSetTimeout;
+  }
+});
+
+test('app-lifecycle peer callbacks set quitting, desktopStop cleans auxiliary runtimes without disposing, and emits shell:desktop-stopped', async () => {
+  const Module = require('node:module');
+  const path = require('node:path');
+  const filename = path.join(__dirname, 'app-lifecycle.js');
+  const sent = [];
+  let peerHandlers = null;
+  let disposed = 0;
+  let stoppedSessions = 0;
+  let closedPanels = 0;
+  let closedPlatforms = 0;
+  let ptyKilled = 0;
+  let previewClosed = 0;
+  let stopDaemonCalls = 0;
+
+  const mocks = {
+    electron: { app: { getPath: () => __dirname, on() {} }, dialog: {} },
+    './config': { loadConfig: () => ({}), saveConfig: () => {} },
+    './close-behavior': { hideOnClose: () => false },
+    './window': {
+      getMainWindow: () => null,
+      sendToLauncher: (ch, payload) => sent.push({ ch, payload }),
+      closeLauncherWindow() {},
+      getHarnessWebContents: () => null,
+    },
+    './launcher-gate': {
+      shouldCloseLauncherAfterDesktopStart: () => false,
+      writeLastDesktopStart() {},
+      recordLastDesktopStart() {},
+      kernelLogTail: () => [],
+    },
+    './data-import': { readImportJournal: () => null, journalIsBlocked: () => false },
+    './import-guard': { acquireMaintenance: () => ({}), releaseMaintenance() {}, holdsMaintenance: () => false },
+    './desktop-reload': { createReloadWithCleanup: () => async () => {} },
+    './task-protection': {
+      createTaskProtection: () => ({
+        coordinate: async (_op, _opts) => ({ proceeded: true }),
+        cleanupAfterQuit: async () => {},
+      }),
+      installTaskProtection() {},
+    },
+    './task-control-peer': {
+      createTaskControlPeer: (opts) => { peerHandlers = opts; return { stop: async () => {} }; },
+    },
+    './closing-overlay': { showClosingOverlay: async () => {} },
+    './desktop-live2d': { getLive2dPet: () => null },
+    './tray': { destroyTray() {} },
+    './desktop-install-control': { stopDesktopInstallControl: async () => {} },
+    './workspace-authority': { invalidateWorkspaceAuthorities() {} },
+    '../shared/launcher-bridges': { flushBootLogs: async () => {} },
+  };
+
+  const realLoad = Module._load;
+  const cached = require.cache[filename];
+  let createAppLifecycle;
+  try {
+    Module._load = function(id, parent, isMain) {
+      if (parent?.filename === filename && Object.hasOwn(mocks, id)) return mocks[id];
+      return realLoad.call(this, id, parent, isMain);
+    };
+    delete require.cache[filename];
+    ({ createAppLifecycle } = require(filename));
+  } finally {
+    Module._load = realLoad;
+    if (cached) require.cache[filename] = cached;
+    else delete require.cache[filename];
+  }
+
+  const state = {
+    quitting: false,
+    stoppingForQuit: false,
+    bgDesktop: {
+      hasActiveSession: () => true,
+      executeCommand: async ({ action }) => { if (action === 'stop') stoppedSessions += 1; },
+      closePanel: async () => { closedPanels += 1; },
+      dispose: () => { disposed += 1; },
+    },
+    platformView: {
+      close: async () => { closedPlatforms += 1; },
+      dispose: () => { disposed += 1; },
+    },
+    desktopResources: {
+      pty: { killAll: async () => { ptyKilled += 1; }, count: () => 0 },
+      preview: { closeAll: async () => { previewClosed += 1; } },
+      stopWorkspaceWatch() {},
+    },
+  };
+  let quits = 0;
+  const lifecycle = createAppLifecycle({
+    state,
+    dsh: { state: 'ready', baseUrl: 'http://127.0.0.1:3080', webReady: true, log() {}, snapshot: () => ({ state: 'idle' }) },
+    harness: {
+      stopDesktop: async () => { stopDaemonCalls += 1; },
+      snapshot: () => ({ state: 'idle' }),
+    },
+    quitApp: () => { quits += 1; },
+    openLauncher: async () => null,
+    confirmTaskStop: async () => true,
+  });
+
+  await lifecycle.stopDesktop();
+  assert.equal(stoppedSessions, 1);
+  assert.equal(closedPanels, 1);
+  assert.equal(closedPlatforms, 1);
+  assert.equal(ptyKilled, 1);
+  assert.equal(previewClosed, 1);
+  assert.equal(stopDaemonCalls, 1);
+  assert.equal(disposed, 0, 'desktopStop must keep reusable auxiliary instances alive for restart');
+  assert.deepEqual(sent, [{ ch: 'shell:desktop-stopped', payload: { state: 'idle' } }]);
+
+  const origSetTimeout = global.setTimeout;
+  global.setTimeout = /** @type {any} */ ((fn) => { fn(); return 0; });
+  try {
+    state.quitting = false;
+    await peerHandlers.onPeerStop();
+    assert.equal(state.quitting, true);
+    assert.equal(quits, 1);
+
+    state.quitting = false;
+    await peerHandlers.onPeerInstall();
+    assert.equal(state.quitting, true);
+    assert.equal(quits, 2);
+  } finally {
+    global.setTimeout = origSetTimeout;
+  }
+});

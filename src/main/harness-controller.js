@@ -11,6 +11,7 @@ const { invalidateWorkspaceAuthorities } = require('./workspace-authority');
 
 const DEFAULT_STABLE_MS = 60_000;
 const MAX_RESTART_DELAY_MS = 30_000;
+const STOP_DRAIN_MS = 2000;
 
 function errorMessage(error) {
   if (error instanceof Error) return error.message;
@@ -905,26 +906,28 @@ class HarnessController extends EventEmitter {
    * stop the dsh kernel, and leave the shell idle without quitting Electron.
    */
   async stopDesktop() {
-    this.recoveryGeneration += 1;
-    this.operationGeneration += 1;
-    this.recoveryTask = null;
-    this.pluginRecoveryTask = null;
+    this.shutdownGeneration += 1; this.recoveryGeneration += 1; this.operationGeneration += 1;
+    this.recoveryTask = null; this.pluginRecoveryTask = null;
     this.clearTimers();
-    this.setRecovery({
-      status: 'cancelled',
-      attempt: 0,
-      nextRetryAt: null,
-      reason: 'user-stop',
-    });
+    this.setRecovery({ status: 'cancelled', attempt: 0, nextRetryAt: null, reason: 'user-stop' });
     const pendingRestart = this.restartOperation;
     const pendingOperation = this.operation;
-    await Promise.allSettled([
-      pendingRestart?.catch(() => { /* The cancelled restart owns its failure; wait for its pending work before stopping. */ }),
-      pendingOperation?.catch(() => { /* The cancelled start owns its failure; wait for its pending work before stopping. */ }),
-    ]);
-    if (this.dsh.state !== 'idle') {
-      await this.dsh.stop();
+    this.operation = null;
+    this.restartOperation = null;
+    /** @type {Promise<unknown>[]} */
+    const pending = [];
+    if (pendingRestart) pending.push(pendingRestart);
+    if (pendingOperation) pending.push(pendingOperation);
+    for (const op of pending) op.catch(() => { /* Cancelled op owns its failure; stop runs immediately. */ });
+    const results = await Promise.allSettled([Promise.resolve().then(() => this.dsh.stop()), Promise.resolve().then(() => this.remote?.stopDaemon?.())]);
+    if (pending.length) {
+      /** @type {ReturnType<typeof setTimeout> | undefined} */
+      let drainTimer;
+      await Promise.race([Promise.allSettled(pending), new Promise((r) => { drainTimer = setTimeout(r, STOP_DRAIN_MS); drainTimer.unref?.(); })])
+        .finally(() => { clearTimeout(drainTimer); });
     }
+    const rejected = results.find((r) => r.status === 'rejected');
+    if (rejected) throw /** @type {PromiseRejectedResult} */ (rejected).reason;
     return this.snapshot();
   }
 

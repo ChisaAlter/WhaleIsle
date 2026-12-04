@@ -125,11 +125,12 @@ function createTaskProtection(options = {}) {
     }
   }
 
-  async function inspect() {
+  /** @param {number} [timeoutOverrideMs] */
+  async function inspect(timeoutOverrideMs) {
     if (!hostRunning()) {
       return { ok: true, hostDown: true, activeWork: [], scheduledWork: [], coverage: {} };
     }
-    const inspection = await controlOp('inspect', {}, options.inspectTimeoutMs);
+    const inspection = await controlOp('inspect', {}, timeoutOverrideMs ?? options.inspectTimeoutMs);
     if (inspection.ok !== true) {
       return {
         ok: false,
@@ -173,6 +174,7 @@ function createTaskProtection(options = {}) {
     if (currentLock === null) return;
     const lock = currentLock;
     currentLock = null;
+    if (!hostRunning()) return;
     const result = await controlOp('release', { lockId: lock.lockId, owner: lock.owner });
     if (result.ok !== true) {
       log(`task-protection release failed: ${result.code || 'unknown'}`);
@@ -186,7 +188,7 @@ function createTaskProtection(options = {}) {
       kind: operation,
       ttlMs: options.acquireTtlMs || DEFAULT_ACQUIRE_TTL_MS,
       drainTimeoutMs: drainMs,
-    }, Math.max(options.inspectTimeoutMs || DEFAULT_INSPECT_TIMEOUT_MS, drainMs + 10000));
+    }, Math.max(options.inspectTimeoutMs || DEFAULT_INSPECT_TIMEOUT_MS, drainMs + 2500));
     if (result.ok === true) {
       currentLock = { lockId: result.lockId, owner: `desktop-${operation}` };
     }
@@ -199,9 +201,10 @@ function createTaskProtection(options = {}) {
    * @param {any} opts
    * @param {any} first
    * @param {AbortSignal} signal
+   * @param {number | undefined} [inspectTimeoutMs]
    * @returns {Promise<{ proceed: true, forced: object | null } | { proceed: false, result: { proceeded: boolean, code?: string, detail?: string, pendingCount?: number, pendingLabels?: string[], inspection?: object } }>}
    */
-  async function acquireAndReconfirm(operation, opts, first, signal) {
+  async function acquireAndReconfirm(operation, opts, first, signal, inspectTimeoutMs) {
     if (!hostRunning() || opts.hostLock === false) return { proceed: true, forced: null };
     const acquired = await acquire(operation, opts.drainTimeoutMs);
     let forced = null;
@@ -216,7 +219,7 @@ function createTaskProtection(options = {}) {
       forced = failure;
       log(`task-protection ${operation}: proceeding without Host admission ${JSON.stringify(failure)}`);
     }
-    const second = forced ? first : mergedInspection(await inspect());
+    const second = forced ? first : mergedInspection(await inspect(inspectTimeoutMs));
     if (!forced && !inspectionClean(second) && inspectionClean(first) && opts.preConfirmed !== true) {
       // Work arrived between the first look and the lock — re-confirm
       // against the fresh picture rather than riding an obsolete prompt.
@@ -229,13 +232,16 @@ function createTaskProtection(options = {}) {
   }
 
   async function runCoordinate(/** @type {string} */ operation, /** @type {any} */ opts, /** @type {AbortSignal} */ signal) {
-    const first = mergedInspection(await inspect());
+    const inspectTimeoutMs = (opts.preConfirmed === true && opts.force === true)
+      ? Math.min(options.inspectTimeoutMs || DEFAULT_INSPECT_TIMEOUT_MS, 2000)
+      : options.inspectTimeoutMs;
+    const first = mergedInspection(await inspect(inspectTimeoutMs));
     if (!inspectionClean(first) && opts.preConfirmed !== true) {
       if (!(await confirmWithUser(operation, first, signal))) {
         return { proceeded: false, code: 'cancelled', inspection: first };
       }
     }
-    const lockStep = await acquireAndReconfirm(operation, opts, first, signal);
+    const lockStep = await acquireAndReconfirm(operation, opts, first, signal, inspectTimeoutMs);
     if (!lockStep.proceed) return lockStep.result;
     const { forced } = lockStep;
     if (signal?.aborted) {

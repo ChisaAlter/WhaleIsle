@@ -32,15 +32,22 @@ function readPeerFile(stateDir) {
  */
 function pidAlive(pid, deps = {}) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
-  const exec = deps.execFileSync || execFileSync;
+  if (typeof deps.execFileSync === 'function') {
+    try {
+      const out = deps.execFileSync('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], {
+        windowsHide: true,
+        encoding: 'utf8',
+      });
+      return typeof out === 'string' && out.includes(`"${pid}"`);
+    } catch {
+      return false;
+    }
+  }
   try {
-    const out = exec('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], {
-      windowsHide: true,
-      encoding: 'utf8',
-    });
-    return typeof out === 'string' && out.includes(`"${pid}"`);
-  } catch {
-    return false;
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return Boolean(error && typeof error === 'object' && /** @type {NodeJS.ErrnoException} */ (error).code === 'EPERM');
   }
 }
 
@@ -65,9 +72,8 @@ function resolvePeer(stateDir, deps = {}) {
 async function callPeer(peer, op, body = {}, deps = {}) {
   const fetchImpl = deps.fetchImpl || globalThis.fetch;
   const controller = new AbortController();
-  // The desktop may hold the response open while its own confirmation dialog
-  // waits for the user — keep the budget generous.
-  const timer = setTimeout(() => controller.abort(), deps.timeoutMs ?? 15 * 60 * 1000);
+  // Keep peer control bounded so a wedged/dead peer does not stall stop for minutes.
+  const timer = setTimeout(() => controller.abort(), deps.timeoutMs ?? 25_000);
   try {
     const response = await fetchImpl(`${peer.url}/peer/${op}`, {
       method: 'POST',
@@ -94,4 +100,4 @@ async function callPeer(peer, op, body = {}, deps = {}) {
   }
 }
 
-module.exports = { resolvePeer, callPeer };
+module.exports = { pidAlive, resolvePeer, callPeer };

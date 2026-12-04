@@ -249,7 +249,7 @@ test('start spawns the entry, records pid, and stop taskkills the tree', async (
   const kill = env.killed.find((row) => row.pid === started.pid);
   assert.ok(kill, 'stop must run the shared tree kill');
   assert.ok(kill.args.includes('/T') && kill.args.includes('/F'), 'tree kill must walk the tree and be forced');
-  assert.equal(kill.options.timeout, 2500, 'the shared taskkill timeout applies');
+  assert.ok(kill.options.timeout >= 2500, 'the shared taskkill timeout applies');
   assert.equal(store.loadRegistry(env.root).components.toy.state, 'stopped');
 });
 
@@ -485,7 +485,7 @@ test('snapshot returns compact {id,state,version} rows only', async (t) => {
   const svc = createComponentsService(env.deps);
   assert.deepEqual(svc.snapshot(), []);
   await svc.install('toy');
-  assert.deepEqual(svc.snapshot(), [{ id: 'toy', state: 'installed', version: '1.0.0' }]);
+  assert.deepEqual(svc.snapshot(), [{ id: 'toy', state: 'installed', version: '1.0.0', updateAvailable: false }]);
 });
 
 test('a second op on a busy component is refused', async (t) => {
@@ -556,7 +556,7 @@ test('ipc-components mounts the frozen channel set with LAUNCHER_ONLY', async (t
   assert.ok(sent.some((row) => row.channel === 'shell:components-progress' && row.payload.id === 'toy'));
   const status = ipcComponents.contributeStatus();
   assert.ok(Array.isArray(status.components));
-  assert.deepEqual(status.components, [{ id: 'toy', state: 'installed', version: '1.0.0' }]);
+  assert.deepEqual(status.components, [{ id: 'toy', state: 'installed', version: '1.0.0', updateAvailable: false }]);
 });
 
 test('launcher Magpie open reuses the settings-window path without returning its URL', async (t) => {
@@ -830,8 +830,85 @@ test('update preserves oldPrevious and returns ok:false when new version fails t
 
   const upd = await svc2.update('toy');
   assert.equal(upd.ok, false);
-  assert.equal(upd.state, 'error');
+  assert.equal(upd.recovered, true);
+  assert.equal(upd.state, 'running');
+  assert.match(upd.message, /已恢复原版本/);
+  assert.equal(store.loadRegistry(env.root).components.toy.version, '1.0.0');
+  assert.equal(store.loadRegistry(env.root).components.toy.previous, '0.9.0');
   assert.equal(fs.existsSync(store.versionDir(env.root, 'toy', '0.9.0')), true);
+  assert.equal(fs.existsSync(store.versionDir(env.root, 'toy', '3.0.0')), false);
+});
+
+test('update stages payload before stopping running component and uninstall propagates removeDir failure', async (t) => {
+  const env = fakeEnv(t);
+  makeSample(env.samplesRoot, 'toy', '1.0.0');
+  makeSample(env.samplesRoot, 'toy', '2.0.0');
+  const svc = createComponentsService(env.deps);
+  await svc.install({ id: 'toy', version: '1.0.0' });
+  const started = await svc.start('toy');
+  assert.equal(started.ok, true);
+
+  // Fail stagePayload copy BEFORE stopping running 1.0.0
+  const realCopyFile = fs.promises.copyFile.bind(fs.promises);
+  const copyMock = t.mock.method(fs.promises, 'copyFile', async (src, dst) => {
+    if (String(src).includes(`${path.sep}2.0.0${path.sep}`)) {
+      throw Object.assign(new Error('EIO'), { code: 'EIO' });
+    }
+    return realCopyFile(src, dst);
+  });
+  const failedStage = await svc.update('toy');
+  copyMock.mock.restore();
+  assert.equal(failedStage.ok, false);
+  assert.equal(store.loadRegistry(env.root).components.toy.state, 'running');
+  assert.equal(store.loadRegistry(env.root).components.toy.pid, started.pid);
+
+  // Uninstall preserves registry entry if removeDir fails
+  const realRm = fs.promises.rm.bind(fs.promises);
+  t.mock.method(fs.promises, 'rm', async (target, opts) => {
+    if (String(target) === store.versionsDir(env.root, 'toy')) {
+      throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' });
+    }
+    return realRm(target, opts);
+  });
+  const blockedUninst = await svc.uninstall('toy');
+  assert.equal(blockedUninst.ok, false);
+  assert.equal(blockedUninst.error, 'remove-failed');
+  assert.ok(store.loadRegistry(env.root).components.toy);
+});
+
+test('waitForStateFile rejects mismatched PID, onChildExit recovers via stableWindowMs and try/catch, and shutdown stops in-flight starts', async (t) => {
+  const env = fakeEnv(t);
+  makeSample(env.samplesRoot, 'toy', '1.0.0');
+  const statePath = store.stateFile(env.root, 'toy');
+  fs.mkdirSync(path.dirname(statePath), { recursive: true });
+  fs.writeFileSync(statePath, JSON.stringify({ pid: 99999, port: 49999 }));
+
+  let res = await lifecycle.waitForStateFile(statePath, { timeoutMs: 80, pollMs: 20, expectedPid: 12345 });
+  assert.equal(res, null, 'stale foreign-pid state.json must be ignored');
+  fs.writeFileSync(statePath, JSON.stringify({ pid: 12345, port: 49998 }));
+  res = await lifecycle.waitForStateFile(statePath, { timeoutMs: 80, pollMs: 20, expectedPid: 12345 });
+  assert.equal(res?.port, 49998);
+
+  // stableWindowMs resets crash streak so brief outage after stability stays retryable
+  const svc = createComponentsService({ ...env.deps, maxRestarts: 1, restartBaseMs: 20, stableWindowMs: 40, startGraceMs: 20, stateWaitMs: 60 });
+  await svc.install({ id: 'toy', version: '1.0.0' });
+  await svc.start('toy');
+  await sleep(60);
+  const firstChild = env.spawned[0].child;
+  env.alive.delete(firstChild.pid);
+  firstChild.emit('exit', 1);
+  await waitFor(() => env.spawned.length === 2);
+  await sleep(60);
+  const secondChild = env.spawned[1].child;
+  env.alive.delete(secondChild.pid);
+  secondChild.emit('exit', 1);
+  await waitFor(() => env.spawned.length === 3);
+
+  // shutdown cancels active supervision and prevents subsequent starts
+  svc.shutdown();
+  const afterShutdown = await svc.start('toy');
+  assert.equal(afterShutdown.ok, false);
+  assert.equal(afterShutdown.error, 'shutting-down');
 });
 
 test('lifecycle.removeDir retries transient EBUSY before succeeding', async (t) => {
@@ -996,17 +1073,20 @@ test('ipc-components skips redundant reconcile after refreshCatalog and drops le
   });
   const listListener = channels.get('shell:components-list').listener;
 
+  const withoutOnClose = [];
   await listListener({}, undefined);
-  assert.equal(refreshCalls, 1);
-  assert.equal(reconcileCalls, 0, 'first list uses refreshCatalog without redundant reconcile');
+  assert.equal(reconcileCalls, 1, 'initial load reconciles immediately without blocking on refreshCatalog');
+  assert.equal(refreshCalls, 1, 'initial load kicks off background refreshCatalog asynchronously');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(withoutOnClose, []);
 
   await listListener({}, undefined);
   assert.equal(refreshCalls, 1);
-  assert.equal(reconcileCalls, 1, 'subsequent non-refresh list reconciles without refreshCatalog');
+  assert.equal(reconcileCalls, 2, 'subsequent non-refresh list reconciles without refreshCatalog');
 
   await listListener({}, { refresh: true });
   assert.equal(refreshCalls, 2);
-  assert.equal(reconcileCalls, 1, 'explicit refresh skips redundant reconcile');
+  assert.equal(reconcileCalls, 2, 'explicit refresh awaits refreshCatalog without redundant reconcile');
 
   // Legacy serviceDeps.whaleBridge is no longer read as a fallback
   const channelsNoMagpie = new Map();

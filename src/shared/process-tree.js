@@ -6,7 +6,7 @@
 // gets the single-pid fallback. Windows: taskkill /T walks the tree.
 const { execFile, execFileSync } = require('child_process');
 
-const TASKKILL_TIMEOUT_MS = 2500;
+const TASKKILL_TIMEOUT_MS = 8000;
 const SIGNAL_TREE_TIMEOUT_MS = 5000;
 const POLL_MS = 50;
 
@@ -155,6 +155,46 @@ function signalProcessTree(pid, { signal = 'SIGTERM', platform = process.platfor
 }
 
 /**
+ * Detect execFile timeout errors so Windows tree stops can re-check actual tree liveness.
+ * @param {any} error
+ * @returns {boolean}
+ */
+function isExecTimeoutError(error) {
+  return Boolean(
+    error && (
+      error.killed === true
+      || error.code === 'ETIMEDOUT'
+      || /timed out/i.test(String(error.message || ''))
+    ),
+  );
+}
+
+/**
+ * Stop a Windows process tree via `taskkill /T /F`, tolerating timeouts when the tree actually exited.
+ * @param {number} pid
+ * @param {number} graceMs
+ * @param {typeof execFile} run
+ * @returns {Promise<boolean>}
+ */
+async function killWin32ProcessTree(pid, graceMs, run) {
+  try {
+    await execTimed('taskkill', ['/pid', String(pid), '/T', '/F'], TASKKILL_TIMEOUT_MS, run);
+  } catch (error) {
+    if (!pidAlive(pid)) {
+      return true;
+    }
+    if (isExecTimeoutError(error) && await waitTreeDeath(pid, 'win32', graceMs)) {
+      return true;
+    }
+    throw treeStopError(pid, /** @type {Error} */ (error));
+  }
+  if (await waitTreeDeath(pid, 'win32', graceMs)) {
+    return true;
+  }
+  throw treeStopError(pid);
+}
+
+/**
  * Stop a process tree: POSIX signals the group (single-pid fallback when the
  * caller did not start a group leader), Windows runs taskkill /T /F. After
  * graceMs a still-live POSIX tree escalates to SIGKILL and is confirmed;
@@ -173,18 +213,7 @@ async function killProcessTree(pid, { graceMs = 2000, signal = 'SIGTERM', run = 
     return false;
   }
   if (platform === 'win32') {
-    try {
-      await execTimed('taskkill', ['/pid', String(pid), '/T', '/F'], TASKKILL_TIMEOUT_MS, run);
-    } catch (error) {
-      if (!pidAlive(pid)) {
-        return true;
-      }
-      throw treeStopError(pid, /** @type {Error} */ (error));
-    }
-    if (await waitTreeDeath(pid, platform, graceMs)) {
-      return true;
-    }
-    throw treeStopError(pid);
+    return killWin32ProcessTree(pid, graceMs, run);
   }
   let failure = trySignal(-pid, signal);
   if (failure && failure.code === 'ESRCH') {

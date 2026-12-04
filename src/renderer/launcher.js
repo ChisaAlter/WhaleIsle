@@ -13,13 +13,18 @@ async function saveSettings(control) {
   controls.forEach((node) => { node.disabled = true; });
   control.setAttribute('aria-busy', 'true');
   try {
+    /** @type {Record<string, any>} */
     const patch = {
-      quitAfterStart: $('opt-quit').checked,
-      autoStartDesktop: $('opt-auto').checked,
-      askOnUpdate: $('opt-ask').checked,
+      autoStartDesktop: /** @type {HTMLInputElement} */ ($('opt-auto')).checked,
+      askOnUpdate: /** @type {HTMLInputElement} */ ($('opt-ask')).checked,
     };
-    if ($('row-opt-tray') && !$('row-opt-tray').hidden) {
-      patch.closeToTray = $('opt-tray').checked;
+    const quitRow = /** @type {HTMLElement | null} */ ($('opt-quit')?.closest('.switch-row'));
+    if ($('opt-quit') && (!quitRow || !quitRow.hidden)) {
+      patch.quitAfterStart = /** @type {HTMLInputElement} */ ($('opt-quit')).checked;
+    }
+    const trayRow = $('row-opt-tray');
+    if (trayRow && !trayRow.hidden) {
+      patch.closeToTray = /** @type {HTMLInputElement} */ ($('opt-tray')).checked;
     }
     const result = await api.saveLauncherConfig(patch);
     if (result?.ok === false) throw new Error(result.message || result.error || '设置保存被拒绝');
@@ -30,6 +35,119 @@ async function saveSettings(control) {
     controls.forEach((node) => { node.disabled = false; });
     control.removeAttribute('aria-busy');
   }
+}
+
+/** @param {boolean} busy */
+function setImportToolbarBusy(busy) {
+  importBusy = busy;
+  for (const id of ['btn-pick-source', 'btn-scan', 'btn-pick-skill']) {
+    const button = /** @type {HTMLButtonElement | null} */ ($(id));
+    if (button) button.disabled = busy;
+  }
+  $('import-extra-skill-dirs')?.querySelectorAll('button[data-remove-skill-dir]').forEach((node) => {
+    /** @type {HTMLButtonElement} */ (node).disabled = busy;
+  });
+  for (const id of ['btn-import-select-all', 'btn-import-select-none', 'import-overwrite', 'import-attachments']) {
+    const control = /** @type {HTMLButtonElement | HTMLInputElement | null} */ ($(id));
+    if (control) control.disabled = busy || isSlimImportBlocked();
+  }
+}
+
+/** @param {any} api */
+function bindImportToolbar(api) {
+  $('btn-pick-source')?.addEventListener('click', async () => {
+    const picked = await api?.pickImportSource();
+    if (picked) {
+      importSourceHome = picked;
+      importListRendered = false;
+      attachmentsTouched = false;
+      await refreshImport();
+    }
+  });
+  $('btn-pick-skill')?.addEventListener('click', async () => {
+    const picked = await api?.pickSkillDir();
+    if (picked && !extraSkillDirs.includes(picked)) {
+      extraSkillDirs.push(picked);
+      await refreshImport();
+    }
+  });
+  $('import-extra-skill-dirs')?.addEventListener('click', async (event) => {
+    const target = /** @type {Element | null} */ (event.target);
+    const btn = /** @type {HTMLButtonElement | null} */ (target?.closest?.('[data-remove-skill-dir]'));
+    if (!btn || btn.disabled) return;
+    const dir = btn.dataset.removeSkillDir;
+    const idx = dir ? extraSkillDirs.indexOf(dir) : -1;
+    if (idx !== -1) {
+      extraSkillDirs.splice(idx, 1);
+      await refreshImport();
+    }
+  });
+  $('btn-scan')?.addEventListener('click', () => refreshImport());
+}
+
+/** @param {HTMLElement | null} button @param {string} progressId */
+function bindRuntimeCancelButton(button, progressId) {
+  if (!button) return;
+  button.addEventListener('click', async () => {
+    const apiNow = pageShell();
+    const restore = launcherButtonBusy(button, '正在请求取消…', '取消中…');
+    try {
+      const result = await apiNow?.cancelRuntimeInstall?.();
+      if (result?.ok === false) {
+        setHint(errText(result, '取消安装被拒绝'));
+        return;
+      }
+      const progress = $(progressId);
+      if (progress) progress.textContent = '正在取消…';
+    } catch (error) {
+      setHint(errText(error, '取消安装失败'));
+    } finally {
+      restore();
+    }
+  });
+}
+
+function bindForegroundRefresh() {
+  let lastFocusRefreshAt = 0;
+  const FOREGROUND_REFRESH_THROTTLE_MS = 1500;
+  const refreshOnForeground = () => {
+    if (document.visibilityState === 'hidden') return;
+    const now = Date.now();
+    if (now - lastFocusRefreshAt < FOREGROUND_REFRESH_THROTTLE_MS) return;
+    lastFocusRefreshAt = now;
+    void refreshStatus();
+    /** @type {any} */ (window).__launcherComponents?.refresh?.(false, false);
+  };
+  window.addEventListener('focus', refreshOnForeground);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      refreshOnForeground();
+    }
+  });
+}
+
+function bindRoutePopovers() {
+  for (const [chipId, popId] of [
+    ['versions-route-btn', 'versions-route-pop'],
+    ['rail-route-btn', 'rail-route-pop'],
+  ]) {
+    const chip = $(chipId);
+    if (!chip) continue;
+    chip.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const pop = $(popId);
+      const opening = pop ? pop.hidden : false;
+      closeRoutePops();
+      setRoutePop(chip, pop, opening);
+    });
+  }
+  document.addEventListener('click', (event) => {
+    const target = /** @type {Element | null} */ (event.target);
+    const wrap = target && typeof target.closest === 'function' ? target.closest('.route-pop-wrap') : null;
+    const trigger = target && typeof target.closest === 'function' ? target.closest('[aria-haspopup="listbox"]') : null;
+    if (trigger && wrap && (trigger.id === 'rail-route-btn' || trigger.id === 'versions-route-btn')) return;
+    closeRoutePops(wrap || undefined);
+  });
 }
 
 function bind() {
@@ -78,58 +196,13 @@ function bind() {
   if ($('btn-check-update-versions')) {
     $('btn-check-update-versions').addEventListener('click', () => checkUpdateNow());
   }
-  for (const [chipId, popId] of [
-    ['versions-route-btn', 'versions-route-pop'],
-    ['rail-route-btn', 'rail-route-pop'],
-  ]) {
-    const chip = $(chipId);
-    if (!chip) {
-      continue;
-    }
-    chip.addEventListener('click', (event) => {
-      event.stopPropagation();
-      const pop = $(popId);
-      const opening = pop ? pop.hidden : false;
-      closeRoutePops();
-      setRoutePop(chip, pop, opening);
-    });
-  }
-  document.addEventListener('click', (event) => {
-    const wrap = event.target && typeof event.target.closest === 'function'
-      ? event.target.closest('.route-pop-wrap')
-      : null;
-    closeRoutePops(wrap || undefined);
-  });
-  document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') {
-      const wrap = document.activeElement?.closest('.route-pop-wrap');
-      const chip = wrap?.querySelector('[aria-haspopup="listbox"]');
-      const wasOpen = wrap?.querySelector('.route-pop')?.hidden === false;
-      closeRoutePops();
-      if (wasOpen) { event.preventDefault(); chip?.focus(); }
-    }
-  });
+  bindRoutePopovers();
   $('btn-skip').addEventListener('click', () => void runDesktopAction('skipUserPlugins'));
   $('btn-retry-full').addEventListener('click', () => void runDesktopAction('retryFullPlugins'));
   for (const id of ['btn-disable-suspects', 'btn-recover-plugins']) {
     $(id).addEventListener('click', () => void askPluginRecovery(window.launcherRecovery.startupRecoveryGuidance(lastStatus)));
   }
-  $('btn-pick-source').addEventListener('click', async () => {
-    const picked = await api?.pickImportSource();
-    if (picked) {
-      importSourceHome = picked;
-      attachmentsTouched = false;
-      await refreshImport();
-    }
-  });
-  $('btn-pick-skill').addEventListener('click', async () => {
-    const picked = await api?.pickSkillDir();
-    if (picked && !extraSkillDirs.includes(picked)) {
-      extraSkillDirs.push(picked);
-      await refreshImport();
-    }
-  });
-  $('btn-scan').addEventListener('click', () => refreshImport());
+  bindImportToolbar(api);
   $('btn-uninstall-app').addEventListener('click', async () => {
     // The Windows uninstaller asks for its own confirmation.
     const usesSettings = $('btn-uninstall-app').textContent === '打开应用设置';
@@ -157,22 +230,39 @@ function bind() {
     }
   });
   document.addEventListener('keydown', (event) => {
-    if (!confirmResolve) return;
+    if (confirmResolve) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        settleConfirm(false);
+      } else if (event.key === 'Tab') {
+        const feedbackActions = [...document.querySelectorAll('.shell-feedback-stack .shell-feedback-close, .shell-feedback-stack .shell-feedback-task-summary, .shell-feedback-stack .shell-feedback-action, .shell-feedback-stack #btn-install-cancel, .shell-feedback-stack #btn-version-install-cancel, .shell-feedback-stack #btn-import-cancel')];
+        const focusables = [$('app-confirm-cancel'), $('app-confirm-ok'), ...feedbackActions]
+          .filter((button) => !button.disabled && button.checkVisibility());
+        if (!focusables.length) focusables.push($('app-confirm').querySelector('.modal-card'));
+        const idx = focusables.indexOf(document.activeElement);
+        const next = event.shiftKey
+          ? (idx <= 0 ? focusables.length - 1 : idx - 1)
+          : (idx < 0 || idx === focusables.length - 1 ? 0 : idx + 1);
+        event.preventDefault();
+        focusables[next].focus();
+      }
+      return;
+    }
     if (event.key === 'Escape') {
+      const activeWrap = document.activeElement?.closest('.route-pop-wrap');
+      const isPopOpen = (/** @type {Element | null | undefined} */ wrap) => (
+        /** @type {HTMLElement | null} */ (wrap?.querySelector('.route-pop'))?.hidden === false
+      );
+      const openWrap = isPopOpen(activeWrap)
+        ? activeWrap
+        : [...document.querySelectorAll('.route-pop-wrap')].find(isPopOpen);
+      if (!openWrap) return;
+      const chip = /** @type {HTMLElement | null} */ (openWrap.querySelector('[aria-haspopup="listbox"]'));
+      const hadFocusInside = Boolean(document.activeElement && openWrap.contains(document.activeElement));
+      closeRoutePops(undefined, { restoreFocus: hadFocusInside });
       event.preventDefault();
-      event.stopPropagation();
-      settleConfirm(false);
-    } else if (event.key === 'Tab') {
-      const feedbackActions = [...document.querySelectorAll('.shell-feedback-stack .shell-feedback-close, .shell-feedback-stack .shell-feedback-task-summary, .shell-feedback-stack .shell-feedback-action, .shell-feedback-stack #btn-install-cancel, .shell-feedback-stack #btn-import-cancel')];
-      const focusables = [$('app-confirm-cancel'), $('app-confirm-ok'), ...feedbackActions]
-        .filter((button) => !button.disabled && button.checkVisibility());
-      if (!focusables.length) focusables.push($('app-confirm').querySelector('.modal-card'));
-      const idx = focusables.indexOf(document.activeElement);
-      const next = event.shiftKey
-        ? (idx <= 0 ? focusables.length - 1 : idx - 1)
-        : (idx < 0 || idx === focusables.length - 1 ? 0 : idx + 1);
-      event.preventDefault();
-      focusables[next].focus();
+      if (hadFocusInside) chip?.focus?.();
     }
   });
   document.querySelectorAll('[data-import-cat]').forEach((button) => {
@@ -216,8 +306,8 @@ function bind() {
     syncSessionClusters();
     syncImportSummary();
   });
-  const importRunBtn = $('btn-import');
-  const importCancelBtn = $('btn-import-cancel');
+  const importRunBtn = /** @type {HTMLButtonElement} */ ($('btn-import'));
+  const importCancelBtn = /** @type {HTMLButtonElement} */ ($('btn-import-cancel'));
   let importOpSeq = 0;
   let activeImportOpId = '';
   let restoreImportCancel = null;
@@ -230,6 +320,7 @@ function bind() {
     const opSeq = ++importOpSeq;
     const myOpId = `ui-import-${Date.now().toString(36)}-${opSeq}`;
     activeImportOpId = myOpId;
+    setImportToolbarBusy(true);
     const restoreImport = launcherButtonBusy(importRunBtn, '正在导入…');
     importProgressPanel.show({ reset: true });
     importCancelBtn.hidden = false;
@@ -244,8 +335,8 @@ function bind() {
       const result = await api?.runImport({
         ...scanOptions(),
         opId: myOpId,
-        overwrite: $('import-overwrite').checked,
-        importAttachments: $('import-attachments').checked,
+        overwrite: /** @type {HTMLInputElement} */ ($('import-overwrite')).checked,
+        importAttachments: /** @type {HTMLInputElement} */ ($('import-attachments')).checked,
         selectedRels: checkedValues('session-rel'),
         selectedSkillIds: checkedValues('skill-id'),
         selectedPluginNames: checkedValues('plugin-name'),
@@ -256,7 +347,7 @@ function bind() {
       if (opSeq === importOpSeq) {
         $('import-result').textContent = summarizeImport(result);
         if (result?.ok === false && !result.cancelled) {
-          if (!$('import-result').checkVisibility()) void appNotice({ title: '导入未完成', body: $('import-result').textContent, tone: 'error' });
+          if (!$('import-result').checkVisibility()) void appNotice({ title: '导入未完成', body: $('import-result').textContent || '', tone: 'error' });
         }
       }
     } catch (error) {
@@ -267,10 +358,12 @@ function bind() {
     } finally {
       if (opSeq === importOpSeq) {
         restoreImport();
+        setImportToolbarBusy(false);
         clearImportCancelFeedback();
         importCancelBtn.hidden = true;
         activeImportOpId = '';
         importProgressPanel.show({ active: false });
+        if (typeof syncImportSlimState === 'function') syncImportSlimState();
       }
     }
   });
@@ -353,8 +446,17 @@ function bind() {
       desktopActionError = '';
       setHint('');
       void refreshStatus();
+      /** @type {any} */ (window).__launcherComponents?.refresh?.(false, false);
     });
   }
+  if (api?.onDesktopStopped) {
+    api.onDesktopStopped(() => {
+      setHint('');
+      void refreshStatus();
+      /** @type {any} */ (window).__launcherComponents?.refresh?.(false, false);
+    });
+  }
+  bindForegroundRefresh();
   if (api?.onLauncherHint) {
     api.onLauncherHint((payload) => {
       if (payload?.importResume) {
@@ -404,38 +506,17 @@ function bind() {
   if ($('btn-install-runtime')) {
     $('btn-install-runtime').addEventListener('click', () => installRuntime());
   }
-  if ($('btn-install-cancel')) {
-    $('btn-install-cancel').addEventListener('click', async () => {
-      const apiNow = pageShell();
-      const restore = launcherButtonBusy($('btn-install-cancel'), '正在请求取消…', '取消中…');
-      try {
-        const result = await apiNow?.cancelRuntimeInstall();
-        if (result?.ok === false) {
-          setHint(errText(result, '取消安装被拒绝'));
-          return;
-        }
-        const progress = $('install-progress');
-        if (progress) progress.textContent = '正在取消…';
-      } catch (error) {
-        setHint(errText(error, '取消安装失败'));
-      } finally {
-        restore();
-      }
-    });
-  }
+  bindRuntimeCancelButton($('btn-install-cancel'), 'install-progress');
+  bindRuntimeCancelButton($('btn-version-install-cancel'), 'update-progress');
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  const host = document.querySelector('.window-controls');
-  if (typeof window.mountWindowControls === 'function') {
-    window.mountWindowControls(host);
-  }
   if (typeof window.watchShellTheme === 'function') {
     window.watchShellTheme();
   }
   bind();
   mountFeedbackSurfaces();
-  window.__launcherComponents?.mountHome($('home-components'), pageShell());
+  /** @type {any} */ (window).__launcherComponents?.mountHome($('home-components'), pageShell());
   mountComponents();
   void refreshStatus();
 });

@@ -91,6 +91,8 @@ test('real Electron: floating results preserve layout, safe confirmation and tas
   assert.equal(outcome('available').toastCount, 0, 'one actionable update pane supplies the result');
   assert.match(outcome('available').updateText, /0\.3\.4/);
   assert.equal(outcome('available').updateVisible, true);
+  assert.equal(outcome('available').hiddenOnVersions, true, 'home-update stays hidden on versions tab');
+  assert.equal(outcome('available').hiddenOnImport, true, 'home-update stays hidden on import tab');
   assert.equal(outcome('invalid').toastCount, 0);
   assert.match(outcome('invalid').updateFail[0], /^更新检查未完成：/);
   assert.deepEqual(outcome('available').updateFail, [], 'a new check clears the earlier failure');
