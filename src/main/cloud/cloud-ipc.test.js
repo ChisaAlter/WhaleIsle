@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const EventEmitter = require('node:events');
 const { registerCloudIpc } = require('./cloud-ipc');
 
-test('registerCloudIpc mounts all 24 shell:cloud-* invoke channels and forwards state-changed events', async () => {
+test('registerCloudIpc mounts all 30 shell:cloud-* invoke channels and forwards state-changed events', async () => {
   /** @type {Map<string, Function>} */
   const handlers = new Map();
   const emitter = new EventEmitter();
@@ -39,6 +39,12 @@ test('registerCloudIpc mounts all 24 shell:cloud-* invoke channels and forwards 
     setSpaceSandboxConfig: async (/** @type {any} */ arg) => { calls.push({ name: 'setSpaceSandboxConfig', arg }); return { ok: 22 }; },
     exportSessionToCloud: async (/** @type {any} */ arg) => { calls.push({ name: 'exportSessionToCloud', arg }); return { ok: 19 }; },
     importSessionFromCloud: async (/** @type {any} */ arg) => { calls.push({ name: 'importSessionFromCloud', arg }); return { ok: 20 }; },
+    listLinkedServers: async (/** @type {any} */ arg) => { calls.push({ name: 'listLinkedServers', arg: arg ?? null }); return { ok: 23 }; },
+    createLinkedServer: async (/** @type {any} */ arg) => { calls.push({ name: 'createLinkedServer', arg }); return { ok: 24 }; },
+    updateLinkedServer: async (/** @type {any} */ arg) => { calls.push({ name: 'updateLinkedServer', arg }); return { ok: 25 }; },
+    rotateLinkedServerSecret: async (/** @type {any} */ arg) => { calls.push({ name: 'rotateLinkedServerSecret', arg }); return { ok: 26 }; },
+    deleteLinkedServer: async (/** @type {any} */ arg) => { calls.push({ name: 'deleteLinkedServer', arg }); return { ok: 27 }; },
+    switchLinkedServer: async (/** @type {any} */ arg) => { calls.push({ name: 'switchLinkedServer', arg }); return { ok: 28 }; },
     onStateChanged: (/** @type {(s: any) => void} */ fn) => {
       emitter.on('state', fn);
       return () => emitter.off('state', fn);
@@ -79,6 +85,12 @@ test('registerCloudIpc mounts all 24 shell:cloud-* invoke channels and forwards 
     'shell:cloud-space-sandbox-config',
     'shell:cloud-session-export',
     'shell:cloud-session-import',
+    'shell:cloud-linked-servers-list',
+    'shell:cloud-linked-server-create',
+    'shell:cloud-linked-server-update',
+    'shell:cloud-linked-server-rotate-secret',
+    'shell:cloud-linked-server-delete',
+    'shell:cloud-linked-server-switch',
   ];
   assert.deepEqual(Array.from(handlers.keys()), expectedChannels);
 
@@ -94,7 +106,13 @@ test('registerCloudIpc mounts all 24 shell:cloud-* invoke channels and forwards 
   await handlers.get('shell:cloud-space-sandbox-config')?.({}, { spaceId: 's', machineSize: 'm_2c4g' });
   await handlers.get('shell:cloud-session-export')?.({}, { sessionId: 'ses_1' });
   await handlers.get('shell:cloud-session-import')?.({}, { sessionId: 'ses_cloud' });
-  assert.equal(calls.length, 11);
+  await handlers.get('shell:cloud-linked-servers-list')?.({}, undefined);
+  await handlers.get('shell:cloud-linked-server-create')?.({}, { name: 'My VPS', serverOrigin: 'https://vps.example' });
+  await handlers.get('shell:cloud-linked-server-update')?.({}, { id: 'ls_1', allowAnyWisleUser: true });
+  await handlers.get('shell:cloud-linked-server-rotate-secret')?.({}, { id: 'ls_1' });
+  await handlers.get('shell:cloud-linked-server-delete')?.({}, { id: 'ls_1' });
+  await handlers.get('shell:cloud-linked-server-switch')?.({}, { mode: 'official' });
+  assert.equal(calls.length, 17);
 
   emitter.emit('state', { signedIn: false });
   assert.deepEqual(sentEvents, [{ channel: 'shell:cloud-state-changed', payload: { signedIn: false } }]);

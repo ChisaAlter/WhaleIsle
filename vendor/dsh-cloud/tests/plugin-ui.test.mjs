@@ -1756,3 +1756,185 @@ test('Machine Switcher renders desktop hostname while signed out, opens folder/s
 
   store.dispose();
 });
+
+test('CloudLinkedServersPanel & cloud-store support directory CRUD, one-time secret snippet, node switch, cached fallback, and secret auto-clear on user change/signOut', async () => {
+  const listeners = new Set();
+  let state = {
+    signedIn: true,
+    officialAvailable: true,
+    serverMode: 'official',
+    serverOrigin: 'https://whaleisle.net',
+    user: { id: 'usr_fed', displayName: 'FedTester', email: 'fed@wisle.test' },
+    activeSpaceId: 'sp-fed',
+    spaces: [{ id: 'sp-fed', spaceId: 'sp-fed', ownerUserId: 'usr_fed', name: 'Fed Space', role: 'owner', sandboxMachineSize: 's_1c2g' }],
+    deviceState: { state: 'active', canConnect: true, deviceId: 'dev-fed', reason: null },
+    trustMode: { mode: 'enforce', effectiveMode: 'enforce', sealIntact: true, tamperDetected: false, lockedToEnforce: false, canDowngrade: true, canIssueStandingGrant: true, reason: null },
+    standingGrants: [],
+    tunnelConnected: true,
+    activeTunnelTasks: [],
+    proxyBaseUrl: 'http://127.0.0.1:41999/spaces/sp-fed',
+  };
+  let serversDb = [];
+  let cachedFallback = false;
+  let linkedEnabled = true;
+
+  const h = createUiHarness(state);
+  const loaded = await loadClientWithMocks(h);
+  const customApi = {
+    ...h.cloudApi,
+    async getState() { return { ...state }; },
+    async listLinkedServers() {
+      h.apiCalls.push(['listLinkedServers']);
+      return {
+        ok: true,
+        enabled: linkedEnabled,
+        cached: cachedFallback,
+        oidcIssuer: 'https://whaleisle.net',
+        servers: serversDb,
+      };
+    },
+    async createLinkedServer(payload) {
+      h.apiCalls.push(['createLinkedServer', payload]);
+      const created = {
+        id: 'ls_ui_1',
+        name: payload.name,
+        serverOrigin: payload.serverOrigin,
+        serverId: null,
+        oidcProviderId: 'wisle',
+        oidcClientId: 'woc_ui_1',
+        redirectUri: `${payload.serverOrigin}/api/v1/auth/external/wisle/callback`,
+        allowAnyWisleUser: Boolean(payload.allowAnyWisleUser),
+        createdAtMs: 1000,
+        updatedAtMs: 1000,
+        lastUsedAtMs: null,
+      };
+      serversDb = [created];
+      return {
+        ok: true,
+        server: created,
+        oidcClientSecret: 'wos_ui_secret_1',
+        oidcIssuer: 'https://whaleisle.net',
+        oidcEnvSnippet: 'OIDC_CLIENT_ID=woc_ui_1\nOIDC_CLIENT_SECRET=wos_ui_secret_1',
+      };
+    },
+    async updateLinkedServer(payload) {
+      h.apiCalls.push(['updateLinkedServer', payload]);
+      serversDb = serversDb.map((s) => (s.id === payload.id ? { ...s, ...payload } : s));
+      return { ok: true, server: serversDb.find((s) => s.id === payload.id) };
+    },
+    async rotateLinkedServerSecret(payload) {
+      h.apiCalls.push(['rotateLinkedServerSecret', payload]);
+      const srv = serversDb.find((s) => s.id === payload.id);
+      return {
+        ok: true,
+        server: srv,
+        oidcClientSecret: 'wos_ui_secret_rotated',
+        oidcIssuer: 'https://whaleisle.net',
+        oidcEnvSnippet: 'OIDC_CLIENT_ID=woc_ui_1\nOIDC_CLIENT_SECRET=wos_ui_secret_rotated',
+      };
+    },
+    async deleteLinkedServer(payload) {
+      h.apiCalls.push(['deleteLinkedServer', payload]);
+      serversDb = serversDb.filter((s) => s.id !== payload.id);
+      return { ok: true, deleted: true, id: payload.id };
+    },
+    async switchLinkedServer(payload) {
+      h.apiCalls.push(['switchLinkedServer', payload]);
+      if (payload.mode === 'official') {
+        state = { ...state, serverMode: 'official', serverOrigin: 'https://whaleisle.net' };
+        linkedEnabled = true;
+        cachedFallback = false;
+      } else {
+        state = { ...state, serverMode: 'self-hosted', serverOrigin: payload.serverOrigin };
+        linkedEnabled = false;
+        cachedFallback = true;
+      }
+      for (const fn of [...listeners]) fn(state);
+      return { ok: true };
+    },
+    async signOut() {
+      h.apiCalls.push(['signOut']);
+      state = { ...state, signedIn: false, user: null, activeSpaceId: '', spaces: [] };
+      for (const fn of [...listeners]) fn(state);
+      return { ok: true };
+    },
+    onStateChanged(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+  };
+
+  const store = createCloudStore({ cloudApi: customApi });
+  await store.start();
+  const useCloudState = () => store.getSnapshot();
+  const t = (k, v) => translateCloud('zh', k, v);
+  const AccountSection = loaded.createCloudAccountSection({ cloudStore: store, useCloudState });
+
+  let tree = h.renderTree(AccountSection, { t });
+  findAll(tree, (n) => n.props['data-cloud-advanced-toggle'] !== undefined)[0]
+    .children.find((c) => c.type === 'div')
+    .children.find((c) => c.type === 'button').props.onClick();
+  tree = h.renderTree(AccountSection, { t });
+
+  assert.ok(findAll(tree, (n) => n.props['data-linked-empty'] === 'true')[0]);
+  assert.equal(textOf(findAll(tree, (n) => n.props['data-cloud-current-node-badge'])[0]), '官方云');
+
+  // 1) Create node from inline form & inspect one-time secret snippet + dismiss
+  findAll(tree, (n) => n.props['data-linked-input'] === 'name')[0].props.onChange({ target: { value: 'Tokyo VPS' } });
+  findAll(tree, (n) => n.props['data-linked-input'] === 'origin')[0].props.onChange({ target: { value: 'https://tokyo.example.com' } });
+  findAll(tree, (n) => n.props['data-linked-input'] === 'allow-any')[0].props.onChange({ target: { checked: true } });
+  tree = h.renderTree(AccountSection, { t });
+  await findAll(tree, (n) => n.props['data-linked-action'] === 'create')[0].props.onClick();
+  tree = h.renderTree(AccountSection, { t });
+
+  const createCall = h.apiCalls.find((c) => c[0] === 'createLinkedServer');
+  assert.deepEqual({ ...createCall?.[1] }, { name: 'Tokyo VPS', serverOrigin: 'https://tokyo.example.com', allowAnyWisleUser: true });
+  assert.match(textOf(findAll(tree, (n) => n.props['data-linked-server-snippet'] === 'true')[0]), /wos_ui_secret_1/);
+  assert.ok(findAll(tree, (n) => n.props['data-linked-server-item'] === 'ls_ui_1')[0]);
+
+  findAll(tree, (n) => n.props['data-linked-action'] === 'dismiss-secret')[0].props.onClick();
+  tree = h.renderTree(AccountSection, { t });
+  assert.equal(store.getSnapshot().lastLinkedServerSecret, null);
+  assert.equal(findAll(tree, (n) => n.props['data-linked-server-secret'] === 'true').length, 0);
+
+  // 2) Toggle policy & rotate secret
+  await findAll(tree, (n) => n.props['data-linked-action'] === 'toggle-policy')[0].props.onClick();
+  assert.equal(store.getSnapshot().linkedServers[0].allowAnyWisleUser, false);
+  await findAll(tree, (n) => n.props['data-linked-action'] === 'rotate')[0].props.onClick();
+  tree = h.renderTree(AccountSection, { t });
+  assert.match(textOf(findAll(tree, (n) => n.props['data-linked-server-snippet'] === 'true')[0]), /wos_ui_secret_rotated/);
+
+  // 3) Switching to self-hosted clears in-memory secret snippet & renders cached directory + "切回官方云"
+  await findAll(tree, (n) => n.props['data-linked-action'] === 'connect')[0].props.onClick();
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(store.getSnapshot().lastLinkedServerSecret, null);
+  tree = h.renderTree(AccountSection, { t });
+  assert.equal(textOf(findAll(tree, (n) => n.props['data-cloud-current-node-badge'])[0]), '自建服务器');
+  assert.ok(findAll(tree, (n) => n.props['data-linked-cached-hint'] === 'true')[0]);
+  assert.equal(findAll(tree, (n) => n.props['data-linked-server-form'] === 'true').length, 0);
+  const officialSwitchBtn = findAll(tree, (n) => n.props['data-linked-action'] === 'switch-official')[0];
+  assert.ok(officialSwitchBtn);
+
+  // 4) Switch back to official cloud -> re-enables management & delete works
+  await officialSwitchBtn.props.onClick();
+  await new Promise((r) => setTimeout(r, 15));
+  tree = h.renderTree(AccountSection, { t });
+  assert.equal(textOf(findAll(tree, (n) => n.props['data-cloud-current-node-badge'])[0]), '官方云');
+  await findAll(tree, (n) => n.props['data-linked-action'] === 'delete')[0].props.onClick();
+  assert.equal(store.getSnapshot().linkedServers.length, 0);
+
+  // 5) Account switch & signOut auto-clear lastLinkedServerSecret & linkedServers
+  await store.createLinkedServer({ name: 'Node 2', serverOrigin: 'https://n2.example.com', allowAnyWisleUser: false });
+  assert.ok(store.getSnapshot().lastLinkedServerSecret);
+  state = { ...state, user: { id: 'usr_other', displayName: 'Other' } };
+  for (const fn of [...listeners]) fn(state);
+  assert.equal(store.getSnapshot().lastLinkedServerSecret, null);
+
+  await store.createLinkedServer({ name: 'Node 3', serverOrigin: 'https://n3.example.com', allowAnyWisleUser: false });
+  assert.ok(store.getSnapshot().lastLinkedServerSecret);
+  await store.signOut();
+  assert.equal(store.getSnapshot().lastLinkedServerSecret, null);
+  assert.deepEqual(store.getSnapshot().linkedServers, []);
+
+  store.dispose();
+});

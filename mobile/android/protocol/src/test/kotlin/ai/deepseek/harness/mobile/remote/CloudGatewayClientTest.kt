@@ -260,6 +260,75 @@ class CloudGatewayClientTest {
     }
 
     @Test
+    fun validateLinkedServerOriginAndCrudOperationsIncludingDeleteAnd404Fallback() = runBlocking {
+        assertEquals("https://vps.example.com", CloudGatewayClient.validateLinkedServerOrigin("https://vps.example.com/"))
+        assertEquals("http://127.0.0.1:8787", CloudGatewayClient.validateLinkedServerOrigin("127.0.0.1:8787"))
+        listOf(
+            "",
+            "https://vps.example.com/subpath",
+            "https://vps.example.com/?q=1",
+            "vps.example.com?q=1",
+            "vps.example.com#frag",
+            "https://user:pass@vps.example.com",
+            "http://0.0.0.0:8787",
+            "http://public.example.com",
+        ).forEach { bad ->
+            try {
+                CloudGatewayClient.validateLinkedServerOrigin(bad)
+                fail("Expected $bad to be rejected")
+            } catch (_: IllegalArgumentException) {
+                // expected
+            }
+        }
+
+        val server = MockCloudServer(expectedJwt = "jwt_valid_123")
+        val http = OkHttpClient.Builder().readTimeout(5, TimeUnit.SECONDS).build()
+        try {
+            val api = OkHttpCloudGatewayApi(http)
+            val created = api.createLinkedServer(
+                serverUrl = server.baseUrl,
+                accessToken = "jwt_valid_123",
+                name = "Tokyo VPS",
+                serverOrigin = "https://tokyo.example.com/",
+                allowAnyWisleUser = false,
+            )
+            assertEquals("ls_mock_1", created.server.id)
+            assertEquals("https://tokyo.example.com", created.server.serverOrigin)
+            assertEquals("wos_mock_secret_1", created.oidcClientSecret)
+            assertTrue(created.oidcEnvSnippet.contains("OIDC_CLIENT_SECRET=wos_mock_secret_1"))
+
+            val listed = api.fetchLinkedServers(server.baseUrl, "jwt_valid_123")
+            assertEquals(true, listed.enabled)
+            assertEquals("https://cloud.wisle.ai", listed.issuer)
+            assertEquals(1, listed.servers.size)
+
+            val updated = api.updateLinkedServer(
+                serverUrl = server.baseUrl,
+                accessToken = "jwt_valid_123",
+                id = "ls_mock_1",
+                allowAnyWisleUser = true,
+            )
+            assertEquals(true, updated.allowAnyWisleUser)
+
+            val rotated = api.rotateLinkedServerSecret(server.baseUrl, "jwt_valid_123", "ls_mock_1")
+            assertEquals("wos_mock_secret_rotated", rotated.oidcClientSecret)
+
+            api.deleteLinkedServer(server.baseUrl, "jwt_valid_123", "ls_mock_1")
+            assertTrue("DELETE /api/v1/linked-servers/ls_mock_1" in server.seenHttpRequests)
+            assertEquals(0, api.fetchLinkedServers(server.baseUrl, "jwt_valid_123").servers.size)
+
+            server.linkedServersReturn404 = true
+            val legacy = api.fetchLinkedServers(server.baseUrl, "jwt_valid_123")
+            assertEquals(false, legacy.enabled)
+            assertTrue(legacy.servers.isEmpty())
+        } finally {
+            server.close()
+            http.dispatcher.executorService.shutdown()
+            http.connectionPool.evictAll()
+        }
+    }
+
+    @Test
     fun websocketClientAuthenticatesWithBearerHeaderAndRejectsInvalidOrDeniedTokens() = runBlocking {
         val server = MockCloudServer(expectedJwt = "jwt_valid_123")
         val http = OkHttpClient.Builder().readTimeout(5, TimeUnit.SECONDS).build()
@@ -441,6 +510,9 @@ class CloudGatewayClientTest {
         @Volatile var lastRpcSpaceId: String = ""
         @Volatile var includeSubscription: Boolean = false
         @Volatile var subscriptionPlan: String = "free"
+        @Volatile var linkedServersReturn404: Boolean = false
+        val linkedServersDb = CopyOnWriteArrayList<JsonObject>()
+        val seenHttpRequests = CopyOnWriteArrayList<String>()
 
         val baseUrl: String = "http://127.0.0.1:${serverSocket.localPort}"
 
@@ -491,6 +563,7 @@ class CloudGatewayClientTest {
                 val bodyBytes = if (contentLength > 0) readExact(input, contentLength) else ByteArray(0)
                 val bodyText = bodyBytes.toString(StandardCharsets.UTF_8)
                 val path = target.substringBefore('?')
+                seenHttpRequests.add("$method $path")
 
                 val (status, jsonText) = when {
                     method == "GET" && path == "/api/v1/server-info" -> 200 to obj(
@@ -1017,6 +1090,82 @@ class CloudGatewayClientTest {
                                 ),
                             ).toString()
                         }
+                    }
+
+                    path == "/api/v1/linked-servers" && method == "GET" -> {
+                        if (linkedServersReturn404) {
+                            404 to obj("ok" to false, "error" to obj("code" to "NOT_FOUND", "message" to "Not found")).toString()
+                        } else if (headers["authorization"] != "Bearer $expectedJwt") {
+                            401 to obj("ok" to false, "error" to obj("code" to "UNAUTHORIZED", "message" to "Bad token")).toString()
+                        } else {
+                            200 to obj(
+                                "ok" to true,
+                                "data" to obj(
+                                    "enabled" to true,
+                                    "oidcIssuer" to "https://cloud.wisle.ai",
+                                    "servers" to linkedServersDb.toList(),
+                                ),
+                            ).toString()
+                        }
+                    }
+
+                    path == "/api/v1/linked-servers" && method == "POST" -> {
+                        if (headers["authorization"] != "Bearer $expectedJwt") {
+                            401 to obj("ok" to false, "error" to obj("code" to "UNAUTHORIZED", "message" to "Bad token")).toString()
+                        } else {
+                            val req = Json.parseToJsonElement(bodyText).objectValue()
+                            val created = obj(
+                                "id" to "ls_mock_1",
+                                "name" to req.string("name"),
+                                "serverOrigin" to req.string("serverOrigin"),
+                                "serverId" to null,
+                                "oidcProviderId" to req.string("oidcProviderId").ifBlank { "wisle" },
+                                "oidcClientId" to "woc_mock_1",
+                                "redirectUri" to "${req.string("serverOrigin")}/api/v1/auth/external/wisle/callback",
+                                "allowAnyWisleUser" to (req["allowAnyWisleUser"].flag()),
+                                "createdAtMs" to 100L,
+                                "updatedAtMs" to 100L,
+                                "lastUsedAtMs" to null,
+                            )
+                            linkedServersDb.clear()
+                            linkedServersDb.add(created)
+                            201 to obj(
+                                "ok" to true,
+                                "data" to obj(
+                                    "server" to created,
+                                    "oidcClientSecret" to "wos_mock_secret_1",
+                                    "oidcIssuer" to "https://cloud.wisle.ai",
+                                    "oidcEnvSnippet" to "OIDC_CLIENT_ID=woc_mock_1\nOIDC_CLIENT_SECRET=wos_mock_secret_1",
+                                ),
+                            ).toString()
+                        }
+                    }
+
+                    path == "/api/v1/linked-servers/ls_mock_1" && method == "PATCH" -> {
+                        val req = Json.parseToJsonElement(bodyText).objectValue()
+                        val existing = linkedServersDb.firstOrNull() ?: obj("id" to "ls_mock_1")
+                        val updated = JsonObject(existing + req)
+                        linkedServersDb.clear()
+                        linkedServersDb.add(updated)
+                        200 to obj("ok" to true, "data" to obj("server" to updated)).toString()
+                    }
+
+                    path == "/api/v1/linked-servers/ls_mock_1/rotate-secret" && method == "POST" -> {
+                        val existing = linkedServersDb.firstOrNull() ?: obj("id" to "ls_mock_1")
+                        200 to obj(
+                            "ok" to true,
+                            "data" to obj(
+                                "server" to existing,
+                                "oidcClientSecret" to "wos_mock_secret_rotated",
+                                "oidcIssuer" to "https://cloud.wisle.ai",
+                                "oidcEnvSnippet" to "OIDC_CLIENT_ID=woc_mock_1\nOIDC_CLIENT_SECRET=wos_mock_secret_rotated",
+                            ),
+                        ).toString()
+                    }
+
+                    path == "/api/v1/linked-servers/ls_mock_1" && method == "DELETE" -> {
+                        linkedServersDb.removeAll { it.string("id") == "ls_mock_1" }
+                        200 to obj("ok" to true, "data" to obj("deleted" to true, "id" to "ls_mock_1")).toString()
                     }
 
                     else -> 404 to obj("ok" to false, "error" to obj("code" to "NOT_FOUND", "message" to "Not found")).toString()

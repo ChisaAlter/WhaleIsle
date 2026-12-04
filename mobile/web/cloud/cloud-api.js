@@ -201,7 +201,7 @@ async function readEnvelope(response) {
  * }} [opts]
  * @returns {Promise<any>}
  */
-async function apiJson(serverUrl, path, opts = {}) {
+export async function apiJson(serverUrl, path, opts = {}) {
   const {
     method = 'GET',
     accessToken = '',

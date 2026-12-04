@@ -10,6 +10,7 @@ const EXECUTION_TARGETS = Object.freeze([
 
 const VALID_PLAN_IDS = new Set(['free', 'pro', 'max']);
 const VALID_MACHINE_SIZES = new Set(['s_1c2g', 'm_2c4g']);
+const OIDC_PROVIDER_ID_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
 export const TRUST_MODES = Object.freeze(['enforce', 'observe', 'off']);
 
@@ -331,6 +332,55 @@ export function normalizeBillingSummary(raw) {
 }
 
 /**
+ * Normalize a federated linked-server entry while stripping any secret fields.
+ * @param {unknown} raw
+ * @returns {Record<string, any> | null}
+ */
+export function normalizeLinkedServerEntry(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const rec = /** @type {Record<string, any>} */ (raw);
+  const id = typeof rec.id === 'string' ? rec.id.trim() : '';
+  const name = typeof rec.name === 'string' ? rec.name.trim() : '';
+  const serverOrigin = typeof rec.serverOrigin === 'string' ? rec.serverOrigin.trim().replace(/\/+$/, '') : '';
+  const oidcClientId = typeof rec.oidcClientId === 'string' ? rec.oidcClientId.trim() : '';
+  const redirectUri = typeof rec.redirectUri === 'string' ? rec.redirectUri.trim() : '';
+  if (!id || !name || !serverOrigin || !oidcClientId || !redirectUri) return null;
+  const rawProvider = typeof rec.oidcProviderId === 'string' && rec.oidcProviderId.trim() ? rec.oidcProviderId.trim() : 'wisle';
+  const oidcProviderId = OIDC_PROVIDER_ID_RE.test(rawProvider) ? rawProvider : 'wisle';
+  return {
+    id,
+    name,
+    serverOrigin,
+    serverId: typeof rec.serverId === 'string' && rec.serverId.trim() ? rec.serverId.trim() : null,
+    oidcProviderId,
+    oidcClientId,
+    redirectUri,
+    allowAnyWisleUser: Boolean(rec.allowAnyWisleUser),
+    createdAtMs: nonNegNum(rec.createdAtMs, 0),
+    updatedAtMs: nonNegNum(rec.updatedAtMs, 0),
+    lastUsedAtMs: nullableFiniteNum(rec.lastUsedAtMs),
+  };
+}
+
+/**
+ * Normalize `{ enabled, oidcIssuer, cached, servers }` payload from `listLinkedServers`.
+ * @param {unknown} raw
+ * @returns {{ enabled: boolean, oidcIssuer: string, cached: boolean, servers: Array<Record<string, any>> } | null}
+ */
+export function normalizeLinkedServersPayload(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const root = /** @type {Record<string, any>} */ ('data' in raw && raw.data && typeof raw.data === 'object' ? raw.data : raw);
+  if (root.ok === false) return null;
+  if (!Array.isArray(root.servers)) return null;
+  return {
+    enabled: Boolean(root.enabled),
+    oidcIssuer: typeof root.oidcIssuer === 'string' ? root.oidcIssuer.trim().replace(/\/+$/, '') : '',
+    cached: Boolean(root.cached),
+    servers: root.servers.map(normalizeLinkedServerEntry).filter(Boolean),
+  };
+}
+
+/**
  * Create a baseline empty cloud UI state (zero side effects for signed-out / web).
  * @returns {Record<string, any>}
  */
@@ -361,6 +411,11 @@ export function createEmptyCloudState() {
     syncedCredentials: [],
     routingPolicy: { tierOrder: [...DEFAULT_ROUTING_POLICY.tierOrder], blockServerFallback: false },
     billingSummary: null,
+    linkedServers: [],
+    linkedServersEnabled: false,
+    linkedServersCached: false,
+    linkedServersIssuer: '',
+    lastLinkedServerSecret: null,
     lastBundleMigration: null,
     executionTarget: 'local',
     targetDeviceId: '',
@@ -544,8 +599,17 @@ function resetContextSwitchCaches(next) {
   next.syncedCredentials = [];
 }
 
+function resetAccountSwitchCaches(next) {
+  next.linkedServers = [];
+  next.linkedServersEnabled = false;
+  next.linkedServersCached = false;
+  next.linkedServersIssuer = '';
+  next.lastLinkedServerSecret = null;
+}
+
 function resetSignedOutFields(next) {
   resetContextSwitchCaches(next);
+  resetAccountSwitchCaches(next);
   next.executionTarget = 'local';
   next.targetDeviceId = '';
 }
@@ -585,6 +649,9 @@ export function mergeCloudState(prev, raw) {
   const nextCtx = authContextOf(next);
   if (prevCtx.signedIn && !sameAuthContext(prevCtx, nextCtx)) {
     resetContextSwitchCaches(next);
+    if (!sameAuthContext(prevCtx, nextCtx, { checkSpace: false })) {
+      resetAccountSwitchCaches(next);
+    }
   }
   return next;
 }

@@ -18,6 +18,8 @@ import {
   normalizeBillingSummary,
   normalizeDeviceState,
   normalizeExecutionTarget,
+  normalizeLinkedServerEntry,
+  normalizeLinkedServersPayload,
   normalizeSpaceEntry,
   normalizeSubscriptionSummary,
   normalizeTrustMode,
@@ -79,6 +81,8 @@ export function createCloudStore(options = {}) {
   let billingGen = 0;
   let redeemGen = 0;
   let sandboxConfigGen = 0;
+  let linkedServersGen = 0;
+  let linkedServersActionGen = 0;
   /** @type {'idle' | 'starting' | 'waiting' | 'cancelling'} */
   let oauthPhase = 'idle';
   let authOpGen = 0;
@@ -113,9 +117,11 @@ export function createCloudStore(options = {}) {
     billingGen += 1;
     redeemGen += 1;
     sandboxConfigGen += 1;
+    linkedServersGen += 1;
+    linkedServersActionGen += 1;
   };
 
-  const applySignedInResponses = (base, devRes, credRes, billRes) => {
+  const applySignedInResponses = (base, devRes, credRes, billRes, linkedRes) => {
     let updated = base;
     if (devRes) {
       const { localDevices, serverDevices, merged } = mergeDevicesResponse(devRes);
@@ -125,6 +131,16 @@ export function createCloudStore(options = {}) {
       const items = credRes.items || credRes.credentials || (Array.isArray(credRes) ? credRes : null);
       if (Array.isArray(items)) updated = { ...updated, syncedCredentials: items };
       if (credRes.routingPolicy) updated = { ...updated, routingPolicy: credRes.routingPolicy };
+    }
+    const normalizedLinked = normalizeLinkedServersPayload(linkedRes);
+    if (normalizedLinked) {
+      updated = {
+        ...updated,
+        linkedServers: normalizedLinked.servers,
+        linkedServersEnabled: normalizedLinked.enabled,
+        linkedServersCached: normalizedLinked.cached,
+        linkedServersIssuer: normalizedLinked.oidcIssuer,
+      };
     }
     const normalizedBill = normalizeBillingSummary(billRes);
     return normalizedBill ? { ...updated, billingSummary: normalizedBill } : updated;
@@ -169,15 +185,19 @@ export function createCloudStore(options = {}) {
       if (immediateState.signedIn) {
         const arg = immediateState.activeSpaceId ? { spaceId: immediateState.activeSpaceId } : undefined;
         const call = (fn) => (typeof fn === 'function' ? fn(arg).catch(() => null) : null);
+        const callNoArg = (fn) => (typeof fn === 'function' ? fn().catch(() => null) : null);
         const bGen = ++billingGen;
-        const [devRes, credRes, billRes] = await Promise.all([
+        const lGen = ++linkedServersGen;
+        const [devRes, credRes, billRes, linkedRes] = await Promise.all([
           call(bridge.listDevices),
           call(bridge.listSyncedCredentials),
           call(bridge.getBillingSummary),
+          callNoArg(bridge.listLinkedServers),
         ]);
         if (disposed || gen !== refreshGen || !sameAuthContext(detailCtx, authContextOf(state))) return state;
         const effectiveBillRes = bGen === billingGen ? billRes : null;
-        setState((prev) => applySignedInResponses(prev, devRes, credRes, effectiveBillRes));
+        const effectiveLinkedRes = lGen === linkedServersGen ? linkedRes : null;
+        setState((prev) => applySignedInResponses(prev, devRes, credRes, effectiveBillRes, effectiveLinkedRes));
       } else if (typeof bridge.listAuthProviders === 'function') {
         const opts = immediateState.serverOrigin ? { serverOrigin: immediateState.serverOrigin } : undefined;
         const provRes = await bridge.listAuthProviders(opts).catch(() => null);
@@ -293,7 +313,7 @@ export function createCloudStore(options = {}) {
   };
 
   /**
-   * @param {'signInOAuth' | 'signInExternalOAuth'} method
+   * @param {'signInOAuth' | 'signInExternalOAuth' | 'switchLinkedServer'} method
    * @param {any[]} args
    */
   const runOAuthSignIn = async (method, args = []) => {
@@ -375,6 +395,52 @@ export function createCloudStore(options = {}) {
     } catch {
       return { ok: false, providers: state.authProviders || [] };
     }
+  };
+
+  const listLinkedServers = async () => {
+    if (disposed || !bridge || typeof bridge.listLinkedServers !== 'function') {
+      return { ok: false, error: 'listLinkedServers unavailable' };
+    }
+    const reqId = ++linkedServersGen;
+    const startCtx = authContextOf(state);
+    try {
+      const res = await bridge.listLinkedServers();
+      if (disposed) return { ok: false, error: 'store disposed' };
+      if (reqId !== linkedServersGen || !sameAuthContext(startCtx, authContextOf(state), { checkSpace: false })) {
+        return { ok: false, stale: true, error: '' };
+      }
+      const parsed = normalizeLinkedServersPayload(res);
+      if (!parsed) {
+        return { ok: false, error: extractResultErrorMessage('listLinkedServers', res) };
+      }
+      setState((prev) => ({
+        ...prev,
+        linkedServers: parsed.servers,
+        linkedServersEnabled: parsed.enabled,
+        linkedServersCached: parsed.cached,
+        linkedServersIssuer: parsed.oidcIssuer,
+      }));
+      return { ok: true, ...parsed };
+    } catch (err) {
+      return { ok: false, error: formatCloudErrorMessage(err) };
+    }
+  };
+
+  const applyLinkedSecretReceipt = (res) => {
+    const server = normalizeLinkedServerEntry(res?.server);
+    if (!server) return;
+    linkedServersGen += 1;
+    const snippet = typeof res?.oidcEnvSnippet === 'string' ? res.oidcEnvSnippet : '';
+    const secret = typeof res?.oidcClientSecret === 'string' ? res.oidcClientSecret : '';
+    const issuer = typeof res?.oidcIssuer === 'string' ? res.oidcIssuer : '';
+    setState((prev) => ({
+      ...prev,
+      linkedServers: [...(prev.linkedServers || []).filter((s) => s.id !== server.id), server],
+      ...(issuer ? { linkedServersIssuer: issuer } : {}),
+      lastLinkedServerSecret: secret || snippet
+        ? { server, oidcClientSecret: secret, oidcIssuer: issuer, oidcEnvSnippet: snippet }
+        : prev.lastLinkedServerSecret,
+    }));
   };
 
   const getBillingSummary = async (opts) => {
@@ -527,6 +593,60 @@ export function createCloudStore(options = {}) {
       if (nextPolicy) setState((prev) => ({ ...prev, routingPolicy: nextPolicy }));
     }),
     getBillingSummary,
+    listLinkedServers,
+    createLinkedServer: (payload) => {
+      const reqId = ++linkedServersActionGen;
+      return runBridgeCall('createLinkedServer', [payload], applyLinkedSecretReceipt, undefined, {
+        requireSameSession: true,
+        requireSameSpace: false,
+        isCurrentEpoch: () => reqId === linkedServersActionGen,
+      });
+    },
+    updateLinkedServer: (payload) => {
+      const reqId = ++linkedServersActionGen;
+      return runBridgeCall('updateLinkedServer', [payload], (res) => {
+        const server = normalizeLinkedServerEntry(res?.server);
+        if (!server) return;
+        linkedServersGen += 1;
+        setState((prev) => ({
+          ...prev,
+          linkedServers: (prev.linkedServers || []).map((s) => (s.id === server.id ? server : s)),
+        }));
+      }, undefined, {
+        requireSameSession: true,
+        requireSameSpace: false,
+        isCurrentEpoch: () => reqId === linkedServersActionGen,
+      });
+    },
+    rotateLinkedServerSecret: (payload) => {
+      const reqId = ++linkedServersActionGen;
+      return runBridgeCall('rotateLinkedServerSecret', [payload], applyLinkedSecretReceipt, undefined, {
+        requireSameSession: true,
+        requireSameSpace: false,
+        isCurrentEpoch: () => reqId === linkedServersActionGen,
+      });
+    },
+    deleteLinkedServer: (payload) => {
+      const reqId = ++linkedServersActionGen;
+      return runBridgeCall('deleteLinkedServer', [payload], () => {
+        const deletedId = String(payload?.id || '');
+        linkedServersGen += 1;
+        setState((prev) => ({
+          ...prev,
+          linkedServers: (prev.linkedServers || []).filter((s) => s.id !== deletedId),
+          lastLinkedServerSecret: prev.lastLinkedServerSecret?.server?.id === deletedId ? null : prev.lastLinkedServerSecret,
+        }));
+      }, undefined, {
+        requireSameSession: true,
+        requireSameSpace: false,
+        isCurrentEpoch: () => reqId === linkedServersActionGen,
+      });
+    },
+    switchLinkedServer: (payload) => {
+      setState((prev) => (prev.lastLinkedServerSecret ? { ...prev, lastLinkedServerSecret: null } : prev));
+      return runOAuthSignIn('switchLinkedServer', [payload]);
+    },
+    dismissLinkedServerSecret: () => setState((prev) => ({ ...prev, lastLinkedServerSecret: null })),
     redeemSubscriptionCode: (payload) => {
       const reqId = ++redeemGen;
       const normalized = typeof payload === 'string'

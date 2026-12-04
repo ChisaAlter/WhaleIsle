@@ -763,6 +763,7 @@ module.exports = {
   createCloudApiClient,
   decodeRemoteHandoffPayload,
   runLocalBuildCommand,
+  unwrapApiResponse,
   validateRedeemSubscriptionReceipt,
   validateSpaceSandboxReceipt,
 };

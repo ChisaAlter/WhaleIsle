@@ -18,6 +18,7 @@ import {
   Tag,
 } from '@deepseek-ai/dsh-client-ui-primitives';
 import { CloudServerModal } from './CloudAccountSignedOut.js';
+import { CloudLinkedServersPanel } from './CloudLinkedServersPanel.js';
 import { SafeToast } from './SafeToast.js';
 import { TRUST_MODES, deviceStateNameOf, normalizeBillingSummary } from './cloud-store.js';
 
@@ -1146,6 +1147,8 @@ function WisleAccountCard({ state, cloudStore, onOpenServerModal, t }) {
             h(
               'div',
               { className: 'dshc-advancedBody' },
+              h(CloudLinkedServersPanel, { state, cloudStore, t }),
+              h('div', { className: 'dshc-divider' }),
               h(SpacesPanel, { state, t }),
               h(DevicesPanel, { state, cloudStore, t }),
               h('div', { className: 'dshc-divider' }),
@@ -1376,6 +1379,7 @@ export function createCloudAccountSection({
         h('span', null, t('account.wisleTitle')),
         h('span', null, t('deepseek.title')),
         h('span', null, t('launcher.selfHosted')),
+        h('span', null, t('account.linkedTitle')),
         h('span', null, t('account.billingTitle')),
         h('span', null, t('account.trustTitle')),
         h('span', null, t('account.grantsTitle')),

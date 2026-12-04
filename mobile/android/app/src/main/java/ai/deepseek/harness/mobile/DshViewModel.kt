@@ -127,12 +127,32 @@ class DshViewModel(
         private set
     var cloudSandboxConfigMessage by mutableStateOf("")
         private set
+    var cloudLinkedServers by mutableStateOf<List<CloudLinkedServer>>(emptyList())
+        private set
+    var cloudLinkedServersEnabled by mutableStateOf(false)
+        private set
+    var cloudLinkedServersCached by mutableStateOf(false)
+        private set
+    var cloudLinkedServersIssuer by mutableStateOf("")
+        private set
+    var cloudLinkedServersBusy by mutableStateOf(false)
+        private set
+    var cloudLinkedServersError by mutableStateOf("")
+        private set
+    var cloudLinkedServerMessage by mutableStateOf("")
+        private set
+    var cloudLinkedServerSecret by mutableStateOf<CloudLinkedServerSecretResult?>(null)
+        private set
+    var cloudPendingSwitchOrigin by mutableStateOf("")
+        private set
     private var cloudBillingSeq = 0L
     private var cloudRedeemSeq = 0L
     private var cloudSandboxConfigSeq = 0L
     private var cloudAccountRefreshSeq = 0L
     private var manualAccountRefreshSeq = 0L
     private var cloudAccountEpoch = 0L
+    private var cloudLinkedServersSeq = 0L
+    private var cloudLinkedServersActionSeq = 0L
     private data class PatchedSpaceFields(
         val sandboxMachineSize: String,
         val sandboxMachineSizeExplicit: Boolean?,
@@ -152,6 +172,15 @@ class DshViewModel(
             cloudAccountRefreshSeq++
             cloudSpacePatchSeq.clear()
             cloudSpacePatchedFields.clear()
+            cloudLinkedServersSeq++
+            cloudLinkedServersActionSeq++
+            cloudLinkedServersEnabled = false
+            cloudLinkedServersCached = false
+            cloudLinkedServersIssuer = ""
+            cloudLinkedServersBusy = false
+            cloudLinkedServerSecret = null
+            cloudLinkedServersError = ""
+            cloudLinkedServerMessage = ""
         }
         manualAccountRefreshSeq++
         cloudBillingSeq++
@@ -395,6 +424,46 @@ class DshViewModel(
             store.cloudSessionJson = record?.let { storageJson.encodeToString(CloudSessionRecord.serializer(), it) }.orEmpty()
         }
     }
+    private fun readCachedLinkedServers(): CloudLinkedServersCachePayload? =
+        synchronized(store) {
+            store.cloudLinkedServersJson.takeIf { it.isNotBlank() }?.let { raw ->
+                runCatching { storageJson.decodeFromString(CloudLinkedServersCachePayload.serializer(), raw) }.getOrNull()
+            }
+        }
+    private fun saveCachedLinkedServers(officialOrigin: String, officialUserId: String, servers: List<CloudLinkedServer>) {
+        val sanitized = servers.map { item ->
+            item.copy(
+                id = item.id.trim(),
+                name = item.name.trim(),
+                serverOrigin = runCatching { CloudGatewayClient.validateLinkedServerOrigin(item.serverOrigin) }
+                    .getOrDefault(item.serverOrigin),
+                oidcProviderId = item.oidcProviderId.trim().ifBlank { "wisle" },
+            )
+        }
+        val payload = CloudLinkedServersCachePayload(
+            officialOrigin = officialOrigin.trim(),
+            officialUserId = officialUserId.trim(),
+            updatedAtMs = System.currentTimeMillis(),
+            servers = sanitized,
+        )
+        synchronized(store) {
+            store.cloudLinkedServersJson = storageJson.encodeToString(CloudLinkedServersCachePayload.serializer(), payload)
+        }
+    }
+    private fun clearCachedLinkedServers() {
+        synchronized(store) { store.cloudLinkedServersJson = "" }
+    }
+    private fun hydrateCachedLinkedServers(session: CloudSessionRecord?, cached: CloudLinkedServersCachePayload?) {
+        if (session == null || cached == null) return
+        val uid = session.user?.id.orEmpty().trim()
+        if (session.serverMode == "official" && cached.officialUserId.isNotBlank() && uid.isNotBlank() && cached.officialUserId != uid) {
+            clearCachedLinkedServers()
+            return
+        }
+        cloudLinkedServers = cached.servers
+        cloudLinkedServersCached = cached.servers.isNotEmpty() && session.serverMode != "official"
+        cloudLinkedServersIssuer = cached.officialOrigin
+    }
     private fun cloudServerKey(session: CloudSessionRecord, spaceId: String): String =
         "cloud:${session.serverId.ifBlank { session.serverOrigin }}:${spaceId.ifBlank { "default" }}"
     private fun cloudSpaceTitle(session: CloudSessionRecord, spaceId: String): String =
@@ -414,6 +483,7 @@ class DshViewModel(
         val selectedComputer: String,
         val computers: List<SavedComputer>,
         val cloudSession: CloudSessionRecord?,
+        val cachedLinkedServers: CloudLinkedServersCachePayload?,
         val drafts: JsonObject,
         val needsLegacyMigration: Boolean,
         val recoveryNotice: String,
@@ -429,6 +499,7 @@ class DshViewModel(
                 selectedComputer = store.selectedComputer,
                 computers = readComputers(),
                 cloudSession = readCloudSession(),
+                cachedLinkedServers = readCachedLinkedServers(),
                 drafts = readDraftData(),
                 needsLegacyMigration = !store.nativeMigrationDone && store.webAppUrl.isNotEmpty(),
                 recoveryNotice = store.recoveryNotice,
@@ -439,6 +510,7 @@ class DshViewModel(
         if (_selectedServer.isEmpty()) updateSelectedServer(snapshot.selectedComputer)
         if (computers.isEmpty()) computers = snapshot.computers
         if (cloudSession == null) cloudSession = snapshot.cloudSession
+        if (cloudLinkedServers.isEmpty()) hydrateCachedLinkedServers(cloudSession, snapshot.cachedLinkedServers)
         draftData = JsonObject(snapshot.drafts + draftData)
         legacyMigrationRequired = snapshot.needsLegacyMigration
         if (error.isEmpty() && snapshot.recoveryNotice.isNotBlank()) error = snapshot.recoveryNotice
@@ -448,6 +520,7 @@ class DshViewModel(
         if (!deferInitialStoreLoad) {
             store.clearLegacyHttpCredentials()
             store.recoveryNotice.takeIf { it.isNotBlank() }?.let { error = it }
+            hydrateCachedLinkedServers(cloudSession, readCachedLinkedServers())
         }
         if (pendingRestoredRoute == Route.Chat.name && pendingRestoredPanel.isNotBlank()) {
             panelValue = pendingRestoredPanel
@@ -760,8 +833,10 @@ class DshViewModel(
                 cloudRedeemMessage = ""
                 cloudSandboxConfigError = ""
                 cloudSandboxConfigMessage = ""
+                cloudPendingSwitchOrigin = ""
                 cloudAuthBusy = false
                 refreshCloudBilling(record.activeSpaceId)
+                refreshCloudLinkedServers()
                 if (autoConnect) connectCloudSpace(record.activeSpaceId)
             } catch (failure: Throwable) {
                 if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
@@ -787,8 +862,10 @@ class DshViewModel(
                 cloudRedeemMessage = ""
                 cloudSandboxConfigError = ""
                 cloudSandboxConfigMessage = ""
+                cloudPendingSwitchOrigin = ""
                 cloudAuthBusy = false
                 refreshCloudBilling(record.activeSpaceId)
+                refreshCloudLinkedServers()
                 if (autoConnect) connectCloudSpace(record.activeSpaceId)
             } catch (failure: Throwable) {
                 if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
@@ -829,6 +906,7 @@ class DshViewModel(
                         ),
                     )
                     refreshCloudBilling(preservedSpaceId)
+                    refreshCloudLinkedServers()
                 }
             } catch (failure: Throwable) {
                 if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
@@ -854,6 +932,7 @@ class DshViewModel(
             }
         }
         persistCloudSession(null)
+        clearCachedLinkedServers()
         invalidateCloudOperations(accountChanged = true)
         cloudConnectionHint = ""
         cloudAuthError = ""
@@ -867,6 +946,11 @@ class DshViewModel(
         cloudRedeemMessage = ""
         cloudSandboxConfigError = ""
         cloudSandboxConfigMessage = ""
+        cloudLinkedServers = emptyList()
+        cloudLinkedServersEnabled = false
+        cloudLinkedServersCached = false
+        cloudLinkedServersIssuer = ""
+        cloudPendingSwitchOrigin = ""
         unconfirmedPrompts.keys.removeAll { it.startsWith("cloud:") }
         if (activeTargetKind == ActiveTargetKind.CLOUD) leaveComputer()
     }
@@ -1060,6 +1144,258 @@ class DshViewModel(
                 }
             }
         }
+    }
+    fun refreshCloudLinkedServers() {
+        val current = cloudSession ?: return
+        val cached = readCachedLinkedServers()
+        val uid = current.user?.id.orEmpty().trim()
+        if (current.serverMode != "official") {
+            val servers = cached?.servers.orEmpty()
+            cloudLinkedServers = servers
+            cloudLinkedServersEnabled = false
+            cloudLinkedServersCached = servers.isNotEmpty()
+            cloudLinkedServersIssuer = cached?.officialOrigin.orEmpty()
+            cloudLinkedServersError = ""
+            return
+        }
+        if (cached != null && cached.officialUserId.isNotBlank() && uid.isNotBlank() && cached.officialUserId != uid) {
+            clearCachedLinkedServers()
+            cloudLinkedServers = emptyList()
+            cloudLinkedServersCached = false
+            cloudLinkedServersIssuer = ""
+        }
+        val seq = ++cloudLinkedServersSeq
+        val accountEpoch = cloudAccountEpoch
+        cloudLinkedServersBusy = true
+        cloudLinkedServersError = ""
+        viewModelScope.launch {
+            try {
+                val res = cloudApi.fetchLinkedServers(current.serverOrigin, current.accessToken)
+                val latest = cloudSession
+                if (accountEpoch != cloudAccountEpoch || seq != cloudLinkedServersSeq || !sameCloudSession(latest, current)) {
+                    return@launch
+                }
+                if (res.enabled) {
+                    val issuer = res.issuer?.ifBlank { current.serverOrigin } ?: current.serverOrigin
+                    cloudLinkedServers = res.servers
+                    cloudLinkedServersEnabled = true
+                    cloudLinkedServersCached = false
+                    cloudLinkedServersIssuer = issuer
+                    saveCachedLinkedServers(issuer, uid, res.servers)
+                } else {
+                    val fallback = readCachedLinkedServers()
+                    val servers = fallback?.servers.orEmpty()
+                    cloudLinkedServers = servers
+                    cloudLinkedServersEnabled = false
+                    cloudLinkedServersCached = servers.isNotEmpty()
+                    cloudLinkedServersIssuer = res.issuer?.ifBlank { fallback?.officialOrigin.orEmpty() }
+                        ?: fallback?.officialOrigin.orEmpty()
+                }
+            } catch (failure: Throwable) {
+                if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
+                val latest = cloudSession
+                if (accountEpoch == cloudAccountEpoch && seq == cloudLinkedServersSeq && sameCloudSession(latest, current)) {
+                    cloudLinkedServersError = formatRpcError(failure, "无法获取已关联自建服务器列表")
+                }
+            } finally {
+                if (accountEpoch == cloudAccountEpoch && seq == cloudLinkedServersSeq) {
+                    cloudLinkedServersBusy = false
+                }
+            }
+        }
+    }
+    fun createCloudLinkedServer(
+        name: String,
+        serverOrigin: String,
+        allowAnyWisleUser: Boolean = false,
+        oidcProviderId: String = "wisle",
+    ) {
+        val current = cloudSession ?: return
+        if (current.serverMode != "official") {
+            cloudLinkedServersError = "请先切回官方云再新增联邦自建节点"
+            return
+        }
+        if (cloudLinkedServersBusy) return
+        val actionSeq = ++cloudLinkedServersActionSeq
+        val accountEpoch = cloudAccountEpoch
+        cloudLinkedServersSeq++
+        cloudLinkedServersBusy = true
+        cloudLinkedServersError = ""
+        cloudLinkedServerMessage = ""
+        viewModelScope.launch {
+            try {
+                val receipt = cloudApi.createLinkedServer(
+                    serverUrl = current.serverOrigin,
+                    accessToken = current.accessToken,
+                    name = name,
+                    serverOrigin = serverOrigin,
+                    oidcProviderId = oidcProviderId,
+                    allowAnyWisleUser = allowAnyWisleUser,
+                )
+                val latest = cloudSession
+                if (accountEpoch != cloudAccountEpoch || actionSeq != cloudLinkedServersActionSeq || !sameCloudSession(latest, current)) {
+                    return@launch
+                }
+                cloudLinkedServersSeq++
+                val nextServers = cloudLinkedServers.filterNot { it.id == receipt.server.id } + receipt.server
+                val issuer = receipt.oidcIssuer?.ifBlank { current.serverOrigin } ?: current.serverOrigin
+                cloudLinkedServers = nextServers
+                cloudLinkedServersIssuer = issuer
+                cloudLinkedServerSecret = receipt
+                cloudLinkedServerMessage = "已添加节点「${receipt.server.name}」，请立即复制下方 .env 配置"
+                saveCachedLinkedServers(issuer, latest?.user?.id.orEmpty(), nextServers)
+            } catch (failure: Throwable) {
+                if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
+                val latest = cloudSession
+                if (accountEpoch == cloudAccountEpoch && actionSeq == cloudLinkedServersActionSeq && sameCloudSession(latest, current)) {
+                    cloudLinkedServersError = formatRpcError(failure, "添加自建节点失败")
+                }
+            } finally {
+                if (accountEpoch == cloudAccountEpoch && actionSeq == cloudLinkedServersActionSeq) {
+                    cloudLinkedServersBusy = false
+                }
+            }
+        }
+    }
+    fun updateCloudLinkedServer(
+        id: String,
+        name: String? = null,
+        serverId: String? = null,
+        allowAnyWisleUser: Boolean? = null,
+    ) {
+        val current = cloudSession ?: return
+        if (current.serverMode != "official" || cloudLinkedServersBusy) return
+        val actionSeq = ++cloudLinkedServersActionSeq
+        val accountEpoch = cloudAccountEpoch
+        cloudLinkedServersSeq++
+        cloudLinkedServersBusy = true
+        cloudLinkedServersError = ""
+        cloudLinkedServerMessage = ""
+        viewModelScope.launch {
+            try {
+                val updated = cloudApi.updateLinkedServer(
+                    serverUrl = current.serverOrigin,
+                    accessToken = current.accessToken,
+                    id = id,
+                    name = name,
+                    serverId = serverId,
+                    allowAnyWisleUser = allowAnyWisleUser,
+                )
+                val latest = cloudSession
+                if (accountEpoch != cloudAccountEpoch || actionSeq != cloudLinkedServersActionSeq || !sameCloudSession(latest, current)) {
+                    return@launch
+                }
+                cloudLinkedServersSeq++
+                val nextServers = cloudLinkedServers.map { if (it.id == updated.id) updated else it }
+                cloudLinkedServers = nextServers
+                cloudLinkedServerMessage = "已切换「${updated.name}」为${if (updated.allowAnyWisleUser) "允许所有 Wisle 用户" else "仅本人账号"}"
+                saveCachedLinkedServers(cloudLinkedServersIssuer.ifBlank { current.serverOrigin }, latest?.user?.id.orEmpty(), nextServers)
+            } catch (failure: Throwable) {
+                if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
+                val latest = cloudSession
+                if (accountEpoch == cloudAccountEpoch && actionSeq == cloudLinkedServersActionSeq && sameCloudSession(latest, current)) {
+                    cloudLinkedServersError = formatRpcError(failure, "更新自建节点失败")
+                }
+            } finally {
+                if (accountEpoch == cloudAccountEpoch && actionSeq == cloudLinkedServersActionSeq) {
+                    cloudLinkedServersBusy = false
+                }
+            }
+        }
+    }
+    fun rotateCloudLinkedServerSecret(id: String) {
+        val current = cloudSession ?: return
+        if (current.serverMode != "official" || cloudLinkedServersBusy) return
+        val actionSeq = ++cloudLinkedServersActionSeq
+        val accountEpoch = cloudAccountEpoch
+        cloudLinkedServersSeq++
+        cloudLinkedServersBusy = true
+        cloudLinkedServersError = ""
+        cloudLinkedServerMessage = ""
+        viewModelScope.launch {
+            try {
+                val receipt = cloudApi.rotateLinkedServerSecret(current.serverOrigin, current.accessToken, id)
+                val latest = cloudSession
+                if (accountEpoch != cloudAccountEpoch || actionSeq != cloudLinkedServersActionSeq || !sameCloudSession(latest, current)) {
+                    return@launch
+                }
+                cloudLinkedServersSeq++
+                val nextServers = cloudLinkedServers.map { if (it.id == receipt.server.id) receipt.server else it }
+                val issuer = receipt.oidcIssuer?.ifBlank { cloudLinkedServersIssuer.ifBlank { current.serverOrigin } }
+                    ?: current.serverOrigin
+                cloudLinkedServers = nextServers
+                cloudLinkedServersIssuer = issuer
+                cloudLinkedServerSecret = receipt
+                cloudLinkedServerMessage = "已轮换「${receipt.server.name}」密钥，请更新自建服务器 .env"
+                saveCachedLinkedServers(issuer, latest?.user?.id.orEmpty(), nextServers)
+            } catch (failure: Throwable) {
+                if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
+                val latest = cloudSession
+                if (accountEpoch == cloudAccountEpoch && actionSeq == cloudLinkedServersActionSeq && sameCloudSession(latest, current)) {
+                    cloudLinkedServersError = formatRpcError(failure, "轮换节点密钥失败")
+                }
+            } finally {
+                if (accountEpoch == cloudAccountEpoch && actionSeq == cloudLinkedServersActionSeq) {
+                    cloudLinkedServersBusy = false
+                }
+            }
+        }
+    }
+    fun deleteCloudLinkedServer(id: String) {
+        val current = cloudSession ?: return
+        if (current.serverMode != "official" || cloudLinkedServersBusy) return
+        val cleanId = id.trim()
+        val actionSeq = ++cloudLinkedServersActionSeq
+        val accountEpoch = cloudAccountEpoch
+        cloudLinkedServersSeq++
+        cloudLinkedServersBusy = true
+        cloudLinkedServersError = ""
+        cloudLinkedServerMessage = ""
+        viewModelScope.launch {
+            try {
+                cloudApi.deleteLinkedServer(current.serverOrigin, current.accessToken, cleanId)
+                val latest = cloudSession
+                if (accountEpoch != cloudAccountEpoch || actionSeq != cloudLinkedServersActionSeq || !sameCloudSession(latest, current)) {
+                    return@launch
+                }
+                cloudLinkedServersSeq++
+                val nextServers = cloudLinkedServers.filterNot { it.id == cleanId }
+                cloudLinkedServers = nextServers
+                if (cloudLinkedServerSecret?.server?.id == cleanId) cloudLinkedServerSecret = null
+                cloudLinkedServerMessage = "已移除该自建节点"
+                saveCachedLinkedServers(cloudLinkedServersIssuer.ifBlank { current.serverOrigin }, latest?.user?.id.orEmpty(), nextServers)
+            } catch (failure: Throwable) {
+                if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
+                val latest = cloudSession
+                if (accountEpoch == cloudAccountEpoch && actionSeq == cloudLinkedServersActionSeq && sameCloudSession(latest, current)) {
+                    cloudLinkedServersError = formatRpcError(failure, "删除自建节点失败")
+                }
+            } finally {
+                if (accountEpoch == cloudAccountEpoch && actionSeq == cloudLinkedServersActionSeq) {
+                    cloudLinkedServersBusy = false
+                }
+            }
+        }
+    }
+    fun dismissCloudLinkedServerSecret() {
+        cloudLinkedServerSecret = null
+    }
+    fun switchToCloudLinkedServer(serverOrigin: String, oidcProviderId: String = "wisle") {
+        cloudLinkedServerSecret = null
+        cloudLinkedServersError = ""
+        val cleanOrigin = runCatching { CloudGatewayClient.validateLinkedServerOrigin(serverOrigin) }
+            .getOrElse { failure ->
+                cloudLinkedServersError = failure.message ?: "服务器地址格式无效"
+                return
+            }
+        val cleanProvider = oidcProviderId.trim().ifBlank { "wisle" }
+        cloudPendingSwitchOrigin = cleanOrigin
+        startExternalCloudAuth(cleanOrigin, cleanProvider)
+    }
+    fun prepareSwitchToOfficialCloud() {
+        cloudLinkedServerSecret = null
+        cloudLinkedServersError = ""
+        cloudPendingSwitchOrigin = OFFICIAL_WISLE_CLOUD_URL
     }
     fun switchCloudSpace(spaceId: String) {
         val target = spaceId.trim()

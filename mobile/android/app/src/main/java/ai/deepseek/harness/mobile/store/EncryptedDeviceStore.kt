@@ -117,6 +117,10 @@ class EncryptedDeviceStore private constructor(
         get() = prefs.getString("wisleCloudSession", "").orEmpty()
         set(value) { check(prefs.edit().putString("wisleCloudSession", value).commit()) { "无法保存 Wisle 云账号凭据" } }
 
+    override var cloudLinkedServersJson: String
+        get() = prefs.getString("wisleCloudLinkedServers", "").orEmpty()
+        set(value) { prefs.edit().putString("wisleCloudLinkedServers", value).commit() }
+
     override fun clearLegacyHttpCredentials() {
         if (prefs.getBoolean("httpV1CredentialsCleared", false)) return
         prefs.edit()

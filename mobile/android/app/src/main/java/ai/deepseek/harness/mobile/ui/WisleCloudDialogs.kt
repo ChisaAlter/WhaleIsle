@@ -60,6 +60,9 @@ internal fun WisleCloudSpaceRow(
         if (!vm.cloudBillingBusy) {
             vm.refreshCloudBilling(session.activeSpaceId)
         }
+        if (!vm.cloudLinkedServersBusy) {
+            vm.refreshCloudLinkedServers()
+        }
     }
 
     val billingAlert = if (vm.cloudBillingError.isNotBlank()) {
@@ -260,13 +263,17 @@ internal fun WisleCloudLoginDialog(
 ) {
     val colors = dsh()
     val existing = vm.cloudSession
-    var useOfficial by rememberSaveable {
-        mutableStateOf(existing?.serverOrigin.isNullOrBlank() || existing?.serverOrigin == OFFICIAL_WISLE_CLOUD_URL)
+    val pendingOrigin = vm.cloudPendingSwitchOrigin.trim()
+    val initialServerOrigin = pendingOrigin.ifBlank { existing?.serverOrigin.orEmpty() }
+    var useOfficial by rememberSaveable(pendingOrigin) {
+        mutableStateOf(initialServerOrigin.isBlank() || initialServerOrigin == OFFICIAL_WISLE_CLOUD_URL)
     }
-    var customServerUrl by rememberSaveable {
-        mutableStateOf(existing?.serverOrigin?.takeIf { it != OFFICIAL_WISLE_CLOUD_URL }.orEmpty())
+    var customServerUrl by rememberSaveable(pendingOrigin) {
+        mutableStateOf(initialServerOrigin.takeIf { it != OFFICIAL_WISLE_CLOUD_URL }.orEmpty())
     }
-    var authTab by rememberSaveable { mutableStateOf("password") }
+    var authTab by rememberSaveable(pendingOrigin) {
+        mutableStateOf(if (pendingOrigin.isNotBlank() || vm.cloudPendingAuthUrl.isNotBlank()) "token" else "password")
+    }
     var usernameOrEmail by rememberSaveable { mutableStateOf(existing?.user?.username.orEmpty()) }
     var password by rememberSaveable { mutableStateOf("") }
     var accessToken by rememberSaveable { mutableStateOf("") }
@@ -503,6 +510,9 @@ internal fun WisleCloudManageDialog(
         if (!vm.cloudBillingBusy) {
             vm.refreshCloudBilling(session.activeSpaceId)
         }
+        if (!vm.cloudLinkedServersBusy) {
+            vm.refreshCloudLinkedServers()
+        }
     }
 
     val manageError = vm.cloudAuthError.ifBlank {
@@ -524,6 +534,7 @@ internal fun WisleCloudManageDialog(
         )
         CloudBillingInlineSummary(vm = vm, spaceId = session.activeSpaceId)
         CloudSubscriptionActionsBlock(vm = vm, session = session)
+        WisleLinkedServersCard(vm = vm, session = session, onOpenLogin = onOpenLogin)
         if (session.spaces.isEmpty()) {
             Text(
                 text = "当前账号暂无 Space，将连接默认工作区。",
@@ -754,6 +765,15 @@ internal fun WisleAccountSettingsSection(vm: DshViewModel) {
             CloudBillingInlineSummary(vm = vm, spaceId = session.activeSpaceId)
             CloudSubscriptionActionsBlock(vm = vm, session = session)
         }
+
+        WisleLinkedServersCard(
+            vm = vm,
+            session = session,
+            onOpenLogin = {
+                vm.cloudAuthError = ""
+                showLoginDialog = true
+            },
+        )
 
         Column(
             modifier = Modifier
