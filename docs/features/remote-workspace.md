@@ -30,6 +30,7 @@
 - 与三个既有 remote 概念不混：`ui-settings-remote`/「远程」section = 手机配对（LAN/relay/QR），`dsh-api-remotes` = client↔host BFF，上游 `packages/ssh/*` = 部署级 POSIX 远程后端——本功能不复用其中任何一个，新 section id 不得撞 `remote`。
 - 全部新 UI 走 `ui-primitives` / `--dsw-alias-*` tokens / typed dictionaries（`verify-client-ui-i18n`）；原插件 client 半不搬，按设计语言重写。
 - 本机 / 远程页签位置稳定；远程内容与固定底栏分开，24px 水平留白、16px 内容/底栏间距与本机同源，窄窗操作可换行；加载、空机器、失败均可取消；错误走语义错误色并可重试，未选机器禁用目录操作，设为当前机器失败不继续读取旧机器目录。
+- 共享 active pool 切换（`setCurrent`、`/dsh-remote/connect`、`rw_connect`、启动 `setImmediate` 恢复与删除当前机器）通过切换 epoch、`SshPool.targetEpoch` 与串行队列（`createSerialQueue`）保护：被新切换取代的操作返回 HTTP `409 { ok: false, superseded: true }`，陈旧探测或慢速钥匙串写入不得覆盖或清除新目标状态。
 
 ## Allowed touch
 
@@ -50,7 +51,7 @@
 
 | Kind | What |
 | --- | --- |
-| Automated | `node --test` 覆盖 ensure/overlay/strip/toggle/forensics 归因 + client bundle 组合（`dsh-remote-client.test.js`）；`check-skip-compose-contract.js` 含 remote 行；fork 门禁（`harness-desktop-forks` marker 测试）+ `verify-client-ui-i18n`；`scripts/verify-remote-workspace-live.cjs` 为 env 门控真机路由验收：缺配置默认软跳过并明确打印 `NOT RUN (not PASS)`，`--require-live` 时缺配置非零退出；`node --test scripts/remote-workspace-live-guard.test.mjs scripts/verify-remote-workspace-live.test.mjs` 固定 readiness `ok`+cookie、单次 token 兑换、配置矩阵、真实 route→method 表、run signal 贯穿真实 readiness 链路、cleanup 语义校验、独立 fixture 路由表、成功路径与 teardown 顺序（28/28） |
+| Automated | `node --test` 覆盖 ensure/overlay/strip/toggle/forensics 归因 + client bundle 组合（`dsh-remote-client.test.js`）+ 真实路由/工具切换竞态（`src/main/dsh-remote-switch-race.test.js`）；`check-skip-compose-contract.js` 含 remote 行；fork 门禁（`harness-desktop-forks` marker 测试）+ `verify-client-ui-i18n`；`scripts/verify-remote-workspace-live.cjs` 为 env 门控真机路由验收：缺配置默认软跳过并明确打印 `NOT RUN (not PASS)`，`--require-live` 时缺配置非零退出；`node --test scripts/remote-workspace-live-guard.test.mjs scripts/verify-remote-workspace-live.test.mjs` 固定 readiness `ok`+cookie、单次 token 兑换、配置矩阵、真实 route→method 表、run signal 贯穿真实 readiness 链路、cleanup 语义校验、独立 fixture 路由表、成功路径与 teardown 顺序（28/28） |
 | Manual / QA | API 级实机验收由 live 脚本覆盖（加机→test-connect→current→ls→写/读/409→fs→镜像→audit），但**脚本覆盖能力 ≠ 本轮已执行**：真实 SSH 往返本轮未跑，不得记 PASS。剩余手测：远程 tab UI 选目录 → `rw_*` 工具 → 侧栏编辑 → 开关翻转 → skip 启动（新 TC 条目落 `production-acceptance-test-cases.md`） |
 
 ## Sources

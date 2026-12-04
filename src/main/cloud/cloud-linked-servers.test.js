@@ -466,6 +466,33 @@ test('createLinkedServersOps serializes reads and mutations to prevent stale cac
       () => ops.createLinkedServer({ name: '', serverOrigin: 'not-a-url' }),
       (err) => Boolean(err && typeof err === 'object' && 'code' in err && err.code === 'VALIDATION_ERROR'),
     );
+
+    // 7) Signed-out calls validate fields first (VALIDATION_ERROR) before enforcing CLOUD_NOT_SIGNED_IN
+    session = null;
+    await assert.rejects(
+      () => ops.createLinkedServer({ name: '', serverOrigin: 'not-a-url' }),
+      (err) => Boolean(err && typeof err === 'object' && 'code' in err && err.code === 'VALIDATION_ERROR'),
+    );
+    await assert.rejects(
+      () => ops.updateLinkedServer({ id: '' }),
+      (err) => Boolean(err && typeof err === 'object' && 'code' in err && err.code === 'VALIDATION_ERROR'),
+    );
+    await assert.rejects(
+      () => ops.rotateLinkedServerSecret({ id: '' }),
+      (err) => Boolean(err && typeof err === 'object' && 'code' in err && err.code === 'VALIDATION_ERROR'),
+    );
+    await assert.rejects(
+      () => ops.deleteLinkedServer({ id: '' }),
+      (err) => Boolean(err && typeof err === 'object' && 'code' in err && err.code === 'VALIDATION_ERROR'),
+    );
+    await assert.rejects(
+      () => ops.createLinkedServer({ name: 'Valid', serverOrigin: 'https://valid.example.com' }),
+      (err) => Boolean(err && typeof err === 'object' && 'code' in err && err.code === 'CLOUD_NOT_SIGNED_IN'),
+    );
+    await assert.rejects(
+      () => ops.deleteLinkedServer({ id: 'srv-1' }),
+      (err) => Boolean(err && typeof err === 'object' && 'code' in err && err.code === 'CLOUD_NOT_SIGNED_IN'),
+    );
   } finally {
     fs.rmSync(userDataDir, { recursive: true, force: true });
   }

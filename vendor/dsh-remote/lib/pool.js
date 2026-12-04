@@ -31,6 +31,10 @@ export class SshPool {
     // Generational token: bumped on every target change / close so a stale
     // in-flight connect can never hand this pool a connection to an old host.
     this.epoch = 0
+    // Bumped only on explicit target change / close() (not transient invalidate())
+    // so an in-flight exec can retry a dropped socket on the same target while
+    // aborting immediately when switched to another host.
+    this.targetEpoch = 0
     /** Auto-detected remote platform: unknown | windows | posix (per target). */
     this.platform = 'unknown'
     /** Resolved Git Bash bash.exe path on Windows remotes ('' when none). */
@@ -238,6 +242,10 @@ export class SshPool {
 
       buildOpts().then(
         (opts) => {
+          if (!isCurrent()) {
+            rejectOnce(new Error('ssh target changed during connect'))
+            return
+          }
           if (opts.tryKeyboard) {
             const kbdPassword = opts.password || ''
             client.on('keyboard-interactive', (name, instructions, lang, prompts, finish) => {
@@ -255,38 +263,44 @@ export class SshPool {
   detect() {
     if (this.platform !== 'unknown') return Promise.resolve()
     if (this._detecting) return this._detecting
-    this._detecting = this._detect().finally(() => {
-      this._detecting = null
+    const targetEpoch = this.targetEpoch
+    const pending = this._detect(targetEpoch).finally(() => {
+      if (this._detecting === pending) this._detecting = null
     })
-    return this._detecting
+    this._detecting = pending
+    return pending
   }
 
-  async _detect() {
+  async _detect(targetEpoch = this.targetEpoch) {
     let res
     try {
       // `cmd /c ver` works under cmd.exe, PowerShell AND Git Bash (all print
       // "Microsoft Windows …"); on POSIX hosts `cmd` simply doesn't exist.
-      res = await this._execRaw('cmd /c ver', { timeoutMs: Math.min(this.config.commandTimeoutMs, 8000) })
-    } catch (err) {
+      res = await this._execRaw('cmd /c ver', { timeoutMs: Math.min(this.config.commandTimeoutMs, 8000), expectedTargetEpoch: targetEpoch })
+    } catch {
+      if (this.targetEpoch !== targetEpoch) return
       this.platform = 'unknown'
       this.shellMode = 'native'
       return
     }
+    if (this.targetEpoch !== targetEpoch) return
     const out = String(res.stdout || '') + '\n' + String(res.stderr || '')
     if (res.code === 0 && /microsoft windows/i.test(out)) {
       this.platform = 'windows'
-      await this._resolveGitBash()
+      await this._resolveGitBash(targetEpoch)
       return
     }
     // inconclusive — probe for a Git-Bash/MSYS remote (uname prints MINGW64_NT…)
     try {
-      const u = await this._execRaw('uname -s', { timeoutMs: Math.min(this.config.commandTimeoutMs, 8000) })
+      const u = await this._execRaw('uname -s', { timeoutMs: Math.min(this.config.commandTimeoutMs, 8000), expectedTargetEpoch: targetEpoch })
+      if (this.targetEpoch !== targetEpoch) return
       if (/mingw|msys|cygwin/i.test(String(u.stdout || ''))) {
         this.platform = 'windows'
-        await this._resolveGitBash()
+        await this._resolveGitBash(targetEpoch)
         return
       }
     } catch { /* The existing platform probe falls through to POSIX when cmd is unavailable. */ }
+    if (this.targetEpoch !== targetEpoch) return
     this.platform = 'posix'
     this.shellMode = 'native'
     this.gitBashPath = ''
@@ -300,22 +314,25 @@ export class SshPool {
   }
 
   /** On a Windows remote, locate Git Bash (config path → PATH → common installs). */
-  async _resolveGitBash() {
+  async _resolveGitBash(targetEpoch = this.targetEpoch) {
     const cfg = String(this.config.shell || '').trim()
     if (cfg && cfg !== 'git-bash' && cfg !== 'native') {
-      if (this._isSafeWindowsShellPath(cfg) && await this._cmdExists(cfg)) {
+      if (this._isSafeWindowsShellPath(cfg) && await this._cmdExists(cfg, { expectedTargetEpoch: targetEpoch })) {
+        if (this.targetEpoch !== targetEpoch) return
         this.gitBashPath = cfg
         this.shellMode = 'git-bash'
         return
       }
     }
     if (cfg === 'native') {
+      if (this.targetEpoch !== targetEpoch) return
       this.shellMode = 'native'
       this.gitBashPath = ''
       return
     }
     try {
-      const r = await this._execRaw('cmd /c where bash', { timeoutMs: 8000 })
+      const r = await this._execRaw('cmd /c where bash', { timeoutMs: 8000, expectedTargetEpoch: targetEpoch })
+      if (this.targetEpoch !== targetEpoch) return
       const first = String(r.stdout || '').trim().split(/\r?\n/)[0].trim()
       if (first && this._isSafeWindowsShellPath(first)) {
         this.gitBashPath = first
@@ -329,12 +346,14 @@ export class SshPool {
       '%LOCALAPPDATA%\\Programs\\Git\\bin\\bash.exe',
     ]
     for (const c of candidates) {
-      if (await this._cmdExists(c, { allowLocalAppData: true })) {
+      if (await this._cmdExists(c, { allowLocalAppData: true, expectedTargetEpoch: targetEpoch })) {
+        if (this.targetEpoch !== targetEpoch) return
         this.gitBashPath = c
         this.shellMode = 'git-bash'
         return
       }
     }
+    if (this.targetEpoch !== targetEpoch) return
     this.shellMode = 'git-bash' // wanted but not found — commands fall back to raw
     this.gitBashPath = ''
   }
@@ -342,7 +361,7 @@ export class SshPool {
   async _cmdExists(p, opts = {}) {
     if (!this._isSafeWindowsShellPath(p, opts)) return false
     try {
-      const r = await this._execRaw(`cmd /c if exist "${p}" (echo Y) else (echo N)`, { timeoutMs: 8000 })
+      const r = await this._execRaw(`cmd /c if exist "${p}" (echo Y) else (echo N)`, { timeoutMs: 8000, expectedTargetEpoch: opts.expectedTargetEpoch })
       return /Y/.test(String(r.stdout || ''))
     } catch {
       return false
@@ -355,14 +374,21 @@ export class SshPool {
    * backslashes, newlines) survives verbatim. */
   exec(command, timeoutMsOrOpts) {
     const opts = timeoutMsOrOpts && typeof timeoutMsOrOpts === 'object' ? timeoutMsOrOpts : { timeoutMs: timeoutMsOrOpts }
+    const expectedTargetEpoch = opts.expectedTargetEpoch !== undefined ? opts.expectedTargetEpoch : this.targetEpoch
+    if (this.targetEpoch !== expectedTargetEpoch) {
+      return Promise.reject(new Error('ssh target changed during exec'))
+    }
     return this.detect().then(() => {
+      if (this.targetEpoch !== expectedTargetEpoch) {
+        throw new Error('ssh target changed during exec')
+      }
       if (this.platform === 'windows' && this.gitBashPath) {
         const script = String(command)
-        return this._execRaw(`"${this.gitBashPath}" -s`, { ...opts, timeoutMs: opts.timeoutMs || this.config.commandTimeoutMs }, (stream) => {
+        return this._execRaw(`"${this.gitBashPath}" -s`, { ...opts, expectedTargetEpoch, timeoutMs: opts.timeoutMs || this.config.commandTimeoutMs }, (stream) => {
           try { stream.end(script) } catch (error) { stream.destroy(error) }
         })
       }
-      return this._execRaw(command, opts)
+      return this._execRaw(command, { ...opts, expectedTargetEpoch })
     })
   }
 
@@ -370,11 +396,21 @@ export class SshPool {
    * the remote process stdin (used by the Git Bash `-s` mode). */
   _execRaw(command, opts, stdinWriter) {
     const timeoutMs = (opts && opts.timeoutMs) || this.config.commandTimeoutMs
+    const expectedTargetEpoch = opts && opts.expectedTargetEpoch !== undefined ? opts.expectedTargetEpoch : this.targetEpoch
+    if (this.targetEpoch !== expectedTargetEpoch) {
+      return Promise.reject(new Error('ssh target changed during exec'))
+    }
     return this.connect().then(
-      (client) =>
-        new Promise((resolve, reject) => {
+      (client) => {
+        if (this.targetEpoch !== expectedTargetEpoch) {
+          throw new Error('ssh target changed during exec')
+        }
+        return new Promise((resolve, reject) => {
           let retried = false
           const runOn = (c) => {
+            if (this.targetEpoch !== expectedTargetEpoch) {
+              return reject(new Error('ssh target changed during exec'))
+            }
             const execOpts = {}
             if (opts && opts.pty) execOpts.pty = true
             if (opts && opts.env && typeof opts.env === 'object') execOpts.env = opts.env
@@ -385,10 +421,18 @@ export class SshPool {
                 // network reset) while keepalive hadn't noticed. Drop it and
                 // retry ONCE on a fresh connection.
                 if (!retried && /channel open failure|open failed|unexpected .* session termination|session termination|disconnect/i.test(String((err && err.message) || err))) {
+                  if (this.targetEpoch !== expectedTargetEpoch) {
+                    return reject(new Error('ssh target changed during exec'))
+                  }
                   retried = true
                   this.invalidate()
                   return this.connect().then(
-                    (fresh) => runOn(fresh),
+                    (fresh) => {
+                      if (this.targetEpoch !== expectedTargetEpoch) {
+                        return reject(new Error('ssh target changed during exec'))
+                      }
+                      return runOn(fresh)
+                    },
                     (e2) => reject(new Error('ssh exec failed (reconnect): ' + ((e2 && e2.message) || e2))),
                   )
                 }
@@ -451,7 +495,8 @@ export class SshPool {
             })
           }
           runOn(client)
-        }),
+        })
+      },
     )
   }
 
@@ -502,6 +547,9 @@ export class SshPool {
               // drop) — means the pooled connection is stale: drop it and
               // retry ONCE on a fresh connection.
               if (!retried && /channel open failure|open failed|unexpected sftp session termination|session termination|disconnect/i.test(String((err && err.message) || err))) {
+                if (this.epoch !== expectedEpoch) {
+                  return reject(new Error('ssh target changed during sftp open'))
+                }
                 retried = true
                 this.invalidate()
                 expectedEpoch = this.epoch
@@ -666,6 +714,7 @@ export class SshPool {
 
   close() {
     this.epoch++
+    this.targetEpoch++
     this._closeSftp()
     const client = this.client
     this.client = null

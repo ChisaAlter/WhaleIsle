@@ -13,6 +13,7 @@ import {
   proxyPasswordSecretId,
   sanitizeMachine,
   saveMachines,
+  upsertConnectedMachine,
 } from './registry.js'
 
 test('sanitizeMachine strips password, passphrase, and proxy.password while preserving set flags', () => {
@@ -161,8 +162,7 @@ test('createActivePoolSwitcher drops late secret resolution after a newer switch
       }
       return { pw: 'secret-b', passphrase: '', proxyPassword: '' }
     },
-    applyConfig: (m) => { activeConfigHost = m.host },
-    setPoolTarget: (m) => { activePoolHost = m.host },
+    commitActive: (m) => { activeConfigHost = m.host; activePoolHost = m.host },
     clearActive: async () => { activeConfigHost = ''; activePoolHost = '' },
   })
 
@@ -204,4 +204,46 @@ test('createActivePoolSwitcher drops late secret resolution after a newer switch
   assert.equal(switcher.isCurrent(saveEpoch), false)
   assert.equal(await switcher.applyActive(saveEpoch), false)
   assert.equal(activePoolHost, '')
+})
+
+test('upsertConnectedMachine drops stale writes and cleans up newly stored secrets when superseded', async () => {
+  const store = new Map()
+  const machines = []
+  let releasePersist
+  let stale = false
+
+  // Pre-stale skips persistPassword and leaves registry untouched
+  const preStaleId = await upsertConnectedMachine({
+    machines,
+    rec: { host: 'pre.example', port: 22, username: 'alice', password: 'pw' },
+    platformBackend: () => 'windows',
+    secretsDir: '.',
+    persistPassword: async () => { throw new Error('must not be called when already stale') },
+    deleteSecret: async () => {},
+    isStale: () => true,
+  })
+  assert.equal(preStaleId, null)
+  assert.equal(machines.length, 0)
+
+  // Mid-await stale cleans up newly stored keychain entry without pushing into machines
+  const midPending = upsertConnectedMachine({
+    machines,
+    rec: { host: 'mid.example', port: 22, username: 'alice', password: 'pw-a' },
+    platformBackend: () => 'windows',
+    secretsDir: '.',
+    persistPassword: ({ machineId, password }) => new Promise((resolve) => {
+      releasePersist = () => {
+        store.set(machineId, password)
+        resolve({ stored: 'secret', credentialBackend: 'windows', password: '', warning: '', error: '' })
+      }
+    }),
+    deleteSecret: async (key) => { store.delete(key) },
+    isStale: () => stale,
+  })
+  await new Promise((r) => setTimeout(r, 10))
+  stale = true
+  releasePersist()
+  assert.equal(await midPending, null)
+  assert.equal(machines.length, 0)
+  assert.equal(store.size, 0)
 })

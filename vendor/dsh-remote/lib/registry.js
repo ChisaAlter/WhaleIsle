@@ -280,10 +280,21 @@ export async function deleteMachineSecrets(m, secretsDir, deleteSecret) {
   ])
 }
 
+/** Return a FIFO async serializer so competing callers cannot interleave registry writes. */
+export function createSerialQueue() {
+  let tail = Promise.resolve()
+  return (fn) => {
+    const run = tail.then(fn, fn)
+    tail = run.then(() => {}, () => {})
+    return run
+  }
+}
+
 /** Upsert a machine from `rw_connect` while honoring OS credential storage. */
 export async function upsertConnectedMachine({
-  machines, rec, platformBackend, secretsDir, persistPassword, deleteSecret,
+  machines, rec, platformBackend, secretsDir, persistPassword, deleteSecret, isStale,
 }) {
+  if (isStale && isStale()) return null
   const i = machines.findIndex((m) => m.host === rec.host && m.username === rec.username && Number(m.port) === rec.port)
   const prev = i >= 0 ? machines[i] : null
   const id = prev ? prev.id : machineId()
@@ -305,9 +316,79 @@ export async function upsertConnectedMachine({
     persistPassword,
     deleteSecret,
   })
-  if (i >= 0) machines[i] = saved.rec
+  if (isStale && isStale()) {
+    if (!prev) {
+      try {
+        await deleteMachineSecrets(saved.rec, secretsDir, deleteSecret)
+      } catch { /* Best-effort cleanup of a newly written orphaned secret. */ }
+    }
+    return null
+  }
+  const idx = machines.findIndex((m) => m.id === id)
+  if (idx >= 0) machines[idx] = saved.rec
   else machines.push(saved.rec)
   return id
+}
+
+/** Delete a machine and its OS-keychain secrets without leaving dangling indices or clobbering newer switches. */
+export async function deleteMachineEntry({
+  machines,
+  id,
+  secretsDir,
+  deleteSecret,
+  getCurrentId,
+  setCurrentId,
+  saveMachines,
+  activeSwitcher,
+  clearActiveMachine,
+}) {
+  const initialIdx = machines.findIndex((m) => m.id === id)
+  if (initialIdx < 0) return { found: false }
+  const m = machines[initialIdx]
+  const wasCurrentAtStart = getCurrentId() === m.id
+  const clearEpoch = wasCurrentAtStart ? activeSwitcher.claimEpoch() : 0
+  await deleteMachineSecrets(m, secretsDir, deleteSecret)
+  const idx = machines.findIndex((item) => item.id === m.id)
+  if (idx >= 0) machines.splice(idx, 1)
+  const wasCurrent = getCurrentId() === m.id
+  if (wasCurrent) {
+    setCurrentId(null)
+    saveMachines(machines, null)
+    if (clearEpoch && activeSwitcher.isCurrent(clearEpoch)) {
+      await clearActiveMachine(clearEpoch)
+    }
+  } else {
+    saveMachines(machines, getCurrentId())
+  }
+  return { found: true, wasCurrent, currentId: getCurrentId() }
+}
+
+/** Add or update a standby machine entry under serialized registry access. */
+export async function saveMachineEntry({
+  machines,
+  body,
+  secretsDir,
+  platformBackend,
+  persistPassword,
+  deleteSecret,
+  getCurrentId,
+  saveMachines,
+}) {
+  const host = String(body.host || '').trim()
+  if (!host) return { status: 400, error: 'host required' }
+  const id = body.id || machineId()
+  const prevIdx = machines.findIndex((m) => m.id === id)
+  const prev = prevIdx >= 0 ? machines[prevIdx] : null
+  const requestedBackend = body.credentialBackend === 'plain' ? 'plain'
+    : (body.encryptPassword ? platformBackend() : (prev && prev.credentialBackend ? prev.credentialBackend : 'plain'))
+  const { rec, warning, warningDetail } = await buildAndPersistMachine({
+    id, body, prev, requestedBackend, secretsDir, persistPassword, deleteSecret,
+  })
+  const idx = machines.findIndex((m) => m.id === id)
+  if (idx >= 0) machines[idx] = rec
+  else machines.push(rec)
+  saveMachines(machines, getCurrentId(), false)
+  return { status: 200, rec, warning, warningDetail }
 }
 
 /**
@@ -367,8 +448,7 @@ export function clearSharedPoolState({ config, pool, autoPushWatchers, clearEphe
 export function createActivePoolSwitcher({
   resolveMachine,
   resolveSecrets,
-  applyConfig,
-  setPoolTarget,
+  commitActive,
   clearActive,
 }) {
   let epoch = 0
@@ -390,8 +470,7 @@ export function createActivePoolSwitcher({
       if (!m || !m.host) return false
       const secrets = await resolveSecrets(m)
       if (myEpoch !== epoch) return false
-      applyConfig(m, secrets)
-      setPoolTarget(m, secrets)
+      commitActive(m, secrets)
       return myEpoch === epoch
     },
     async clearActive(expectedEpoch) {

@@ -41,7 +41,7 @@ import { searchRemote } from './search.js'
 import { resolveMirror, poolKey, lookupSessionCwd, encodeSegmentSafe, readSessionHeaderCwd, requestSessionHint } from './binding.js'
 import { TaskManager } from './tasks.js'
 import { ForwardManager } from './forwards.js'
-import { loadMachines as _loadMachines, saveMachines as _saveMachines, sanitizeMachine as _sanitizeMachine, applyMachine as _applyMachine, machineId as _machineId, passphraseSecretId, proxyPasswordSecretId, buildAndPersistMachine, deleteMachineSecrets, upsertConnectedMachine, createActivePoolSwitcher, applyMachineWithSecrets, clearSharedPoolState } from './registry.js'
+import { loadMachines as _loadMachines, saveMachines as _saveMachines, sanitizeMachine as _sanitizeMachine, applyMachine as _applyMachine, machineId as _machineId, passphraseSecretId, proxyPasswordSecretId, deleteMachineSecrets, upsertConnectedMachine, createActivePoolSwitcher, applyMachineWithSecrets, clearSharedPoolState, createSerialQueue, deleteMachineEntry, saveMachineEntry } from './registry.js'
 import { registerHttpTransports } from './http-transport.js'
 import { SshPool } from './pool.js'
 import { createFsRoutes } from './routes-fs.js'
@@ -228,8 +228,14 @@ function encodeText(s, enc) {
 
 // ── apply ─────────────────────────────────────────────────────────────────
 
-export async function apply(ctx, config) {
-  const pool = new SshPool(config, { knownHostsFile })
+export async function apply(ctx, config, deps) {
+  const runtimeDeps = deps && typeof deps === 'object' ? deps : {}
+  const readSecret = runtimeDeps.getSecret || getSecret
+  const removeSecret = runtimeDeps.deleteSecret || deleteSecret
+  const writePassword = runtimeDeps.persistPassword || persistPassword
+  const resolvePlatformBackend = runtimeDeps.platformBackend || platformBackend
+  const pool = new SshPool(config, { knownHostsFile, Client: runtimeDeps.Client || null })
+  const serializeRegistryOp = createSerialQueue()
   ctx.effect(() => () => pool.close(), 'dsh-remote.close')
 
   migrateLegacyData()
@@ -257,7 +263,7 @@ export async function apply(ctx, config) {
   const machineSecret = async (m, plainValue, secretKey) => {
     if (plainValue) return plainValue
     if (m && m.id && m.credentialBackend && m.credentialBackend !== 'plain') {
-      const p = await getSecret(secretKey, secretsDir())
+      const p = await readSecret(secretKey, secretsDir())
       if (p) return p
     }
     return ''
@@ -281,10 +287,9 @@ export async function apply(ctx, config) {
       ])
       return { pw, passphrase, proxyPassword }
     },
-    applyConfig: (m, secrets) => {
+    commitActive: (m, secrets) => {
       applyMachineWithSecrets(config, pool, m, secrets)
     },
-    setPoolTarget: () => {},
     clearActive: () => {
       clearSharedPoolState({
         config,
@@ -400,22 +405,23 @@ export async function apply(ctx, config) {
   }
 
   const setCurrent = async (id) => {
-    if (!id) {
-      // Explicit "active remote = none": saved machines stay in the registry
-      // (issue #13) but nothing is bound to the pool anymore.
-      saveMachines(machines, null)
-      const myEpoch = activeSwitcher.claimEpoch()
-      store.currentId = null
-      ephemeral = null
-      await activeSwitcher.clearActive(myEpoch)
-      return activeSwitcher.isCurrent(myEpoch) ? 'ok' : 'superseded'
-    }
-    const i = machineIndex(id)
-    if (i < 0) return 'not_found'
-    saveMachines(machines, id)
     const myEpoch = activeSwitcher.claimEpoch()
-    store.currentId = id
-    ephemeral = null
+    const regOutcome = await serializeRegistryOp(async () => {
+      if (!activeSwitcher.isCurrent(myEpoch)) return 'superseded'
+      if (!id) {
+        saveMachines(machines, null)
+        store.currentId = null
+        ephemeral = null
+        await activeSwitcher.clearActive(myEpoch)
+        return activeSwitcher.isCurrent(myEpoch) ? 'ok' : 'superseded'
+      }
+      if (machineIndex(id) < 0) return 'not_found'
+      saveMachines(machines, id)
+      store.currentId = id
+      ephemeral = null
+      return 'apply'
+    })
+    if (regOutcome !== 'apply') return regOutcome
     const applied = await applyActiveMachine(myEpoch)
     return applied && activeSwitcher.isCurrent(myEpoch) ? 'ok' : 'superseded'
   }
@@ -446,13 +452,13 @@ export async function apply(ctx, config) {
     const i = machineIndex(store.currentId)
     if (i >= 0 && machines[i] && machines[i].host) {
       const bootCurrentId = store.currentId
+      const bootEpoch = activeSwitcher.claimEpoch()
       setImmediate(async () => {
         try {
-          if (store.currentId !== bootCurrentId || ephemeral) return
-          const myEpoch = activeSwitcher.claimEpoch()
-          const applied = await applyActiveMachine(myEpoch)
-          if (!applied || !activeSwitcher.isCurrent(myEpoch)) return
-          await pool.exec('echo dsh-remote-restore', { timeoutMs: Math.min(config.commandTimeoutMs || 20000, 15000) })
+          if (!activeSwitcher.isCurrent(bootEpoch) || store.currentId !== bootCurrentId || ephemeral) return
+          const applied = await applyActiveMachine(bootEpoch)
+          if (!applied || !activeSwitcher.isCurrent(bootEpoch)) return
+          await pool.exec('echo dsh-remote-restore', { timeoutMs: Math.min(config.commandTimeoutMs || 20000, 15000), expectedTargetEpoch: pool.targetEpoch })
         } catch {
           // Offline / bad credentials: leave pool unconnected; UI falls back
           // to the "未连接" state and the user can reconnect manually.
@@ -806,7 +812,7 @@ export async function apply(ctx, config) {
     hostKeyKnown: config.host ? isHostKeyKnown(config.host, config.port) : false,
     forwards: forwards.list(),
     auditEnabled: !!config.auditLog,
-    backend: platformBackend(),
+    backend: resolvePlatformBackend(),
     platform: pool.platform,
     shell: pool.shellMode,
     gitBash: pool.gitBashPath || '',
@@ -903,15 +909,20 @@ export async function apply(ctx, config) {
         }
         const myEpoch = activeSwitcher.claimEpoch()
         if (args.save !== false) {
-          const savedId = await upsertConnectedMachine({
-            machines, rec, platformBackend, secretsDir: secretsDir(), persistPassword, deleteSecret,
+          const savedId = await serializeRegistryOp(async () => {
+            if (!activeSwitcher.isCurrent(myEpoch)) return null
+            const id = await upsertConnectedMachine({
+              machines, rec, platformBackend: resolvePlatformBackend, secretsDir: secretsDir(), persistPassword: writePassword, deleteSecret: removeSecret, isStale: () => !activeSwitcher.isCurrent(myEpoch),
+            })
+            if (!id || !activeSwitcher.isCurrent(myEpoch)) return null
+            saveMachines(machines, id)
+            store.currentId = id
+            ephemeral = null
+            return id
           })
-          if (!activeSwitcher.isCurrent(myEpoch)) {
+          if (!savedId || !activeSwitcher.isCurrent(myEpoch)) {
             return { text: 'Connection superseded by a newer machine selection.' }
           }
-          saveMachines(machines, savedId)
-          store.currentId = savedId
-          ephemeral = null
           const applied = await applyActiveMachine(myEpoch)
           if (!applied || !activeSwitcher.isCurrent(myEpoch)) {
             return { text: 'Connection superseded by a newer machine selection.' }
@@ -928,7 +939,7 @@ export async function apply(ctx, config) {
           if (!activeSwitcher.isCurrent(myEpoch)) {
             return { text: 'Connection superseded by a newer machine selection.' }
           }
-          const res = await pool.exec('echo ok', { timeoutMs: 8000 })
+          const res = await pool.exec('echo ok', { timeoutMs: 8000, expectedTargetEpoch: pool.targetEpoch })
           if (!activeSwitcher.isCurrent(myEpoch)) {
             return { text: 'Connection superseded by a newer machine selection.' }
           }
@@ -1920,7 +1931,7 @@ export async function apply(ctx, config) {
             privateKeyPath: payload.privateKeyPath,
             workspace: payload.workspace,
           })
-          await pool.exec('echo ok', { timeoutMs: Math.min(config.commandTimeoutMs, 8000) })
+          await pool.exec('echo ok', { timeoutMs: Math.min(config.commandTimeoutMs, 8000), expectedTargetEpoch: pool.targetEpoch })
           if (!activeSwitcher.isCurrent(myEpoch)) {
             return sendJson(res, 409, { ok: false, superseded: true, error: 'connection superseded by a newer machine switch' })
           }
@@ -2081,62 +2092,39 @@ export async function apply(ctx, config) {
           try {
             const body = JSON.parse((await readBody(req, res)) || '{}')
             const action = body.action || 'add'
-            let warning = ''
-            let warningDetail = ''
             if (action === 'add' || action === 'update') {
-              const host = String(body.host || '').trim()
-              if (!host) return sendJson(res, 400, { ok: false, error: 'host required' })
-              const id = body.id || machineId()
-              const i = machineIndex(id)
-              const prev = i >= 0 ? machines[i] : null
-              const requestedBackend = body.credentialBackend === 'plain' ? 'plain'
-                : (body.encryptPassword ? platformBackend() : (prev && prev.credentialBackend ? prev.credentialBackend : 'plain'))
-              const savedResult = await buildAndPersistMachine({
-                id,
+              const resObj = await serializeRegistryOp(() => saveMachineEntry({
+                machines,
                 body,
-                prev,
-                requestedBackend,
                 secretsDir: secretsDir(),
-                persistPassword,
-                deleteSecret,
-              })
-              const rec = savedResult.rec
-              warning = savedResult.warning
-              warningDetail = savedResult.warningDetail
-              if (i >= 0) machines[i] = rec; else machines.push(rec)
-              // Issue #13: saving a machine must NOT make it the active
-              // remote context. `currentId` stays untouched on add/update —
-              // only an explicit "设为当前" (or rw_connect) activates one.
-              // keepCurrentKey:false leaves the stored `currentId` byte-for-byte
-              // alone, so a fresh registry stays "no choice yet" (not an
-              // explicit none) and a previously-cleared registry stays cleared.
-              saveMachines(machines, store.currentId, false)
+                platformBackend: resolvePlatformBackend,
+                persistPassword: writePassword,
+                deleteSecret: removeSecret,
+                getCurrentId: () => store.currentId,
+                saveMachines,
+              }))
+              if (resObj.status !== 200) return sendJson(res, resObj.status, { ok: false, error: resObj.error })
               return sendJson(res, 200, {
                 ok: true,
-                machine: sanitizeMachine(rec),
+                machine: sanitizeMachine(resObj.rec),
                 machines: machines.map(sanitizeMachine),
                 currentId: store.currentId,
-                ...(warning ? { warning, warningDetail } : {}),
+                ...(resObj.warning ? { warning: resObj.warning, warningDetail: resObj.warningDetail } : {}),
               })
             }
             if (action === 'delete') {
-              const i = machineIndex(String(body.id || ''))
-              if (i < 0) return sendJson(res, 404, { ok: false, error: 'machine not found' })
-              const m = machines[i]
-              await deleteMachineSecrets(m, secretsDir(), deleteSecret)
-              machines.splice(i, 1)
-              const wasCurrent = store.currentId === m.id
-              if (wasCurrent) {
-                // Issue #13: deleting the current machine leaves NO active
-                // remote context (never auto-promote a sibling — that would
-                // make an unrelated machine leak into the session again).
-                saveMachines(machines, null)
-                const myEpoch = activeSwitcher.claimEpoch()
-                store.currentId = null
-                await clearActiveMachine(myEpoch)
-              } else {
-                saveMachines(machines, store.currentId)
-              }
+              const delRes = await serializeRegistryOp(() => deleteMachineEntry({
+                machines,
+                id: String(body.id || ''),
+                secretsDir: secretsDir(),
+                deleteSecret: removeSecret,
+                getCurrentId: () => store.currentId,
+                setCurrentId: (v) => { store.currentId = v; if (v === null) ephemeral = null },
+                saveMachines,
+                activeSwitcher,
+                clearActiveMachine,
+              }))
+              if (!delRes.found) return sendJson(res, 404, { ok: false, error: 'machine not found' })
               return sendJson(res, 200, { ok: true, machines: machines.map(sanitizeMachine), currentId: store.currentId })
             }
             return sendJson(res, 400, { ok: false, error: 'unknown action' })

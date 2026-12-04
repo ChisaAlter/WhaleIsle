@@ -101,3 +101,58 @@ test('SshPool reuses a single healthy SFTP subsystem per connection and clears o
   pool.close()
   assert.equal(sftpInstances[2].endCalled, 1)
 })
+
+test('SshPool.exec rejects stale probes across target switches while retrying same-target transient channel failures', async () => {
+  const executed = []
+  let failOnceOnHostA = true
+  let releaseConnectA = null
+  const pool = new SshPool(
+    { host: 'host-a.example', port: 22, username: 'alice', password: 'pw', hostKeyMode: 'off', commandTimeoutMs: 5000, maxOutputChars: 10000 },
+    {
+      Client: fakeClientFactory((client, opts) => {
+        const host = opts.host
+        client.exec = (cmd, _execOpts, cb) => {
+          executed.push({ host, cmd })
+          if (host === 'host-a.example' && cmd === 'echo transient' && failOnceOnHostA) {
+            failOnceOnHostA = false
+            return queueMicrotask(() => cb(new Error('Channel open failure: open failed')))
+          }
+          const stream = new EventEmitter()
+          stream.stderr = new EventEmitter()
+          queueMicrotask(() => {
+            stream.emit('data', Buffer.from(`ok:${host}:${cmd}\n`))
+            stream.emit('close', 0, null)
+          })
+          cb(null, stream)
+        }
+        if (host === 'host-a.example' && releaseConnectA === 'hold') {
+          releaseConnectA = () => client.emit('ready')
+          return
+        }
+        client.emit('ready')
+      }),
+    },
+  )
+
+  // 1) Transient channel-open failure on the SAME target invalidates socket without bumping targetEpoch and retries cleanly.
+  const transientRes = await pool.exec('echo transient')
+  assert.equal(transientRes.code, 0)
+  assert.match(transientRes.stdout, /ok:host-a\.example:echo transient/)
+
+  // 2) Switching target mid-detect/connect rejects in-flight exec and never dispatches onto host-b.
+  pool.close()
+  pool.platform = 'unknown'
+  releaseConnectA = 'hold'
+  const staleExec = pool.exec('echo stale-probe')
+  await new Promise((r) => setTimeout(r, 15))
+  pool.setTarget({ host: 'host-b.example', port: 22, username: 'alice', password: 'pw' })
+  if (typeof releaseConnectA === 'function') releaseConnectA()
+  await assert.rejects(() => staleExec, /ssh target changed during (?:exec|connect)/)
+
+  // Host B itself works normally after rejecting Host A's stale probe.
+  const hostBRes = await pool.exec('echo fresh-b')
+  assert.equal(hostBRes.code, 0)
+  assert.equal(executed.some((entry) => entry.host === 'host-b.example' && entry.cmd === 'echo stale-probe'), false)
+  assert.equal(executed.some((entry) => entry.host === 'host-b.example' && entry.cmd === 'echo fresh-b'), true)
+  pool.close()
+})
