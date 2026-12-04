@@ -34,7 +34,6 @@ export {
   isDeviceBlocked,
   normalizeBillingSummary,
   normalizeDeviceState,
-  normalizeSubscriptionSummary,
   resolveCloudBridge,
   routingPresetOf,
 };

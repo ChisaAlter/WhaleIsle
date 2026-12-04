@@ -1,8 +1,8 @@
 import {
   exportCloudSessionBundle,
   fetchBillingSummary,
-  fetchCurrentUser,
   importCloudSessionBundle,
+  loginWithToken,
   redeemSubscriptionCode,
   updateSpaceSandboxConfig,
 } from './cloud-client.js';
@@ -322,7 +322,7 @@ async function syncSpacesAfterRedeem({
   const syncSeq = nextOpSeq(form, 'spacesSyncSeq');
   const patchSnapshot = { ...(form.spacePatchSeqById || {}) };
   try {
-    const me = await fetchCurrentUser(session.serverOrigin, session.accessToken, { spaceId: cleanSpace });
+    const me = await loginWithToken(session.serverOrigin, session.accessToken, { spaceId: cleanSpace });
     const sameAccountNow =
       (Number(form.accountSessionSeq) || 0) === accountSeq &&
       form.spacesSyncSeq === syncSeq &&

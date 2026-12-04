@@ -420,7 +420,4 @@ function createPhase2CloudOps(deps) {
 
 module.exports = {
   createPhase2CloudOps,
-  normalizeSubscriptionSummary,
-  pickBillingAccountFields,
-  formatBillingSummary,
 };

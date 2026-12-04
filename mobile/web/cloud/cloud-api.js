@@ -296,8 +296,6 @@ export async function loginWithToken(serverUrl, accessToken, options = {}) {
   };
 }
 
-export const fetchCurrentUser = loginWithToken;
-
 /**
  * Rotate refresh token (`POST /api/v1/auth/oauth/token`).
  * @param {string} serverUrl
