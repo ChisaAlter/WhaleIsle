@@ -513,9 +513,10 @@
 }
 
 /* Hide the floating dsh-pad ball cleanly whenever a modal dialog is open. */
-:global(:root:has([role="dialog"][aria-modal="true"]) .dshpad-root:has(#dshpad-ball)),
-:global(:root:has([role="dialog"][aria-modal="true"]) .dshpad-root:has(#dshpad-ball) #dshpad-ball) {
+:global(:root:has([role="dialog"][aria-modal="true"]:not([aria-hidden="true"]):not([hidden])) .dshpad-root:has(#dshpad-ball)),
+:global(:root:has([role="dialog"][aria-modal="true"]:not([aria-hidden="true"]):not([hidden])) .dshpad-root:has(#dshpad-ball) #dshpad-ball) {
   opacity: 0 !important;
+  visibility: hidden !important;
   pointer-events: none !important;
 }
 

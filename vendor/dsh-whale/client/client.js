@@ -16390,7 +16390,7 @@ function resolveEvidenceHref(link) {
 }
 function formatCost(value) {
   const num = typeof value === "number" && Number.isFinite(value) ? value : 0;
-  return `\xA5${num.toFixed(num > 0 && num < 0.01 ? 4 : 2)}`;
+  return `$${num.toFixed(num > 0 && num < 0.01 ? 4 : 2)}`;
 }
 function BotActivityTab({ bot, filterOpen }) {
   const { locale, tr } = useBotsLocale();
@@ -21128,7 +21128,7 @@ function formatToolEntry(entry) {
 }
 function formatCurrency(value) {
   const num = typeof value === "number" && Number.isFinite(value) ? value : 0;
-  return `\xA5${num.toFixed(num > 0 && num < 0.01 ? 4 : 2)}`;
+  return `$${num.toFixed(num > 0 && num < 0.01 ? 4 : 2)}`;
 }
 function formatCountdown(ms, zh) {
   if (typeof ms !== "number" || !Number.isFinite(ms) || ms <= 0) {
@@ -21379,7 +21379,9 @@ function BotBudgetSubpage({ bot }) {
   const [baseline, setBaseline] = (0, import_react30.useState)({
     dailyLimitUsd: "",
     dailyLimitTokens: "",
-    alertThresholdPct: String(DEFAULT_BOT_BUDGET.alertThresholdPct)
+    alertThresholdPct: String(DEFAULT_BOT_BUDGET.alertThresholdPct),
+    pauseOnExceed: Boolean(DEFAULT_BOT_BUDGET.pauseOnExceed),
+    offPeakOnly: Boolean(DEFAULT_BOT_BUDGET.offPeakOnly)
   });
   const [pauseOnExceed, setPauseOnExceed] = (0, import_react30.useState)(DEFAULT_BOT_BUDGET.pauseOnExceed);
   const [offPeakOnly, setOffPeakOnly] = (0, import_react30.useState)(DEFAULT_BOT_BUDGET.offPeakOnly);
@@ -21388,12 +21390,20 @@ function BotBudgetSubpage({ bot }) {
     const nextUsd = typeof cfg?.dailyLimitUsd === "number" ? String(cfg.dailyLimitUsd) : "";
     const nextTokens = typeof cfg?.dailyLimitTokens === "number" ? String(cfg.dailyLimitTokens) : "";
     const nextAlert = String(typeof cfg?.alertThresholdPct === "number" ? cfg.alertThresholdPct : DEFAULT_BOT_BUDGET.alertThresholdPct);
+    const nextPauseOnExceed = cfg?.pauseOnExceed !== false;
+    const nextOffPeakOnly = cfg?.offPeakOnly === true;
     setDailyLimitUsd(nextUsd);
     setDailyLimitTokens(nextTokens);
     setAlertThresholdPct(nextAlert);
-    setBaseline({ dailyLimitUsd: nextUsd, dailyLimitTokens: nextTokens, alertThresholdPct: nextAlert });
-    setPauseOnExceed(cfg?.pauseOnExceed !== false);
-    setOffPeakOnly(cfg?.offPeakOnly === true);
+    setPauseOnExceed(nextPauseOnExceed);
+    setOffPeakOnly(nextOffPeakOnly);
+    setBaseline({
+      dailyLimitUsd: nextUsd,
+      dailyLimitTokens: nextTokens,
+      alertThresholdPct: nextAlert,
+      pauseOnExceed: nextPauseOnExceed,
+      offPeakOnly: nextOffPeakOnly
+    });
   };
   const load = (0, import_react30.useCallback)(async () => {
     const [cfgRes, usageRes] = await Promise.allSettled([
@@ -21412,8 +21422,8 @@ function BotBudgetSubpage({ bot }) {
   (0, import_react30.useEffect)(() => {
     void load();
   }, [load]);
-  const dirty = dailyLimitUsd !== baseline.dailyLimitUsd || dailyLimitTokens !== baseline.dailyLimitTokens || alertThresholdPct !== baseline.alertThresholdPct;
-  const handleSave = async (overrides) => {
+  const dirty = dailyLimitUsd !== baseline.dailyLimitUsd || dailyLimitTokens !== baseline.dailyLimitTokens || alertThresholdPct !== baseline.alertThresholdPct || pauseOnExceed !== baseline.pauseOnExceed || offPeakOnly !== baseline.offPeakOnly;
+  const handleSave = async () => {
     setSaving(true);
     try {
       const parsedUsd = dailyLimitUsd.trim() === "" ? null : Number(dailyLimitUsd);
@@ -21423,8 +21433,8 @@ function BotBudgetSubpage({ bot }) {
         dailyLimitUsd: parsedUsd !== null && Number.isFinite(parsedUsd) && parsedUsd >= 0 ? parsedUsd : null,
         dailyLimitTokens: parsedTokens !== null && Number.isFinite(parsedTokens) && parsedTokens >= 0 ? parsedTokens : null,
         alertThresholdPct: Number.isFinite(parsedAlert) ? Math.min(100, Math.max(10, Math.round(parsedAlert))) : 80,
-        pauseOnExceed: overrides?.pauseOnExceed ?? pauseOnExceed,
-        offPeakOnly: overrides?.offPeakOnly ?? offPeakOnly
+        pauseOnExceed,
+        offPeakOnly
       };
       const saved = await setBotBudget(bot.id, patch);
       if (saved) applyBudgetToForm(saved);
@@ -21494,7 +21504,7 @@ function BotBudgetSubpage({ bot }) {
         /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { children: zh ? "\u65E5\u9884\u7B97\u4E0A\u9650\u4E0E\u81EA\u52A8\u6CBB\u7406" : "Daily limits & governance" })
       ] }),
       /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("label", { className: "dsh-bots-field", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { className: "dsh-bots-muted", children: zh ? "\u6BCF\u65E5\u8D39\u7528\u4E0A\u9650\uFF08\u4EBA\u6C11\u5E01 \xA5\uFF0C\u7559\u7A7A\u4E0D\u9650\uFF09" : "Daily cost limit (\xA5, blank = unlimited)" }),
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { className: "dsh-bots-muted", children: zh ? "\u6BCF\u65E5\u8D39\u7528\u4E0A\u9650\uFF08\u7F8E\u5143 $\uFF0C\u7559\u7A7A\u4E0D\u9650\uFF09" : "Daily cost limit (USD $, blank = unlimited)" }),
         /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
           Input,
           {
@@ -21555,7 +21565,6 @@ function BotBudgetSubpage({ bot }) {
                 disabled: saving,
                 onChange: (next) => {
                   setPauseOnExceed(next);
-                  void handleSave({ pauseOnExceed: next });
                 }
               }
             )
@@ -21574,7 +21583,6 @@ function BotBudgetSubpage({ bot }) {
                 disabled: saving,
                 onChange: (next) => {
                   setOffPeakOnly(next);
-                  void handleSave({ offPeakOnly: next });
                 }
               }
             )
@@ -21594,6 +21602,8 @@ function BotBudgetSubpage({ bot }) {
           setDailyLimitUsd(baseline.dailyLimitUsd);
           setDailyLimitTokens(baseline.dailyLimitTokens);
           setAlertThresholdPct(baseline.alertThresholdPct);
+          setPauseOnExceed(baseline.pauseOnExceed);
+          setOffPeakOnly(baseline.offPeakOnly);
         },
         onSave: () => void handleSave()
       }

@@ -8,6 +8,7 @@
 import * as React from 'react';
 import * as Primitives from '@deepseek-ai/dsh-client-ui-primitives';
 import { Button, Input, Menu, Modal } from '@deepseek-ai/dsh-client-ui-primitives';
+import { SafeToast } from './SafeToast.js';
 import muxPkg from '../../../src/shared/cloud-multiplexer/index.js';
 
 const { decodeCloudId } = muxPkg;
@@ -203,6 +204,7 @@ export function createHeroTargetSelector({ cloudStore, useCloudState }) {
     const [remoteMachines, setRemoteMachines] = React.useState(/** @type {Array<Record<string, any>>} */ ([]));
     const [remoteCurrentId, setRemoteCurrentId] = React.useState('');
     const [remoteStatus, setRemoteStatus] = React.useState(/** @type {Record<string, any> | null} */ (null));
+    const [sshError, setSshError] = React.useState('');
     const hostProbeStarted = React.useRef(false);
 
     const canFetch = typeof fetch === 'function' && Boolean(getWindowRef());
@@ -446,15 +448,40 @@ export function createHeroTargetSelector({ cloudStore, useCloudState }) {
       }
       if (typeof itemId === 'string' && itemId.startsWith('ssh:')) {
         const machineId = itemId.slice('ssh:'.length);
+        if (canFetch) {
+          let errMsg = '';
+          try {
+            const res = await fetch('/api/dsh-remote/current', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ id: machineId }),
+            });
+            let body = null;
+            try {
+              body = res && typeof res.json === 'function' ? await res.json() : null;
+            } catch {
+              body = null;
+            }
+            if (!res || !res.ok || (body && body.ok === false)) {
+              errMsg = typeof body?.error === 'string' && body.error.trim()
+                ? body.error.trim()
+                : t('machine.sshSelectFailed');
+            }
+          } catch (err) {
+            errMsg = err instanceof Error && err.message.trim()
+              ? err.message.trim()
+              : t('machine.sshSelectFailed');
+          }
+          if (errMsg) {
+            setSshError(errMsg);
+            void refreshRemoteMachines();
+            return;
+          }
+          setSshError('');
+          setRemoteCurrentId(machineId);
+        }
         if (state.signedIn && activeTarget !== 'local') {
           cloudStore.setExecutionTarget('local');
-        }
-        if (canFetch) {
-          await fetch('/api/dsh-remote/current', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ id: machineId }),
-          }).catch(() => { /* ignore optional remote selection failure */ });
         }
         openWorkspacePickerFlow(onOpenWorkspacePicker);
         return;
@@ -484,6 +511,15 @@ export function createHeroTargetSelector({ cloudStore, useCloudState }) {
     return h(
       'div',
       { className: 'dshc-heroTarget' },
+      sshError
+        ? h(SafeToast, {
+          key: `ssh-err:${sshError}`,
+          text: sshError,
+          tone: 'error',
+          holdMs: 4000,
+          onDone: () => setSshError(''),
+        })
+        : null,
       h(Menu, {
         open,
         side: 'bottom',

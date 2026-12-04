@@ -286,31 +286,35 @@ const WAVE5_FORK_FILE_MARKERS = [
   {
     file: 'packages/client/ui-primitives/src/Switch.module.css',
     includes: [
-      ".switch[aria-checked='true'] {\n  background: var(--dsw-alias-label-primary);\n}",
-      '.input:checked + .track {\n  background: var(--dsw-alias-label-primary);\n}',
+      ".switch[aria-checked='true'] {\n  background: var(--dsw-alias-switch-track-checked);\n}",
+      '.input:checked + .track {\n  background: var(--dsw-alias-switch-track-checked);\n}',
     ],
     excludes: [
       ".switch[aria-checked='true'] {\n  background: var(--dsw-alias-state-business-primary);",
       '.input:checked + .track {\n  background: var(--dsw-alias-state-business-primary);',
       ".switch[aria-checked='true'] {\n  background: var(--dsw-alias-brand-primary);",
       '.input:checked + .track {\n  background: var(--dsw-alias-brand-primary);',
+      ".switch[aria-checked='true'] {\n  background: var(--dsw-alias-label-primary);",
+      '.input:checked + .track {\n  background: var(--dsw-alias-label-primary);',
     ],
   },
   {
     file: 'packages/client/ui-primitives/tests/switch.client.spec.tsx',
     includes: [
-      'uses monochrome label-primary track and foreground/switch-thumb colors across both switch forms',
-      'dsw-alias-label-primary',
-      'dsw-alias-label-primary-foreground',
-      '--(dsw-alias-state-business-primary|dsw-alias-brand-primary)',
+      'uses monochrome switch-track-checked and switch-thumb-checked colors across both switch forms',
+      'dsw-alias-switch-track-checked',
+      'dsw-alias-switch-thumb-checked',
+      '--(dsw-alias-state-business-primary|dsw-alias-brand-primary|dsw-alias-label-primary)',
     ],
   },
   {
     file: 'packages/client/ui-theme/src/derive.ts',
     includes: [
       "'--dsw-alias-label-primary-foreground': onPrimary",
-      "'--dsw-alias-button-primary-fill': seeds.foreground",
+      "'--dsw-alias-button-primary-fill': neutralControlFill",
       "'--dsw-alias-button-primary-hover': primaryHover",
+      "'--dsw-alias-switch-track-checked': neutralControlFill",
+      "'--dsw-alias-switch-thumb-checked': neutralControlFg",
     ],
     excludes: [
       "'--dsw-alias-button-primary-fill': seeds.accent",

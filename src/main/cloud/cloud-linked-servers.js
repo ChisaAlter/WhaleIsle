@@ -281,6 +281,12 @@ function createLinkedServersOps(deps) {
     );
   }
 
+  let directoryEpoch = 0;
+
+  function bumpDirectoryEpoch() {
+    directoryEpoch += 1;
+  }
+
   /** @param {{ serverOrigin?: string, userId?: string | null }} [nextSession] */
   function reconcileAccountCache(nextSession) {
     if (!nextSession?.userId || !nextSession?.serverOrigin) return;
@@ -288,6 +294,7 @@ function createLinkedServersOps(deps) {
     const officialMatch = (defaultIssuer && nextSession.serverOrigin === defaultIssuer)
       || (cached.officialOrigin && nextSession.serverOrigin === cached.officialOrigin);
     if (officialMatch && cached.officialUserId && cached.officialUserId !== nextSession.userId) {
+      bumpDirectoryEpoch();
       safeRemoveSync(cachePath);
     }
   }
@@ -329,6 +336,19 @@ function createLinkedServersOps(deps) {
     return { notFound: false, data: await unwrapApiResponse(response, opts.fallbackCode) };
   }
 
+  /** @param {{ serverOrigin: string, userId: string | null }} captured @param {boolean} notFound @param {any} data */
+  function readFallbackListResult(captured, notFound, data) {
+    const rawCached = readCache();
+    const onOfficial = (defaultIssuer && captured.serverOrigin === defaultIssuer)
+      || (rawCached.officialOrigin && captured.serverOrigin === rawCached.officialOrigin);
+    const cached = onOfficial ? readCache(captured.userId) : rawCached;
+    const oidcIssuer = cached.officialOrigin
+      || (!notFound && typeof data?.oidcIssuer === 'string' && data.oidcIssuer.trim()
+        ? validateLinkedServerOrigin(data.oidcIssuer)
+        : defaultIssuer);
+    return { ok: true, enabled: false, oidcIssuer, servers: cached.servers, cached: true };
+  }
+
   async function listLinkedServers() {
     const captured = captureSession();
     if (!captured) {
@@ -341,6 +361,7 @@ function createLinkedServersOps(deps) {
         cached: true,
       };
     }
+    const startEpoch = directoryEpoch;
     const { notFound, data } = await requestLinkedApi(
       captured.serverOrigin,
       captured.accessToken,
@@ -353,18 +374,20 @@ function createLinkedServersOps(deps) {
         ? validateLinkedServerOrigin(data.oidcIssuer)
         : captured.serverOrigin;
       const servers = data.servers.map(normalizeLinkedServerItem);
+      if (startEpoch !== directoryEpoch) {
+        const latest = readCache(captured.userId);
+        return {
+          ok: true,
+          enabled: true,
+          oidcIssuer: latest.officialOrigin || oidcIssuer,
+          servers: latest.servers,
+          cached: false,
+        };
+      }
       writeCache(oidcIssuer, captured.userId, servers);
       return { ok: true, enabled: true, oidcIssuer, servers, cached: false };
     }
-    const rawCached = readCache();
-    const onOfficial = (defaultIssuer && captured.serverOrigin === defaultIssuer)
-      || (rawCached.officialOrigin && captured.serverOrigin === rawCached.officialOrigin);
-    const cached = onOfficial ? readCache(captured.userId) : rawCached;
-    const oidcIssuer = cached.officialOrigin
-      || (!notFound && typeof data?.oidcIssuer === 'string' && data.oidcIssuer.trim()
-        ? validateLinkedServerOrigin(data.oidcIssuer)
-        : defaultIssuer);
-    return { ok: true, enabled: false, oidcIssuer, servers: cached.servers, cached: true };
+    return readFallbackListResult(captured, notFound, data);
   }
 
   /** @param {Record<string, any>} payload */
@@ -399,6 +422,7 @@ function createLinkedServersOps(deps) {
     const receipt = parseLinkedServerSecretReceipt(data, captured.serverOrigin);
     const cached = readCache(captured.userId);
     const nextServers = cached.servers.filter((s) => s.id !== receipt.server.id).concat(receipt.server);
+    bumpDirectoryEpoch();
     writeCache(receipt.oidcIssuer, captured.userId, nextServers);
     return { ok: true, ...receipt };
   }
@@ -427,6 +451,7 @@ function createLinkedServersOps(deps) {
     const nextServers = exists
       ? cached.servers.map((s) => (s.id === server.id ? server : s))
       : cached.servers.concat(server);
+    bumpDirectoryEpoch();
     writeCache(cached.officialOrigin || captured.serverOrigin, captured.userId, nextServers);
     return { ok: true, server };
   }
@@ -451,6 +476,7 @@ function createLinkedServersOps(deps) {
     const nextServers = exists
       ? cached.servers.map((s) => (s.id === receipt.server.id ? receipt.server : s))
       : cached.servers.concat(receipt.server);
+    bumpDirectoryEpoch();
     writeCache(receipt.oidcIssuer, captured.userId, nextServers);
     return { ok: true, ...receipt };
   }
@@ -470,6 +496,7 @@ function createLinkedServersOps(deps) {
     );
     assertSameSession(captured);
     const cached = readCache(captured.userId);
+    bumpDirectoryEpoch();
     writeCache(
       cached.officialOrigin || captured.serverOrigin,
       captured.userId,
@@ -499,6 +526,7 @@ function createLinkedServersOps(deps) {
   }
 
   function clearCache() {
+    bumpDirectoryEpoch();
     safeRemoveSync(cachePath);
   }
 

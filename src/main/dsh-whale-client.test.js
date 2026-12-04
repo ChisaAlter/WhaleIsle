@@ -1079,7 +1079,7 @@ domTest('Wave 2-E UI upgrades: 4-tab contract, ketchup digest, TSV audit, 9 chan
   assert.match(dom.window.document.body.textContent, /涉及数据库迁移/);
   assert.match(dom.window.document.body.textContent, /PR #42/);
   assert.ok(dom.window.document.querySelector('[data-dsh-bots-budget-strip="bot-whale"]'));
-  assert.match(dom.window.document.querySelector('[data-dsh-bots-budget-strip="bot-whale"]').textContent, /¥1\.25/);
+  assert.match(dom.window.document.querySelector('[data-dsh-bots-budget-strip="bot-whale"]').textContent, /\$1\.25/);
 
   // Decline access request must send 'declined' (not 'denied').
   const declineBtn = [...dom.window.document.querySelectorAll('button')].find((b) => b.textContent?.trim() === '拒绝');
@@ -1237,8 +1237,8 @@ domTest('Wave 2-E UI upgrades: 4-tab contract, ketchup digest, TSV audit, 9 chan
   assert.match(dom.window.document.body.textContent, /64%/);
   assert.match(dom.window.document.body.textContent, /1 小时 (29|30) 分钟后切换/);
   assert.doesNotMatch(dom.window.document.body.textContent, /\d{4,} 小时/);
-  assert.match(dom.window.document.body.textContent, /¥1\.25/);
-  assert.doesNotMatch(dom.window.document.body.textContent, /\bUSD\b|\$0\b/);
+  assert.match(dom.window.document.body.textContent, /\$1\.25/);
+  assert.match(dom.window.document.body.textContent, /每日费用上限（美元 \$，留空不限）/);
   assert.equal(
     [...dom.window.document.querySelectorAll('button')].some((b) => b.textContent?.includes('保存预算策略')),
     false,
@@ -1247,11 +1247,38 @@ domTest('Wave 2-E UI upgrades: 4-tab contract, ketchup digest, TSV audit, 9 chan
   const dailyLimitInput = dom.window.document.querySelector('[data-dsh-bots-subpage="budget"] input[type="number"]');
   assert.ok(dailyLimitInput, 'Budget daily limit input must render');
   await setReactInputValue(dailyLimitInput, '8');
+
+  // Toggling budget switches must NOT bypass SettingsDirtyBar to save unconfirmed numeric drafts.
+  const budgetRpcBeforeSwitch = rpcCalls.filter((c) => c.method === 'bots.budget.set').length;
+  const pauseSwitch = dom.window.document.querySelector('[data-dsh-bots-subpage="budget"] [role="switch"][aria-label="超额自动挂起"]');
+  assert.ok(pauseSwitch, 'Pause on exceed switch must render');
+  await act(async () => { pauseSwitch.click(); });
+  await flush();
+  assert.equal(
+    rpcCalls.filter((c) => c.method === 'bots.budget.set').length,
+    budgetRpcBeforeSwitch,
+    'Toggling budget switch must wait for SettingsDirtyBar save instead of saving unconfirmed draft fields',
+  );
+
+  // Toggling only a switch and discarding restores baseline without saving.
+  const discardBudgetBtn = [...dom.window.document.querySelectorAll('button')].find((b) => b.textContent?.includes('放弃'));
+  assert.ok(discardBudgetBtn, 'Dirty bar discard button must appear');
+  await act(async () => { discardBudgetBtn.click(); });
+  await flush();
+  assert.equal(dailyLimitInput.value, '5');
+  assert.equal(pauseSwitch.getAttribute('aria-checked'), 'true');
+  await act(async () => { pauseSwitch.click(); });
+  await flush();
+  assert.ok(
+    [...dom.window.document.querySelectorAll('button')].some((b) => b.textContent?.includes('保存预算策略')),
+    'Toggling switch alone must surface SettingsDirtyBar',
+  );
+  await setReactInputValue(dailyLimitInput, '8');
   const saveBudgetBtn = [...dom.window.document.querySelectorAll('button')].find((b) => b.textContent?.includes('保存预算策略'));
   assert.ok(saveBudgetBtn, 'Dirty bar save button must appear after editing budget');
   await act(async () => { saveBudgetBtn.click(); });
   await flush();
-  assert.ok(rpcCalls.some((c) => c.method === 'bots.budget.set' && c.params?.dailyLimitUsd === 8));
+  assert.ok(rpcCalls.some((c) => c.method === 'bots.budget.set' && c.params?.dailyLimitUsd === 8 && c.params?.pauseOnExceed === false));
 
   // 5. Group room Coordinator Plan approval & image attachment upload.
   await act(async () => {

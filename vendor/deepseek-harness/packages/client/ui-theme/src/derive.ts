@@ -88,9 +88,11 @@ export function deriveThemeTokens(seeds: ThemeSeeds): ThemeTokens {
     layer2,
     NAV_ITEM_ACTIVE_ACCENT_MIN_CONTRAST,
   )
-  const primaryHover = mixColors(seeds.foreground, seeds.background, isDark ? 0.14 : 0.22)
+  const neutralControlFill = isDark ? '#f5f5f5' : '#0f1115'
+  const neutralControlFg = isDark ? '#0f1115' : '#ffffff'
+  const primaryHover = mixColors(neutralControlFill, seeds.background, isDark ? 0.14 : 0.22)
   const accentHover = mixColors(seeds.accent, isDark ? '#ffffff' : '#000000', 0.18)
-  const onPrimary = pickReadableText(seeds.foreground, [seeds.background, '#ffffff', '#0f1115'])
+  const onPrimary = pickReadableText(neutralControlFill, [seeds.background, '#ffffff', '#0f1115'])
   const onAccent = pickReadableText(seeds.accent, [seeds.foreground, seeds.background, '#ffffff', '#0f1115'])
   const status = isDark ? STATUS_PALETTE.dark : STATUS_PALETTE.light
   const tokens: ThemeTokens = {
@@ -105,8 +107,10 @@ export function deriveThemeTokens(seeds: ThemeSeeds): ThemeTokens {
     '--dsw-alias-brand-primary-invert': onAccent,
     '--dsw-alias-brand-text': seeds.accent,
     '--dsw-alias-brand-primary-new-colorprimary-new-color': seeds.accent,
-    '--dsw-alias-button-primary-fill': seeds.foreground,
+    '--dsw-alias-button-primary-fill': neutralControlFill,
     '--dsw-alias-button-primary-hover': primaryHover,
+    '--dsw-alias-switch-track-checked': neutralControlFill,
+    '--dsw-alias-switch-thumb-checked': neutralControlFg,
     '--dsw-alias-button-info-fill': seeds.accent,
     '--dsw-alias-button-info-hover': accentHover,
     '--dsw-alias-state-business-primary': seeds.accent,

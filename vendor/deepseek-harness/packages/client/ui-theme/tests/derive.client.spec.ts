@@ -100,6 +100,28 @@ describe('deriveThemeTokens', () => {
     expect(contrastRatio(accent, layer2)).toBeGreaterThanOrEqual(NAV_ITEM_ACTIVE_ACCENT_MIN_CONTRAST)
     expect(contrastRatio(accent, layer2)).toBeGreaterThan(contrastRatio(active, layer2))
   })
+
+  it('keeps switch track, thumb, and primary button fill strictly achromatic when custom foreground is colored', () => {
+    const customLight = deriveThemeTokens({
+      accent: '#4176e6',
+      background: '#ffffff',
+      foreground: '#132fb0',
+      contrast: 46,
+    })
+    expect(customLight['--dsw-alias-switch-track-checked']).toBe('#0f1115')
+    expect(customLight['--dsw-alias-switch-thumb-checked']).toBe('#ffffff')
+    expect(customLight['--dsw-alias-button-primary-fill']).toBe('#0f1115')
+
+    const customDark = deriveThemeTokens({
+      accent: '#6ea8ff',
+      background: '#151517',
+      foreground: '#132fb0',
+      contrast: 46,
+    })
+    expect(customDark['--dsw-alias-switch-track-checked']).toBe('#f5f5f5')
+    expect(customDark['--dsw-alias-switch-thumb-checked']).toBe('#0f1115')
+    expect(customDark['--dsw-alias-button-primary-fill']).toBe('#f5f5f5')
+  })
 })
 
 describe('pickReadableText', () => {

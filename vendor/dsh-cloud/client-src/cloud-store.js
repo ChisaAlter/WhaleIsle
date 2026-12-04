@@ -126,6 +126,18 @@ export function createCloudStore(options = {}) {
     if (devRes) {
       const { localDevices, serverDevices, merged } = mergeDevicesResponse(devRes);
       updated = { ...updated, localDevices, serverDevices, devices: merged };
+      if (updated.executionTarget === 'cloud-local-target' && updated.targetDeviceId) {
+        const currentDeviceId = String(updated.deviceState?.deviceId || '').trim();
+        const targetId = String(updated.targetDeviceId).trim();
+        const hasTarget = merged.some((d) => {
+          if (!d || d.isCurrent || d.current) return false;
+          const devId = String(d.deviceId || d.id || '').trim();
+          return Boolean(devId) && devId === targetId && (!currentDeviceId || devId !== currentDeviceId);
+        });
+        if (!hasTarget) {
+          updated = { ...updated, executionTarget: 'local', targetDeviceId: '' };
+        }
+      }
     }
     if (credRes) {
       const items = credRes.items || credRes.credentials || (Array.isArray(credRes) ? credRes : null);

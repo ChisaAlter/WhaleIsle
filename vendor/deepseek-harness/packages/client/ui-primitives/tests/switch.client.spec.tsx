@@ -151,13 +151,13 @@ describe('Switch', () => {
     expect(onChange).toHaveBeenCalledTimes(1)
   })
 
-  it('uses monochrome label-primary track and foreground/switch-thumb colors across both switch forms', () => {
-    expect(switchCss).toMatch(/\.switch\[aria-checked='true'\]\s*\{[^}]*background:\s*var\(--dsw-alias-label-primary\);/)
-    expect(switchCss).toMatch(/\.input:checked \+ \.track\s*\{[^}]*background:\s*var\(--dsw-alias-label-primary\);/)
-    expect(switchCss).not.toMatch(/\.switch\[aria-checked='true'\]\s*\{[^}]*--(dsw-alias-state-business-primary|dsw-alias-brand-primary)/)
-    expect(switchCss).not.toMatch(/\.input:checked \+ \.track\s*\{[^}]*--(dsw-alias-state-business-primary|dsw-alias-brand-primary)/)
+  it('uses monochrome switch-track-checked and switch-thumb-checked colors across both switch forms', () => {
+    expect(switchCss).toMatch(/\.switch\[aria-checked='true'\]\s*\{[^}]*background:\s*var\(--dsw-alias-switch-track-checked\);/)
+    expect(switchCss).toMatch(/\.input:checked \+ \.track\s*\{[^}]*background:\s*var\(--dsw-alias-switch-track-checked\);/)
+    expect(switchCss).not.toMatch(/\.switch\[aria-checked='true'\]\s*\{[^}]*--(dsw-alias-state-business-primary|dsw-alias-brand-primary|dsw-alias-label-primary)/)
+    expect(switchCss).not.toMatch(/\.input:checked \+ \.track\s*\{[^}]*--(dsw-alias-state-business-primary|dsw-alias-brand-primary|dsw-alias-label-primary)/)
     expect(switchCss).toMatch(/\.track \.thumb\s*\{[^}]*background:\s*var\(--dsw-alias-switch-thumb\);/)
-    expect(switchCss).toMatch(/\.input:checked \+ \.track \.thumb\s*\{[^}]*background:\s*var\(--dsw-alias-label-primary-foreground\);/)
+    expect(switchCss).toMatch(/\.input:checked \+ \.track \.thumb\s*\{[^}]*background:\s*var\(--dsw-alias-switch-thumb-checked\);/)
     expect(switchCss).toMatch(/\.input:disabled \+ \.track\s*\{[^}]*opacity:\s*0\.5;/)
   })
 })

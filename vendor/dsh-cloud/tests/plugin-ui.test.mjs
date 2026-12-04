@@ -1938,3 +1938,65 @@ test('CloudLinkedServersPanel & cloud-store support directory CRUD, one-time sec
 
   store.dispose();
 });
+
+test('Machine Switcher aborts SSH switch and renders error toast without opening folder picker on 404 or network failure', async () => {
+  for (const mode of ['http-404', 'network-error']) {
+    const h = createUiHarness({
+      signedIn: true,
+      serverMode: 'official',
+      user: { id: 'u-ssh' },
+      activeSpaceId: 'sp-ssh',
+      spaces: [{ spaceId: 'sp-ssh', name: 'SSH Space' }],
+      executionTarget: 'cloud-sandbox',
+    });
+    h.reactMock.useEffect = (fn) => { fn(); };
+    let workspacePickCount = 0;
+    const loaded = await loadClientWithMocks(h, {
+      shell: { hostname: 'TEST-HOST' },
+      fetch: async (url) => {
+        if (url === '/api/dsh-remote/machines') {
+          return {
+            ok: true,
+            json: async () => ({
+              currentId: '',
+              machines: [{ id: 'ssh-gone', name: 'Gone Box', host: '10.0.0.9', port: 22, username: 'dev' }],
+            }),
+          };
+        }
+        if (url === '/api/dsh-remote/status') {
+          return { ok: true, json: async () => ({ connected: false }) };
+        }
+        if (url === '/api/dsh-remote/current') {
+          if (mode === 'network-error') throw new Error('connect ECONNREFUSED');
+          return { ok: false, status: 404, json: async () => ({ ok: false, error: 'Machine not found' }) };
+        }
+        return { ok: false, status: 500, json: async () => ({}) };
+      },
+    });
+    const store = loaded.createCloudStore({ cloudApi: h.cloudApi });
+    await store.start();
+    store.setExecutionTarget('cloud-sandbox');
+    const useCloudState = () => store.getSnapshot();
+    const HeroTarget = loaded.createHeroTargetSelector({ cloudStore: store, useCloudState });
+    const t = (k, v) => translateCloud('zh', k, v);
+
+    let tree = h.renderTree(HeroTarget, { t, onOpenWorkspacePicker: () => { workspacePickCount += 1; } });
+    findAll(tree, (n) => n.props['data-cloud-target-selector'] === 'true')[0].props.onClick();
+    await new Promise((r) => setTimeout(r, 15));
+    tree = h.renderTree(HeroTarget, { t, onOpenWorkspacePicker: () => { workspacePickCount += 1; } });
+    await findAll(tree, (n) => n.props['data-menu-id'] === 'ssh:ssh-gone')[0].props.onClick();
+    await new Promise((r) => setTimeout(r, 15));
+
+    assert.equal(workspacePickCount, 0);
+    assert.equal(store.getSnapshot().executionTarget, 'cloud-sandbox');
+    tree = h.renderTree(HeroTarget, { t, onOpenWorkspacePicker: () => { workspacePickCount += 1; } });
+    const toastNode = findAll(tree, (n) => n.props['data-toast-tone'] === 'error')[0];
+    assert.ok(toastNode, `Expected error toast for ${mode}`);
+    if (mode === 'http-404') {
+      assert.match(textOf(toastNode), /Machine not found/);
+    } else {
+      assert.match(textOf(toastNode), /ECONNREFUSED|切换远程工作区失败/);
+    }
+    store.dispose();
+  }
+});

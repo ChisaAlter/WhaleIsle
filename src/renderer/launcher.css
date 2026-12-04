@@ -1076,11 +1076,11 @@ body[data-launcher-state="downloading"] #route-picker {
 }
 
 .switch input:checked + .switch-ui {
-  background: var(--dsw-alias-brand-primary);
+  background: var(--dsw-alias-switch-track-checked);
 }
 
 .switch input:checked + .switch-ui::after {
-  background: var(--dsw-alias-label-primary-foreground);
+  background: var(--dsw-alias-switch-thumb-checked);
   transform: translateX(16px);
 }
 

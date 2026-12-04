@@ -154,7 +154,7 @@ function resolveEvidenceHref(link: WorkItemLink): string | null {
 
 function formatCost(value: number | undefined | null): string {
   const num = typeof value === 'number' && Number.isFinite(value) ? value : 0;
-  return `¥${num.toFixed(num > 0 && num < 0.01 ? 4 : 2)}`;
+  return `$${num.toFixed(num > 0 && num < 0.01 ? 4 : 2)}`;
 }
 
 export function BotActivityTab({ bot, filterOpen }: BotActivityTabProps) {

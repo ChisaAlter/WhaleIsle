@@ -185,10 +185,10 @@ main#center #notes { white-space: pre-wrap; font-size: 13px; line-height: 21px; 
   transition: transform var(--ds-transition-duration-fast) var(--ds-ease-in-out);
 }
 .toggle input:checked {
-  background: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-switch-track-checked);
   border-color: transparent;
 }
-.toggle input:checked::after { transform: translateX(16px); background: var(--dsw-alias-label-primary-foreground); }
+.toggle input:checked::after { transform: translateX(16px); background: var(--dsw-alias-switch-thumb-checked); }
 .toggle input:disabled { opacity: 0.5; cursor: default; }
 @media (prefers-reduced-motion: reduce) {
   #bar-fill, main#center header .close, .toggle input, .toggle input::after { transition: none; }

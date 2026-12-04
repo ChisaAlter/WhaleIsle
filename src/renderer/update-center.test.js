@@ -304,6 +304,6 @@ test('update-center stylesheet themes full-viewport backdrop, 28px rounded close
   assert.match(css, /body\.update-center::before\s*\{[^}]*background:\s*var\(--dsw-alias-bg-base\);[^}]*backdrop-filter:\s*none;/s);
   assert.match(css, /main#center\s+header\s+\.close\s*\{[^}]*width:\s*28px;[^}]*height:\s*28px;[^}]*border-radius:\s*var\(--dsw-radius-sm\);[^}]*background:\s*transparent;/s);
   assert.match(css, /main#center\s+header\s+\.close:hover:not\(:disabled\)\s*\{[^}]*background:\s*var\(--dsw-alias-interactive-bg-hover\);/s);
-  assert.match(css, /\.toggle\s+input:checked\s*\{[^}]*background:\s*var\(--dsw-alias-label-primary\);/s);
-  assert.match(css, /\.toggle\s+input:checked::after\s*\{[^}]*background:\s*var\(--dsw-alias-label-primary-foreground\);/s);
+  assert.match(css, /\.toggle\s+input:checked\s*\{[^}]*background:\s*var\(--dsw-alias-switch-track-checked\);/s);
+  assert.match(css, /\.toggle\s+input:checked::after\s*\{[^}]*background:\s*var\(--dsw-alias-switch-thumb-checked\);/s);
 });

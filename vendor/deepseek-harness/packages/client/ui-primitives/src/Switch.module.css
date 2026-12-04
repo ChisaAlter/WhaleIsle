@@ -17,7 +17,7 @@
 }
 
 .switch[aria-checked='true'] {
-  background: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-switch-track-checked);
 }
 
 .switch:disabled {
@@ -82,7 +82,7 @@
 }
 
 .switch .thumb {
-  background: var(--dsw-alias-label-primary-foreground);
+  background: var(--dsw-alias-switch-thumb-checked);
   /* Desktop fork: design-language motion tokens — the contract the old
      SubagentModelSelectionCard inline switch carried before the official
      primitive absorbed its consumer. */
@@ -105,11 +105,11 @@
 }
 
 .input:checked + .track {
-  background: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-switch-track-checked);
 }
 
 .input:checked + .track .thumb {
-  background: var(--dsw-alias-label-primary-foreground);
+  background: var(--dsw-alias-switch-thumb-checked);
   transform: translateX(16px);
 }
 

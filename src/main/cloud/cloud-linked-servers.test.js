@@ -310,3 +310,83 @@ test('createLinkedServersOps rejects stale responses across active-session chang
     fs.rmSync(userDataDir, { recursive: true, force: true });
   }
 });
+
+test('createLinkedServersOps prevents late listLinkedServers responses from overwriting newer cache writes', async () => {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wisle-linked-epoch-'));
+  try {
+    let session = {
+      serverOrigin: 'https://cloud.wisle.ai',
+      accessToken: 'tok_user_epoch',
+      userId: 'usr_epoch',
+    };
+    const firstSrv = {
+      id: 'first',
+      name: 'First',
+      serverOrigin: 'https://first.example.com',
+      oidcProviderId: 'wisle',
+      oidcClientId: 'woc_1',
+      redirectUri: 'https://first.example.com/api/v1/auth/external/wisle/callback',
+      allowAnyWisleUser: false,
+      createdAtMs: 1,
+      updatedAtMs: 1,
+    };
+    const secondSrv = {
+      id: 'second',
+      name: 'Second',
+      serverOrigin: 'https://second.example.com',
+      oidcProviderId: 'wisle',
+      oidcClientId: 'woc_2',
+      redirectUri: 'https://second.example.com/api/v1/auth/external/wisle/callback',
+      allowAnyWisleUser: false,
+      createdAtMs: 2,
+      updatedAtMs: 2,
+    };
+    let releaseSlowGet;
+    const ops = createLinkedServersOps({
+      userDataDir,
+      officialOrigin: 'https://cloud.wisle.ai',
+      getActiveSession: () => session,
+      setServer: async () => ({}),
+      signInOAuth: async () => ({}),
+      signInExternalOAuth: async () => ({}),
+      fetchImpl: async (url, init) => {
+        if ((init?.method || 'GET') === 'POST') {
+          return jsonRes(201, {
+            server: secondSrv,
+            oidcClientSecret: 'wos_second',
+            oidcIssuer: 'https://cloud.wisle.ai',
+            oidcEnvSnippet: 'OIDC_CLIENT_SECRET=wos_second',
+          });
+        }
+        if (String(url).startsWith('https://second.example.com')) {
+          return jsonRes(404, { ok: false, error: 'not linked' });
+        }
+        await new Promise((resolve) => { releaseSlowGet = resolve; });
+        return jsonRes(200, {
+          enabled: true,
+          oidcIssuer: 'https://cloud.wisle.ai',
+          servers: [firstSrv],
+        });
+      },
+    });
+
+    const slowListPromise = ops.listLinkedServers();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await ops.createLinkedServer({ name: 'Second', serverOrigin: 'https://second.example.com' });
+    releaseSlowGet();
+    const slowRes = await slowListPromise;
+    assert.deepEqual(slowRes.servers.map((s) => s.id), ['second']);
+
+    // Switching to self-hosted (reads local cache) must still include `second`
+    session = {
+      serverOrigin: 'https://second.example.com',
+      accessToken: 'tok_self',
+      userId: 'usr_self',
+    };
+    const fallbackRes = await ops.listLinkedServers();
+    assert.equal(fallbackRes.cached, true);
+    assert.deepEqual(fallbackRes.servers.map((s) => s.id), ['second']);
+  } finally {
+    fs.rmSync(userDataDir, { recursive: true, force: true });
+  }
+});

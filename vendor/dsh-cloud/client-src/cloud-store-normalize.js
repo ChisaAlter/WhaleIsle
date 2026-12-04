@@ -597,6 +597,8 @@ function resetContextSwitchCaches(next) {
   next.serverDevices = [];
   next.devices = [];
   next.syncedCredentials = [];
+  next.executionTarget = 'local';
+  next.targetDeviceId = '';
 }
 
 function resetAccountSwitchCaches(next) {

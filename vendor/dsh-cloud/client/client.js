@@ -3022,6 +3022,7 @@ var zh = Object.freeze({
   "machine.manageRemote": "\u7BA1\u7406\u8FDC\u7A0B\u5DE5\u4F5C\u533A\u2026",
   "machine.remoteOffline": "\u79BB\u7EBF",
   "machine.sshLabel": "SSH",
+  "machine.sshSelectFailed": "\u5207\u6362\u8FDC\u7A0B\u5DE5\u4F5C\u533A\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5 SSH \u673A\u5668\u72B6\u6001",
   "account.spaceActive": "\u5F53\u524D",
   "handoff.toLocal": "\u5728\u672C\u5730\u7F16\u8BD1\u8FD0\u884C / \u540C\u6B65\u5230\u672C\u5730 Worktree",
   "handoff.toCloud": "\u63A5\u529B\u5230\u4E91\u7AEF\u6C99\u7BB1",
@@ -3275,6 +3276,7 @@ var en = Object.freeze({
   "machine.manageRemote": "Manage remote workspaces\u2026",
   "machine.remoteOffline": "Offline",
   "machine.sshLabel": "SSH",
+  "machine.sshSelectFailed": "Failed to switch remote workspace. Check SSH machine status.",
   "account.spaceActive": "Active",
   "handoff.toLocal": "Run / Sync to Local Worktree",
   "handoff.toCloud": "Handoff to Cloud Sandbox",
@@ -4155,6 +4157,8 @@ function resetContextSwitchCaches(next) {
   next.serverDevices = [];
   next.devices = [];
   next.syncedCredentials = [];
+  next.executionTarget = "local";
+  next.targetDeviceId = "";
 }
 function resetAccountSwitchCaches(next) {
   next.linkedServers = [];
@@ -4274,6 +4278,18 @@ function createCloudStore(options = {}) {
     if (devRes) {
       const { localDevices, serverDevices, merged } = mergeDevicesResponse(devRes);
       updated = { ...updated, localDevices, serverDevices, devices: merged };
+      if (updated.executionTarget === "cloud-local-target" && updated.targetDeviceId) {
+        const currentDeviceId = String(updated.deviceState?.deviceId || "").trim();
+        const targetId = String(updated.targetDeviceId).trim();
+        const hasTarget = merged.some((d) => {
+          if (!d || d.isCurrent || d.current) return false;
+          const devId = String(d.deviceId || d.id || "").trim();
+          return Boolean(devId) && devId === targetId && (!currentDeviceId || devId !== currentDeviceId);
+        });
+        if (!hasTarget) {
+          updated = { ...updated, executionTarget: "local", targetDeviceId: "" };
+        }
+      }
     }
     if (credRes) {
       const items = credRes.items || credRes.credentials || (Array.isArray(credRes) ? credRes : null);
@@ -5761,6 +5777,18 @@ function createTargetResolver(getState) {
       return { backend: "local", mode: "local" };
     }
     if (target === "cloud-local-target") {
+      const targetId = typeof state.targetDeviceId === "string" ? state.targetDeviceId.trim() : "";
+      if (targetId && Array.isArray(state.devices) && state.devices.length > 0) {
+        const currentDeviceId = String(state.deviceState?.deviceId || "").trim();
+        const matched = state.devices.some((d) => {
+          if (!d || d.isCurrent || d.current) return false;
+          const devId = String(d.deviceId || d.id || "").trim();
+          return Boolean(devId) && devId === targetId && (!currentDeviceId || devId !== currentDeviceId);
+        });
+        if (!matched) {
+          return { backend: "local", mode: "local" };
+        }
+      }
       return {
         backend: "cloud",
         spaceId,
@@ -8833,6 +8861,7 @@ function createHeroTargetSelector({ cloudStore, useCloudState }) {
       /** @type {Record<string, any> | null} */
       null
     );
+    const [sshError, setSshError] = React7.useState("");
     const hostProbeStarted = React7.useRef(false);
     const canFetch = typeof fetch === "function" && Boolean(getWindowRef());
     React7.useEffect(() => {
@@ -9055,16 +9084,36 @@ function createHeroTargetSelector({ cloudStore, useCloudState }) {
       }
       if (typeof itemId === "string" && itemId.startsWith("ssh:")) {
         const machineId = itemId.slice("ssh:".length);
+        if (canFetch) {
+          let errMsg = "";
+          try {
+            const res = await fetch("/api/dsh-remote/current", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ id: machineId })
+            });
+            let body = null;
+            try {
+              body = res && typeof res.json === "function" ? await res.json() : null;
+            } catch {
+              body = null;
+            }
+            if (!res || !res.ok || body && body.ok === false) {
+              errMsg = typeof body?.error === "string" && body.error.trim() ? body.error.trim() : t("machine.sshSelectFailed");
+            }
+          } catch (err) {
+            errMsg = err instanceof Error && err.message.trim() ? err.message.trim() : t("machine.sshSelectFailed");
+          }
+          if (errMsg) {
+            setSshError(errMsg);
+            void refreshRemoteMachines();
+            return;
+          }
+          setSshError("");
+          setRemoteCurrentId(machineId);
+        }
         if (state.signedIn && activeTarget !== "local") {
           cloudStore.setExecutionTarget("local");
-        }
-        if (canFetch) {
-          await fetch("/api/dsh-remote/current", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ id: machineId })
-          }).catch(() => {
-          });
         }
         openWorkspacePickerFlow(onOpenWorkspacePicker);
         return;
@@ -9092,6 +9141,13 @@ function createHeroTargetSelector({ cloudStore, useCloudState }) {
     return h7(
       "div",
       { className: "dshc-heroTarget" },
+      sshError ? h7(SafeToast, {
+        key: `ssh-err:${sshError}`,
+        text: sshError,
+        tone: "error",
+        holdMs: 4e3,
+        onDone: () => setSshError("")
+      }) : null,
       h7(import_dsh_client_ui_primitives6.Menu, {
         open,
         side: "bottom",

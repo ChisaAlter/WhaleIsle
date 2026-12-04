@@ -60,6 +60,18 @@ function createTargetResolver(getState) {
       return { backend: 'local', mode: 'local' };
     }
     if (target === 'cloud-local-target') {
+      const targetId = typeof state.targetDeviceId === 'string' ? state.targetDeviceId.trim() : '';
+      if (targetId && Array.isArray(state.devices) && state.devices.length > 0) {
+        const currentDeviceId = String(state.deviceState?.deviceId || '').trim();
+        const matched = state.devices.some((d) => {
+          if (!d || d.isCurrent || d.current) return false;
+          const devId = String(d.deviceId || d.id || '').trim();
+          return Boolean(devId) && devId === targetId && (!currentDeviceId || devId !== currentDeviceId);
+        });
+        if (!matched) {
+          return { backend: 'local', mode: 'local' };
+        }
+      }
       return {
         backend: 'cloud',
         spaceId,
