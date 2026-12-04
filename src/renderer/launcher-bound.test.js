@@ -184,8 +184,9 @@ test('component feedback stays on its buttons, shows one result, and restores fo
     assert.equal(Boolean(result.focusAction || result.focusRefresh), true, 'focus returns to an actionable component control');
   }
   assert.equal(r.uninstallCancelled.focusConnected, true, 'cancelled uninstall focuses current DOM');
-  assert.equal(r.uninstallCancelled.focusVisible, true, 'cancelled uninstall focuses visible manage summary');
-  assert.equal(r.uninstallCancelled.focusTag, 'SUMMARY', 'cancelled uninstall returns focus to row manage summary');
+  assert.equal(r.uninstallCancelled.focusVisible, true, 'cancelled uninstall focuses visible manage trigger');
+  assert.equal(r.uninstallCancelled.focusTag, 'BUTTON', 'cancelled uninstall returns focus to row manage trigger');
+  assert.equal(r.uninstallCancelled.focusManageTrigger, true, 'cancelled uninstall focuses data-comp-manage-btn trigger');
   assert.equal(r.switchedTab.focusTab, 'components', 'completion does not take focus from a user-selected tab');
   assert.equal(r.switchedTab.noticeVisible, false, 'ordinary start completion is reflected by the persistent state');
   assert.equal(r.finalState.noticeVisible, false);
@@ -213,8 +214,8 @@ test('home uses one guarded start action and hides stale diagnostics throughout 
   assert.equal(r.rejected.startDisabled, false);
   assert.match(r.rejected.detail, /fixture transport failure/);
   assert.match(r.failed.detail, /EEXIST/);
-  assert.doesNotMatch(r.failed.homeVisibleText, /EEXIST|fixture/, 'raw failure does not grow the home surface');
-  assert.equal(r.failed.diagnosticsOpen, false);
+  assert.match(r.failed.homeVisibleText, /EEXIST/, 'explicit start failure expands recovery board so user sees error immediately');
+  assert.equal(r.failed.diagnosticsOpen, true);
   assert.deepEqual(r.failed.errorToasts, [], 'a failed start raises no popup');
   assert.match(r.failed.status, /启动或关闭未完成，详见启动诊断/, 'the status line points at the diagnostics');
   assert.equal(r.failed.modalHidden, true);

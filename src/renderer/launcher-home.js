@@ -23,6 +23,7 @@ function desktopIsRunning(desktop) {
 
 // --- Download route + runtime install (slim package / missing runtime) -----
 
+/** @type {any} */
 let lastStatus = null;
 let desktopOperation = null;
 let desktopActionError = '';
@@ -34,21 +35,40 @@ let updateCheckBusy = false;
 let lastUpdateCheck = null;
 let componentsMounted = false;
 
+const AUTO_START_DESC = {
+  slim: '独立保存于启动器配置（不同步桌面端「通用设置」）。开启后启动器冷启动会自动启动已安装的桌面端；关闭则仅打开启动器。存在更新确认、待导入或上次启动失败时不自动启动。',
+  full: '与桌面端「通用设置 → 启动时」同步。否：仅打开启动器；是：跳过启动器直接进桌面（启动器仍可从托盘右键打开）。存在更新确认、待导入或上次启动失败时不自动启动。',
+};
+
+/** @param {boolean} visible @param {any} [api] */
+function setVersionCancelVisible(visible, api = pageShell()) {
+  const btn = /** @type {HTMLButtonElement | null} */ ($('btn-version-install-cancel'));
+  if (!btn) return;
+  const allowed = visible && lastStatus?.launcherPackage !== false && typeof api?.cancelRuntimeInstall === 'function';
+  btn.disabled = false;
+  btn.hidden = !allowed;
+}
+
+/** @param {string} titleText @param {any} phasePayload @param {string} lineText */
+function startVersionProgress(titleText, phasePayload, lineText) {
+  progressPanels.get('update-progress')?.show({ reset: true });
+  const titleEl = $('update-progress-title');
+  if (titleEl) titleEl.textContent = titleText;
+  paintProgress('update-progress', phasePayload);
+  const line = $('update-progress');
+  if (line) line.textContent = lineText;
+}
+
 function renderInstallCard(status) {
   const card = $('home-install');
-  if (!card) {
-    return;
-  }
+  if (!card) return;
   const installed = status?.installed;
   const launcherPackage = status?.launcherPackage === true;
   const missing = Boolean(installed) && installed.registeredInstall === false;
   // Slim package without a runtime: the start actions have nothing to drive.
-  const hideStart = launcherPackage && missing;
-  $('home-actions').hidden = hideStart;
+  $('home-actions').hidden = launcherPackage && missing;
   card.hidden = !missing;
-  if (!missing) {
-    return;
-  }
+  if (!missing) return;
   $('install-lede').textContent = launcherPackage
     ? '未检测到本机安装的桌面端。选择下载线路后安装，安装完成后可在本窗口启动。'
     : '未检测到本机安装的正式版。可先下载安装（不影响当前源码运行），或直接启动源码版。';
@@ -56,6 +76,7 @@ function renderInstallCard(status) {
 }
 
 function installPhaseText(payload) {
+  /** @type {Record<string, string>} */
   const phases = {
     resolve: '正在获取版本信息…',
     verify: '正在校验安装包…',
@@ -146,88 +167,140 @@ function paintProgress(prefix, payload) {
   }
 }
 
+/** @param {string} prefix @param {string} phase @param {string} text */
+function setProgressLine(prefix, phase, text) {
+  paintProgress(prefix, { phase });
+  const line = $(prefix);
+  if (line) line.textContent = text;
+}
+
+/** @param {string} prefix @param {any} result @param {string} waitFallback */
+function installWaitingLine(prefix, result, waitFallback) {
+  if (result.message) return result.message;
+  const launchWait = '安装向导已启动。请完成向导并留意系统授权提示，完成后刷新状态；尚未确认安装完成。';
+  return prefix === 'update-progress' && (result.launched === true || result.status === 'quit-pending') ? launchWait : waitFallback;
+}
+
+/** @param {string} prefix @param {any} result @param {{ waitFallback?: string }} [opts] */
+function applyInstallOutcome(prefix, result, { waitFallback = '安装结果待确认。请检查安装向导与系统授权，完成后刷新状态。' } = {}) {
+  if (!result) return;
+  if (result.manualInstall) {
+    setProgressLine(prefix, 'waiting', result.message || '已打开安装映像，请将 Wisle 拖入 Applications 完成更新，完成后重新打开应用。');
+    return;
+  }
+  if (result.status === 'installed') {
+    const ver = result.installed && result.installed.version ? `：v${result.installed.version}` : '';
+    setProgressLine(prefix, 'done', `安装完成${ver}`);
+    void refreshStatus();
+    return;
+  }
+  if (result.cancelled) {
+    setProgressLine(prefix, result.status === 'waiting' ? 'waiting' : 'cancelled', result.message || '已取消');
+    return;
+  }
+  const waitingStates = new Set(['waiting', 'quit-pending']);
+  if (waitingStates.has(result.status) || result.launched === true || result.ok === true) {
+    setProgressLine(prefix, 'waiting', installWaitingLine(prefix, result, waitFallback));
+    return;
+  }
+  if (prefix === 'install-progress' || result.status === 'error' || result.ok === false) {
+    const msg = errText(result, '安装失败');
+    setProgressLine(prefix, 'error', msg);
+    hintUnlessShown(prefix, msg);
+  }
+}
+
 async function installRuntime() {
   const api = pageShell();
-  if (!api || installBusy) {
-    return;
-  }
+  if (!api || installBusy) return;
   const route = selectedRoute() || lastStatus?.downloadRoute || '';
-  if (!route) {
-    setHint('请先选择下载线路。');
-    return;
-  }
+  if (!route) { setHint('请先选择下载线路。'); return; }
   installBusy = true;
   progressPanels.get('install-progress')?.show({ reset: true });
-  const progress = $('install-progress');
   const title = $('install-progress-title');
-  const btnInstall = $('btn-install-runtime');
   const btnCancel = $('btn-install-cancel');
-  const restoreInstall = launcherButtonBusy(btnInstall, '正在安装桌面端…');
-  btnCancel.hidden = false;
-  if (title) {
-    title.textContent = '正在安装桌面端';
-  }
-  paintProgress('install-progress', { phase: 'resolve' });
-  progress.textContent = '正在获取版本信息…';
+  const restoreInstall = launcherButtonBusy($('btn-install-runtime'), '正在安装桌面端…');
+  if (btnCancel) btnCancel.hidden = false;
+  if (title) title.textContent = '正在安装桌面端';
+  setProgressLine('install-progress', 'resolve', '正在获取版本信息…');
   syncLauncherState();
   try {
-    const result = await api.installRuntime({ route });
-    if (result?.status === 'installed') {
-      paintProgress('install-progress', { phase: 'done' });
-      progress.textContent = `安装完成${result?.installed?.version ? `：v${result.installed.version}` : ''}`;
-      void refreshStatus();
-    } else if (result?.cancelled) {
-      paintProgress('install-progress', { phase: result.status === 'waiting' ? 'waiting' : 'cancelled' });
-      progress.textContent = result.message || '已取消';
-    } else if (result?.manualInstall || result?.status === 'waiting' || result?.status === 'quit-pending' || result?.launched === true || result?.ok === true) {
-      paintProgress('install-progress', { phase: 'waiting' });
-      progress.textContent = result.message || '安装结果待确认。请完成安装向导并留意系统授权提示，完成后刷新状态。';
-    } else {
-      paintProgress('install-progress', { phase: result?.status === 'waiting' ? 'waiting' : 'error' });
-      progress.textContent = errText(result, '安装失败');
-      if (result?.status !== 'waiting') hintUnlessShown('install-progress', progress.textContent);
-    }
+    applyInstallOutcome('install-progress', await api.installRuntime({ route }), {
+      waitFallback: '安装结果待确认。请完成安装向导并留意系统授权提示，完成后刷新状态。',
+    });
   } catch (error) {
-    paintProgress('install-progress', { phase: 'error' });
-    progress.textContent = errText(error, '安装失败');
-    hintUnlessShown('install-progress', progress.textContent);
+    const msg = errText(error, '安装失败');
+    setProgressLine('install-progress', 'error', msg);
+    hintUnlessShown('install-progress', msg);
   } finally {
     installBusy = false;
     restoreInstall();
-    btnCancel.hidden = true;
+    if (btnCancel) btnCancel.hidden = true;
     syncLauncherState();
   }
 }
 
+/** @param {any} desktop @param {any} last */
+function homeDiagnosticsBit(desktop, last) {
+  if (desktopActionBusy()) return '';
+  if (desktopActionError || (!desktopIsRunning(desktop) && last && last.ok === false)) {
+    return '启动或关闭未完成，详见启动诊断';
+  }
+  const recoveryApi = /** @type {any} */ (window).launcherRecovery;
+  if (typeof recoveryApi?.skippedBuiltins === 'function' && recoveryApi.skippedBuiltins(last)?.length) {
+    return '部分内置功能未加载，详见启动诊断';
+  }
+  return '';
+}
+
+/** @param {any} status @param {any} desktop @param {boolean} missing */
+function homeStatusBits(status, desktop, missing) {
+  const bits = missing ? ['尚未安装桌面端'] : [];
+  if (!missing && desktop?.state) bits.push(`桌面端${desktopStateLabel(desktop.state)}`);
+  const recovery = status?.recovery || status?.desktop?.pluginRecovery;
+  if (recovery?.skipUserPlugins) bits.push('当前跳过用户插件');
+  const diag = homeDiagnosticsBit(desktop, status?.lastStart);
+  if (diag) bits.push(diag);
+  if (desktopOperation) bits.push(`已等待 ${Math.floor((Date.now() - desktopOperation.startedAt) / 1000)} 秒`);
+  return bits;
+}
+
+/** @param {any} status */
 function renderHomeStatus(status) {
   const launcherPackage = status?.launcherPackage === true;
-  // In the slim package "当前版本" is the managed desktop's version, not the
-  // launcher's own build number.
-  const version = launcherPackage
-    ? (status?.installed?.version || '')
-    : (status?.version || status?.config?.appVersion || '');
-  const last = status?.lastStart;
+  const version = launcherPackage ? (status?.installed?.version || '') : (status?.version || status?.config?.appVersion || '');
   const desktop = desktopOperation ? { state: desktopOperation.kind } : status?.desktop;
-  const recovery = status?.recovery || status?.desktop?.pluginRecovery;
-  const installedState = status?.installed;
-  const missing = launcherPackage && installedState?.registeredInstall === false;
-  const bits = missing ? ['尚未安装桌面端'] : [];
+  const missing = launcherPackage && status?.installed?.registeredInstall === false;
   $('home-version').textContent = version ? `v${String(version).replace(/^v/i, '')}` : (missing ? '待安装' : '已安装');
-  if (!missing && desktop && desktop.state) {
-    bits.push(`桌面端${desktopStateLabel(desktop.state)}`);
+  const statusText = homeStatusBits(status, desktop, missing).join(' · ');
+  const statusEl = $('home-status');
+  if (statusEl && (statusEl.textContent !== statusText || statusEl.title !== statusText)) {
+    statusEl.textContent = statusText;
+    statusEl.title = statusText;
   }
-  if (recovery?.skipUserPlugins) {
-    bits.push('当前跳过用户插件');
+  const dot = $('home-state-dot');
+  if (dot) dot.dataset.state = desktopActionBusy() ? 'busy' : (desktopIsRunning(desktop) ? 'running' : 'stopped');
+}
+
+/** @param {any} status @param {any} config */
+function syncSettingsControls(status, config) {
+  const slim = status?.launcherPackage === true;
+  const quitRow = /** @type {HTMLElement | null} */ ($('opt-quit')?.closest('.switch-row'));
+  if (quitRow) quitRow.hidden = slim;
+  const quitEl = /** @type {HTMLInputElement | null} */ ($('opt-quit'));
+  if (quitEl) quitEl.checked = config.quitAfterStart !== false;
+  const autoDesc = $('opt-auto')?.closest('.switch-row')?.querySelector('.switch-desc');
+  if (autoDesc) autoDesc.textContent = slim ? AUTO_START_DESC.slim : AUTO_START_DESC.full;
+  const autoEl = /** @type {HTMLInputElement | null} */ ($('opt-auto'));
+  if (autoEl) autoEl.checked = config.autoStartDesktop !== false;
+  const askEl = /** @type {HTMLInputElement | null} */ ($('opt-ask'));
+  if (askEl) askEl.checked = config.askOnUpdate !== false;
+  const trayRow = $('row-opt-tray');
+  if (trayRow) {
+    trayRow.hidden = !slim;
+    const trayEl = /** @type {HTMLInputElement | null} */ ($('opt-tray'));
+    if (trayEl) trayEl.checked = config.closeToTray !== false;
   }
-  if (!desktopActionBusy() && (desktopActionError || (!desktopIsRunning(desktop) && last?.ok === false))) {
-    bits.push('启动或关闭未完成，详见启动诊断');
-  } else if (!desktopActionBusy() && window.launcherRecovery?.skippedBuiltins?.(last)?.length) {
-    bits.push('部分内置功能未加载，详见启动诊断');
-  }
-  if (desktopOperation) bits.push(`已等待 ${Math.floor((Date.now() - desktopOperation.startedAt) / 1000)} 秒`);
-  const statusText = bits.join(' · ');
-  if ($('home-status').textContent !== statusText) $('home-status').textContent = statusText;
-  $('home-state-dot').dataset.state = desktopActionBusy() ? 'busy' : (desktopIsRunning(desktop) ? 'running' : 'stopped');
 }
 
 async function refreshStatus() {
@@ -245,23 +318,12 @@ async function refreshStatus() {
   syncRecoveryActions(status);
   syncLauncherState(status);
   syncComponentsBadge();
+  if (typeof syncImportSlimState === 'function') syncImportSlimState();
   const config = status?.config || await api.getConfig();
   if (request !== statusRequest) return;
-  $('opt-quit').checked = config.quitAfterStart !== false;
-  $('opt-auto').checked = config.autoStartDesktop !== false;
-  $('opt-ask').checked = config.askOnUpdate !== false;
-  const trayRow = $('row-opt-tray');
-  if (trayRow) {
-    trayRow.hidden = status?.launcherPackage !== true;
-    $('opt-tray').checked = config.closeToTray !== false;
-  }
-  // A late cold-start update result is parked in the main process until the
-  // user actually looks at the launcher. Surface it like any other check.
-  if (status?.pendingUpdateCheck) {
-    renderUpdateCheck(status.pendingUpdateCheck);
-  } else {
-    syncUpdateNotice(lastUpdateCheck);
-  }
+  syncSettingsControls(status, config);
+  // Keep active updateCenter state intact while honoring cold-start update checks.
+  renderUpdateCheck(status?.pendingUpdateCheck || lastUpdateCheck);
 }
 
 function desktopActionBusy() {
@@ -303,8 +365,11 @@ async function runDesktopAction(method, kind = 'starting', ...args) {
     try { await refreshStatus(); }
     catch { setHint('暂时无法读取桌面状态，请稍后重新打开首页。'); }
     paint();
-    // A failed start or close raises no popup: the status line points at the
-    // folded startup diagnostics, which hold the translated reason.
+    // Explicit start/stop failures expand recovery so the reason is visible immediately.
+    if (desktopActionError) {
+      const board = /** @type {HTMLDetailsElement | null} */ ($('home-recovery'));
+      if (board && !board.hidden) board.open = true;
+    }
   }
   return result;
 }
@@ -351,9 +416,7 @@ async function askPluginRecovery(guidance) {
 
 function syncRecoveryActions(status) {
   const lane = $('home-recovery-actions');
-  if (!lane) {
-    return;
-  }
+  if (!lane) return;
   const recovery = status?.recovery || status?.desktop?.pluginRecovery || status?.forensics?.recovery;
   const canRestore = recovery?.skipUserPlugins === true;
   const canSkip = !canRestore && (status?.forensics?.pluginTreeFailure === true
@@ -365,25 +428,27 @@ function syncRecoveryActions(status) {
 
 function syncUpdateNotice(check) {
   const box = $('home-update');
-  if (!box) {
-    return;
-  }
+  if (!box) return;
   const latest = check?.latest || check?.stableVersion || '';
   const failed = check?.status === 'error'
     || check?.status === 'none'
     || check?.status === 'current'
     || check?.status === 'skipped';
   const show = Boolean(latest) && !failed;
+  updateNoticeAvailable = show;
   if (!show) {
     updateNoticePanel?.hide();
     box.hidden = true;
+    return;
   }
-  if (show) {
-    updateNoticePanel?.show({ reset: latest !== updateNoticeVersion, active: false });
-    updateNoticeVersion = latest;
-    const current = check?.currentVersion ? `（当前 v${String(check.currentVersion).replace(/^v/i, '')}）` : '';
-    $('home-update-text').textContent = `可更新至 v${String(latest).replace(/^v/i, '')}${current}`;
+  const current = check?.currentVersion ? `（当前 v${String(check.currentVersion).replace(/^v/i, '')}）` : '';
+  $('home-update-text').textContent = `可更新至 v${String(latest).replace(/^v/i, '')}${current}`;
+  const shouldReset = latest !== updateNoticeVersion;
+  updateNoticeVersion = latest;
+  if (shouldReset) {
+    updateNoticePanel?.show({ reset: true, active: false });
   }
+  syncUpdateNoticeVisibility();
 }
 
 function renderUpdateCheck(check) {
@@ -405,14 +470,18 @@ function updateCenterApi() {
   return centerReady ? pageShell()?.updateCenter || null : null;
 }
 
+/** @type {any} */
 let centerView = null;
 
 function adoptUpdateCenter(view) {
   const first = !centerReady;
   centerReady = true;
   renderCenterNotice(view);
-  // Release rows rendered before the answer still carry per-row choices.
-  if (first) void refreshReleases();
+  // Defer the full 30-release network fetch during cold Home init; only
+  // refresh immediately if the user is already viewing Versions.
+  if (first && $('panel-versions')?.classList.contains('is-active')) {
+    void refreshReleases();
+  }
 }
 
 function centerNotice(view) {
@@ -437,15 +506,20 @@ function renderCenterNotice(view) {
   const box = $('home-update');
   if (!box) return;
   const notice = centerNotice(view);
+  updateNoticeAvailable = Boolean(notice);
   if (!notice) {
     updateNoticePanel?.hide();
     box.hidden = true;
     return;
   }
-  updateNoticePanel?.show({ reset: view.target.version !== updateNoticeVersion, active: false });
-  updateNoticeVersion = view.target.version;
   $('home-update-text').textContent = notice.text;
   $('btn-home-update').textContent = notice.action;
+  const shouldReset = view.target.version !== updateNoticeVersion;
+  updateNoticeVersion = view.target.version;
+  if (shouldReset) {
+    updateNoticePanel?.show({ reset: true, active: false });
+  }
+  syncUpdateNoticeVisibility();
 }
 
 /** Show the update center over the launcher, then run `action` there. */
@@ -465,8 +539,9 @@ async function openUpdateCenter(action, arg) {
 // user is looking, instead of a floating notice.
 function showUpdateFailure(text) {
   document.querySelectorAll('[data-update-fail]').forEach((node) => {
-    node.textContent = text || '';
-    node.hidden = !text;
+    const el = /** @type {HTMLElement} */ (node);
+    el.textContent = text || '';
+    el.hidden = !text;
   });
 }
 
@@ -538,8 +613,8 @@ function syncDesktopControls() {
   const busy = desktopActionBusy();
   const stopping = desktopOperation?.kind === 'stopping' || lastStatus?.desktop?.state === 'stopping';
   const running = !busy && desktopIsRunning(lastStatus?.desktop);
-  const start = $('btn-start');
-  const stop = $('btn-stop');
+  const start = /** @type {HTMLButtonElement | null} */ ($('btn-start'));
+  const stop = /** @type {HTMLButtonElement | null} */ ($('btn-stop'));
   if (start) {
     // Controls are mutually exclusive: a running desktop offers only 关闭,
     // a stopped one only 启动 — reopening a dismissed window rides the tray.
@@ -556,16 +631,11 @@ function syncDesktopControls() {
     stop.setAttribute('aria-label', stopping ? '正在关闭桌面端…' : '关闭桌面端');
   }
   for (const id of ['btn-skip', 'btn-retry-full', 'btn-disable-suspects', 'btn-recover-plugins']) {
-    if ($(id)) $(id).disabled = busy || $(id).getAttribute('aria-busy') === 'true';
+    const btn = /** @type {HTMLButtonElement | null} */ ($(id));
+    if (btn) btn.disabled = busy || btn.getAttribute('aria-busy') === 'true';
   }
-  const runBadge = $('home-run-badge');
-  if (runBadge) {
-    runBadge.hidden = true;
-  }
-  const runNote = $('home-running-note');
-  if (runNote) {
-    runNote.hidden = false;
-  }
+  if ($('home-run-badge')) $('home-run-badge').hidden = true;
+  if ($('home-running-note')) $('home-running-note').hidden = false;
 }
 
 function syncLauncherState(status) {
@@ -597,16 +667,9 @@ function mountComponents() {
   if (!host) {
     return;
   }
-  const mod = window.__launcherComponents;
+  const mod = /** @type {any} */ (window).__launcherComponents;
   if (mod && typeof mod.mount === 'function') {
-    try {
-      mod.mount(host, pageShell());
-      return;
-    } catch (error) {
-      // Fall through to the empty state; a broken components lane must not
-      // take the launcher down.
-      mount(host);
-    }
+    try { mod.mount(host, pageShell()); return; } catch { mount(host); }
   }
   mount(host,
     h('header', { class: 'page-head' }, h('h2', {}, '组件')),
@@ -616,22 +679,18 @@ function mountComponents() {
 
 function activateTab(name) {
   showTab(name);
-  if (name === 'home') {
-    void refreshStatus();
-    void window.__launcherComponents?.refresh();
-  }
-  if (name === 'import') {
-    void refreshImport({ silent: true });
-  }
-  if (name === 'versions') {
-    void refreshReleases();
-  }
-  if (name === 'plugins') {
-    void refreshPlugins();
-  }
+  const compMod = /** @type {any} */ (window).__launcherComponents;
+  if (name === 'home') { void refreshStatus(); void compMod?.refresh?.(); }
+  if (name === 'components') void compMod?.refresh?.();
+  if (name === 'import') void refreshImport({ silent: true });
+  if (name === 'versions') void refreshReleases();
+  if (name === 'plugins') void refreshPlugins();
 }
 
 async function checkUpdateNow() {
+  // Allow an explicit check click to re-present a previously dismissed update banner.
+  updateNoticeVersion = '';
+  if (centerView) renderCenterNotice(centerView);
   if (await openUpdateCenter('check')) return;
   const api = pageShell();
   if (!api?.checkUpdate || updateCheckBusy) {
@@ -675,56 +734,22 @@ function installTagTitle(kind, tag) {
 async function installTag(tag, kind, button) {
   if (tag && await openUpdateCenter('installVersion', tag)) return;
   const api = pageShell();
-  if (!api || !tag || updateBusy) {
-    return;
-  }
+  if (!api || !tag || updateBusy) return;
   // The version button names its action; clicking it is the consent.
   updateBusy = true;
   const titleText = installTagTitle(kind, tag);
   const restoreButton = launcherButtonBusy(button, `${titleText}…`);
-  progressPanels.get('update-progress')?.show({ reset: true });
-  const progressTitle = $('update-progress-title');
-  if (progressTitle) {
-    progressTitle.textContent = titleText;
-  }
-  paintProgress('update-progress', { phase: 'resolve' });
-  $('update-progress').textContent = '正在下载安装包…';
+  setVersionCancelVisible(true, api);
+  startVersionProgress(titleText, { phase: 'resolve' }, '正在下载安装包…');
   try {
-    const result = await api.installRelease(tag);
-    if (result?.manualInstall) {
-      paintProgress('update-progress', { phase: 'waiting' });
-      $('update-progress').textContent = result.message || '已打开安装映像，请将 Wisle 拖入 Applications 完成更新，完成后重新打开应用。';
-      return;
-    }
-    if (result?.status === 'installed') {
-      paintProgress('update-progress', { phase: 'done' });
-      $('update-progress').textContent = `安装完成${result?.installed?.version ? `：v${result.installed.version}` : ''}`;
-      void refreshStatus();
-      return;
-    }
-    if (result?.cancelled) {
-      paintProgress('update-progress', { phase: result.status === 'waiting' ? 'waiting' : 'cancelled' });
-      $('update-progress').textContent = result.message || '已取消';
-      return;
-    }
-    if (result?.status === 'waiting' || result?.status === 'quit-pending' || result?.launched === true || result?.ok === true) {
-      paintProgress('update-progress', { phase: 'waiting' });
-      $('update-progress').textContent = result.message || (result?.launched === true || result?.status === 'quit-pending'
-        ? '安装向导已启动。请完成向导并留意系统授权提示，完成后刷新状态；尚未确认安装完成。'
-        : '安装结果待确认。请检查安装向导与系统授权，完成后刷新状态。');
-      return;
-    }
-    if (result && (result.status === 'error' || result.ok === false)) {
-      paintProgress('update-progress', { phase: 'error' });
-      $('update-progress').textContent = errText(result, '安装失败');
-      hintUnlessShown('update-progress', $('update-progress').textContent);
-    }
+    applyInstallOutcome('update-progress', await api.installRelease(tag));
   } catch (error) {
-    paintProgress('update-progress', { phase: 'error' });
-    $('update-progress').textContent = errText(error, '安装失败');
-    hintUnlessShown('update-progress', $('update-progress').textContent);
+    const msg = errText(error, '安装失败');
+    setProgressLine('update-progress', 'error', msg);
+    hintUnlessShown('update-progress', msg);
   } finally {
     updateBusy = false;
+    setVersionCancelVisible(false, api);
     restoreButton();
   }
 }
@@ -732,27 +757,17 @@ async function installTag(tag, kind, button) {
 /** @param {string} tag @param {HTMLElement} [button] */
 async function installDelta(tag, button) {
   const api = pageShell();
-  if (!api || typeof api.installDelta !== 'function' || !tag || updateBusy) {
-    return;
-  }
+  if (!api || typeof api.installDelta !== 'function' || !tag || updateBusy) return;
   updateBusy = true;
   const restoreButton = launcherButtonBusy(button, `正在增量更新到 ${tag}…`);
-  progressPanels.get('update-progress')?.show({ reset: true });
-  const title = $('update-progress-title');
-  if (title) {
-    title.textContent = `正在增量更新到 ${tag}`;
-  }
-  paintProgress('update-progress', { phase: 'resolve', mode: 'delta' });
-  $('update-progress').textContent = '正在准备增量包…';
+  startVersionProgress(`正在增量更新到 ${tag}`, { phase: 'resolve', mode: 'delta' }, '正在准备增量包…');
   try {
     const result = await api.installDelta(tag);
     const status = result?.status;
     if ((result?.mode === 'delta' && result?.ok === true) || status === 'applied' || status === 'installed') {
       paintProgress('update-progress', { phase: 'done', mode: result?.mode || 'delta' });
       const version = result?.installed?.version || result?.version || result?.to || tag;
-      $('update-progress').textContent = result?.mode === 'full'
-        ? `已完成安装：v${String(version).replace(/^v/i, '')}`
-        : `已增量更新到 v${String(version).replace(/^v/i, '')}`;
+      $('update-progress').textContent = result?.mode === 'full' ? `已完成安装：v${String(version).replace(/^v/i, '')}` : `已增量更新到 v${String(version).replace(/^v/i, '')}`;
       void refreshStatus();
       void refreshReleases();
       return;

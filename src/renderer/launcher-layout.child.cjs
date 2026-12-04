@@ -17,10 +17,11 @@ let scheme = 'light';
 const config = () => ({ themeTokens: { scheme }, downloadRoute: 'github' });
 const handlers = {
   'shell:get-config': config,
+  'shell:get-render-mode': () => false,
   'shell:window-state': () => ({ maximized: false }),
   'shell:components-list': () => ({ components: [] }),
   'shell:launcher-status': () => ({ ok: true, config: config(), downloadRoute: 'github', routes: [], desktop: { state: 'error' }, lastStart: { ok: false, error: 'fixture failure' }, forensics: { plugins: [] } }),
-  'shell:scan-import': () => ({ ok: true, sourceHome: 'C:\\fixture\\source', homeDir: 'C:\\fixture\\target', sessions: Array.from({ length: 6 }, (_, i) => ({ rel: `workspace/session-${i}`, title: `会话 ${i}`, cwd: 'C:\\fixture\\workspace' })), skills: [], plugins: [], mcp: [], settings: [], presets: [] }),
+  'shell:scan-import': () => ({ ok: true, sourceHome: 'C:\\fixture\\source', homeDir: 'C:\\fixture\\target', sessions: Array.from({ length: 24 }, (_, i) => ({ rel: `workspace-${Math.floor(i / 4)}/session-${i}`, title: `会话 ${i}`, cwd: `C:\\fixture\\workspace-${Math.floor(i / 4)}` })), skills: [], plugins: [], mcp: [], settings: [], presets: [] }),
   'shell:launcher-check-update': () => ({ status: 'none' }),
   'shell:check-update': () => ({ status: 'none' }),
   'shell:app-confirm:response': () => ({ ok: true }),
@@ -75,7 +76,7 @@ app.whenReady().then(async () => {
       // requested size: a CI display smaller than the window (xvfb-run's
       // default screen) clamps the content size, and the measurements below
       // are relative to whatever viewport the window actually has.
-      await waitForDom(js, `document.querySelectorAll('.import-board-body input[name="session-rel"]').length === 6`);
+      await waitForDom(js, `document.querySelectorAll('.import-board-body input[name="session-rel"]').length === 24`);
       await waitForStableViewport(zoom);
       for (const expanded of [false, true]) {
         await js(`document.querySelector('.import-scope-detail').open = ${expanded}`);
@@ -89,7 +90,7 @@ app.whenReady().then(async () => {
             const hit = document.elementFromPoint(x, y);
             return x >= 0 && x < innerWidth && y >= 0 && y < innerHeight && (hit === el || el.contains(hit) || !!el.closest('label')?.contains(hit));
           });
-          return { bodyHeight: body.getBoundingClientRect().height, items: inputs.length, reachable };
+          return { bodyHeight: body.getBoundingClientRect().height, scrollHeight: body.scrollHeight, items: inputs.length, reachable };
         })()`);
         cases.push({ scheme, width, height, zoom, expanded, ...measured });
         if (evidence && width === 860 && zoom === 1.25 && !expanded) {

@@ -348,88 +348,87 @@ test('component manage dropdown toggles cleanly, closes on outside/Esc, enforces
   const tabEl = doc.getElementById('tab-components');
   assert.equal(tabEl.hidden, false);
 
-  const getMenus = () => tabEl.querySelectorAll('details.comp-manage');
-  assert.equal(getMenus().length, 2, 'two component rows render manage menus');
-  const [menuA, menuB] = getMenus();
-  const summaryA = menuA.querySelector('summary');
-  const summaryB = menuB.querySelector('summary');
-  const svgA = summaryA.querySelector('svg');
-
-  // Replicate real browser summary activation: pointerdown bubbles first,
-  // then click toggles <details>.open natively and fires non-bubbling toggle.
-  const activateSummary = (summary, clickTarget = summary) => {
-    clickTarget.dispatchEvent({ type: 'pointerdown', button: 0 });
-    const clickEvent = { type: 'click', button: 0 };
-    clickTarget.dispatchEvent(clickEvent);
-    if (!clickEvent.defaultPrevented) {
-      const details = summary.closest('details.comp-manage');
-      details.open = !details.open;
-      details.dispatchEvent({ type: 'toggle' });
-    }
+  const getWraps = () => [...tabEl.querySelectorAll('.comp-manage-wrap')];
+  assert.equal(getWraps().length, 2, 'two component rows render manage popovers');
+  const [wrapA, wrapB] = getWraps();
+  const triggerA = wrapA.querySelector('[data-comp-manage-btn]');
+  const triggerB = wrapB.querySelector('[data-comp-manage-btn]');
+  const menuA = wrapA.querySelector('.comp-manage-menu');
+  const menuB = wrapB.querySelector('.comp-manage-menu');
+  const svgA = triggerA.querySelector('svg');
+  const isOpen = (wrap) => {
+    const trig = wrap.querySelector('[data-comp-manage-btn]');
+    const menu = wrap.querySelector('.comp-manage-menu');
+    return Boolean(trig && menu && !menu.hidden && trig.getAttribute('aria-expanded') === 'true');
   };
 
-  // 1. Click summary to open; pointerdown on same summary must not pre-close it
+  // Replicate real pointer activation: pointerdown bubbles first, then click toggles menu.
+  const activateTrigger = (target) => {
+    target.dispatchEvent({ type: 'pointerdown', button: 0 });
+    target.dispatchEvent({ type: 'click', button: 0 });
+  };
+
+  // 1. Click trigger to open; pointerdown on same trigger (or child svg) must not pre-close it
   //    before click toggles it shut (no close-then-reopen race).
-  activateSummary(summaryA);
-  assert.equal(menuA.open, true);
-  assert.equal(menuB.open, false);
+  activateTrigger(triggerA);
+  assert.equal(isOpen(wrapA), true);
+  assert.equal(isOpen(wrapB), false);
 
   svgA.dispatchEvent({ type: 'pointerdown', button: 0 });
-  assert.equal(menuA.open, true, 'pointerdown on the open summary (or child svg) does not pre-close it');
-  const secondClick = { type: 'click', button: 0 };
-  svgA.dispatchEvent(secondClick);
-  menuA.open = !menuA.open;
-  menuA.dispatchEvent({ type: 'toggle' });
-  assert.equal(menuA.open, false, 'clicking the same summary again closes the menu');
+  assert.equal(isOpen(wrapA), true, 'pointerdown on the open trigger (or child svg) does not pre-close it');
+  svgA.dispatchEvent({ type: 'click', button: 0 });
+  assert.equal(isOpen(wrapA), false, 'clicking the same trigger again closes the menu');
 
-  // 2. Opening sibling B closes A (both via pointer interaction and keyboard/programmatic toggle).
-  activateSummary(summaryA);
-  assert.equal(menuA.open, true);
-  activateSummary(summaryB);
-  assert.equal(menuA.open, false, 'opening another component manage menu closes the previous one');
-  assert.equal(menuB.open, true);
+  // 2. Opening sibling B closes A cleanly.
+  activateTrigger(triggerA);
+  assert.equal(isOpen(wrapA), true);
+  activateTrigger(triggerB);
+  assert.equal(isOpen(wrapA), false, 'opening another component manage menu closes the previous one');
+  assert.equal(isOpen(wrapB), true);
 
-  menuA.open = true;
-  menuA.dispatchEvent({ type: 'toggle' });
-  assert.equal(menuA.open, true);
-  assert.equal(menuB.open, false, 'toggle event also enforces sibling exclusivity');
+  // Switch back to A via trigger click.
+  activateTrigger(triggerA);
+  assert.equal(isOpen(wrapA), true);
+  assert.equal(isOpen(wrapB), false, 're-opening A closes sibling B');
 
-  // 3. Clicking inside the open menu panel keeps it open so menu buttons stay clickable.
-  const menuMeta = menuA.querySelector('.comp-manage-menu .row-meta');
-  menuMeta.dispatchEvent({ type: 'pointerdown', button: 0 });
-  menuMeta.dispatchEvent({ type: 'click', button: 0 });
-  assert.equal(menuA.open, true, 'clicking inside the manage menu keeps it open');
+  // 3. Clicking inside the open menu container keeps it open; ArrowDown enters menu items.
+  menuA.dispatchEvent({ type: 'pointerdown', button: 0 });
+  menuA.dispatchEvent({ type: 'click', button: 0 });
+  assert.equal(isOpen(wrapA), true, 'clicking inside the manage menu keeps it open');
+  triggerA.focus();
+  triggerA.dispatchEvent({ type: 'keydown', key: 'ArrowDown' });
+  assert.ok(doc.activeElement === menuA.querySelector('[role="menuitem"]'), 'ArrowDown moves focus into menuitem');
 
   // 4. Clicking outside (pointerdown or click, including controls that stop click propagation) closes it.
   doc.getElementById('rail-route-btn').dispatchEvent({ type: 'pointerdown', button: 0 });
-  assert.equal(menuA.open, false, 'outside pointerdown closes the manage menu');
+  assert.equal(isOpen(wrapA), false, 'outside pointerdown closes the manage menu');
 
-  activateSummary(summaryA);
-  assert.equal(menuA.open, true);
+  activateTrigger(triggerA);
+  assert.equal(isOpen(wrapA), true);
   tabEl.querySelector('[data-comp-refresh]').dispatchEvent({ type: 'click', button: 0 });
-  assert.equal(menuA.open, false, 'outside click closes the manage menu');
+  assert.equal(isOpen(wrapA), false, 'outside click closes the manage menu');
 
-  // 5. Pressing Escape closes the open menu and restores focus to its summary.
-  activateSummary(summaryA);
+  // 5. Pressing Escape closes the open menu and restores focus to its trigger.
+  activateTrigger(triggerA);
   const uninstallBtn = menuA.querySelector('[data-comp-action="uninstall"]');
   uninstallBtn.focus();
   assert.equal(doc.activeElement, uninstallBtn);
   const escEvent = { type: 'keydown', key: 'Escape' };
   doc.dispatchEvent(escEvent);
-  assert.equal(menuA.open, false, 'Escape closes the manage menu');
+  assert.equal(isOpen(wrapA), false, 'Escape closes the manage menu');
   assert.equal(escEvent.defaultPrevented, true);
-  assert.equal(doc.activeElement, summaryA, 'Escape restores focus to the menu summary');
+  assert.ok(doc.activeElement === triggerA, 'Escape restores focus to the manage trigger');
 
   // 6. When app-confirm modal is visible, Escape is left to the modal instead of stealing focus.
-  activateSummary(summaryA);
+  activateTrigger(triggerA);
   const confirmEl = doc.getElementById('app-confirm');
   confirmEl.hidden = false;
   const modalEsc = { type: 'keydown', key: 'Escape' };
   doc.dispatchEvent(modalEsc);
-  assert.equal(menuA.open, true, 'active confirm modal keeps Escape handling');
+  assert.equal(isOpen(wrapA), true, 'active confirm modal keeps Escape handling');
   confirmEl.hidden = true;
   doc.dispatchEvent({ type: 'keydown', key: 'Escape' });
-  assert.equal(menuA.open, false);
+  assert.equal(isOpen(wrapA), false);
 
   // 7. Re-mounting and refreshing do not leak document-level listeners.
   const listenerCountBefore = doc._listeners.length;
@@ -568,9 +567,8 @@ test('components refresh coalesces in-flight requests, keeps post-action callbac
   assert.equal(listCalls.length, listCountBeforeCancel, 'cancelling confirm must not call componentsList');
   assert.match(doc.querySelector('#tab-components [data-comp-failure]').textContent, /无法读取卸载详情/, 'cancelling confirm preserves prior failure');
 
-  // 5. Confirming rollback rebuilds DOM with closed <details> and restores focus to details.comp-manage > summary
-  const manageDetails = doc.querySelector('#tab-components details.comp-manage');
-  manageDetails.open = true;
+  // 5. Confirming rollback rebuilds DOM with closed manage menu and restores focus to [data-comp-manage-btn]
+  doc.querySelector('#tab-components [data-comp-manage-btn]').click();
   rollbackBtn.focus();
   rollbackBtn.click();
   await flush();
@@ -578,7 +576,8 @@ test('components refresh coalesces in-flight requests, keeps post-action callbac
   await flush();
   pendingListResolvers.shift().resolve({ components: [makeRow()] });
   await flush();
-  assert.equal(doc.activeElement, doc.querySelector('#tab-components details.comp-manage > summary'));
+  assert.equal(doc.querySelector('#tab-components .comp-manage-menu').hidden, true);
+  assert.ok(doc.activeElement === doc.querySelector('#tab-components [data-comp-manage-btn]'));
 
   // 6. buttonLabel omits trailing ellipsis for terminal 'done'/'error' progress phases
   holdStart = true;
@@ -595,4 +594,258 @@ test('components refresh coalesces in-flight requests, keeps post-action callbac
     pendingListResolvers.shift().resolve({ components: [makeRow()] });
     await flush();
   }
+});
+
+test('onDesktopStopped, onDesktopReady, and foreground focus/visibility events sync status and components (throttled)', async () => {
+  let fakeNow = 10_000;
+  const winListeners = new Map();
+  const win = {
+    addEventListener: (type, fn) => {
+      if (!winListeners.has(type)) winListeners.set(type, []);
+      winListeners.get(type).push(fn);
+    },
+    removeEventListener: () => {},
+  };
+  let stoppedCb = null;
+  let readyCb = null;
+  let statusCalls = 0;
+  let compCalls = 0;
+  let desktopState = 'ready';
+  const api = apiWith({
+    launcherStatus: async () => {
+      statusCalls += 1;
+      return status({ desktop: { state: desktopState } });
+    },
+    componentsList: async () => {
+      compCalls += 1;
+      return { components: [] };
+    },
+    onDesktopStopped: (cb) => { stoppedCb = cb; return () => {}; },
+    onDesktopReady: (cb) => { readyCb = cb; return () => {}; },
+  });
+  const { document: doc, fireDOMContentLoaded } = kit.loadLauncherPage({
+    api,
+    window: win,
+    sandbox: { Date: Object.assign(function (...a) { return new Date(...a); }, Date, { now: () => fakeNow }) },
+  });
+  doc.visibilityState = 'visible';
+  fireDOMContentLoaded();
+  await flush();
+  const initStatus = statusCalls;
+  const initComp = compCalls;
+
+  desktopState = 'stopped';
+  stoppedCb();
+  await flush();
+  assert.equal(statusCalls, initStatus + 1);
+  assert.equal(compCalls, initComp + 1);
+  assert.equal(doc.body.dataset.launcherState, 'installed');
+  assert.equal(doc.getElementById('btn-start').hidden, false);
+  assert.equal(doc.getElementById('btn-stop').hidden, true);
+
+  desktopState = 'ready';
+  readyCb();
+  await flush();
+  assert.equal(statusCalls, initStatus + 2);
+  assert.equal(compCalls, initComp + 2);
+
+  // Foreground focus refreshes once, then throttles within 1500ms, then resumes after throttle window.
+  for (const fn of winListeners.get('focus') || []) fn();
+  await flush();
+  assert.equal(statusCalls, initStatus + 3);
+  assert.equal(compCalls, initComp + 3);
+
+  fakeNow += 500;
+  kit.dispatch(doc, { type: 'visibilitychange' });
+  await flush();
+  assert.equal(statusCalls, initStatus + 3, 'throttled within 1500ms');
+
+  fakeNow += 2000;
+  kit.dispatch(doc, { type: 'visibilitychange' });
+  await flush();
+  assert.equal(statusCalls, initStatus + 4);
+  assert.equal(compCalls, initComp + 4);
+});
+
+test('adoptUpdateCenter defers listReleases off the Versions tab until activating versions', async () => {
+  let releasesCalls = 0;
+  const updateState = { phase: 'available', latest: 'v0.9.9', releaseNotes: 'notes' };
+  const api = apiWith({
+    listReleases: async () => {
+      releasesCalls += 1;
+      return { status: 'ok', releases: [] };
+    },
+    updateCenter: {
+      state: async () => updateState,
+      onState: () => () => {},
+    },
+  });
+  const { context, fireDOMContentLoaded } = kit.loadLauncherPage({ api });
+  fireDOMContentLoaded();
+  await flush();
+  assert.equal(releasesCalls, 0, 'cold Home init does not eagerly fetch all releases');
+
+  context.activateTab('versions');
+  await flush();
+  assert.equal(releasesCalls, 1, 'entering Versions tab fetches release list');
+});
+
+test('Slim mode hides #opt-quit, updates #opt-auto copy, and omits quitAfterStart from saveLauncherConfig', async () => {
+  const saved = [];
+  const api = apiWith({
+    launcherStatus: async () => status({
+      launcherPackage: true,
+      config: { quitAfterStart: false, autoStartDesktop: true, askOnUpdate: true, closeToTray: true },
+    }),
+    saveLauncherConfig: async (patch) => { saved.push(patch); return { ok: true }; },
+  });
+  const { document: doc, fireDOMContentLoaded } = kit.loadLauncherPage({ api });
+  fireDOMContentLoaded();
+  await flush();
+  const quitRow = doc.getElementById('opt-quit').closest('.switch-row');
+  const autoDesc = doc.getElementById('opt-auto').closest('.switch-row').querySelector('.switch-desc');
+  assert.equal(quitRow.hidden, true);
+  assert.match(autoDesc.textContent, /独立保存于启动器配置/);
+  assert.equal(doc.getElementById('row-opt-tray').hidden, false);
+
+  doc.getElementById('opt-auto').checked = false;
+  doc.getElementById('opt-auto').dispatchEvent({ type: 'change', currentTarget: doc.getElementById('opt-auto') });
+  await flush();
+  assert.equal(saved.length, 1);
+  assert.equal('quitAfterStart' in saved[0], false);
+  assert.equal(saved[0].autoStartDesktop, false);
+  assert.equal(saved[0].closeToTray, true);
+});
+
+test('Slim import marks #import-slim-note and disables categories; Full import handles pick-source reset, extra skill dir removal, and busy toolbar', async () => {
+  const scanPayload = {
+    sourceHome: 'C:\\official-home',
+    hasAttachments: true,
+    sessions: [{ rel: 'ws/s1.jsonl', id: 's1', title: '会话一' }],
+    skills: [{ id: 'sk1', name: 'sk1', source: 'home' }],
+    plugins: [{ name: 'pl1', spec: 'pl1@1.0.0' }],
+    mcp: [{ id: 'm1', name: 'M1', endpoint: 'http://localhost' }],
+    settings: [{ id: 'ui-theme' }],
+    presets: [{ id: 'pr1' }],
+  };
+  const slimKit = kit.loadLauncherPage({
+    api: apiWith({
+      launcherStatus: async () => status({ launcherPackage: true }),
+      scanImport: async () => scanPayload,
+    }),
+  });
+  slimKit.fireDOMContentLoaded();
+  await flush();
+  slimKit.context.activateTab('import');
+  await flush();
+  const sDoc = slimKit.document;
+  assert.equal(sDoc.getElementById('import-slim-note').hidden, false);
+  assert.equal(sDoc.getElementById('btn-import').disabled, true);
+  for (const name of ['session-rel', 'skill-id', 'plugin-name', 'mcp-id', 'setting-id', 'preset-id']) {
+    const boxes = [...sDoc.querySelectorAll(`input[name="${name}"]`)];
+    assert.ok(boxes.length > 0 && boxes.every((box) => box.disabled), `${name} disabled in Slim`);
+  }
+
+  let pickSourceCount = 0;
+  let resolveRun = null;
+  const fullCalls = [];
+  const fullKit = kit.loadLauncherPage({
+    api: apiWith({
+      launcherStatus: async () => status({ launcherPackage: false }),
+      pickImportSource: async () => `C:\\picked-${++pickSourceCount}`,
+      pickSkillDir: async () => 'C:\\extra-skills',
+      scanImport: async (opts) => { fullCalls.push(opts); return scanPayload; },
+      runImport: () => new Promise((r) => { resolveRun = r; }),
+    }),
+  });
+  fullKit.fireDOMContentLoaded();
+  await flush();
+  fullKit.context.activateTab('import');
+  await flush();
+  const fDoc = fullKit.document;
+
+  // Uncheck skill-id, then change import source: reset importListRendered should re-select default items.
+  fDoc.querySelector('input[name="skill-id"]').checked = false;
+  fDoc.getElementById('btn-pick-source').click();
+  await flush();
+  assert.equal(fDoc.querySelector('input[name="skill-id"]').checked, true, 'pick-source resets default selection');
+
+  // Add extra skill directory, inspect removable row, then remove it and confirm rescan omits it.
+  fDoc.getElementById('btn-pick-skill').click();
+  await flush();
+  assert.equal(fDoc.getElementById('import-extra-skill-dirs').hidden, false);
+  const removeBtn = fDoc.querySelector('[data-remove-skill-dir="C:\\\\extra-skills"]')
+    || fDoc.querySelector('[data-remove-skill-dir]');
+  assert.ok(removeBtn, 'extra skill dir row has remove button');
+  assert.ok(fullCalls.at(-1).extraSkillDirs.includes('C:\\extra-skills'));
+
+  removeBtn.click();
+  await flush();
+  assert.equal(fDoc.getElementById('import-extra-skill-dirs').hidden, true);
+  assert.equal(fullCalls.at(-1).extraSkillDirs.length, 0);
+
+  // Starting import disables toolbar buttons and re-enables them when run settles.
+  fDoc.getElementById('btn-import').click();
+  await flush();
+  assert.equal(fDoc.getElementById('btn-pick-source').disabled, true);
+  assert.equal(fDoc.getElementById('btn-scan').disabled, true);
+  assert.equal(fDoc.getElementById('btn-pick-skill').disabled, true);
+  resolveRun({ ok: true, sessions: [], skills: [], plugins: [], mcp: [], settings: [], presets: [] });
+  await flush();
+  assert.equal(fDoc.getElementById('btn-pick-source').disabled, false);
+  assert.equal(fDoc.getElementById('btn-scan').disabled, false);
+  assert.equal(fDoc.getElementById('btn-pick-skill').disabled, false);
+});
+
+test('explicit desktop failure opens #home-recovery and keeps #home-status.title; cancel button wires during installTag', async () => {
+  let resolveInstall = null;
+  let cancelCount = 0;
+  let routeCompRefreshes = 0;
+  const api = apiWith({
+    launcherStatus: async () => status({ desktop: { state: 'stopped' } }),
+    componentsList: async () => { routeCompRefreshes += 1; return { components: [] }; },
+    saveLauncherConfig: async () => ({ ok: true }),
+    startDesktop: async () => ({ ok: false, error: 'runtime-spawn-failed' }),
+    installRelease: () => new Promise((r) => { resolveInstall = r; }),
+    cancelRuntimeInstall: async () => { cancelCount += 1; return { ok: true }; },
+  });
+  const { context, document: doc, fireDOMContentLoaded } = kit.loadLauncherPage({ api });
+  fireDOMContentLoaded();
+  await flush();
+
+  await context.runDesktopAction('startDesktop');
+  await flush();
+  assert.equal(doc.getElementById('home-recovery').open, true);
+  assert.equal(doc.getElementById('home-status').title, doc.getElementById('home-status').textContent);
+
+  // Opening both route-pop and app-confirm: Escape closes ONLY confirm, leaving route-pop open.
+  const chip = doc.getElementById('rail-route-btn');
+  const pop = doc.getElementById('rail-route-pop');
+  chip.click();
+  assert.equal(pop.hidden, false);
+  const confirmPromise = context.appConfirm({ title: '确认', body: 'test' });
+  doc.dispatchEvent({ type: 'keydown', key: 'Escape' });
+  assert.equal(await confirmPromise, false);
+  assert.equal(doc.getElementById('app-confirm').hidden, true);
+  assert.equal(pop.hidden, false, 'Escape while confirm open does not dismiss underlying route-pop');
+
+  // Switching download route triggers components refresh.
+  const beforeCompRefreshes = routeCompRefreshes;
+  await context.issueRouteSave(api, 'beta', context.refreshStatus, context.setHint, context.errText);
+  await flush();
+  assert.ok(routeCompRefreshes > beforeCompRefreshes, 'switching download route refreshes components');
+
+  // Version install wires #btn-version-install-cancel visibility and cancel IPC.
+  const cancelBtn = doc.getElementById('btn-version-install-cancel');
+  assert.equal(cancelBtn.hidden, true);
+  const triggerBtn = doc.createElement('button');
+  const installDone = context.installTag('v1.2.3', 'update', triggerBtn);
+  await flush();
+  assert.equal(cancelBtn.hidden, false);
+  cancelBtn.click();
+  await flush();
+  assert.equal(cancelCount, 1);
+  resolveInstall({ ok: true });
+  await installDone;
+  assert.equal(cancelBtn.hidden, true);
 });

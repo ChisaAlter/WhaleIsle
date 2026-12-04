@@ -85,6 +85,50 @@ test('asks serialize so the shared modal never races two confirms', async () => 
   assert.equal(await second, true);
 });
 
+test('ask resolves null immediately when window is hidden or minimized', async () => {
+  const hiddenWin = fakeWindow();
+  hiddenWin.isVisible = () => false;
+  assert.equal(await createLauncherConfirm({ getWindow: () => hiddenWin }).ask({ title: 'hidden' }), null);
+  assert.equal(hiddenWin.webContents.sent.length, 0);
+
+  const minWin = fakeWindow();
+  minWin.isMinimized = () => true;
+  assert.equal(await createLauncherConfirm({ getWindow: () => minWin }).ask({ title: 'min' }), null);
+  assert.equal(minWin.webContents.sent.length, 0);
+});
+
+test('mid-ask render-process-gone, main-frame navigation, or window hide resolves null and cleans up listeners', async () => {
+  const win = fakeWindow();
+  win.isVisible = () => true;
+  win.isMinimized = () => false;
+  Object.setPrototypeOf(win, EventEmitter.prototype);
+  EventEmitter.call(win);
+  const bridge = createLauncherConfirm({ getWindow: () => win });
+
+  const crashWait = bridge.ask({ title: 'crash' });
+  await tick();
+  win.webContents.emit('render-process-gone', {}, { reason: 'crashed' });
+  assert.equal(await crashWait, null);
+  assert.equal(win.webContents.listenerCount('render-process-gone'), 0);
+
+  const navWait = bridge.ask({ title: 'nav' });
+  await tick();
+  // Subframe or in-place navigations must not tear down an active modal.
+  win.webContents.emit('did-start-navigation', { isMainFrame: false, isInPlace: false });
+  win.webContents.emit('did-start-navigation', { isMainFrame: true, isInPlace: true });
+  await tick();
+  assert.equal(win.listenerCount('hide'), 1, 'non-main navigation leaves active confirm open');
+  win.webContents.emit('did-start-navigation', { isMainFrame: true, isInPlace: false });
+  assert.equal(await navWait, null);
+  assert.equal(win.webContents.listenerCount('did-start-navigation'), 0);
+
+  const hideWait = bridge.ask({ title: 'hide' });
+  await tick();
+  win.emit('hide');
+  assert.equal(await hideWait, null);
+  assert.equal(win.listenerCount('hide'), 0);
+});
+
 test('register mounts the response channel through the lane ctx handle', () => {
   const bridge = createLauncherConfirm({ getWindow: () => null });
   const mounted = [];

@@ -478,6 +478,7 @@ app.whenReady().then(async () => {
           focusAction: document.activeElement.dataset.compAction || '',
           focusTab: document.activeElement.dataset.tab || '',
           focusRefresh: document.activeElement.hasAttribute('data-comp-refresh'),
+          focusManageTrigger: document.activeElement.hasAttribute('data-comp-manage-btn'),
           focusTag: document.activeElement.tagName,
         };
       })()`);
@@ -585,7 +586,6 @@ app.whenReady().then(async () => {
 
       componentLatest = '1.0.4';
       await win.webContents.executeJavaScript('window.__launcherComponents.refresh()');
-      await win.webContents.executeJavaScript('document.querySelector(".comp-manage").open = true');
       const updateBefore = await rememberButton('#tab-components [data-comp-action="update"]');
       await click('#tab-components [data-comp-action="update"]');
       await waitForMain(() => typeof componentUpdateResolve === 'function', 'component-update IPC');
@@ -619,8 +619,8 @@ app.whenReady().then(async () => {
       await waitForDom(js, '!document.querySelector("[data-comp-refresh]").disabled');
       const refreshed = await readFeedback();
 
-      await win.webContents.executeJavaScript('document.querySelector(".comp-manage").open = true');
-      const uninstallBefore = await rememberButton('#tab-components [data-comp-action="uninstall"]');
+      await click('#tab-components [data-comp-manage-btn]');
+      const uninstallBefore = await rememberButton('#tab-components [data-comp-manage-btn]');
       await click('#tab-components [data-comp-action="uninstall"]');
       await click('#tab-components [data-comp-action="uninstall"]');
       await waitForMain(() => results.calls.filter(call => call.op === 'component-uninstall-info').length === 1, 'first uninstall-info IPC');
@@ -634,7 +634,7 @@ app.whenReady().then(async () => {
       const uninstallCancelled = await readFeedback();
       const uninstallsAfterCancel = results.calls.filter(call => call.op === 'component-uninstall').length;
 
-      await win.webContents.executeJavaScript('document.querySelector(".comp-manage").open = true');
+      await click('#tab-components [data-comp-manage-btn]');
       await click('#tab-components [data-comp-action="uninstall"]');
       await waitForMain(() => results.calls.filter(call => call.op === 'component-uninstall-info').length === 2, 'second uninstall-info IPC');
       componentUninstallInfoResolve({ defaultModel: true });
@@ -718,7 +718,7 @@ app.whenReady().then(async () => {
       // proves the async render finished.
       await waitForDom(js, `document.querySelector('#tab-components [data-comp-row="magpie"] [data-comp-action="start"]')?.checkVisibility() === true`);
       const catalogStopped = await read();
-      await js(`document.querySelector('.comp-manage').open = true; document.querySelector('[data-comp-action="rollback"]').click()`);
+      await js(`document.querySelector('#tab-components [data-comp-manage-btn]').click(); document.querySelector('#tab-components [data-comp-action="rollback"]').click()`);
       await waitForDom(js, `document.getElementById('app-confirm').hidden === false`);
       await js(`document.querySelector('#app-confirm-cancel').click(); document.querySelector('[data-tab="home"]').click(); document.querySelector('#btn-check-update').click()`);
       await waitForDom(js, `document.getElementById('home-update').hidden === false
@@ -942,10 +942,10 @@ app.whenReady().then(async () => {
         if (process.env.QA_ROUTE_FAIL_ONCE === '1') {
           // The dedupe marker is re-seeded only after the renderer processes
           // the resolved refusal; its error toast is the observable proof, so
-          // the retry below is not deduped away. errText maps the bare
-          // machine code to the fallback, so the toast reads 设置保存失败.
+          // the retry below is not deduped away. errText translates
+          // 'maintenance-in-progress' into the localized notice text.
           await waitForDom(js, `[...document.querySelectorAll('.shell-feedback-toast .shell-feedback-text')]
-            .some(node => node.textContent.includes('设置保存失败'))`);
+            .some(node => node.textContent.includes('后台维护任务进行中') || node.textContent.includes('设置保存失败'))`);
         }
         // Retry the SAME route — the refusal must not have deduped it away.
         await js(`

@@ -50,6 +50,8 @@ async function issueRouteSave(api, value, refreshStatus, setHint, errText) {
     }
     if (gen === routeSaveGen) {
       void refreshStatus();
+      // Sync Magpie's release route cache when download route changes.
+      /** @type {any} */ (window).__launcherComponents?.refresh?.(true, false);
     }
     return true;
   } catch (error) {
@@ -131,7 +133,11 @@ function renderRouteControls(status) {
   if (railPop) {
     renderRouteOptions(railPop, routes, current, async (picked) => {
       closeRoutePops();
-      await pickDownloadRoute(picked, current);
+      await pickDownloadRoute(picked, current, () => {
+        if ($('panel-versions')?.classList.contains('is-active')) {
+          /** @type {any} */ (globalThis).refreshReleases?.();
+        }
+      });
     });
   }
   const picker = $('route-picker');
@@ -220,11 +226,11 @@ function renderRouteControls(status) {
   }
 }
 
-function setRoutePop(chip, pop, open) {
+function setRoutePop(chip, pop, open, { restoreFocus = false } = {}) {
   if (!chip || !pop) {
     return;
   }
-  if (!open && pop.contains(document.activeElement)) chip.focus();
+  if (!open && restoreFocus && pop.contains(document.activeElement)) chip.focus();
   pop.hidden = !open;
   if (chip.setAttribute) {
     chip.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -239,12 +245,13 @@ function setRoutePop(chip, pop, open) {
 
 // Both route popovers (Versions header + rail footer) close together: an
 // outside click or Escape sweeps every open one.
-function closeRoutePops(exceptWrap) {
+/** @param {Element | undefined} [exceptWrap] @param {{ restoreFocus?: boolean }} [options] */
+function closeRoutePops(exceptWrap, options) {
   document.querySelectorAll('.route-pop-wrap').forEach((wrap) => {
     if (wrap === exceptWrap) {
       return;
     }
-    setRoutePop(wrap.querySelector('[aria-haspopup="listbox"]'), wrap.querySelector('.route-pop'), false);
+    setRoutePop(wrap.querySelector('[aria-haspopup="listbox"]'), wrap.querySelector('.route-pop'), false, options);
   });
 }
 
@@ -293,10 +300,17 @@ function renderRouteOptions(pop, routes, routeId, onPick) {
       next.focus();
     }
   };
-  pop.onfocusout = event => {
-    if (event.relatedTarget && !pop.closest('.route-pop-wrap').contains(event.relatedTarget)) {
-      const chip = pop.closest('.route-pop-wrap').querySelector('[aria-haspopup="listbox"]');
-      setRoutePop(chip, pop, false);
+  const wrap = pop.closest('.route-pop-wrap');
+  const focusHost = wrap || pop;
+  focusHost.onfocusout = event => {
+    const confirmEl = $('app-confirm');
+    if (confirmEl && (!confirmEl.hidden || confirmEl.contains(event.relatedTarget))) {
+      return;
+    }
+    if (event.relatedTarget && !focusHost.contains(event.relatedTarget)) {
+      const chip = wrap?.querySelector('[aria-haspopup="listbox"]');
+      // Close without restoring focus to the trigger so Tab moves naturally.
+      setRoutePop(chip, pop, false, { restoreFocus: false });
     }
   };
 }

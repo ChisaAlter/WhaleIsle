@@ -287,3 +287,145 @@ test('disable-suspects button visibility aligns with startupRecoveryGuidance kin
   assert.equal(btn.hidden, false, 'shown when startupRecoveryGuidance resolves to disable');
   assert.equal(btn.dataset.names, 'demo-plugin');
 });
+
+test('appConfirm serializes overlapping prompts in FIFO order without cancelling earlier prompt', async () => {
+  const { context, document } = kit.loadLauncherPage({ api: {} });
+  context.bind();
+  const p1 = context.appConfirm({ title: '确认一', body: 'first' });
+  const p2 = context.appConfirm({ title: '确认二', body: 'second' });
+  let settledFirst = false;
+  let settledSecond = false;
+  void p1.then(() => { settledFirst = true; });
+  void p2.then(() => { settledSecond = true; });
+  await Promise.resolve();
+  assert.equal(document.getElementById('app-confirm').hidden, false);
+  assert.equal(document.getElementById('app-confirm-title').textContent, '确认一');
+  assert.equal(settledFirst, false);
+  assert.equal(settledSecond, false);
+
+  document.getElementById('app-confirm-ok').click();
+  assert.equal(await p1, true);
+  // Wait microtasks so p2's chained confirmQueue.then(run) opens modal B.
+  await Promise.resolve();
+  assert.equal(settledSecond, false);
+  assert.equal(document.getElementById('app-confirm').hidden, false);
+  assert.equal(document.getElementById('app-confirm-title').textContent, '确认二');
+
+  document.getElementById('app-confirm-cancel').click();
+  assert.equal(await p2, false);
+  assert.equal(document.getElementById('app-confirm').hidden, true);
+});
+
+test('ERROR_LABELS and pluginErrorHint translate backend machine codes to Chinese', () => {
+  const { context } = kit.loadLauncherPage({ api: {} });
+  const codes = [
+    'slim-import-unsupported',
+    'operation-in-progress',
+    'desktop-still-running',
+    'busy',
+    'DSH_STOP_FAILED',
+    'PROCESS_TREE_STOP_FAILED',
+    'peer-unreachable',
+    'peer-cancelled',
+    'runtime-not-installed',
+    'runtime-never-started',
+    'runtime-exited',
+  ];
+  for (const code of codes) {
+    const label = context.errText(code);
+    assert.notEqual(label, code, `errText must translate ${code}`);
+    assert.match(label, /[\u4e00-\u9fa5]/, `errText must return Chinese for ${code}`);
+    const hint = context.pluginErrorHint({ error: code });
+    assert.notEqual(hint, code, `pluginErrorHint must translate ${code}`);
+    assert.match(hint, /[\u4e00-\u9fa5]/, `pluginErrorHint must return Chinese for ${code}`);
+  }
+});
+
+test('showTab temporarily hides #home-update off home and btn-check-update re-presents dismissed updates', async () => {
+  const updateState = {
+    phase: 'available',
+    current: '0.9.0',
+    target: { version: '0.9.9' },
+    releaseNotes: 'bug fixes',
+  };
+  const { context, document } = kit.loadLauncherPage({
+    api: {
+      launcherStatus: async () => ({ ok: true, config: {}, desktop: { state: 'ready' }, components: { items: [] } }),
+      getConfig: async () => ({}),
+      componentsList: async () => ({ components: [] }),
+      updateCenter: {
+        state: async () => updateState,
+        onState: () => () => {},
+        check: async () => updateState,
+      },
+      listReleases: async () => ({ status: 'ok', releases: [] }),
+      scanImport: async () => ({ sessions: [], skills: [], plugins: [], mcp: [], settings: [], presets: [] }),
+      getForensics: async () => ({ plugins: [] }),
+    },
+  });
+  context.bind();
+  context.mountFeedbackSurfaces();
+  context.adoptUpdateCenter(updateState);
+  assert.equal(document.getElementById('home-update').hidden, false);
+
+  context.activateTab('import');
+  assert.equal(document.getElementById('home-update').hidden, true);
+  context.activateTab('home');
+  await context.refreshStatus();
+  assert.equal(document.getElementById('home-update').hidden, false, 'returning to home preserves active updateCenter notice across refreshStatus');
+
+  document.querySelector('#home-update .shell-feedback-pane-close').click();
+  assert.equal(document.getElementById('home-update').hidden, true);
+  await context.checkUpdateNow();
+  assert.equal(document.getElementById('home-update').hidden, false);
+});
+
+test('route-pop closes without yanking focus on focusout, toggles via trigger click, and restores focus on Escape', () => {
+  const routes = [{ id: 'cnb', label: '国内镜像' }, { id: 'github', label: 'GitHub' }];
+  const { context, document } = kit.loadLauncherPage({ api: {} });
+  context.bind();
+  context.renderRouteControls({ downloadRoute: 'cnb', routes });
+  const chip = document.getElementById('rail-route-btn');
+  const pop = document.getElementById('rail-route-pop');
+  const outsideBtn = document.getElementById('btn-check-update');
+
+  chip.click();
+  assert.equal(pop.hidden, false);
+  const firstOpt = pop.querySelector('button');
+  firstOpt.focus();
+  assert.equal(document.activeElement, firstOpt);
+
+  outsideBtn.focus();
+  pop.dispatchEvent({ type: 'focusout', relatedTarget: outsideBtn });
+  assert.equal(pop.hidden, true, 'focusout closes popover');
+  assert.equal(document.activeElement, outsideBtn, 'focusout must not yank focus back to trigger');
+
+  // Rule #19: re-clicking trigger toggles closed cleanly.
+  chip.click();
+  assert.equal(pop.hidden, false);
+  chip.click();
+  assert.equal(pop.hidden, true);
+
+  // Escape while focus is inside popover restores focus to trigger.
+  chip.click();
+  firstOpt.focus();
+  document.dispatchEvent({ type: 'keydown', key: 'Escape' });
+  assert.equal(pop.hidden, true);
+  assert.equal(document.activeElement, chip);
+});
+
+test('importProgressText formats mcp, settings, and credentials phases', () => {
+  const { context } = kit.loadLauncherPage({ api: {} });
+  assert.equal(
+    context.importProgressText({ phase: 'mcp', id: 'ctx7', done: 1, total: 2 }),
+    '正在导入MCP 1/2：ctx7',
+  );
+  assert.equal(
+    context.importProgressText({ phase: 'settings', id: 'ui-theme', done: 1, total: 1 }),
+    '正在导入设置 1/1：ui-theme',
+  );
+  assert.equal(
+    context.importProgressText({ phase: 'credentials', ref: 'ds-key', done: 1, total: 1 }),
+    '正在导入凭据引用 1/1：ds-key',
+  );
+});
