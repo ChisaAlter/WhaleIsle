@@ -7,7 +7,7 @@ const { resolveNodeBin, sourceHarnessStatus } = require('./dsh');
 const { harnessRoot } = require('./paths');
 const { resolvePnpmEntry, desktopCliArgs } = require('./pnpm-runtime');
 const { childSpawnEnv } = require('../shared/child-spawn-env');
-const { atomicWriteFileSync } = require('../shared/fs-safe');
+const { atomicWriteFileSync, createUniqueDir } = require('../shared/fs-safe');
 const { spawnTreeOptions } = require('../shared/process-tree');
 const { ensureDirectoryLink } = require('./desktop-plugin-link');
 const { DROPPED, isDroppedPluginName, webProfileDir, PROFILE, listInstalledPlugins } = require('./plugins');
@@ -545,7 +545,7 @@ async function captureInstallSnapshot() {
     if (stat && (stat.isSymbolicLink() || (name === 'node_modules' ? !stat.isDirectory() : !stat.isFile()))) throw new Error(`无法安全备份 ${name}：需要普通文件或目录`);
     return { name, file, existed: Boolean(stat) };
   });
-  const dir = fs.mkdtempSync(path.join(profile, '.install-rollback-'));
+  const dir = createUniqueDir(profile, '.install-rollback-');
   try {
     for (const entry of entries) {
       if (!entry.existed) continue;

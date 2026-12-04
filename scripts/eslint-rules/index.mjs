@@ -406,6 +406,156 @@ const tempMarkerIssue = {
   },
 };
 
+const NATIVE_DIALOG_NAMES = new Set(['confirm', 'alert', 'prompt']);
+const DIALOG_GLOBAL_RECEIVERS = new Set(['window', 'globalThis', 'self']);
+
+/**
+ * @param {any} scope
+ * @param {string} name
+ */
+function isShadowedInScope(scope, name) {
+  for (let current = scope; current; current = current.upper) {
+    const variable = current.set.get(name);
+    if (variable && variable.defs.length > 0) return true;
+  }
+  return false;
+}
+
+/** @type {import('eslint').Rule.RuleModule} */
+const noWindowConfirm = {
+  meta: {
+    type: 'problem',
+    docs: {
+      description: 'disallow native window.confirm/alert/prompt calls in UI code',
+    },
+    schema: [],
+    messages: {
+      noNativeDialog:
+        '禁止调用原生 {{name}}()（会阻塞渲染线程且脱离设计系统）；请改用应用内 Modal / #app-confirm。'
+        + '来源：design-language / desktop-launcher。',
+    },
+  },
+  /** @param {any} context */
+  create(context) {
+    return {
+      /** @param {any} node */
+      CallExpression(node) {
+        const callee = node.callee;
+        if (callee.type === 'Identifier' && NATIVE_DIALOG_NAMES.has(callee.name)) {
+          if (!isShadowedInScope(context.sourceCode.getScope(node), callee.name)) {
+            context.report({ node: callee, messageId: 'noNativeDialog', data: { name: callee.name } });
+          }
+          return;
+        }
+        if (callee.type === 'MemberExpression'
+          && callee.object.type === 'Identifier'
+          && DIALOG_GLOBAL_RECEIVERS.has(callee.object.name)) {
+          const prop = memberPropertyName(callee);
+          if (typeof prop === 'string' && NATIVE_DIALOG_NAMES.has(prop)) {
+            context.report({ node: callee, messageId: 'noNativeDialog', data: { name: `${callee.object.name}.${prop}` } });
+          }
+        }
+      },
+    };
+  },
+};
+
+/** @param {any} node */
+function isProcessEnvMember(node) {
+  return node?.type === 'MemberExpression'
+    && node.object.type === 'Identifier'
+    && node.object.name === 'process'
+    && memberPropertyName(node) === 'env';
+}
+
+/** @param {any} prop */
+function objectPropertyKeyName(prop) {
+  if (!prop || prop.type !== 'Property') return null;
+  if (prop.key.type === 'Identifier' && !prop.computed) return prop.key.name;
+  if (prop.key.type === 'Literal') return prop.key.value;
+  return null;
+}
+
+/**
+ * @param {any} context
+ * @param {any} pattern
+ */
+function reportPatternDshHome(context, pattern) {
+  if (!pattern || pattern.type !== 'ObjectPattern') return;
+  for (const prop of pattern.properties) {
+    if (objectPropertyKeyName(prop) === 'DSH_HOME') {
+      context.report({ node: prop, messageId: 'noProcessEnvDshHome' });
+    }
+  }
+}
+
+/** @type {import('eslint').Rule.RuleModule} */
+const noProcessEnvDshHome = {
+  meta: {
+    type: 'problem',
+    docs: {
+      description: 'disallow reading or mutating process.env.DSH_HOME in desktop shell runtime code',
+    },
+    schema: [],
+    messages: {
+      noProcessEnvDshHome:
+        '桌面端禁止直接读写 process.env.DSH_HOME（必须隔离至 userData/dsh-home 且不污染主进程与 PTY 环境）；'
+        + '请改用 src/shared/dsh-home.js 的 getDesktopDshHome / applyDesktopDshHome。来源：dsh-home 契约。',
+    },
+  },
+  /** @param {any} context */
+  create(context) {
+    return {
+      /** @param {any} node */
+      MemberExpression(node) {
+        if (isProcessEnvMember(node.object) && memberPropertyName(node) === 'DSH_HOME') {
+          context.report({ node, messageId: 'noProcessEnvDshHome' });
+        }
+      },
+      /** @param {any} node */
+      BinaryExpression(node) {
+        if (node.operator === 'in'
+          && node.left.type === 'Literal'
+          && node.left.value === 'DSH_HOME'
+          && isProcessEnvMember(node.right)) {
+          context.report({ node, messageId: 'noProcessEnvDshHome' });
+        }
+      },
+      /** @param {any} node */
+      VariableDeclarator(node) {
+        if (isProcessEnvMember(node.init)) {
+          reportPatternDshHome(context, node.id);
+        }
+      },
+      /** @param {any} node */
+      AssignmentExpression(node) {
+        if (isProcessEnvMember(node.right)) {
+          reportPatternDshHome(context, node.left);
+        }
+      },
+      /** @param {any} node */
+      CallExpression(node) {
+        const callee = node.callee;
+        if (callee.type !== 'MemberExpression'
+          || callee.object.type !== 'Identifier'
+          || callee.object.name !== 'Object'
+          || memberPropertyName(callee) !== 'assign') {
+          return;
+        }
+        if (!isProcessEnvMember(node.arguments[0])) return;
+        for (const arg of node.arguments.slice(1)) {
+          if (arg.type !== 'ObjectExpression') continue;
+          for (const prop of arg.properties) {
+            if (objectPropertyKeyName(prop) === 'DSH_HOME') {
+              context.report({ node: prop, messageId: 'noProcessEnvDshHome' });
+            }
+          }
+        }
+      },
+    };
+  },
+};
+
 export default {
   rules: {
     'max-lines': maxLines,
@@ -419,5 +569,7 @@ export default {
     'no-secret-compare': noSecretCompare,
     'no-request-body-accumulate': noRequestBodyAccumulate,
     'temp-marker-issue': tempMarkerIssue,
+    'no-window-confirm': noWindowConfirm,
+    'no-process-env-dsh-home': noProcessEnvDshHome,
   },
 };

@@ -2,76 +2,75 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { openExternalHttp, openExternalFixedTarget } = require('./open-external');
 
-function loadOpenExternal(opened) {
-  const electronPath = require.resolve('electron');
-  const previous = require.cache[electronPath];
-  require.cache[electronPath] = {
-    id: electronPath,
-    filename: electronPath,
+function withStubbedShellOpenExternal(fn) {
+  const electronId = require.resolve('electron');
+  const prev = require.cache[electronId];
+  const calls = [];
+  require.cache[electronId] = {
+    id: electronId,
+    filename: electronId,
     loaded: true,
-    exports: { shell: { openExternal: async (url) => { opened.push(url); } } },
-  };
-  delete require.cache[require.resolve('./open-external.js')];
-  const mod = require('./open-external.js');
-  return {
-    ...mod,
-    restore() {
-      if (previous) require.cache[electronPath] = previous;
-      else delete require.cache[electronPath];
-      delete require.cache[require.resolve('./open-external.js')];
+    exports: {
+      shell: {
+        async openExternal(url) {
+          calls.push(url);
+        },
+      },
     },
   };
+  return Promise.resolve()
+    .then(() => fn(calls))
+    .finally(() => {
+      if (prev) require.cache[electronId] = prev;
+      else delete require.cache[electronId];
+    });
 }
 
-test('openExternalHttp hands only http(s) URLs to the shell', async () => {
-  const opened = [];
-  const mod = loadOpenExternal(opened);
-  try {
-    assert.equal(await mod.openExternalHttp('https://example.com/docs'), true);
-    assert.equal(await mod.openExternalHttp('http://127.0.0.1:8080/app'), true);
-    for (const url of [
-      'file:///etc/passwd',
-      'ms-settings:appsfeatures',
-      'mailto:someone@example.com',
+test('openExternalHttp allows only http and https URLs', async () => {
+  await withStubbedShellOpenExternal(async (calls) => {
+    assert.equal(await openExternalHttp('https://example.com/docs?q=1'), true);
+    assert.equal(await openExternalHttp('http://127.0.0.1:3000/auth'), true);
+    assert.deepEqual(calls, ['https://example.com/docs?q=1', 'http://127.0.0.1:3000/auth']);
+
+    for (const rejected of [
+      'file:///C:/Windows/System32/cmd.exe',
       'javascript:alert(1)',
-      'data:text/html,<p>x</p>',
-      'not a url',
+      'ms-settings:appsfeatures',
+      'wisle://auth/callback',
+      'ftp://example.com/a',
       '',
-      42,
+      '   ',
+      'not a url',
       null,
       undefined,
+      42,
       {},
     ]) {
-      assert.equal(await mod.openExternalHttp(url), false, String(url));
+      assert.equal(await openExternalHttp(rejected), false, `expected reject for ${String(rejected)}`);
     }
-    assert.deepEqual(opened, ['https://example.com/docs', 'http://127.0.0.1:8080/app']);
-  } finally {
-    mod.restore();
-  }
+    assert.equal(calls.length, 2);
+  });
 });
 
-test('openExternalFixedTarget opens only exact allowlisted OS targets', async () => {
-  const opened = [];
-  const mod = loadOpenExternal(opened);
-  try {
-    assert.equal(await mod.openExternalFixedTarget('ms-settings:appsfeatures'), true);
-    for (const url of [
-      'ms-settings:',
-      'ms-settings:appsfeaturesx',
-      'MS-SETTINGS:APPSFEATURES',
-      ' ms-settings:appsfeatures',
+test('openExternalFixedTarget allows only exact whitelisted OS targets', async () => {
+  await withStubbedShellOpenExternal(async (calls) => {
+    assert.equal(await openExternalFixedTarget('ms-settings:appsfeatures'), true);
+    assert.deepEqual(calls, ['ms-settings:appsfeatures']);
+
+    for (const rejected of [
+      'MS-SETTINGS:appsfeatures',
       'ms-settings:appsfeatures ',
-      'file:///C:/Windows',
-      'https://example.com/',
-      42,
+      'ms-settings:privacy',
+      'https://example.com',
+      'file:///C:/Windows/notepad.exe',
+      '',
       null,
-      {},
+      123,
     ]) {
-      assert.equal(await mod.openExternalFixedTarget(url), false, String(url));
+      assert.equal(await openExternalFixedTarget(rejected), false, `expected reject for ${String(rejected)}`);
     }
-    assert.deepEqual(opened, ['ms-settings:appsfeatures']);
-  } finally {
-    mod.restore();
-  }
+    assert.equal(calls.length, 1);
+  });
 });

@@ -123,12 +123,12 @@ const RESTRICTED_FS_WRITE = [
   },
 ];
 
-// Raw mkdtemp in scripts must go through src/shared/fs-safe.js
-// withOwnedTempDir, which owns recursive cleanup even when the callback throws.
+// Raw mkdtemp in scripts and main/launcher runtime must go through
+// src/shared/fs-safe.js (withOwnedTempDir or createUniqueDir).
 const RESTRICTED_MKDTEMP = [
   {
     selector: 'CallExpression[callee.name=/^(mkdtemp|mkdtempSync)$/], CallExpression[callee.property.name=/^(mkdtemp|mkdtempSync)$/]',
-    message: '临时目录改用 src/shared/fs-safe.js 的 withOwnedTempDir（finally 自动回收）；确需特殊回收方式时用 eslint-disable-next-line 并在 -- 后写明理由。',
+    message: '临时目录改用 src/shared/fs-safe.js 的 withOwnedTempDir（finally 自动回收）或 createUniqueDir（跨作用域显式接管清理）；确需特殊回收方式时用 eslint-disable-next-line 并在 -- 后写明理由。',
   },
 ];
 
@@ -315,6 +315,44 @@ export default [
     plugins: { whaleisle },
     rules: { 'whaleisle/no-raw-html': 'error' },
   },
+  // UI surfaces must use in-app Modal / #app-confirm instead of blocking native dialogs.
+  {
+    files: [
+      'src/renderer/**/*.{js,mjs,cjs}',
+      'src/launcher/**/*.{js,mjs,cjs}',
+      'mobile/web/**/*.{js,mjs}',
+      'vendor/dsh-remote/plugin-src/client/**/*.{js,mjs}',
+      'dsh-acp/client-src/**/*.{js,mjs}',
+    ],
+    ignores: ['**/*.test.{js,mjs,cjs}', '**/*.child.cjs', '**/*.fixture.*', '**/*-test-kit.cjs'],
+    plugins: { whaleisle },
+    rules: { 'whaleisle/no-window-confirm': 'error' },
+  },
+  // Desktop host/launcher/preload/shared runtime must never read or mutate process.env.DSH_HOME.
+  {
+    files: [
+      'src/main/**/*.{js,mjs,cjs}',
+      'src/launcher/**/*.{js,mjs,cjs}',
+      'src/main-launcher/**/*.{js,mjs,cjs}',
+      'src/preload/**/*.{js,mjs,cjs}',
+      'src/shared/**/*.{js,mjs,cjs}',
+    ],
+    ignores: ['**/*.test.{js,mjs,cjs}', 'src/main/smoke/**'],
+    plugins: { whaleisle },
+    rules: { 'whaleisle/no-process-env-dsh-home': 'error' },
+  },
+  // scripts and desktop runtime non-test code must not hand-roll mkdtemp dirs.
+  {
+    files: [
+      'scripts/**/*.{js,mjs,cjs}',
+      'src/main/**/*.{js,mjs,cjs}',
+      'src/launcher/**/*.{js,mjs,cjs}',
+      'src/main-launcher/**/*.{js,mjs,cjs}',
+      'src/host/**/*.{js,mjs,cjs}',
+    ],
+    ignores: ['**/*.test.{js,mjs,cjs}', '**/*.child.cjs', '**/*.fixture.*', '**/*-test-kit.cjs'],
+    rules: { 'no-restricted-syntax': ['error', ...RESTRICTED_SYNTAX_BASE, ...RESTRICTED_MKDTEMP] },
+  },
   // fs-safe (#432): deletion in update-center and the workspace writer must not
   // throw or truncate; every call goes through safeRemove/atomicWriteFile.
   {
@@ -323,18 +361,12 @@ export default [
       'src/main/workspace-fs.js',
     ],
     ignores: ['**/*.test.{js,mjs,cjs}'],
-    rules: { 'no-restricted-syntax': ['error', ...RESTRICTED_SYNTAX_BASE, ...RESTRICTED_FS_REMOVE] },
+    rules: { 'no-restricted-syntax': ['error', ...RESTRICTED_SYNTAX_BASE, ...RESTRICTED_MKDTEMP, ...RESTRICTED_FS_REMOVE] },
   },
   {
     files: ['src/main/workspace-fs.js', 'src/main/config.js'],
     ignores: ['**/*.test.{js,mjs,cjs}'],
-    rules: { 'no-restricted-syntax': ['error', ...RESTRICTED_SYNTAX_BASE, ...RESTRICTED_FS_REMOVE, ...RESTRICTED_FS_WRITE] },
-  },
-  // scripts/** non-test code must not leak or hand-roll temp dirs.
-  {
-    files: ['scripts/**/*.{js,mjs,cjs}'],
-    ignores: ['**/*.test.{js,mjs,cjs}'],
-    rules: { 'no-restricted-syntax': ['error', ...RESTRICTED_SYNTAX_BASE, ...RESTRICTED_MKDTEMP] },
+    rules: { 'no-restricted-syntax': ['error', ...RESTRICTED_SYNTAX_BASE, ...RESTRICTED_MKDTEMP, ...RESTRICTED_FS_REMOVE, ...RESTRICTED_FS_WRITE] },
   },
   // #443: production ownership only. Existing over-budget files/functions
   // retain explicit ceilings in structure-baseline.json; new ones get 800/20.

@@ -5,6 +5,8 @@
 // 3. Only global .cursor/rules allow alwaysApply: true; rule links resolve.
 // 4. Every active docs/features/*.md card is indexed in docs/features/README.md.
 // 5. Every harness-desktop-forks marker carries at least one assertion token.
+// 6. Design-language & motion CSS/HTML invariants stay enforced in code.
+// 7. Retired HTTP RemoteGateway stack and legacy relay URL stay removed.
 import { dirname, join } from 'node:path';
 import { existsSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -13,6 +15,25 @@ import { repoRoot, runGate, fail, walk, rel, isMain, read } from './lib/gate.mjs
 const localRequire = createRequire(import.meta.url);
 const GLOBAL_CURSOR_RULES = new Set(['.cursor/rules/build-storage.mdc']);
 const LINK_RE = /!?\[[^\]]*\]\(([^)\s]+)\)/g;
+const DESIGN_SCAN_DIRS = ['src/renderer', 'src/shared', 'src/whale-ui', 'mobile/web', 'prototypes/boot-page'];
+const BOOT_VAR_ALLOWED = new Set([
+  'src/renderer/boot.css',
+  'src/renderer/boot-tokens.css',
+  'src/renderer/boot.html',
+  'prototypes/boot-page/boot-prototype.css',
+  'prototypes/boot-page/boot-prototype.html',
+]);
+const SCROLLBAR_ALLOWED = new Set(['src/shared/dsh-webui-tokens.css']);
+const RETIRED_HTTP_REMOTE_FILES = [
+  'src/main/remote.js',
+  'src/main/remote.test.js',
+  'src/shared/offer.js',
+  'src/shared/relay-frames.js',
+  'mobile/web/host/login.js',
+  'mobile/web/host/offer.js',
+  'mobile/web/host/handshake.js',
+  'mobile/web/host/events.js',
+];
 
 /** @param {string} text */
 function stripFencesAndCode(text) {
@@ -188,6 +209,78 @@ function checkForkMarkers(root, violations) {
   verifyVendorForks(root, mod, violations);
 }
 
+/** @param {string} r */
+function isIgnoredDesignAsset(r) {
+  return r.includes('/node_modules/')
+    || r.startsWith('src/renderer/openui/')
+    || r.startsWith('src/renderer/pet-live2d/ort/')
+    || r === 'src/renderer/welcome/welcome.js'
+    || r === 'src/renderer/pet-live2d/anime4k.js';
+}
+
+/** @param {string} text */
+function stripCssComments(text) {
+  return text.replace(/\/\*[\s\S]*?\*\//g, '');
+}
+
+/**
+ * @param {string} root
+ * @param {string[]} violations
+ */
+function checkDesignInvariants(root, violations) {
+  for (const dir of DESIGN_SCAN_DIRS) {
+    for (const p of walk(join(root, dir))) {
+      const r = rel(root, p);
+      if (isIgnoredDesignAsset(r)) continue;
+      if (!r.endsWith('.css') && !r.endsWith('.html')) continue;
+      const raw = read(p);
+      const text = r.endsWith('.css') ? stripCssComments(raw) : raw.replace(/<!--[\s\S]*?-->/g, '');
+      if (!BOOT_VAR_ALLOWED.has(r) && /--boot-/.test(text)) {
+        fail(violations, r, 'forbidden --boot-* token outside boot canvas');
+      }
+      if (!r.endsWith('.css')) continue;
+      if (/#(?:2b5cff|6ea8ff|3964fe)\b/i.test(text)) {
+        fail(violations, r, 'forbidden parallel blue palette color; use --dsw-alias-* tokens');
+      }
+      if (/font-weight\s*:\s*650\b/.test(text)) {
+        fail(violations, r, 'forbidden font-weight: 650; use 400/500/600/700');
+      }
+      if (/(?:transition|animation)[^;{}]*backdrop-filter/i.test(text)) {
+        fail(violations, r, 'forbidden transition/animation on backdrop-filter; animate opacity/transform only');
+      }
+      if (!SCROLLBAR_ALLOWED.has(r) && /::-webkit-scrollbar/.test(text)) {
+        fail(violations, r, 'forbidden component ::-webkit-scrollbar; use shared src/shared/dsh-webui-tokens.css');
+      }
+    }
+  }
+}
+
+/**
+ * @param {string} root
+ * @param {string[]} violations
+ */
+function checkRetiredHttpRemote(root, violations) {
+  for (const relPath of RETIRED_HTTP_REMOTE_FILES) {
+    if (existsSync(join(root, relPath))) {
+      fail(violations, relPath, 'retired HTTP RemoteGateway stack file must stay removed');
+    }
+  }
+  for (const dir of ['src', 'mobile/web']) {
+    for (const p of walk(join(root, dir))) {
+      const r = rel(root, p);
+      if (isIgnoredDesignAsset(r) || r === 'mobile/web/chisacode/daemon-client.bundle.js') continue;
+      if (!/\.(?:js|mjs|cjs)$/.test(r) || /\.test\.(?:js|mjs|cjs)$/.test(r) || r === 'src/shared/lan.js') continue;
+      const text = read(p);
+      if (text.includes('http://125.124.85.212:8411')) {
+        fail(violations, r, 'retired legacy HTTP relay URL http://125.124.85.212:8411 must not appear in runtime code');
+      }
+      if (/\bnew\s+RemoteGateway\b/.test(text)) {
+        fail(violations, r, 'retired RemoteGateway instantiation must not be reintroduced');
+      }
+    }
+  }
+}
+
 /**
  * @param {string} root
  * @returns {string[]}
@@ -200,6 +293,8 @@ export function collect(root) {
   checkCursorRules(root, violations);
   checkFeatureIndex(root, violations);
   checkForkMarkers(root, violations);
+  checkDesignInvariants(root, violations);
+  checkRetiredHttpRemote(root, violations);
   return violations;
 }
 

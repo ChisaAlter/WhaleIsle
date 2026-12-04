@@ -75,3 +75,43 @@ test('unindexed feature card and empty fork marker assertion fail', (t) => {
   assert.match(out, /indexed feature card "missing\.md" does not exist/);
   assert.match(out, /contains an empty assertion string/);
 });
+
+test('design invariants guard blocks boot token leaks, parallel palette, fw 650, backdrop animation, and custom scrollbars', (t) => {
+  const clean = makeFixture(t, {
+    'src/renderer/boot.css': '.x { color: var(--boot-fg); }\n',
+    'src/shared/dsh-webui-tokens.css': '::-webkit-scrollbar { width: 6px; }\n',
+    'src/renderer/launcher.css': '/* --boot-ok comment */\n.btn { font-weight: 500; transition: opacity 100ms; }\n',
+  });
+  assert.deepEqual(collect(clean), []);
+
+  const bad = makeFixture(t, {
+    'src/renderer/launcher.css': [
+      '.bad1 { color: var(--boot-accent); }',
+      '.bad2 { background: #2B5CFF; }',
+      '.bad3 { font-weight: 650; }',
+      '.bad4 { transition: backdrop-filter 200ms; }',
+      '.bad5::-webkit-scrollbar { width: 8px; }',
+    ].join('\n'),
+    'mobile/web/index.html': '<div style="color:var(--boot-bg)"></div>\n',
+  });
+  const out = collect(bad).join('\n');
+  assert.match(out, /launcher\.css: forbidden --boot-\* token/);
+  assert.match(out, /launcher\.css: forbidden parallel blue palette/);
+  assert.match(out, /launcher\.css: forbidden font-weight: 650/);
+  assert.match(out, /launcher\.css: forbidden transition\/animation on backdrop-filter/);
+  assert.match(out, /launcher\.css: forbidden component ::-webkit-scrollbar/);
+  assert.match(out, /mobile\/web\/index\.html: forbidden --boot-\* token/);
+});
+
+test('retired HTTP RemoteGateway guard rejects resurrected files, legacy URL, and RemoteGateway instantiation', (t) => {
+  const bad = makeFixture(t, {
+    'src/main/remote.js': 'module.exports = {};\n',
+    'src/main/index.js': 'const gw = new RemoteGateway(); const url = "http://125.124.85.212:8411";\n',
+    'src/shared/lan.js': 'const LEGACY = "http://125.124.85.212:8411";\n',
+  });
+  const out = collect(bad).join('\n');
+  assert.match(out, /src\/main\/remote\.js: retired HTTP RemoteGateway stack file/);
+  assert.match(out, /src\/main\/index\.js: retired legacy HTTP relay URL/);
+  assert.match(out, /src\/main\/index\.js: retired RemoteGateway instantiation/);
+  assert.doesNotMatch(out, /src\/shared\/lan\.js/);
+});

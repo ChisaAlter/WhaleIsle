@@ -195,3 +195,39 @@ contractTester.run('whaleisle/ipc-channel-contract', plugin.rules['ipc-channel-c
     { code: "mount({ channel: 'dsh-platform:not-declared', handler });", errors: [{ messageId: 'undeclaredChannel' }] },
   ],
 });
+
+const confirmTester = new RuleTester({ languageOptions: page });
+confirmTester.run('whaleisle/no-window-confirm', plugin.rules['no-window-confirm'], {
+  valid: [
+    'appConfirm({ title: "确认" });',
+    'function prompt(msg) { return msg; } prompt("local");',
+    'const confirm = (x) => Boolean(x); confirm(true);',
+    'obj.confirm("custom");',
+  ],
+  invalid: [
+    { code: 'window.confirm("ok?");', errors: [{ messageId: 'noNativeDialog' }] },
+    { code: 'window.alert("hi");', errors: [{ messageId: 'noNativeDialog' }] },
+    { code: 'globalThis.prompt("input");', errors: [{ messageId: 'noNativeDialog' }] },
+    { code: 'confirm("bare");', errors: [{ messageId: 'noNativeDialog' }] },
+    { code: 'alert("bare");', errors: [{ messageId: 'noNativeDialog' }] },
+  ],
+});
+
+const dshHomeEnvTester = new RuleTester({ languageOptions: cjs });
+dshHomeEnvTester.run('whaleisle/no-process-env-dsh-home', plugin.rules['no-process-env-dsh-home'], {
+  valid: [
+    'const home = process.env.DSHD_HOME;',
+    'const next = { ...process.env, DSH_HOME: desktopHome };',
+    'next.DSH_HOME = getDesktopDshHome();',
+    'const { PATH } = process.env;',
+  ],
+  invalid: [
+    { code: 'const x = process.env.DSH_HOME;', errors: [{ messageId: 'noProcessEnvDshHome' }] },
+    { code: "process.env['DSH_HOME'] = '/tmp/a';", errors: [{ messageId: 'noProcessEnvDshHome' }] },
+    { code: 'delete process.env.DSH_HOME;', errors: [{ messageId: 'noProcessEnvDshHome' }] },
+    { code: "if ('DSH_HOME' in process.env) use();", errors: [{ messageId: 'noProcessEnvDshHome' }] },
+    { code: 'Object.assign(process.env, { DSH_HOME: "/tmp/a" });', errors: [{ messageId: 'noProcessEnvDshHome' }] },
+    { code: 'const { DSH_HOME } = process.env;', errors: [{ messageId: 'noProcessEnvDshHome' }] },
+    { code: '({ DSH_HOME: alias } = process.env);', errors: [{ messageId: 'noProcessEnvDshHome' }] },
+  ],
+});
