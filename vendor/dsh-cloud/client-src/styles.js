@@ -139,6 +139,26 @@ const CSS = `
 .dshc-serverLink:hover { color: var(--dsw-alias-label-secondary); background: var(--dsw-alias-interactive-bg-hover); }
 .dshc-modalDesc { margin: 0 0 12px; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary); }
 .dshc-serverModalBody { padding: 4px; box-sizing: border-box; }
+.dshc-subBox {
+  display: flex; flex-direction: column; gap: 10px; padding: 12px;
+  border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-1);
+}
+.dshc-progressTrack {
+  width: 100%; height: 6px; border-radius: 999px; overflow: hidden;
+  background: var(--dsw-alias-bg-skeleton);
+}
+.dshc-progressFill {
+  height: 100%; border-radius: 999px;
+  background: var(--dsw-alias-state-business-primary);
+  transition: width 0.2s ease;
+}
+.dshc-infoBanner {
+  padding: 8px 10px; border-radius: var(--dsw-radius-md);
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-surface-secondary);
+  color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px;
+}
 `;
 
 /**

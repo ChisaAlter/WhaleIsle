@@ -6,6 +6,7 @@ import {
   exportCloudSessionBundle,
   fetchAuthProviders,
   fetchBillingSummary,
+  fetchCurrentUser,
   fetchServerInfo,
   importCloudSessionBundle,
   isAuthClose,
@@ -13,8 +14,10 @@ import {
   loginWithToken,
   logoutCloudSession,
   normalizeSafeExternalHttpUrl,
+  redeemSubscriptionCode,
   refreshCloudToken,
   startExternalAuth,
+  updateSpaceSandboxConfig,
 } from './cloud-api.js';
 import {
   buildWsProtocols,
@@ -33,13 +36,16 @@ export {
   exportCloudSessionBundle,
   fetchAuthProviders,
   fetchBillingSummary,
+  fetchCurrentUser,
   fetchServerInfo,
   importCloudSessionBundle,
   loginWithPassword,
   loginWithToken,
   logoutCloudSession,
   normalizeSafeExternalHttpUrl,
+  redeemSubscriptionCode,
   startExternalAuth,
+  updateSpaceSandboxConfig,
 };
 
 const LONG_HOST_METHODS = new Set([

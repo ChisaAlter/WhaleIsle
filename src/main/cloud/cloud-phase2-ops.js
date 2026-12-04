@@ -1,5 +1,7 @@
 'use strict';
 
+const { constantTimeEqual } = require('../../shared/secret');
+const { validateRedeemSubscriptionReceipt, validateSpaceSandboxReceipt } = require('./cloud-api');
 const {
   createCloudError,
   isPlainObject,
@@ -9,6 +11,85 @@ const {
 const { packLocalSessionToBundle, restoreBundleToLocalSession } = require('./portable-bundle');
 
 const EXTERNAL_PROVIDER_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
+const VALID_PLAN_IDS = new Set(['free', 'pro', 'max']);
+const VALID_MACHINE_SIZES = new Set(['s_1c2g', 'm_2c4g']);
+
+/** @param {unknown} value @param {number} [fallback] */
+function toFiniteNonNeg(value, fallback = 0) {
+  if (value === null || value === undefined || value === '') return fallback;
+  const num = Number(value);
+  return Number.isFinite(num) ? Math.max(0, num) : fallback;
+}
+
+/** @param {unknown} value */
+function toNullableTimestamp(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const num = Number(value);
+  return Number.isFinite(num) ? num : null;
+}
+
+/** @param {unknown} value @param {string} fallback */
+function pickNonEmptyStr(value, fallback) {
+  return typeof value === 'string' && value.trim() ? value.trim() : fallback;
+}
+
+/** @param {unknown} raw @param {string} planId */
+function normalizeAllowedMachineSizes(raw, planId) {
+  if (!Array.isArray(raw)) {
+    return planId === 'free' ? [] : ['s_1c2g', 'm_2c4g'];
+  }
+  return raw.filter((s) => typeof s === 'string' && VALID_MACHINE_SIZES.has(s));
+}
+
+/**
+ * Normalize Wisle Cloud subscription summary payload for desktop IPC consumers.
+ * Returns `null` when the server does not provide a subscription block.
+ * @param {unknown} raw
+ * @returns {Record<string, any> | null}
+ */
+function normalizeSubscriptionSummary(raw) {
+  if (!isPlainObject(raw)) return null;
+  const rawPlan = typeof raw.planId === 'string' ? raw.planId.trim().toLowerCase() : 'free';
+  const planId = VALID_PLAN_IDS.has(rawPlan) ? rawPlan : 'free';
+  const defaultPlanName = planId === 'max' ? 'Max' : (planId === 'pro' ? 'Pro' : 'Free');
+  const includedComputeMinutes = toFiniteNonNeg(raw.includedComputeMinutes, 0);
+  const usedComputeMinutes = toFiniteNonNeg(raw.usedComputeMinutes, 0);
+  const remainingComputeMinutes = raw.remainingComputeMinutes !== undefined && raw.remainingComputeMinutes !== null
+    ? toFiniteNonNeg(raw.remainingComputeMinutes, 0)
+    : Math.max(0, includedComputeMinutes - usedComputeMinutes);
+  const allowedMachineSizes = normalizeAllowedMachineSizes(raw.allowedMachineSizes, planId);
+  const rawDefaultSize = typeof raw.defaultMachineSize === 'string' ? raw.defaultMachineSize.trim() : '';
+  const defaultMachineSize = VALID_MACHINE_SIZES.has(rawDefaultSize)
+    ? rawDefaultSize
+    : (allowedMachineSizes[0] || null);
+  const defaultMaxCreds = planId === 'max' ? 500 : (planId === 'pro' ? 100 : 10);
+
+  return {
+    subscriptionId: typeof raw.subscriptionId === 'string' ? raw.subscriptionId : null,
+    ownerUserId: typeof raw.ownerUserId === 'string' ? raw.ownerUserId : null,
+    planId,
+    planName: pickNonEmptyStr(raw.planName, defaultPlanName),
+    status: pickNonEmptyStr(raw.status, 'active'),
+    billingCycle: pickNonEmptyStr(raw.billingCycle, 'monthly'),
+    source: pickNonEmptyStr(raw.source, 'default'),
+    includedComputeMinutes,
+    usedComputeMinutes,
+    remainingComputeMinutes,
+    currentPeriodStartMs: toNullableTimestamp(raw.currentPeriodStartMs),
+    currentPeriodEndMs: toNullableTimestamp(raw.currentPeriodEndMs),
+    activeSandboxes: toFiniteNonNeg(raw.activeSandboxes, 0),
+    maxConcurrentSandboxes: toFiniteNonNeg(raw.maxConcurrentSandboxes, 0),
+    allowedMachineSizes,
+    defaultMachineSize,
+    sandboxDiskGb: toFiniteNonNeg(raw.sandboxDiskGb, 0),
+    bundleStorageGb: toFiniteNonNeg(raw.bundleStorageGb, 0),
+    allowCloudSandbox: typeof raw.allowCloudSandbox === 'boolean' ? raw.allowCloudSandbox : planId !== 'free',
+    allowHandoff: typeof raw.allowHandoff === 'boolean' ? raw.allowHandoff : planId !== 'free',
+    allowBundleSync: typeof raw.allowBundleSync === 'boolean' ? raw.allowBundleSync : planId !== 'free',
+    maxSyncedCredentials: toFiniteNonNeg(raw.maxSyncedCredentials, defaultMaxCreds),
+    enforcementEnabled: Boolean(raw.enforcementEnabled),
+  };
+}
 
 /**
  * Normalize billing summary query parameters (`spaceId`, `limit`, `offset`, `kind`).
@@ -34,6 +115,7 @@ function pickBillingAccountFields(account) {
     quotaLimitCents: account?.quotaLimitCents ?? null,
     usedThisPeriodCents: Number(account?.usedThisPeriodCents ?? 0),
     status: typeof account?.status === 'string' && account.status ? account.status : 'active',
+    subscription: normalizeSubscriptionSummary(account?.subscription),
   };
 }
 
@@ -69,8 +151,10 @@ function formatBillingSummary(account, ledger, limit, offset) {
  *   setServerInfo?: (info: Record<string, any> | null) => void,
  *   resolveAuthTargetOrigin: (requestedOrigin?: string) => string,
  *   completeSignIn: (serverOrigin: string, tokens: Record<string, any>, preferredSpaceId?: string | null) => Promise<any>,
- *   getActiveSession: () => { serverOrigin: string, accessToken: string } | null,
+ *   getActiveSession: () => { serverOrigin: string, accessToken: string, userId?: string } | null,
  *   getActiveSpaceId: () => string | null,
+ *   updateSpaceSummary?: (space: Record<string, any>, expectedSession?: { serverOrigin: string, accessToken: string, userId?: string | null }) => boolean | void,
+ *   refreshActiveUserProfile?: (expectedSession: { serverOrigin: string, accessToken: string, userId?: string | null }) => Promise<boolean | void>,
  *   getDefaultDshHome: () => string | null,
  *   clientVersion: string,
  *   now: () => number,
@@ -83,6 +167,29 @@ function createPhase2CloudOps(deps) {
       throw createCloudError('CLOUD_NOT_SIGNED_IN', 'Cloud sign-in is required');
     }
     return session;
+  }
+
+  /** @param {{ serverOrigin: string, accessToken: string, userId?: string | null }} session */
+  function captureSessionIdentity(session) {
+    return {
+      serverOrigin: session.serverOrigin,
+      accessToken: session.accessToken,
+      userId: typeof session.userId === 'string' && session.userId ? session.userId : null,
+    };
+  }
+
+  /** @param {{ serverOrigin: string, accessToken: string, userId?: string | null }} captured */
+  function assertSameActiveSession(captured) {
+    const current = deps.getActiveSession();
+    if (
+      !current
+      || typeof current.accessToken !== 'string'
+      || !constantTimeEqual(current.accessToken, captured.accessToken)
+      || current.serverOrigin !== captured.serverOrigin
+      || (captured.userId && current.userId && current.userId !== captured.userId)
+    ) {
+      throw createCloudError('CLOUD_SESSION_CHANGED', 'Cloud session changed before request completed');
+    }
   }
 
   /** @param {{ serverOrigin?: string }} [opts] */
@@ -148,12 +255,78 @@ function createPhase2CloudOps(deps) {
       throw createCloudError('VALIDATION_ERROR', 'getBillingSummary options must be an object');
     }
     const session = requireSignedInSession();
+    const captured = captureSessionIdentity(session);
     const { spaceId, limit, offset, kind } = parseBillingQuery(opts);
     const [account, ledger] = await Promise.all([
       deps.apiClient.getBillingAccount(session.serverOrigin, session.accessToken, { spaceId }),
       deps.apiClient.listBillingLedger(session.serverOrigin, session.accessToken, { spaceId, limit, offset, kind }),
     ]);
+    assertSameActiveSession(captured);
     return formatBillingSummary(account, ledger, limit, offset);
+  }
+
+  /** @param {{ code: string, spaceId?: string }} payload */
+  async function redeemSubscriptionCode(payload) {
+    if (!isPlainObject(payload)) {
+      throw createCloudError('VALIDATION_ERROR', 'redeemSubscriptionCode payload must be an object');
+    }
+    const session = requireSignedInSession();
+    const captured = captureSessionIdentity(session);
+    const code = normalizeNonEmptyId(payload.code, 'code', 128).toUpperCase();
+    const rawSpaceId = typeof payload.spaceId === 'string' && payload.spaceId.trim()
+      ? payload.spaceId.trim()
+      : '';
+    const spaceId = rawSpaceId ? normalizeNonEmptyId(rawSpaceId, 'spaceId', 128) : undefined;
+    const res = await deps.apiClient.redeemSubscriptionCode(session.serverOrigin, session.accessToken, {
+      code,
+      ...(spaceId ? { spaceId } : {}),
+    });
+    assertSameActiveSession(captured);
+    const { subscription, redemption } = validateRedeemSubscriptionReceipt(res);
+    if (typeof deps.refreshActiveUserProfile === 'function') {
+      try {
+        await deps.refreshActiveUserProfile(captured);
+      } catch {
+        // Best-effort profile/spaces sync after subscription activation.
+      }
+    }
+    return {
+      ok: true,
+      subscription: normalizeSubscriptionSummary(subscription),
+      redemption,
+    };
+  }
+
+  /** @param {{ spaceId?: string, machineSize: 's_1c2g' | 'm_2c4g' }} payload */
+  async function setSpaceSandboxConfig(payload) {
+    if (!isPlainObject(payload)) {
+      throw createCloudError('VALIDATION_ERROR', 'setSpaceSandboxConfig payload must be an object');
+    }
+    const session = requireSignedInSession();
+    const captured = captureSessionIdentity(session);
+    const spaceId = normalizeNonEmptyId(payload.spaceId || deps.getActiveSpaceId(), 'spaceId', 128);
+    const machineSize = typeof payload.machineSize === 'string' ? payload.machineSize.trim() : '';
+    if (machineSize !== 's_1c2g' && machineSize !== 'm_2c4g') {
+      throw createCloudError('VALIDATION_ERROR', "machineSize must be 's_1c2g' or 'm_2c4g'");
+    }
+    const res = await deps.apiClient.setSpaceSandboxConfig(session.serverOrigin, session.accessToken, spaceId, {
+      machineSize,
+    });
+    assertSameActiveSession(captured);
+    const { space, sandboxMachineSize } = validateSpaceSandboxReceipt(res, spaceId);
+    const updatedSpace = {
+      ...space,
+      sandboxMachineSize,
+    };
+    if (typeof deps.updateSpaceSummary === 'function') {
+      deps.updateSpaceSummary(updatedSpace, captured);
+    }
+    return {
+      ok: true,
+      spaceId,
+      sandboxMachineSize,
+      space: updatedSpace,
+    };
   }
 
   /** @param {Record<string, any>} payload */
@@ -240,6 +413,8 @@ function createPhase2CloudOps(deps) {
     listAuthProviders,
     signInExternalOAuth,
     getBillingSummary,
+    redeemSubscriptionCode,
+    setSpaceSandboxConfig,
     exportSessionToCloud,
     importSessionFromCloud,
   };
@@ -247,4 +422,7 @@ function createPhase2CloudOps(deps) {
 
 module.exports = {
   createPhase2CloudOps,
+  normalizeSubscriptionSummary,
+  pickBillingAccountFields,
+  formatBillingSummary,
 };

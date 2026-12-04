@@ -415,6 +415,7 @@ test('cloud-runtime Phase 2 supports listAuthProviders, external OAuth PKCE, bil
       assert.equal(billing.balanceCents, 4200);
       assert.equal(billing.usedThisPeriodCents, 800);
       assert.equal(billing.items.length, 1);
+      assert.equal(billing.subscription, null);
 
       const exported = await runtime.exportSessionToCloud({ sessionId: 'ses_local_p2', spaceId: 'sp_p2' });
       assert.equal(exported.ok, true);
@@ -706,6 +707,491 @@ test('cloud-runtime signOut emits signed-out state and drains proxy WebSocket be
     } finally {
       await runtime.stop();
       await new Promise((resolve) => server.close(resolve));
+    }
+  }, { rmOptions: { maxRetries: 10, retryDelay: 50 } });
+});
+
+test('cloud-runtime subscription system normalizes billing subscription, redeems codes, and updates space sandboxMachineSize', async () => {
+  await withOwnedTempDir('wisle-cloud-sub-', async (tmpDir) => {
+    let activeSubscription = {
+      subscriptionId: 'sub_free',
+      ownerUserId: 'u_sub',
+      planId: 'free',
+      planName: 'Free',
+      status: 'active',
+      billingCycle: 'monthly',
+      source: 'default',
+      includedComputeMinutes: 0,
+      usedComputeMinutes: 0,
+      remainingComputeMinutes: 0,
+      currentPeriodStartMs: null,
+      currentPeriodEndMs: null,
+      activeSandboxes: 0,
+      maxConcurrentSandboxes: 0,
+      allowedMachineSizes: [],
+      defaultMachineSize: null,
+      sandboxDiskGb: 0,
+      bundleStorageGb: 0,
+      allowCloudSandbox: false,
+      allowHandoff: false,
+      allowBundleSync: false,
+      maxSyncedCredentials: 10,
+      enforcementEnabled: true,
+    };
+    let spaces = [
+      {
+        id: 'sp_sub',
+        name: 'Sub Workspace',
+        ownerUserId: 'u_sub',
+        role: 'owner',
+        sandboxMachineSize: 's_1c2g',
+        sandboxMachineSizeExplicit: false,
+        sandboxConfigAllowed: false,
+      },
+      { id: 'sp_legacy', name: 'Legacy Space', role: 'member' },
+    ];
+    /** @type {any[]} */
+    const apiRequests = [];
+    /** @type {(() => void) | null} */
+    let releaseDelayedSandboxPatch = null;
+    /** @type {'arm' | (() => void) | null} */
+    let holdNextAuthMe = null;
+    /** @type {any[] | null} */
+    let holdNextAuthMeSpaces = null;
+    let failNextDevices = false;
+
+    const cloudServer = http.createServer(async (req, res) => {
+      const parsed = new URL(req.url || '/', 'http://127.0.0.1');
+      const raw = req.method === 'POST' || req.method === 'PATCH'
+        ? /** @type {string} */ (await readBodyLimited(req, 1024 * 1024, { res }))
+        : '';
+      const body = raw ? JSON.parse(raw) : {};
+      apiRequests.push({ method: req.method, path: parsed.pathname, body });
+      const ok = (/** @type {any} */ data, /** @type {number} */ status = 200) => {
+        res.writeHead(status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, data }));
+      };
+
+      if (req.method === 'GET' && parsed.pathname === '/api/v1/server-info') {
+        return ok({ serverId: 'srv_sub', serverMode: 'official' });
+      }
+      if (req.method === 'POST' && parsed.pathname === '/api/v1/auth/login') {
+        return ok({
+          tokenType: 'Bearer',
+          accessToken: 'jwt-sub',
+          refreshToken: 'ref-sub',
+          expiresInSec: 3600,
+          user: { id: 'u_sub', email: 'sub@example.com', displayName: 'Sub User' },
+          spaces,
+          defaultSpace: spaces[0],
+        });
+      }
+      if (req.method === 'GET' && parsed.pathname === '/api/v1/auth/me') {
+        if (holdNextAuthMe === 'arm') {
+          const overrideSpaces = holdNextAuthMeSpaces;
+          holdNextAuthMeSpaces = null;
+          await new Promise((resolve) => {
+            holdNextAuthMe = resolve;
+          });
+          if (overrideSpaces) {
+            return ok({
+              user: { id: 'u_sub', email: 'sub@example.com', displayName: 'Sub User' },
+              spaces: overrideSpaces,
+              activeSpace: overrideSpaces[0],
+            });
+          }
+        }
+        return ok({
+          user: { id: 'u_sub', email: 'sub@example.com', displayName: 'Sub User' },
+          spaces,
+          activeSpace: spaces[0],
+        });
+      }
+      if (req.method === 'GET' && parsed.pathname === '/api/v1/devices') {
+        if (failNextDevices) {
+          failNextDevices = false;
+          res.writeHead(500, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: false, error: { code: 'DEVICES_DOWN', message: 'Devices temporarily unavailable' } }));
+          return;
+        }
+        return ok({ items: [] });
+      }
+      if (req.method === 'POST' && parsed.pathname === '/api/v1/devices/register') {
+        return ok({ deviceId: body.deviceId || 'dev_sub', deviceSecret: 'sec_sub', serverId: 'srv_sub' }, 201);
+      }
+      if (req.method === 'POST' && parsed.pathname === '/api/v1/auth/logout') {
+        return ok({ loggedOut: true });
+      }
+      if (req.method === 'GET' && parsed.pathname === '/api/v1/billing/account') {
+        return ok({
+          accountId: 'acc_sub',
+          balanceCents: 990,
+          currency: 'USD',
+          quotaLimitCents: null,
+          usedThisPeriodCents: 0,
+          status: 'active',
+          subscription: activeSubscription,
+        });
+      }
+      if (req.method === 'GET' && parsed.pathname === '/api/v1/billing/ledger') {
+        return ok({ items: [], total: 0, limit: 20, offset: 0 });
+      }
+      if (req.method === 'POST' && parsed.pathname === '/api/v1/billing/redeem') {
+        if (body.code === 'BAD-CODE') {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: false, error: { code: 'REDEMPTION_CODE_INVALID', message: 'Invalid redemption code' } }));
+          return;
+        }
+        if (body.code === 'EMPTY-200') {
+          return ok({});
+        }
+        if (body.code === 'MISSING-REDEMPTION') {
+          return ok({ subscription: { subscriptionId: 'sub_1', planId: 'pro' } });
+        }
+        if (body.code === 'MISSING-SUBSCRIPTION-ID') {
+          return ok({ subscription: { planId: 'pro' }, redemption: { id: 'red_1', planId: 'pro' } });
+        }
+        if (body.code === 'MISSING-REDEMPTION-ID') {
+          return ok({ subscription: { subscriptionId: 'sub_1', planId: 'pro' }, redemption: { planId: 'pro' } });
+        }
+        if (body.code === 'INVALID-RED-PLAN') {
+          return ok({ subscription: { subscriptionId: 'sub_1', planId: 'pro' }, redemption: { id: 'red_1', planId: 'free', action: 'activate' } });
+        }
+        if (body.code === 'MISMATCHED-PLAN') {
+          return ok({ subscription: { subscriptionId: 'sub_1', planId: 'free' }, redemption: { id: 'red_1', planId: 'max', action: 'upgrade' } });
+        }
+        if (body.code === 'INVALID-ACTION') {
+          return ok({ subscription: { subscriptionId: 'sub_1', planId: 'pro' }, redemption: { id: 'red_1', planId: 'pro', action: 'grant' } });
+        }
+        if (body.code === 'STRING-BOOL-FLAG') {
+          return ok({ subscription: { subscriptionId: 'sub_1', planId: 'pro', allowCloudSandbox: 'true' }, redemption: { id: 'red_1', planId: 'pro', action: 'activate' } });
+        }
+        if (body.code === 'NEGATIVE-MINUTES') {
+          return ok({ subscription: { subscriptionId: 'sub_1', planId: 'pro', remainingComputeMinutes: -5 }, redemption: { id: 'red_1', planId: 'pro', action: 'activate' } });
+        }
+        if (body.code === 'STRING-MINUTES') {
+          return ok({ subscription: { subscriptionId: 'sub_1', planId: 'pro', includedComputeMinutes: '18000' }, redemption: { id: 'red_1', planId: 'pro', action: 'activate', grantedMinutes: 18000, durationDays: 30 } });
+        }
+        if (body.code === 'TRIMMED-PLAN') {
+          return ok({
+            subscription: { ...activeSubscription, planId: ' PRO ' },
+            redemption: { id: 'red_1', planId: ' PRO ', action: 'activate', grantedMinutes: 18000, durationDays: 30 },
+          });
+        }
+        if (body.code === 'MIXED-CASE-ACTION') {
+          return ok({
+            subscription: { ...activeSubscription, planId: 'pro' },
+            redemption: { id: 'red_1', planId: 'pro', action: 'Activate', grantedMinutes: 18000, durationDays: 30 },
+          });
+        }
+        if (body.code === 'STRING-GRANTED-MINUTES') {
+          return ok({
+            subscription: { ...activeSubscription, planId: 'pro' },
+            redemption: { id: 'red_1', planId: 'pro', action: 'activate', grantedMinutes: '18000', durationDays: 30 },
+          });
+        }
+        if (body.code === 'ZERO-DURATION-DAYS') {
+          return ok({
+            subscription: { ...activeSubscription, planId: 'pro' },
+            redemption: { id: 'red_1', planId: 'pro', action: 'activate', grantedMinutes: 18000, durationDays: 0 },
+          });
+        }
+        if (body.code === 'MISSING-ENFORCEMENT-BOOL') {
+          const { enforcementEnabled: _omit, ...withoutBool } = activeSubscription;
+          return ok({
+            subscription: { ...withoutBool, planId: 'pro' },
+            redemption: { id: 'red_1', planId: 'pro', action: 'activate', grantedMinutes: 18000, durationDays: 30 },
+          });
+        }
+        if (body.code === 'MISSING-USED-MINUTES') {
+          const { usedComputeMinutes: _omit, ...withoutMin } = activeSubscription;
+          return ok({
+            subscription: { ...withoutMin, planId: 'pro' },
+            redemption: { id: 'red_1', planId: 'pro', action: 'activate', grantedMinutes: 18000, durationDays: 30 },
+          });
+        }
+        if (body.code === 'WHITESPACE-SUB-ID') {
+          return ok({
+            subscription: { ...activeSubscription, subscriptionId: ' sub_1 ', planId: 'pro' },
+            redemption: { id: 'red_1', planId: 'pro', action: 'activate', grantedMinutes: 18000, durationDays: 30 },
+          });
+        }
+        if (body.code === 'WHITESPACE-RED-ID') {
+          return ok({
+            subscription: { ...activeSubscription, planId: 'pro' },
+            redemption: { id: ' red_1 ', planId: 'pro', action: 'activate', grantedMinutes: 18000, durationDays: 30 },
+          });
+        }
+        spaces = spaces.map((sp) => (sp.id === 'sp_sub' ? { ...sp, sandboxConfigAllowed: true } : sp));
+        activeSubscription = {
+          ...activeSubscription,
+          subscriptionId: 'sub_pro',
+          planId: 'pro',
+          planName: 'Pro',
+          source: 'redemption',
+          includedComputeMinutes: 18000,
+          usedComputeMinutes: 0,
+          remainingComputeMinutes: 18000,
+          currentPeriodStartMs: 1700000000000,
+          currentPeriodEndMs: 1702592000000,
+          maxConcurrentSandboxes: 1,
+          allowedMachineSizes: ['s_1c2g', 'm_2c4g'],
+          defaultMachineSize: 's_1c2g',
+          sandboxDiskGb: 20,
+          bundleStorageGb: 5,
+          allowCloudSandbox: true,
+          allowHandoff: true,
+          allowBundleSync: true,
+          maxSyncedCredentials: 100,
+        };
+        return ok({
+          subscription: activeSubscription,
+          redemption: {
+            id: 'red_1',
+            code: body.code,
+            planId: 'pro',
+            action: 'activate',
+            grantedMinutes: 18000,
+            durationDays: 30,
+          },
+        });
+      }
+      if (req.method === 'PATCH' && parsed.pathname === '/api/v1/spaces/sp_sub/sandbox-config') {
+        if (req.headers['x-test-empty'] === '1') {
+          return ok({});
+        }
+        if (spaces[0].sandboxMachineSize === 'trigger-invalid-200') {
+          return ok({});
+        }
+        if (spaces[0].sandboxMachineSize === 'trigger-wrong-id') {
+          return ok({ id: 'sp_other', sandboxMachineSize: body.machineSize, sandboxMachineSizeExplicit: true, sandboxConfigAllowed: true, ownerUserId: 'u_sub' });
+        }
+        if (spaces[0].sandboxMachineSize === 'trigger-array-size') {
+          return ok({ id: 'sp_sub', sandboxMachineSize: [body.machineSize], sandboxMachineSizeExplicit: true, sandboxConfigAllowed: true, ownerUserId: 'u_sub' });
+        }
+        if (spaces[0].sandboxMachineSize === 'trigger-whitespace-size') {
+          return ok({ id: 'sp_sub', sandboxMachineSize: ` ${body.machineSize} `, sandboxMachineSizeExplicit: true, sandboxConfigAllowed: true, ownerUserId: 'u_sub' });
+        }
+        if (spaces[0].sandboxMachineSize === 'trigger-string-allowed') {
+          return ok({ id: 'sp_sub', sandboxMachineSize: body.machineSize, sandboxMachineSizeExplicit: true, sandboxConfigAllowed: 'true', ownerUserId: 'u_sub' });
+        }
+        if (spaces[0].sandboxMachineSize === 'trigger-string-explicit') {
+          return ok({ id: 'sp_sub', sandboxMachineSize: body.machineSize, sandboxMachineSizeExplicit: 'false', sandboxConfigAllowed: true, ownerUserId: 'u_sub' });
+        }
+        if (spaces[0].sandboxMachineSize === 'trigger-bad-owner') {
+          return ok({ id: 'sp_sub', sandboxMachineSize: body.machineSize, sandboxMachineSizeExplicit: true, sandboxConfigAllowed: true, ownerUserId: 123 });
+        }
+        if (spaces[0].sandboxMachineSize === 'trigger-missing-explicit') {
+          return ok({ id: 'sp_sub', sandboxMachineSize: body.machineSize, sandboxConfigAllowed: true, ownerUserId: 'u_sub' });
+        }
+        if (spaces[0].sandboxMachineSize === 'trigger-missing-allowed') {
+          return ok({ id: 'sp_sub', sandboxMachineSize: body.machineSize, sandboxMachineSizeExplicit: true, ownerUserId: 'u_sub' });
+        }
+        if (spaces[0].sandboxMachineSize === 'trigger-missing-owner') {
+          return ok({ id: 'sp_sub', sandboxMachineSize: body.machineSize, sandboxMachineSizeExplicit: true, sandboxConfigAllowed: true });
+        }
+        if (spaces[0].sandboxMachineSize === 'trigger-null-allowed') {
+          return ok({ id: 'sp_sub', sandboxMachineSize: body.machineSize, sandboxMachineSizeExplicit: true, sandboxConfigAllowed: null, ownerUserId: null });
+        }
+        if (spaces[0].sandboxMachineSize === 'trigger-malformed-space-wrap') {
+          return ok({ id: 'sp_sub', sandboxMachineSize: body.machineSize, sandboxMachineSizeExplicit: true, sandboxConfigAllowed: true, ownerUserId: 'u_sub', space: 'bad' });
+        }
+        if (spaces[0].sandboxMachineSize === 'trigger-whitespace-owner') {
+          return ok({ id: 'sp_sub', sandboxMachineSize: body.machineSize, sandboxMachineSizeExplicit: true, sandboxConfigAllowed: true, ownerUserId: ' usr_a ' });
+        }
+        if (spaces[0].sandboxMachineSize === 'trigger-null-owner-ok') {
+          return ok({ id: 'sp_sub', sandboxMachineSize: body.machineSize, sandboxMachineSizeExplicit: true, sandboxConfigAllowed: true, ownerUserId: null });
+        }
+        if (spaces[0].sandboxMachineSize === 'trigger-delay') {
+          await new Promise((resolve) => { releaseDelayedSandboxPatch = resolve; });
+        }
+        spaces = spaces.map((sp) => (sp.id === 'sp_sub'
+          ? { ...sp, sandboxMachineSize: body.machineSize, sandboxMachineSizeExplicit: true }
+          : sp));
+        return ok(spaces[0]);
+      }
+      res.writeHead(404).end();
+    });
+
+    await new Promise((resolve) => cloudServer.listen(0, '127.0.0.1', resolve));
+    const port = /** @type {import('node:net').AddressInfo} */ (cloudServer.address()).port;
+    const serverOrigin = `http://127.0.0.1:${port}`;
+
+    const runtime = createCloudRuntime({
+      userDataDir: tmpDir,
+      officialServerOrigin: serverOrigin,
+      safeStorage: createFakeSafeStorage(),
+      workspaceAuthority: createWorkspaceAuthority({ userDataDir: tmpDir }),
+    });
+    /** @type {any[]} */
+    const stateEvents = [];
+    const unsub = runtime.onStateChanged((snap) => stateEvents.push(snap));
+
+    try {
+      await runtime.start();
+      const signedIn = await runtime.signInPassword({ email: 'sub@example.com', password: 'pw', serverOrigin });
+      assert.equal(signedIn.spaces.length, 2);
+      assert.equal(signedIn.spaces[0].sandboxMachineSize, 's_1c2g');
+      assert.equal(signedIn.spaces[0].sandboxConfigAllowed, false);
+      assert.equal(signedIn.spaces[1].sandboxMachineSize, 's_1c2g');
+      assert.equal(signedIn.spaces[1].sandboxConfigAllowed, null);
+
+      const initialBill = await runtime.getBillingSummary({ spaceId: 'sp_sub' });
+      assert.equal(initialBill.subscription?.planId, 'free');
+      assert.equal(initialBill.subscription?.enforcementEnabled, true);
+      assert.equal(initialBill.subscription?.includedComputeMinutes, 0);
+
+      await assert.rejects(
+        () => runtime.redeemSubscriptionCode({ code: 'bad-code', spaceId: 'sp_sub' }),
+        (/** @type {any} */ err) => err?.code === 'REDEMPTION_CODE_INVALID',
+      );
+      assert.equal(apiRequests.at(-1)?.body.code, 'BAD-CODE');
+
+      // P2-5: HTTP 200 missing/empty/partial/type-invalid receipt must throw INVALID_RESPONSE
+      for (const badCode of [
+        'empty-200',
+        'missing-redemption',
+        'missing-subscription-id',
+        'missing-redemption-id',
+        'invalid-red-plan',
+        'mismatched-plan',
+        'invalid-action',
+        'string-bool-flag',
+        'negative-minutes',
+        'string-minutes',
+        'trimmed-plan',
+        'mixed-case-action',
+        'string-granted-minutes',
+        'zero-duration-days',
+        'missing-enforcement-bool',
+        'missing-used-minutes',
+        'whitespace-sub-id',
+        'whitespace-red-id',
+      ]) {
+        await assert.rejects(
+          () => runtime.redeemSubscriptionCode({ code: badCode }),
+          (/** @type {any} */ err) => err?.code === 'INVALID_RESPONSE',
+        );
+      }
+
+      // P2-2: Start an older listDevices /auth/me (seeing Free sandboxConfigAllowed: false), redeem Pro first, then release stale /auth/me
+      holdNextAuthMe = 'arm';
+      holdNextAuthMeSpaces = JSON.parse(JSON.stringify(spaces));
+      const stalePreRedeemDevicesPromise = runtime.listDevices();
+      while (typeof holdNextAuthMe !== 'function') {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      const releaseStalePreRedeemMe = holdNextAuthMe;
+      holdNextAuthMe = null;
+
+      // P2-4 & P2-3: omitting spaceId preserves personal redemption semantics and refreshes spaces/sandboxConfigAllowed
+      const redeemed = await runtime.redeemSubscriptionCode({ code: ' wisle-pro-2026 ' });
+      assert.equal(redeemed.ok, true);
+      assert.equal(redeemed.subscription?.planId, 'pro');
+      assert.equal(redeemed.subscription?.remainingComputeMinutes, 18000);
+      assert.equal(redeemed.redemption?.id, 'red_1');
+      const redeemReq = apiRequests.filter((r) => r.path === '/api/v1/billing/redeem').at(-1);
+      assert.equal(redeemReq?.body.code, 'WISLE-PRO-2026');
+      assert.equal('spaceId' in (redeemReq?.body || {}), false);
+      assert.equal(runtime.getState().spaces[0].sandboxConfigAllowed, true);
+      assert.equal(stateEvents.at(-1)?.spaces[0].sandboxConfigAllowed, true);
+
+      // Delayed pre-redeem listDevices /auth/me MUST NOT overwrite newer redeemed spaces due to profileSyncSeq
+      releaseStalePreRedeemMe();
+      await stalePreRedeemDevicesPromise;
+      assert.equal(runtime.getState().spaces[0].sandboxConfigAllowed, true);
+
+      // listDevices also syncs updated space fields & emits stateChanged when spaces change
+      spaces = spaces.map((sp) => (sp.id === 'sp_legacy' ? { ...sp, sandboxConfigAllowed: false } : sp));
+      await runtime.listDevices();
+      assert.equal(runtime.getState().spaces[1].sandboxConfigAllowed, false);
+
+      // P2-2 decoupled listDevices: devices endpoint failure still preserves /auth/me spaces sync & throws original error
+      spaces = spaces.map((sp) => (sp.id === 'sp_legacy' ? { ...sp, sandboxConfigAllowed: true } : sp));
+      failNextDevices = true;
+      await assert.rejects(
+        () => runtime.listDevices(),
+        (/** @type {any} */ err) => err?.code === 'DEVICES_DOWN',
+      );
+      assert.equal(runtime.getState().spaces[1].sandboxConfigAllowed, true);
+
+      const afterBill = await runtime.getBillingSummary({ spaceId: 'sp_sub' });
+      assert.equal(afterBill.subscription?.planId, 'pro');
+      assert.equal(afterBill.subscription?.maxConcurrentSandboxes, 1);
+
+      await assert.rejects(
+        () => runtime.setSpaceSandboxConfig({ spaceId: 'sp_sub', machineSize: /** @type {any} */ ('xl_8c16g') }),
+        (/** @type {any} */ err) => err?.code === 'VALIDATION_ERROR',
+      );
+
+      // P2-5: invalid HTTP 200 sandbox-config receipt rejects with INVALID_RESPONSE without updating spaces
+      const eventsBeforeBadPatch = stateEvents.length;
+      for (const badMarker of [
+        'trigger-invalid-200',
+        'trigger-wrong-id',
+        'trigger-array-size',
+        'trigger-whitespace-size',
+        'trigger-string-allowed',
+        'trigger-string-explicit',
+        'trigger-bad-owner',
+        'trigger-missing-explicit',
+        'trigger-missing-allowed',
+        'trigger-missing-owner',
+        'trigger-null-allowed',
+        'trigger-malformed-space-wrap',
+        'trigger-whitespace-owner',
+      ]) {
+        spaces[0].sandboxMachineSize = badMarker;
+        await assert.rejects(
+          () => runtime.setSpaceSandboxConfig({ spaceId: 'sp_sub', machineSize: 'm_2c4g' }),
+          (/** @type {any} */ err) => err?.code === 'INVALID_RESPONSE',
+        );
+      }
+      assert.equal(stateEvents.length, eventsBeforeBadPatch);
+      assert.equal(runtime.getState().spaces[0].sandboxMachineSize, 's_1c2g');
+
+      // Explicit ownerUserId: null remains valid while non-null IDs forbid surrounding whitespace
+      spaces[0].sandboxMachineSize = 'trigger-null-owner-ok';
+      const nullOwnerRes = await runtime.setSpaceSandboxConfig({ spaceId: 'sp_sub', machineSize: 's_1c2g' });
+      assert.equal(nullOwnerRes.ok, true);
+      assert.equal(nullOwnerRes.space.ownerUserId, null);
+
+      spaces[0].sandboxMachineSize = 's_1c2g';
+      const updatedSpace = await runtime.setSpaceSandboxConfig({ spaceId: 'sp_sub', machineSize: 'm_2c4g' });
+      assert.equal(updatedSpace.ok, true);
+      assert.equal(updatedSpace.sandboxMachineSize, 'm_2c4g');
+      assert.equal(runtime.getState().spaces[0].sandboxMachineSize, 'm_2c4g');
+      assert.equal(stateEvents.at(-1)?.spaces[0].sandboxMachineSize, 'm_2c4g');
+
+      // P1-1 & P1-2: stale in-flight sandbox-config AND delayed listDevices /auth/me completing after signOut
+      holdNextAuthMe = 'arm';
+      const slowDevicesPromise = runtime.listDevices();
+      while (typeof holdNextAuthMe !== 'function') {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      const releaseMe = holdNextAuthMe;
+      holdNextAuthMe = null;
+      spaces[0].sandboxMachineSize = 'trigger-delay';
+      const delayedPatchPromise = runtime.setSpaceSandboxConfig({ spaceId: 'sp_sub', machineSize: 's_1c2g' });
+      while (!releaseDelayedSandboxPatch) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      await runtime.signOut();
+      const eventsAfterSignOut = stateEvents.length;
+      releaseMe();
+      await slowDevicesPromise;
+      releaseDelayedSandboxPatch();
+      await assert.rejects(
+        () => delayedPatchPromise,
+        (/** @type {any} */ err) => err?.code === 'CLOUD_SESSION_CHANGED',
+      );
+      assert.equal(runtime.getState().signedIn, false);
+      assert.equal(runtime.getState().spaces.length, 0);
+      assert.equal(stateEvents.length, eventsAfterSignOut);
+    } finally {
+      unsub();
+      await runtime.stop();
+      await new Promise((resolve) => cloudServer.close(resolve));
     }
   }, { rmOptions: { maxRetries: 10, retryDelay: 50 } });
 });

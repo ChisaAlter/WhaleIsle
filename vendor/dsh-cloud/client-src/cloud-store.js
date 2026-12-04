@@ -18,6 +18,8 @@ const DEFAULT_ROUTING_POLICY = Object.freeze({
 });
 
 const BLOCKED_DEVICE_STATES = new Set(['tombstone', 'foreign', 'broken', 'orphaned']);
+const VALID_PLAN_IDS = new Set(['free', 'pro', 'max']);
+const VALID_MACHINE_SIZES = new Set(['s_1c2g', 'm_2c4g']);
 
 /**
  * Normalize `deviceState` from either `cloud-runtime.js` object or string fallback.
@@ -194,6 +196,105 @@ function pickLedgerList(root) {
   return [];
 }
 
+function nullableFiniteNum(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const num = Number(value);
+  return Number.isFinite(num) ? num : null;
+}
+
+function nonNegNum(value, fallback = 0) {
+  if (value === null || value === undefined || value === '') return fallback;
+  const num = Number(value);
+  return Number.isFinite(num) ? Math.max(0, num) : fallback;
+}
+
+/**
+ * Normalize a SpaceSummary record while preserving `sandboxMachineSize`.
+ * @param {unknown} space
+ */
+function normalizeSpaceEntry(space) {
+  if (!space || typeof space !== 'object') return space;
+  const rec = /** @type {Record<string, any>} */ (space);
+  const rawSize = typeof rec.sandboxMachineSize === 'string' ? rec.sandboxMachineSize.trim() : '';
+  const sandboxMachineSize = rawSize === 'm_2c4g' ? 'm_2c4g' : 's_1c2g';
+  return {
+    ...rec,
+    sandboxMachineSize,
+    sandboxConfigAllowed: typeof rec.sandboxConfigAllowed === 'boolean' ? rec.sandboxConfigAllowed : null,
+  };
+}
+
+function authContextOf(s) {
+  const userId = s?.user?.id || s?.user?.userId || s?.user?.email || '';
+  return {
+    signedIn: Boolean(s?.signedIn),
+    serverOrigin: String(s?.serverOrigin || ''),
+    userId: String(userId),
+    activeSpaceId: String(s?.activeSpaceId || ''),
+  };
+}
+
+function sameAuthContext(a, b, { checkSpace = true } = {}) {
+  if (a.signedIn !== b.signedIn) return false;
+  if (a.serverOrigin !== b.serverOrigin) return false;
+  if (a.userId !== b.userId) return false;
+  if (checkSpace && a.activeSpaceId !== b.activeSpaceId) return false;
+  return true;
+}
+
+/**
+ * Normalize optional subscription summary payload returned on billing account / redeem calls.
+ * Returns `null` when absent so older servers remain fully backward compatible.
+ * @param {unknown} raw
+ * @returns {Record<string, any> | null}
+ */
+export function normalizeSubscriptionSummary(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const rec = /** @type {Record<string, any>} */ (raw);
+  const rawPlan = typeof rec.planId === 'string' ? rec.planId.trim().toLowerCase() : 'free';
+  const planId = VALID_PLAN_IDS.has(rawPlan) ? rawPlan : 'free';
+  const defaultPlanName = planId === 'max' ? 'Max' : (planId === 'pro' ? 'Pro' : 'Free');
+  const includedComputeMinutes = nonNegNum(rec.includedComputeMinutes, 0);
+  const usedComputeMinutes = nonNegNum(rec.usedComputeMinutes, 0);
+  const remainingComputeMinutes = rec.remainingComputeMinutes !== undefined && rec.remainingComputeMinutes !== null
+    ? nonNegNum(rec.remainingComputeMinutes, 0)
+    : Math.max(0, includedComputeMinutes - usedComputeMinutes);
+  const allowedMachineSizes = Array.isArray(rec.allowedMachineSizes)
+    ? rec.allowedMachineSizes.filter((s) => typeof s === 'string' && VALID_MACHINE_SIZES.has(s))
+    : (planId === 'free' ? [] : ['s_1c2g', 'm_2c4g']);
+  const rawDefaultSize = typeof rec.defaultMachineSize === 'string' ? rec.defaultMachineSize.trim() : '';
+  const defaultMachineSize = VALID_MACHINE_SIZES.has(rawDefaultSize)
+    ? rawDefaultSize
+    : (allowedMachineSizes[0] || null);
+  const defaultMaxCreds = planId === 'max' ? 500 : (planId === 'pro' ? 100 : 10);
+
+  return {
+    subscriptionId: typeof rec.subscriptionId === 'string' ? rec.subscriptionId : null,
+    ownerUserId: typeof rec.ownerUserId === 'string' ? rec.ownerUserId : null,
+    planId,
+    planName: firstNonEmptyString([rec.planName], defaultPlanName),
+    status: firstNonEmptyString([rec.status], 'active'),
+    billingCycle: firstNonEmptyString([rec.billingCycle], 'monthly'),
+    source: firstNonEmptyString([rec.source], 'default'),
+    includedComputeMinutes,
+    usedComputeMinutes,
+    remainingComputeMinutes,
+    currentPeriodStartMs: nullableFiniteNum(rec.currentPeriodStartMs),
+    currentPeriodEndMs: nullableFiniteNum(rec.currentPeriodEndMs),
+    activeSandboxes: nonNegNum(rec.activeSandboxes, 0),
+    maxConcurrentSandboxes: nonNegNum(rec.maxConcurrentSandboxes, 0),
+    allowedMachineSizes,
+    defaultMachineSize,
+    sandboxDiskGb: nonNegNum(rec.sandboxDiskGb, 0),
+    bundleStorageGb: nonNegNum(rec.bundleStorageGb, 0),
+    allowCloudSandbox: typeof rec.allowCloudSandbox === 'boolean' ? rec.allowCloudSandbox : planId !== 'free',
+    allowHandoff: typeof rec.allowHandoff === 'boolean' ? rec.allowHandoff : planId !== 'free',
+    allowBundleSync: typeof rec.allowBundleSync === 'boolean' ? rec.allowBundleSync : planId !== 'free',
+    maxSyncedCredentials: nonNegNum(rec.maxSyncedCredentials, defaultMaxCreds),
+    enforcementEnabled: Boolean(rec.enforcementEnabled),
+  };
+}
+
 /**
  * Normalize billing summary returned by `window.shell.cloud.getBillingSummary`.
  * @param {unknown} raw
@@ -204,9 +305,10 @@ export function normalizeBillingSummary(raw) {
   const root = /** @type {Record<string, any>} */ ('data' in raw && raw.data && typeof raw.data === 'object' ? raw.data : raw);
   if (root.ok === false) return null;
   const account = root.account && typeof root.account === 'object' ? root.account : root;
-  const numOrNull = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
+  const numOrNull = (v) => nullableFiniteNum(v);
   const currency = firstNonEmptyString([account.currency], 'USD').toUpperCase();
   const status = firstNonEmptyString([account.status], 'active');
+  const subscription = normalizeSubscriptionSummary(root.subscription ?? account.subscription ?? null);
   return {
     loaded: true,
     balanceCents: numOrNull(account.balanceCents ?? account.balance),
@@ -214,6 +316,7 @@ export function normalizeBillingSummary(raw) {
     quotaLimitCents: account.quotaLimitCents === null ? null : numOrNull(account.quotaLimitCents ?? account.quotaCents),
     usedThisPeriodCents: numOrNull(account.usedThisPeriodCents ?? account.usedCents),
     status,
+    subscription,
     ledger: pickLedgerList(root).map(normalizeLedgerEntry),
   };
 }
@@ -292,6 +395,12 @@ function formatCloudErrorMessage(raw) {
   }
   if (/VALIDATION_ERROR.*(http|origin|url)/i.test(msg)) {
     return '服务器地址格式无效，请以 http:// 或 https:// 开头';
+  }
+  if (/^SUBSCRIPTION_REQUIRED(?::\s*)?$/i.test(msg)) {
+    return '当前订阅方案不支持云端沙箱，请先兑换或升级至 Pro / Max 方案';
+  }
+  if (/^PLAN_LIMIT_EXCEEDED(?::\s*)?$/i.test(msg)) {
+    return '已超出当前订阅方案限额，请调整配置或升级方案';
   }
   return msg.replace(/^[A-Z][A-Z0-9_]+:\s*/, '');
 }
@@ -436,7 +545,9 @@ function mergeCloudState(prev, raw) {
     serverInfo: src.serverInfo !== undefined ? src.serverInfo : prev.serverInfo,
     user: src.user !== undefined ? src.user : (signedIn ? prev.user : null),
     activeSpaceId: typeof src.activeSpaceId === 'string' ? src.activeSpaceId : (signedIn ? prev.activeSpaceId : ''),
-    spaces: fallbackArr(src.spaces, signedIn ? prev.spaces : []),
+    spaces: Array.isArray(src.spaces)
+      ? src.spaces.map(normalizeSpaceEntry)
+      : (signedIn ? (prev.spaces || []).map(normalizeSpaceEntry) : []),
     deviceState: src.deviceState !== undefined
       ? normalizeDeviceState(src.deviceState, prev.deviceState)
       : (signedIn ? prev.deviceState : normalizeDeviceState('signed-out')),
@@ -446,7 +557,19 @@ function mergeCloudState(prev, raw) {
     activeTunnelTasks: fallbackArr(src.activeTunnelTasks, signedIn ? prev.activeTunnelTasks : []),
     proxyBaseUrl: proxyRaw || null,
   };
-  if (!next.signedIn) resetSignedOutFields(next);
+  if (!next.signedIn) {
+    resetSignedOutFields(next);
+    return next;
+  }
+  const prevCtx = authContextOf(prev);
+  const nextCtx = authContextOf(next);
+  if (prevCtx.signedIn && !sameAuthContext(prevCtx, nextCtx)) {
+    next.billingSummary = null;
+    next.localDevices = [];
+    next.serverDevices = [];
+    next.devices = [];
+    next.syncedCredentials = [];
+  }
   return next;
 }
 
@@ -467,6 +590,10 @@ export function createCloudStore(options = {}) {
   let offStateChanged = null;
   let started = false;
   let refreshGen = 0;
+  let billingGen = 0;
+  let redeemGen = 0;
+  let sandboxConfigGen = 0;
+  let bridgeOpGen = 0;
 
   const emit = () => {
     for (const listener of [...listeners]) {
@@ -490,6 +617,12 @@ export function createCloudStore(options = {}) {
     return () => { listeners.delete(listener); };
   };
 
+  const bumpScopedEpochs = () => {
+    billingGen += 1;
+    redeemGen += 1;
+    sandboxConfigGen += 1;
+  };
+
   const applySignedInResponses = (base, devRes, credRes, billRes) => {
     let updated = base;
     if (devRes) {
@@ -511,28 +644,34 @@ export function createCloudStore(options = {}) {
     try {
       const nextRaw = await bridge.getState();
       if (gen !== refreshGen) return state;
+      const prevCtx = authContextOf(state);
       const immediateState = mergeCloudState(state, nextRaw);
+      const detailCtx = authContextOf(immediateState);
+      if (!sameAuthContext(prevCtx, detailCtx)) bumpScopedEpochs();
       setState(() => immediateState);
       if (immediateState.signedIn) {
         const arg = immediateState.activeSpaceId ? { spaceId: immediateState.activeSpaceId } : undefined;
         const call = (fn) => (typeof fn === 'function' ? fn(arg).catch(() => null) : null);
+        const bGen = ++billingGen;
         const [devRes, credRes, billRes] = await Promise.all([
           call(bridge.listDevices),
           call(bridge.listSyncedCredentials),
           call(bridge.getBillingSummary),
         ]);
-        if (gen !== refreshGen) return state;
-        setState((prev) => applySignedInResponses(prev, devRes, credRes, billRes));
+        if (gen !== refreshGen || !sameAuthContext(detailCtx, authContextOf(state))) return state;
+        const effectiveBillRes = bGen === billingGen ? billRes : null;
+        setState((prev) => applySignedInResponses(prev, devRes, credRes, effectiveBillRes));
       } else if (typeof bridge.listAuthProviders === 'function') {
         const opts = immediateState.serverOrigin ? { serverOrigin: immediateState.serverOrigin } : undefined;
         const provRes = await bridge.listAuthProviders(opts).catch(() => null);
-        if (gen !== refreshGen) return state;
+        if (gen !== refreshGen || !sameAuthContext(detailCtx, authContextOf(state), { checkSpace: false })) return state;
         if (provRes) {
           setState((prev) => ({ ...prev, authProviders: extractAuthProviders(provRes) }));
         }
       }
       return state;
     } catch (err) {
+      if (gen !== refreshGen) return state;
       const message = formatCloudErrorMessage(err);
       setState((prev) => ({ ...prev, error: message }));
       return state;
@@ -541,35 +680,69 @@ export function createCloudStore(options = {}) {
 
   /**
    * Invoke a bridge method safely, always returning structured `{ ok, ... }` on failure.
+   * Guards against stale async completions across session/space switches and overlapping calls.
    * @param {string} method
    * @param {any[]} args
    * @param {(res: any) => void} [onSuccess]
    * @param {(message: string) => void} [onFailure]
+   * @param {{ requireSameSession?: boolean, requireSameSpace?: boolean, isCurrentEpoch?: () => boolean }} [callOpts]
    */
-  const runBridgeCall = async (method, args = [], onSuccess, onFailure) => {
+  const runBridgeCall = async (method, args = [], onSuccess, onFailure, callOpts = {}) => {
     if (!bridge || typeof bridge[method] !== 'function') {
       return { ok: false, error: `${method} unavailable` };
     }
+    const opId = ++bridgeOpGen;
+    const startCtx = authContextOf(state);
+    const requireSameSession = Boolean(callOpts.requireSameSession);
+    const requireSameSpace = Boolean(callOpts.requireSameSpace);
+    const isStaleCall = () => {
+      if (typeof callOpts.isCurrentEpoch === 'function' && !callOpts.isCurrentEpoch()) return true;
+      if (requireSameSession && !sameAuthContext(startCtx, authContextOf(state), { checkSpace: requireSameSpace })) {
+        return true;
+      }
+      return false;
+    };
+    const clearBusyIfCurrent = (patch = {}) => {
+      if (opId !== bridgeOpGen) return;
+      setState((prev) => ({ ...prev, ...patch, busy: false }));
+    };
+
     setState((prev) => ({ ...prev, busy: true, error: '', notice: '' }));
     try {
       const result = await bridge[method](...args);
+      if (isStaleCall()) {
+        clearBusyIfCurrent();
+        return { ok: false, stale: true, error: '' };
+      }
       if (result && typeof result === 'object' && result.ok === false) {
         const rawMsg = typeof result.error === 'string'
           ? result.error
           : (result.error?.message || `${method} failed`);
         const message = formatCloudErrorMessage(rawMsg);
         if (onFailure && message) onFailure(message);
-        setState((prev) => ({ ...prev, busy: false, error: message }));
+        if (opId === bridgeOpGen) {
+          setState((prev) => ({ ...prev, busy: false, error: message }));
+        }
         return { ok: false, error: message, raw: result };
       }
       if (onSuccess) onSuccess(result);
       await refreshDetails();
-      setState((prev) => ({ ...prev, busy: false }));
+      if (isStaleCall()) {
+        clearBusyIfCurrent();
+        return { ok: false, stale: true, error: '' };
+      }
+      clearBusyIfCurrent();
       return result !== undefined && result !== null ? { ok: true, result } : { ok: true };
     } catch (err) {
+      if (isStaleCall()) {
+        clearBusyIfCurrent();
+        return { ok: false, stale: true, error: '' };
+      }
       const message = formatCloudErrorMessage(err);
       if (onFailure && message) onFailure(message);
-      setState((prev) => ({ ...prev, busy: false, error: message }));
+      if (opId === bridgeOpGen) {
+        setState((prev) => ({ ...prev, busy: false, error: message }));
+      }
       return { ok: false, error: message };
     }
   };
@@ -592,8 +765,22 @@ export function createCloudStore(options = {}) {
     if (!bridge || typeof bridge.getBillingSummary !== 'function') {
       return { ok: false, error: 'getBillingSummary unavailable' };
     }
+    const reqId = ++billingGen;
+    const startCtx = authContextOf(state);
+    const effectiveOpts = opts?.spaceId
+      ? opts
+      : (startCtx.activeSpaceId ? { ...(opts || {}), spaceId: startCtx.activeSpaceId } : opts);
+    const requestedSpaceId = typeof effectiveOpts?.spaceId === 'string' ? effectiveOpts.spaceId.trim() : '';
+    const isStaleBilling = () => {
+      if (reqId !== billingGen) return true;
+      const curCtx = authContextOf(state);
+      if (!sameAuthContext(startCtx, curCtx, { checkSpace: false })) return true;
+      if (requestedSpaceId && curCtx.activeSpaceId && requestedSpaceId !== curCtx.activeSpaceId) return true;
+      return false;
+    };
     try {
-      const res = await bridge.getBillingSummary(opts);
+      const res = await bridge.getBillingSummary(effectiveOpts);
+      if (isStaleBilling()) return { ok: false, stale: true, error: '' };
       const summary = normalizeBillingSummary(res);
       if (!summary) {
         const message = typeof res?.error === 'string' ? res.error : (res?.error?.message || 'getBillingSummary failed');
@@ -602,6 +789,7 @@ export function createCloudStore(options = {}) {
       setState((prev) => ({ ...prev, billingSummary: summary }));
       return { ok: true, summary };
     } catch (err) {
+      if (isStaleBilling()) return { ok: false, stale: true, error: '' };
       return { ok: false, error: err instanceof Error ? err.message : String(err) };
     }
   };
@@ -611,7 +799,11 @@ export function createCloudStore(options = {}) {
     started = true;
     if (typeof bridge.onStateChanged === 'function') {
       const unsub = bridge.onStateChanged((nextRaw) => {
-        setState((prev) => mergeCloudState(prev, nextRaw));
+        const prevCtx = authContextOf(state);
+        const nextState = mergeCloudState(state, nextRaw);
+        const nextCtx = authContextOf(nextState);
+        if (!sameAuthContext(prevCtx, nextCtx)) bumpScopedEpochs();
+        setState(() => nextState);
         void refreshDetails();
       });
       offStateChanged = typeof unsub === 'function' ? unsub : null;
@@ -621,6 +813,10 @@ export function createCloudStore(options = {}) {
 
   const dispose = () => {
     refreshGen += 1;
+    billingGen += 1;
+    redeemGen += 1;
+    sandboxConfigGen += 1;
+    bridgeOpGen += 1;
     started = false;
     if (offStateChanged) {
       offStateChanged();
@@ -661,7 +857,12 @@ export function createCloudStore(options = {}) {
     setExecutionTarget,
     recordSessionTarget,
     setServer: (payload) => runBridgeCall('setServer', [payload], (res) => {
-      if (res && typeof res === 'object') setState((prev) => mergeCloudState(prev, res));
+      if (res && typeof res === 'object') {
+        const prevCtx = authContextOf(state);
+        const nextState = mergeCloudState(state, res);
+        if (!sameAuthContext(prevCtx, authContextOf(nextState))) bumpScopedEpochs();
+        setState(() => nextState);
+      }
     }),
     listAuthProviders,
     signInOAuth: (opts) => runBridgeCall('signInOAuth', opts ? [opts] : []),
@@ -714,6 +915,70 @@ export function createCloudStore(options = {}) {
       if (nextPolicy) setState((prev) => ({ ...prev, routingPolicy: nextPolicy }));
     }),
     getBillingSummary,
+    redeemSubscriptionCode: (payload) => {
+      const reqId = ++redeemGen;
+      const normalized = typeof payload === 'string'
+        ? { code: payload.trim().toUpperCase() }
+        : {
+          code: String(payload?.code || '').trim().toUpperCase(),
+          ...(typeof payload?.spaceId === 'string' && payload.spaceId.trim() ? { spaceId: payload.spaceId.trim() } : {}),
+        };
+      return runBridgeCall('redeemSubscriptionCode', [normalized], (res) => {
+        const sub = normalizeSubscriptionSummary(res?.subscription);
+        if (!sub) return;
+        billingGen += 1;
+        setState((prev) => {
+          const activeSpaceId = typeof prev.activeSpaceId === 'string' ? prev.activeSpaceId.trim() : '';
+          const currentUserId = String(prev?.user?.id || prev?.user?.userId || '').trim();
+          const activeSpace = (prev.spaces || []).find((sp) => (sp?.spaceId || sp?.id) === activeSpaceId) || null;
+          const ownerUserId = typeof activeSpace?.ownerUserId === 'string' ? activeSpace.ownerUserId.trim() : '';
+          const appliesToActiveSpace = !activeSpaceId
+            || (normalized.spaceId && normalized.spaceId === activeSpaceId)
+            || Boolean(ownerUserId && currentUserId && ownerUserId === currentUserId);
+          if (!appliesToActiveSpace) return prev;
+          return {
+            ...prev,
+            billingSummary: prev.billingSummary
+              ? { ...prev.billingSummary, subscription: sub }
+              : {
+                loaded: true,
+                balanceCents: 0,
+                currency: 'USD',
+                quotaLimitCents: null,
+                usedThisPeriodCents: 0,
+                status: 'active',
+                subscription: sub,
+                ledger: [],
+              },
+          };
+        });
+      }, undefined, {
+        requireSameSession: true,
+        requireSameSpace: Boolean(normalized.spaceId),
+        isCurrentEpoch: () => reqId === redeemGen,
+      });
+    },
+    setSpaceSandboxConfig: (payload) => {
+      const reqId = ++sandboxConfigGen;
+      return runBridgeCall('setSpaceSandboxConfig', [payload], (res) => {
+        const nextSpace = res?.space && typeof res.space === 'object' ? normalizeSpaceEntry(res.space) : null;
+        const targetId = res?.spaceId || nextSpace?.id || nextSpace?.spaceId || payload?.spaceId;
+        const nextSize = res?.sandboxMachineSize || nextSpace?.sandboxMachineSize || payload?.machineSize;
+        if (targetId && (nextSize === 's_1c2g' || nextSize === 'm_2c4g')) {
+          setState((prev) => ({
+            ...prev,
+            spaces: (prev.spaces || []).map((sp) => {
+              const id = sp?.spaceId || sp?.id;
+              return id === targetId ? normalizeSpaceEntry({ ...sp, ...(nextSpace || {}), sandboxMachineSize: nextSize }) : sp;
+            }),
+          }));
+        }
+      }, undefined, {
+        requireSameSession: true,
+        requireSameSpace: true,
+        isCurrentEpoch: () => reqId === sandboxConfigGen,
+      });
+    },
     handoffToLocal: (payload) => runBridgeCall('handoffToLocal', [payload], () => {
       setState((prev) => ({ ...prev, notice: 'handoff-local-ok' }));
     }),

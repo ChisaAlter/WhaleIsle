@@ -248,6 +248,8 @@ function harnessApi(renderer, remoteFeature) {
       listAuthProviders: invoke(renderer, 'shell:cloud-auth-providers'),
       signInExternalOAuth: invoke(renderer, 'shell:cloud-sign-in-external'),
       getBillingSummary: invoke(renderer, 'shell:cloud-billing-summary'),
+      redeemSubscriptionCode: invoke(renderer, 'shell:cloud-subscription-redeem'),
+      setSpaceSandboxConfig: invoke(renderer, 'shell:cloud-space-sandbox-config'),
       exportSessionToCloud: invoke(renderer, 'shell:cloud-session-export'),
       importSessionFromCloud: invoke(renderer, 'shell:cloud-session-import'),
       onStateChanged: subscribe(renderer, 'shell:cloud-state-changed'),

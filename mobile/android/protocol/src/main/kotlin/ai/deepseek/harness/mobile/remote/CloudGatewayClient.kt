@@ -17,6 +17,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.doubleOrNull
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl
@@ -57,6 +59,9 @@ data class CloudSpaceSummary(
     val role: String = "member",
     val ownerUserId: String = "",
     val blockServerFallback: Boolean = false,
+    val sandboxMachineSize: String = "s_1c2g",
+    val sandboxMachineSizeExplicit: Boolean? = null,
+    val sandboxConfigAllowed: Boolean? = null,
 )
 
 @Serializable
@@ -117,6 +122,39 @@ data class CloudExternalAuthStart(
 )
 
 @Serializable
+data class CloudSubscriptionSummary(
+    val subscriptionId: String = "",
+    val ownerUserId: String = "",
+    val planId: String = "free",
+    val planName: String = "Free",
+    val status: String = "active",
+    val billingCycle: String = "monthly",
+    val source: String = "default",
+    val includedComputeMinutes: Long = 0L,
+    val usedComputeMinutes: Long = 0L,
+    val remainingComputeMinutes: Long = 0L,
+    val currentPeriodStartMs: Long? = null,
+    val currentPeriodEndMs: Long? = null,
+    val activeSandboxes: Int = 0,
+    val maxConcurrentSandboxes: Int = 0,
+    val allowedMachineSizes: List<String> = emptyList(),
+    val defaultMachineSize: String? = null,
+    val sandboxDiskGb: Int = 0,
+    val bundleStorageGb: Int = 0,
+    val allowCloudSandbox: Boolean = false,
+    val allowHandoff: Boolean = false,
+    val allowBundleSync: Boolean = false,
+    val maxSyncedCredentials: Int = 0,
+    val enforcementEnabled: Boolean = false,
+)
+
+@Serializable
+data class CloudRedeemResult(
+    val subscription: CloudSubscriptionSummary? = null,
+    val redemption: JsonObject? = null,
+)
+
+@Serializable
 data class CloudBillingAccount(
     val accountId: String = "",
     val ownerUserId: String = "",
@@ -127,6 +165,7 @@ data class CloudBillingAccount(
     val status: String = "active",
     val periodStartMs: Long? = null,
     val updatedAtMs: Long? = null,
+    val subscription: CloudSubscriptionSummary? = null,
 )
 
 @Serializable
@@ -197,6 +236,20 @@ interface CloudGatewayApi {
         includeLedger: Boolean = true,
     ): CloudBillingSummary
 
+    suspend fun redeemSubscriptionCode(
+        serverUrl: String,
+        accessToken: String,
+        code: String,
+        spaceId: String = "",
+    ): CloudRedeemResult
+
+    suspend fun updateSpaceSandboxConfig(
+        serverUrl: String,
+        accessToken: String,
+        spaceId: String,
+        machineSize: String,
+    ): CloudSpaceSummary
+
     suspend fun loginWithPassword(
         serverUrl: String,
         usernameOrEmail: String,
@@ -247,11 +300,10 @@ class OkHttpCloudGatewayApi(
             .header("X-Wisle-Client-Version", WISLE_CLIENT_VERSION)
         if (accessToken.isNotBlank()) reqBuilder.header("Authorization", "Bearer $accessToken")
         if (spaceId.isNotBlank()) reqBuilder.header("X-Wisle-Space-Id", spaceId)
-        if (method == "POST") {
-            val payload = (body ?: obj()).toString().toRequestBody(jsonMedia)
-            reqBuilder.post(payload)
-        } else {
-            reqBuilder.get()
+        when (method.uppercase()) {
+            "POST" -> reqBuilder.post((body ?: obj()).toString().toRequestBody(jsonMedia))
+            "PATCH" -> reqBuilder.patch((body ?: obj()).toString().toRequestBody(jsonMedia))
+            else -> reqBuilder.get()
         }
         val call = http.newCall(reqBuilder.build())
         val (statusCode, rawBody) = withContext(Dispatchers.IO) {
@@ -424,7 +476,6 @@ class OkHttpCloudGatewayApi(
             val respOffset = rawLedger?.get("offset")?.number()?.toInt() ?: safeOffset
             val resolvedSpaceId = accountSpaceId
                 .ifBlank { rawLedger?.string("spaceId").orEmpty() }
-                .ifBlank { items.firstOrNull()?.spaceId.orEmpty() }
                 .ifBlank { cleanSpace }
             CloudBillingSummary(
                 account = account,
@@ -435,6 +486,131 @@ class OkHttpCloudGatewayApi(
                 spaceId = resolvedSpaceId,
             )
         }
+    }
+
+    override suspend fun redeemSubscriptionCode(
+        serverUrl: String,
+        accessToken: String,
+        code: String,
+        spaceId: String,
+    ): CloudRedeemResult {
+        val token = accessToken.trim()
+        if (token.isEmpty()) throw CloudApiException("缺少 Wisle 登录凭据", "UNAUTHORIZED", 401, false)
+        val cleanCode = code.trim()
+        if (cleanCode.isEmpty()) throw CloudApiException("请输入订阅兑换码", "VALIDATION_ERROR", 400, false)
+        val cleanSpace = spaceId.trim()
+        val body = if (cleanSpace.isNotEmpty()) {
+            obj("code" to cleanCode, "spaceId" to cleanSpace)
+        } else {
+            obj("code" to cleanCode)
+        }
+        val data = executeJson(
+            serverUrl = serverUrl,
+            path = "/api/v1/billing/redeem",
+            method = "POST",
+            accessToken = token,
+            spaceId = cleanSpace,
+            body = body,
+        )
+        val rawSub = data["subscription"] as? JsonObject
+        val rawRedemption = data["redemption"] as? JsonObject
+        val subId = rawSub?.strictTrimmedId("subscriptionId")
+        val subPlan = rawSub?.strictString("planId")
+        val redId = rawRedemption?.strictTrimmedId("id")
+        val redPlan = rawRedemption?.strictString("planId")
+        val redAction = rawRedemption?.strictString("action")
+        val validIds = subId != null &&
+            redId != null &&
+            (subPlan == "pro" || subPlan == "max") &&
+            redPlan == subPlan &&
+            redAction in setOf("activate", "extend", "upgrade")
+        val grantedMinutes = rawRedemption?.strictFiniteNumber("grantedMinutes")
+        val durationDays = rawRedemption?.strictFiniteNumber("durationDays")
+        val validSubTypes = rawSub != null &&
+            listOf("allowCloudSandbox", "allowHandoff", "allowBundleSync", "enforcementEnabled")
+                .all { key -> rawSub.strictBoolean(key) != null } &&
+            listOf("includedComputeMinutes", "usedComputeMinutes", "remainingComputeMinutes")
+                .all { key ->
+                    val n = rawSub.strictFiniteNumber(key)
+                    n != null && n >= 0.0
+                }
+        val validRedNumbers = grantedMinutes != null && grantedMinutes >= 0.0 && durationDays != null && durationDays > 0.0
+        if (!validIds || !validSubTypes || !validRedNumbers) {
+            throw CloudApiException("服务器未返回有效的订阅兑换凭据", "INVALID_RESPONSE", 500, false)
+        }
+        return jsonCodec.decodeFromJsonElement(CloudRedeemResult.serializer(), data)
+    }
+
+    override suspend fun updateSpaceSandboxConfig(
+        serverUrl: String,
+        accessToken: String,
+        spaceId: String,
+        machineSize: String,
+    ): CloudSpaceSummary {
+        val token = accessToken.trim()
+        if (token.isEmpty()) throw CloudApiException("缺少 Wisle 登录凭据", "UNAUTHORIZED", 401, false)
+        val cleanSpace = spaceId.trim()
+        if (cleanSpace.isEmpty()) throw CloudApiException("缺少目标空间 ID", "VALIDATION_ERROR", 400, false)
+        val cleanSize = machineSize.trim()
+        if (cleanSize != "s_1c2g" && cleanSize != "m_2c4g") {
+            throw CloudApiException("算力规格仅支持 1C/2G (s_1c2g) 或 2C/4G (m_2c4g)", "VALIDATION_ERROR", 400, false)
+        }
+        val built = CloudGatewayClient.normalizeServerUrl(serverUrl).toHttpUrl().newBuilder()
+            .addPathSegments("api/v1/spaces")
+            .addPathSegment(cleanSpace)
+            .addPathSegment("sandbox-config")
+            .build()
+        val path = built.encodedPath + (built.encodedQuery?.let { "?$it" }.orEmpty())
+        val data = executeJson(
+            serverUrl = serverUrl,
+            path = path,
+            method = "PATCH",
+            accessToken = token,
+            spaceId = cleanSpace,
+            body = obj("machineSize" to cleanSize),
+        )
+        val spaceElement = data["space"]
+        val spaceObj = when {
+            spaceElement == null || spaceElement is JsonNull -> data
+            spaceElement is JsonObject -> spaceElement
+            else -> throw CloudApiException("服务器未返回有效的空间算力配置", "INVALID_RESPONSE", 500, false)
+        }
+        val returnedId = spaceObj.strictString("id")
+        val returnedSize = spaceObj.strictString("sandboxMachineSize")
+        val validReqBools = spaceObj.strictBoolean("sandboxMachineSizeExplicit") != null &&
+            spaceObj.strictBoolean("sandboxConfigAllowed") != null
+        val validOwner = spaceObj.containsKey("ownerUserId") && (
+            spaceObj["ownerUserId"] is JsonNull ||
+                spaceObj.strictTrimmedId("ownerUserId") != null
+            )
+        if (returnedId != cleanSpace || returnedSize !in setOf("s_1c2g", "m_2c4g") || !validReqBools || !validOwner) {
+            throw CloudApiException("服务器未返回有效的空间算力配置", "INVALID_RESPONSE", 500, false)
+        }
+        return jsonCodec.decodeFromJsonElement(CloudSpaceSummary.serializer(), spaceObj)
+    }
+
+    private fun JsonObject.strictTrimmedId(key: String): String? {
+        val raw = strictString(key) ?: return null
+        return raw.takeIf { it.isNotEmpty() && it.trim() == it }
+    }
+
+    private fun JsonObject.strictString(key: String): String? {
+        val prim = this[key] as? JsonPrimitive ?: return null
+        if (!prim.isString) return null
+        return prim.content
+    }
+
+    private fun JsonObject.strictBoolean(key: String): Boolean? {
+        val prim = this[key] as? JsonPrimitive ?: return null
+        if (prim.isString) return null
+        return prim.booleanOrNull
+    }
+
+    private fun JsonObject.strictFiniteNumber(key: String): Double? {
+        val prim = this[key] as? JsonPrimitive ?: return null
+        if (prim.isString) return null
+        val num = prim.doubleOrNull ?: return null
+        return num.takeIf { it.isFinite() }
     }
 
     override suspend fun loginWithPassword(

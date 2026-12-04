@@ -29,7 +29,7 @@ import kotlin.math.abs
 internal data class SettingsSection(val id: String, val title: String, val detail: String)
 internal val settingsSections = listOf(
     SettingsSection("devices", "电脑与连接", "配对新电脑、切换电脑、重新连接、移除保存的设备"),
-    SettingsSection("wisle-account", "Wisle 账号与云空间", "登录态、官方云/自建服务器、Space 切换与退出登录"),
+    SettingsSection("wisle-account", "Wisle 账号与云空间", "登录态、订阅算力、沙箱规格、Space 切换与退出登录"),
     SettingsSection("appearance", "外观与阅读", "跟随系统、浅色、深色、消息字号"),
     SettingsSection("conversation", "对话", "思考过程、工具详情、Enter 发送"),
     SettingsSection("models", "模型与权限", "当前会话的模型、思考强度、权限和 Plan"),
@@ -80,9 +80,27 @@ internal fun NativeSettingsScreen(vm: DshViewModel, onClose: () -> Unit) {
                     NativeField(query, { query = it }, "搜索设置")
                     val matches = settingsSections.filter { query.isBlank() || (it.title + it.detail).contains(query.trim(), true) }
                     if (matches.isEmpty()) SettingsNote("没有匹配的设置")
-                    matches.forEach { item -> NativeChoiceRow(item.title, detail = item.detail,
-                        enabled = item.id !in setOf("account", "settings", "mcp", "skills", "plugins") || available,
-                        onClick = { keyboard?.hide(); if (item.id in setOf("account", "settings", "mcp", "skills", "plugins")) vm.openDesktop(item.id) else vm.settingsSection = item.id }) }
+                    matches.forEach { item ->
+                        val detail = if (item.id == "wisle-account") {
+                            val sub = vm.cloudBillingSummary?.account?.subscription
+                            if (vm.cloudSession != null && sub != null) {
+                                val tier = formatSubscriptionPlanTier(sub)
+                                val quota = if (sub.planId.equals("free", ignoreCase = true) && sub.enforcementEnabled) {
+                                    "云沙箱 0 分钟"
+                                } else {
+                                    "剩余 ${sub.remainingComputeMinutes} 分钟"
+                                }
+                                "$tier · $quota · ${item.detail}"
+                            } else {
+                                item.detail
+                            }
+                        } else {
+                            item.detail
+                        }
+                        NativeChoiceRow(item.title, detail = detail,
+                            enabled = item.id !in setOf("account", "settings", "mcp", "skills", "plugins") || available,
+                            onClick = { keyboard?.hide(); if (item.id in setOf("account", "settings", "mcp", "skills", "plugins")) vm.openDesktop(item.id) else vm.settingsSection = item.id })
+                    }
                 }
                 when (section) {
                     "wisle-account" -> WisleAccountSettingsSection(vm)

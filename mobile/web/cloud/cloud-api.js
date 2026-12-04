@@ -1,6 +1,58 @@
-import { normalizeServerUrl } from './cloud-store.js';
+import { normalizeCloudSpaceSummary, normalizeServerUrl } from './cloud-store.js';
+import {
+  normalizeBillingAccount,
+  normalizeBillingLedgerItems,
+  normalizeSubscriptionSummary,
+} from './cloud-billing.js';
 
 const CLOUD_CLIENT_VERSION = '0.4.0';
+const VALID_REDEEM_PLAN_IDS = new Set(['pro', 'max']);
+const VALID_REDEEM_ACTIONS = new Set(['activate', 'extend', 'upgrade']);
+const SUB_BOOL_FIELDS = ['allowCloudSandbox', 'allowHandoff', 'allowBundleSync', 'enforcementEnabled'];
+const SUB_NUM_FIELDS = ['includedComputeMinutes', 'usedComputeMinutes', 'remainingComputeMinutes'];
+const SPACE_BOOL_FIELDS = ['sandboxMachineSizeExplicit', 'sandboxConfigAllowed'];
+
+/**
+ * @param {unknown} val
+ * @returns {val is Record<string, any>}
+ */
+function isPlainObject(val) {
+  return Boolean(val && typeof val === 'object' && !Array.isArray(val));
+}
+
+/**
+ * @param {unknown} val
+ * @returns {string}
+ */
+function strictExactString(val) {
+  return typeof val === 'string' ? val : '';
+}
+
+/**
+ * @param {unknown} val
+ * @returns {boolean}
+ */
+function isStrictNonEmptyId(val) {
+  return typeof val === 'string' && val.length > 0 && val.trim() === val;
+}
+
+/**
+ * @param {Record<string, any>} obj
+ * @param {string[]} keys
+ * @returns {boolean}
+ */
+function hasRequiredBooleans(obj, keys) {
+  return keys.every((key) => typeof obj[key] === 'boolean');
+}
+
+/**
+ * @param {Record<string, any>} obj
+ * @param {string[]} keys
+ * @returns {boolean}
+ */
+function hasRequiredNonNegativeNumbers(obj, keys) {
+  return keys.every((key) => typeof obj[key] === 'number' && Number.isFinite(obj[key]) && obj[key] >= 0);
+}
 
 /**
  * @param {unknown} rawUrl
@@ -218,7 +270,7 @@ export async function loginWithPassword(serverUrl, { usernameOrEmail, password }
  * @param {string} serverUrl
  * @param {string} accessToken
  * @param {CloudTokenLoginOptions} [options]
- * @returns {Promise<{ accessToken: string, user: any, activeSpace: any, spaces: any[] }>}
+ * @returns {Promise<{ accessToken: string, user: any, activeSpace: import('./cloud-store.js').CloudSpaceSummary | null, spaces: import('./cloud-store.js').CloudSpaceSummary[] }>}
  */
 export async function loginWithToken(serverUrl, accessToken, options = {}) {
   const token = String(accessToken || '').trim();
@@ -231,13 +283,20 @@ export async function loginWithToken(serverUrl, accessToken, options = {}) {
     fetchImpl: options.fetchImpl,
     signal: options.signal,
   });
+  const activeSpace = normalizeCloudSpaceSummary(me?.activeSpace);
+  const rawSpaces = Array.isArray(me?.spaces) ? me.spaces : (activeSpace ? [activeSpace] : []);
+  const spaces = rawSpaces
+    .map((/** @type {unknown} */ item) => normalizeCloudSpaceSummary(item))
+    .filter((/** @type {import('./cloud-store.js').CloudSpaceSummary | null} */ item) => item !== null);
   return {
     accessToken: token,
     user: me?.user || null,
-    activeSpace: me?.activeSpace || null,
-    spaces: Array.isArray(me?.spaces) ? me.spaces : (me?.activeSpace ? [me.activeSpace] : []),
+    activeSpace,
+    spaces: spaces.length > 0 ? spaces : (activeSpace ? [activeSpace] : []),
   };
 }
+
+export const fetchCurrentUser = loginWithToken;
 
 /**
  * Rotate refresh token (`POST /api/v1/auth/oauth/token`).
@@ -285,41 +344,11 @@ export async function logoutCloudSession(serverUrl, accessToken, refreshToken = 
  *   callbackUrl?: string,
  *   expiresAtMs?: number | null,
  * }} CloudExternalAuthStart
- * @typedef {{
- *   accountId: string,
- *   ownerUserId: string,
- *   balanceCents: number,
- *   currency: string,
- *   quotaLimitCents: number | null,
- *   usedThisPeriodCents: number,
- *   status: string,
- *   periodStartMs: number | null,
- *   updatedAtMs: number | null,
- * }} CloudBillingAccount
- * @typedef {{
- *   id: string,
- *   kind: string,
- *   amountCents: number,
- *   balanceAfterCents: number,
- *   currency: string,
- *   description: string,
- *   spaceId: string | null,
- *   createdAtMs: number,
- * }} CloudBillingLedgerItem
- * @typedef {{
- *   account: CloudBillingAccount,
- *   items: CloudBillingLedgerItem[],
- *   total: number,
- *   limit: number,
- *   offset: number,
- *   balanceCents: number,
- *   currency: string,
- *   quotaLimitCents: number | null,
- *   usedThisPeriodCents: number,
- *   status: string,
- *   periodStartMs: number | null,
- *   updatedAtMs: number | null,
- * }} CloudBillingSummary
+ * @typedef {import('./cloud-billing.js').CloudSubscriptionSummary} CloudSubscriptionSummary
+ * @typedef {import('./cloud-billing.js').CloudRedeemResult} CloudRedeemResult
+ * @typedef {import('./cloud-billing.js').CloudBillingAccount} CloudBillingAccount
+ * @typedef {import('./cloud-billing.js').CloudBillingLedgerItem} CloudBillingLedgerItem
+ * @typedef {import('./cloud-billing.js').CloudBillingSummary} CloudBillingSummary
  */
 
 /**
@@ -329,26 +358,6 @@ export async function logoutCloudSession(serverUrl, accessToken, refreshToken = 
  */
 function nonEmptyString(raw, fallback = '') {
   return typeof raw === 'string' && raw.trim() ? raw.trim() : fallback;
-}
-
-/**
- * @param {unknown} raw
- * @param {number} fallback
- * @returns {number}
- */
-function finiteNumber(raw, fallback) {
-  const n = Number(raw);
-  return Number.isFinite(n) ? n : fallback;
-}
-
-/**
- * @param {unknown} raw
- * @returns {number | null}
- */
-function nullableNumber(raw) {
-  if (raw === null || raw === undefined || raw === '') return null;
-  const n = Number(raw);
-  return Number.isFinite(n) ? n : null;
 }
 
 /**
@@ -468,52 +477,6 @@ export async function startExternalAuth(serverUrl, provider, params = {}, option
     signal: options.signal,
   });
   return normalizeExternalAuthResponse(data, cleanProvider);
-}
-
-/**
- * Normalize billing account payload from `/api/v1/billing/account`.
- * @param {any} raw
- * @returns {CloudBillingAccount}
- */
-function normalizeBillingAccount(raw) {
-  return {
-    accountId: typeof raw?.accountId === 'string' ? raw.accountId : '',
-    ownerUserId: typeof raw?.ownerUserId === 'string' ? raw.ownerUserId : '',
-    balanceCents: finiteNumber(raw?.balanceCents, 0),
-    currency: nonEmptyString(raw?.currency, 'USD'),
-    quotaLimitCents: nullableNumber(raw?.quotaLimitCents),
-    usedThisPeriodCents: finiteNumber(raw?.usedThisPeriodCents, 0),
-    status: nonEmptyString(raw?.status, 'active'),
-    periodStartMs: typeof raw?.periodStartMs === 'number' ? raw.periodStartMs : null,
-    updatedAtMs: typeof raw?.updatedAtMs === 'number' ? raw.updatedAtMs : null,
-  };
-}
-
-/**
- * @param {any} raw
- * @param {string} fallbackCurrency
- * @returns {CloudBillingLedgerItem[]}
- */
-function normalizeBillingLedgerItems(raw, fallbackCurrency) {
-  const list = Array.isArray(raw?.items) ? raw.items : (Array.isArray(raw) ? raw : []);
-  /** @type {CloudBillingLedgerItem[]} */
-  const out = [];
-  for (const item of list) {
-    if (!item || typeof item !== 'object') continue;
-    const amountCents = Number(item.amountCents);
-    const balanceAfterCents = Number(item.balanceAfterCents);
-    out.push({
-      id: typeof item.id === 'string' ? item.id : '',
-      kind: typeof item.kind === 'string' ? item.kind : 'usage',
-      amountCents: Number.isFinite(amountCents) ? amountCents : 0,
-      balanceAfterCents: Number.isFinite(balanceAfterCents) ? balanceAfterCents : 0,
-      currency: typeof item.currency === 'string' && item.currency.trim() ? item.currency.trim() : fallbackCurrency,
-      description: typeof item.description === 'string' ? item.description : '',
-      spaceId: typeof item.spaceId === 'string' ? item.spaceId : null,
-      createdAtMs: Number.isFinite(Number(item.createdAtMs)) ? Number(item.createdAtMs) : 0,
-    });
-  }
-  return out;
 }
 
 /**
@@ -639,4 +602,160 @@ export async function importCloudSessionBundle(serverUrl, accessToken, spaceId, 
     fetchImpl: options.fetchImpl,
     signal: options.signal,
   });
+}
+
+/**
+ * @param {Record<string, any>} rawSub
+ * @param {string} subPlan
+ * @returns {boolean}
+ */
+function hasValidRedeemSubscription(rawSub, subPlan) {
+  const subId = isStrictNonEmptyId(rawSub.subscriptionId);
+  return (
+    subId &&
+    VALID_REDEEM_PLAN_IDS.has(subPlan) &&
+    hasRequiredBooleans(rawSub, SUB_BOOL_FIELDS) &&
+    hasRequiredNonNegativeNumbers(rawSub, SUB_NUM_FIELDS)
+  );
+}
+
+/**
+ * @param {Record<string, any>} rawRedemption
+ * @param {string} expectedPlan
+ * @returns {boolean}
+ */
+function hasValidRedeemRecord(rawRedemption, expectedPlan) {
+  const redId = isStrictNonEmptyId(rawRedemption.id);
+  const redAction = strictExactString(rawRedemption.action);
+  const grantedValid =
+    typeof rawRedemption.grantedMinutes === 'number' &&
+    Number.isFinite(rawRedemption.grantedMinutes) &&
+    rawRedemption.grantedMinutes >= 0;
+  const daysValid =
+    typeof rawRedemption.durationDays === 'number' &&
+    Number.isFinite(rawRedemption.durationDays) &&
+    rawRedemption.durationDays > 0;
+  return (
+    redId &&
+    strictExactString(rawRedemption.planId) === expectedPlan &&
+    VALID_REDEEM_ACTIONS.has(redAction) &&
+    grantedValid &&
+    daysValid
+  );
+}
+
+/**
+ * @param {unknown} data
+ * @returns {CloudRedeemResult}
+ */
+function parseRedeemReceipt(data) {
+  if (!isPlainObject(data) || !isPlainObject(data.subscription) || !isPlainObject(data.redemption)) {
+    throw new CloudGatewayError('服务器未返回有效的订阅兑换凭据', { code: 'INVALID_RESPONSE', status: 500 });
+  }
+  const rawSub = data.subscription;
+  const subPlan = strictExactString(rawSub.planId);
+  if (!hasValidRedeemSubscription(rawSub, subPlan) || !hasValidRedeemRecord(data.redemption, subPlan)) {
+    throw new CloudGatewayError('服务器未返回有效的订阅兑换凭据', { code: 'INVALID_RESPONSE', status: 500 });
+  }
+  return {
+    subscription: normalizeSubscriptionSummary(rawSub),
+    redemption: data.redemption,
+  };
+}
+
+/**
+ * Redeem a Wisle Cloud subscription code (`POST /api/v1/billing/redeem`).
+ * @param {string} serverUrl
+ * @param {string} accessToken
+ * @param {string} code
+ * @param {{ spaceId?: string, fetchImpl?: typeof fetch, signal?: AbortSignal }} [options]
+ * @returns {Promise<CloudRedeemResult>}
+ */
+export async function redeemSubscriptionCode(serverUrl, accessToken, code, options = {}) {
+  const token = String(accessToken || '').trim();
+  const cleanCode = String(code || '').trim();
+  const spaceId = typeof options.spaceId === 'string' ? options.spaceId.trim() : '';
+  if (!token) throw new CloudGatewayError('缺少 Wisle 登录凭据', { code: 'UNAUTHORIZED', status: 401 });
+  if (!cleanCode) {
+    throw new CloudGatewayError('请输入订阅兑换码', { code: 'VALIDATION_ERROR', status: 400 });
+  }
+  const data = await apiJson(serverUrl, '/api/v1/billing/redeem', {
+    method: 'POST',
+    accessToken: token,
+    spaceId,
+    body: spaceId ? { code: cleanCode, spaceId } : { code: cleanCode },
+    fetchImpl: options.fetchImpl,
+    signal: options.signal,
+  });
+  return parseRedeemReceipt(data);
+}
+
+/**
+ * @param {Record<string, any>} rawSpace
+ * @param {string} cleanSpace
+ * @returns {boolean}
+ */
+function hasValidUpdatedSpaceFields(rawSpace, cleanSpace) {
+  if (strictExactString(rawSpace.id) !== cleanSpace) return false;
+  const size = strictExactString(rawSpace.sandboxMachineSize);
+  if (size !== 's_1c2g' && size !== 'm_2c4g') return false;
+  if (!hasRequiredBooleans(rawSpace, SPACE_BOOL_FIELDS)) return false;
+  return (
+    'ownerUserId' in rawSpace &&
+    (rawSpace.ownerUserId === null || isStrictNonEmptyId(rawSpace.ownerUserId))
+  );
+}
+
+/**
+ * @param {unknown} data
+ * @param {string} cleanSpace
+ * @returns {import('./cloud-store.js').CloudSpaceSummary}
+ */
+function parseUpdatedSpaceSandbox(data, cleanSpace) {
+  if (!isPlainObject(data)) {
+    throw new CloudGatewayError('服务器未返回有效的空间算力配置', { code: 'INVALID_RESPONSE', status: 500 });
+  }
+  if (data.space !== undefined && data.space !== null && !isPlainObject(data.space)) {
+    throw new CloudGatewayError('服务器未返回有效的空间算力配置', { code: 'INVALID_RESPONSE', status: 500 });
+  }
+  const rawSpace = isPlainObject(data.space) ? data.space : data;
+  const normalized = isPlainObject(rawSpace) && hasValidUpdatedSpaceFields(rawSpace, cleanSpace)
+    ? normalizeCloudSpaceSummary(rawSpace)
+    : null;
+  if (!normalized) {
+    throw new CloudGatewayError('服务器未返回有效的空间算力配置', { code: 'INVALID_RESPONSE', status: 500 });
+  }
+  return normalized;
+}
+
+/**
+ * Update the sandbox machine specification for a Space (`PATCH /api/v1/spaces/:spaceId/sandbox-config`).
+ * @param {string} serverUrl
+ * @param {string} accessToken
+ * @param {string} spaceId
+ * @param {string} machineSize
+ * @param {CloudApiOptions} [options]
+ * @returns {Promise<import('./cloud-store.js').CloudSpaceSummary>}
+ */
+export async function updateSpaceSandboxConfig(serverUrl, accessToken, spaceId, machineSize, options = {}) {
+  const token = String(accessToken || '').trim();
+  const cleanSpace = String(spaceId || '').trim();
+  const cleanSize = String(machineSize || '').trim();
+  if (!token) throw new CloudGatewayError('缺少 Wisle 登录凭据', { code: 'UNAUTHORIZED', status: 401 });
+  if (!cleanSpace) {
+    throw new CloudGatewayError('更新算力规格需要有效的空间 ID', { code: 'VALIDATION_ERROR', status: 400 });
+  }
+  if (cleanSize !== 's_1c2g' && cleanSize !== 'm_2c4g') {
+    throw new CloudGatewayError('算力规格仅支持 1C/2G (s_1c2g) 或 2C/4G (m_2c4g)', { code: 'VALIDATION_ERROR', status: 400 });
+  }
+  const apiPath = `/api/v1/spaces/${encodeURIComponent(cleanSpace)}/sandbox-config`;
+  const data = await apiJson(serverUrl, apiPath, {
+    method: 'PATCH',
+    accessToken: token,
+    spaceId: cleanSpace,
+    body: { machineSize: cleanSize },
+    fetchImpl: options.fetchImpl,
+    signal: options.signal,
+  });
+  return parseUpdatedSpaceSandbox(data, cleanSpace);
 }
