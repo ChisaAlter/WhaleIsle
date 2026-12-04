@@ -193,7 +193,7 @@ test('openMagpieWindow mounts zero-injection sandboxed WebContentsView and guard
     assert.equal(view.borderRadius, 0);
   } else {
     assert.deepEqual(view.bounds, { x: 1, y: mod.TOPBAR_HEIGHT, width: 1118, height: 780 - mod.TOPBAR_HEIGHT - 1 });
-    assert.equal(view.borderRadius, 19);
+    assert.equal(view.borderRadius, 0);
   }
   assert.deepEqual(view.webContents.loadedUrls, ['http://127.0.0.1:3430/?k=abc&theme=dark']);
 
@@ -255,7 +255,7 @@ test('openMagpieWindow mounts zero-injection sandboxed WebContentsView and guard
   win.fullscreen = false;
   win.emit('leave-full-screen');
   if (process.platform !== 'darwin') {
-    assert.equal(activeView.borderRadius, 19);
+    assert.equal(activeView.borderRadius, 0);
     assert.deepEqual(activeView.bounds, { x: 1, y: mod.TOPBAR_HEIGHT, width: 1118, height: 780 - mod.TOPBAR_HEIGHT - 1 });
   }
   assert.equal(win.webContents.sent.at(-1)[1].fullscreen, false);
@@ -288,6 +288,24 @@ test('openMagpieWindow mounts zero-injection sandboxed WebContentsView and guard
   win.webContents.ipc.emit('magpie:reload', ownedEvent);
   assert.equal(activeView.webContents.loadedUrls.length, loadsBeforeReload + 1);
   assert.equal(activeView.webContents.loadedUrls.at(-1), 'http://127.0.0.1:3430/?k=rotated&theme=light');
+
+  // Reusing open window without explicit theme preserves active theme and only ?theme= toggles without remounting view
+  const viewsBeforeReuse = createdViews.length;
+  mod.openMagpieWindow({
+    url: 'http://127.0.0.1:3430/?k=rotated',
+    ownership: 'managed',
+    version: '0.1.4708',
+  });
+  assert.equal(createdViews.length, viewsBeforeReuse, 'reusing same token preserves active WebContentsView');
+  assert.equal(handler(ownedEvent).theme.scheme, 'light');
+  mod.openMagpieWindow({
+    url: 'http://127.0.0.1:3430/?k=rotated',
+    ownership: 'managed',
+    version: '0.1.4708',
+    theme: { scheme: 'dark' },
+  });
+  assert.equal(createdViews.length, viewsBeforeReuse, 'toggling ?theme= alone must not destroy/remount view');
+  assert.equal(handler(ownedEvent).theme.scheme, 'dark');
 
   // closeMagpieWindow detaches activeOnClose before destroy so programmatic close does not re-trigger onClose
   let onCloseCount = 0;

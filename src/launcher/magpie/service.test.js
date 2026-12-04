@@ -7,8 +7,8 @@ const { EventEmitter } = require('node:events');
 const fs = require('node:fs');
 const path = require('node:path');
 const { withOwnedTempDir } = require('../../shared/fs-safe');
-const { createMagpieService } = require('./service');
-const { stageMagpieBinary } = require('./runtime');
+const { createMagpieService, ensureMagpieRuntime } = require('./service');
+const { readJsonSafe, stageMagpieBinary } = require('./runtime');
 const { platformAssetName } = require('./platform');
 const { renameWithRetrySync } = require('../../shared/fs-safe');
 const { windowsProcessStartTime } = require('../../shared/process-tree');
@@ -251,10 +251,11 @@ test('update rolls back to previous healthy version when newly staged version ex
   });
 });
 
-test('external Magpie updates through its own updater without allowing launcher stop or uninstall', async () => {
+test('external Magpie updates through its own updater and supports Wisle integration toggle without killing external PID', async () => {
   await withOwnedTempDir('magpie-svc-external-', async (sandbox) => {
     const desktopStateDir = path.join(sandbox, 'state');
     const root = path.join(desktopStateDir, 'components', 'magpie');
+    const dshHome = path.join(sandbox, 'dsh');
     const configDir = path.join(sandbox, 'config-magpie');
     fs.mkdirSync(configDir, { recursive: true });
     fs.writeFileSync(path.join(configDir, 'settings.json'), JSON.stringify({ port: 3425 }));
@@ -266,6 +267,7 @@ test('external Magpie updates through its own updater without allowing launcher 
     fs.writeFileSync(exe, 'external Magpie');
     const asset = platformAssetName('win32', 'x64');
     let runningVersion = '0.1.4708';
+    let extAlive = true;
     let busy = true;
     let restartOnUpdate = false;
     let updates = 0;
@@ -273,11 +275,14 @@ test('external Magpie updates through its own updater without allowing launcher 
     const svc = createMagpieService({
       desktopStateDir,
       root,
-      dshHome: '',
+      dshHome,
       configDir,
       devPackage: '',
       platform: 'win32',
       arch: 'x64',
+      isPidAlive: (pid) => extAlive && pid === 8888,
+      killPid: () => { throw new Error('must never kill external pid'); },
+      killProcessTree: async () => { throw new Error('must never killTree external pid'); },
       resolveExternalExecutable: async (pid) => {
         assert.equal(pid, 8888);
         return exe;
@@ -309,14 +314,20 @@ test('external Magpie updates through its own updater without allowing launcher 
       fetchJson: async (url) => {
         if (String(url) === `http://${addr}/`) return { name: 'magpie', version: runningVersion, pid: 8888 };
         if (String(url) === `http://${addr}/v1/magpie/concurrency`) return { requests: busy ? 1 : 0, waiting: 0, tools: 0 };
-        throw new Error('unexpected');
+        if (String(url) === `http://${addr}/v1/models`) return { data: [{ id: 'gpt-5', api: 'openai-completions' }] };
+        throw new Error(`unexpected ${url}`);
       },
     });
 
     const row = await svc.refreshCatalog();
     assert.equal(row.ownership, 'external');
+    assert.equal(row.enabled, true);
+    assert.equal(row.state, 'running');
+    assert.deepEqual(row.actionLabels, { start: '开启接入', stop: '停用接入' });
     assert.equal(row.updateAvailable, true);
-    assert.equal(row.capabilities.canStop, false);
+    assert.equal(row.capabilities.canStop, true);
+    assert.equal(row.capabilities.canStart, false);
+    assert.equal(row.capabilities.canOpen, true);
     assert.equal(row.capabilities.canUninstall, false);
     assert.equal(row.capabilities.canUpdate, true);
 
@@ -344,9 +355,35 @@ test('external Magpie updates through its own updater without allowing launcher 
     assert.equal(restarted.component.updateAvailable, false);
     assert.equal(updates, 2);
 
+    // Disable integration in Wisle without killing external magpie.exe
     const stopRes = await svc.stop();
-    assert.equal(stopRes.ok, false);
-    assert.match(stopRes.message, /外部 Magpie/);
+    assert.equal(stopRes.ok, true);
+    assert.equal(extAlive, true);
+    assert.equal(svc.isEnabled(), false);
+    assert.equal(svc.row().state, 'stopped');
+    assert.equal(svc.row().enabled, false);
+    assert.equal(svc.row().capabilities.canStart, true);
+    assert.equal(svc.row().capabilities.canStop, false);
+    assert.equal(svc.row().capabilities.canOpen, false);
+    assert.equal(svc.state(), null);
+
+    // Auto-start helper respects disabled pref
+    await ensureMagpieRuntime(svc);
+    assert.equal(svc.isEnabled(), false);
+
+    // Re-enable integration in Wisle
+    const startRes = await svc.start();
+    assert.equal(startRes.ok, true);
+    assert.equal(svc.isEnabled(), true);
+    assert.equal(svc.row().state, 'running');
+    assert.equal(svc.row().capabilities.canStop, true);
+
+    // External gateway exit invalidates cached external row/state immediately
+    extAlive = false;
+    assert.equal(svc.row().state, 'available');
+    assert.equal(svc.state(), null);
+    extAlive = true;
+    await svc.inspect();
 
     const uninstallRes = await svc.uninstall();
     assert.equal(uninstallRes.ok, false);
@@ -354,7 +391,7 @@ test('external Magpie updates through its own updater without allowing launcher 
   });
 });
 
-test('assertIdleBeforeStop fails closed when concurrency probe fails, and rollback resyncs DSH', async () => {
+test('managed stop stops hung gateways without fail-closed trap, rollback resyncs DSH, and uninstall removeData cleans managed config files', async () => {
   await withOwnedTempDir('magpie-svc-failclosed-', async (sandbox) => {
     const desktopStateDir = path.join(sandbox, 'state');
     const root = path.join(desktopStateDir, 'components', 'magpie');
@@ -429,26 +466,32 @@ test('assertIdleBeforeStop fails closed when concurrency probe fails, and rollba
     assert.equal((await svc.install()).ok, true);
     const syncCountBefore = syncedAddrs.length;
 
-    // 1. Fail-closed stop when concurrency probe times out / errors
+    // 1. Stop persists enabled: false and still stops managed process when concurrency probe times out / errors
     probeShouldFail = true;
-    const stopBlocked = await svc.stop();
-    assert.equal(stopBlocked.ok, false);
-    assert.match(stopBlocked.message, /无法确认 Magpie 并发状态/);
-    assert.equal(livePids.size, 1);
+    const stopOk = await svc.stop();
+    assert.equal(stopOk.ok, true);
+    assert.equal(livePids.size, 0);
+    assert.equal(svc.isEnabled(), false);
 
-    // 2. Rollback after failed update re-syncs DSH
+    // 2. Restart persists enabled: true; rollback after failed update re-syncs DSH
     probeShouldFail = false;
+    assert.equal((await svc.start()).ok, true);
+    assert.equal(svc.isEnabled(), true);
     upstreamVersion = '0.1.4709';
     const updFailed = await svc.update();
     assert.equal(updFailed.ok, false);
     assert.match(updFailed.message, /已恢复原版本/);
     assert.ok(syncedAddrs.length > syncCountBefore, 'rollback restart must resync DSH');
 
-    // 3. Uninstall with removeData preserves unrecognized user files in configDir
+    // 3. Uninstall with removeData removes known Magpie config/auth files while preserving unrecognized user files
     fs.mkdirSync(configDir, { recursive: true });
+    fs.writeFileSync(path.join(configDir, 'settings.json'), '{}');
+    fs.writeFileSync(path.join(configDir, 'plugin-auth.json'), '{}');
     fs.writeFileSync(path.join(configDir, 'custom-user.txt'), 'keep');
     const uninst = await svc.uninstall({ removeData: true });
     assert.equal(uninst.ok, true);
+    assert.equal(fs.existsSync(path.join(configDir, 'settings.json')), false);
+    assert.equal(fs.existsSync(path.join(configDir, 'plugin-auth.json')), false);
     assert.equal(fs.readFileSync(path.join(configDir, 'custom-user.txt'), 'utf8'), 'keep');
   });
 });
@@ -618,6 +661,7 @@ test('operation.lock reclaims PID-reused stale lock via atomic rename, isolates 
       devPackage: '',
       platform: 'win32',
       arch: 'x64',
+      isPidAlive: (pid) => pid === 9991 || pid === 9992,
       fetchImpl: async () => new Response('', { status: 404 }),
       fetchJson: async (url) => {
         if (String(url) === 'http://127.0.0.1:3425/') {
@@ -643,7 +687,7 @@ test('operation.lock reclaims PID-reused stale lock via atomic rename, isolates 
   });
 });
 
-test('rollback validates payload before stopping, switchManagedVersion stops unreachable-gateway managed PID, and stop fails closed via managed.gatewayAddr', async (t) => {
+test('rollback validates payload before stopping, stop stops unreachable-gateway managed PID, and uninstall keeps rec on rm failure', async (t) => {
   await withOwnedTempDir('magpie-svc-guards-', async (sandbox) => {
     const desktopStateDir = path.join(sandbox, 'state');
     const root = path.join(desktopStateDir, 'components', 'magpie');
@@ -720,17 +764,17 @@ test('rollback validates payload before stopping, switchManagedVersion stops unr
     upstreamVersion = '0.1.4709';
     assert.equal((await svc.update()).ok, true);
 
-    // 1. Gateway unreachable while managed PID is alive: stop() must fall back to managed.gatewayAddr & fail closed
+    // 1. Gateway unreachable while managed PID is alive: stop() stops managed process cleanly
     gatewayReachable = false;
     concurrencyShouldFail = true;
-    const blocked = await svc.stop();
-    assert.equal(blocked.ok, false);
-    assert.match(blocked.message, /无法确认 Magpie 并发状态/);
-    assert.equal(livePids.size, 1);
+    const stoppedUnreachable = await svc.stop();
+    assert.equal(stoppedUnreachable.ok, true);
+    assert.equal(livePids.size, 0);
 
-    // 2. When concurrency is idle while gateway / is unreachable, update/rollback still stops live managed PID
-    concurrencyShouldFail = false;
+    // 2. Re-start for rollback and uninstall tests
     gatewayReachable = true;
+    concurrencyShouldFail = false;
+    assert.equal((await svc.start()).ok, true);
     // Remove previous binary to test pre-stop payload check on rollback
     const prevBin = path.join(root, 'versions', '0.1.4708', asset);
     fs.chmodSync(prevBin, 0o644);
@@ -833,6 +877,12 @@ test('install stops newly spawned process on syncDshAndRemap failure, stopCompan
     assert.equal(livePids.size, 0, 'newly spawned managed process must be stopped when DSH sync fails');
     assert.equal(svc.row().state, 'stopped');
 
+    // start() also rolls back newly spawned process when DSH sync fails
+    const failStart = await svc.start();
+    assert.equal(failStart.ok, false);
+    assert.match(failStart.message, /渠道同步失败/);
+    assert.equal(livePids.size, 0, 'newly spawned managed process on start() must be stopped when DSH sync fails');
+
     // Start succeeds once /v1/models recovers and triggers non-blocking reconcile tail call
     modelsFail = false;
     const okStart = await svc.start();
@@ -849,6 +899,52 @@ test('install stops newly spawned process on syncDshAndRemap failure, stopCompan
     assert.equal((await stopAll).ok, true);
     assert.equal((await stopComp).ok, true);
     assert.equal(livePids.has(7777), false);
+
+    // shutdown() quits both managed and companion processes cleanly
+    assert.equal((await svc.start()).ok, true);
+    fs.writeFileSync(path.join(root, 'companion-state.json'), JSON.stringify({
+      pid: 8889, version: '0.1.4708', webPort: 3437, webKey: 'k', webUrl: 'http://127.0.0.1:3437/?k=k',
+    }));
+    livePids.set(8889, '0.1.4708');
+    assert.ok(livePids.size >= 2);
+    assert.equal((await svc.shutdown()).ok, true);
+    assert.equal(livePids.size, 0);
+  });
+});
+
+test('readJsonSafe tolerates corrupt JSON, locked distinguishes business EEXIST, and ensureMagpieRuntime skips disabled Magpie', async () => {
+  await withOwnedTempDir('magpie-json-prefs-', async (sandbox) => {
+    const corruptFile = path.join(sandbox, 'corrupt.json');
+    fs.writeFileSync(corruptFile, '{bad-json');
+    assert.equal(readJsonSafe(corruptFile), null);
+
+    const root = path.join(sandbox, 'components', 'magpie');
+    const bizSvc = createMagpieService({
+      desktopStateDir: sandbox,
+      root,
+      dshHome: path.join(sandbox, 'dsh'),
+      configDir: path.join(sandbox, 'config-magpie'),
+      devPackage: '',
+      platform: 'win32',
+      arch: 'x64',
+      fetchImpl: async () => { throw Object.assign(new Error('business file exists'), { code: 'EEXIST' }); },
+    });
+    const bizErr = await bizSvc.install();
+    assert.equal(bizErr.ok, false);
+    assert.equal(bizErr.error, 'magpie-failed', 'business-logic EEXIST must not be misclassified as busy');
+
+    let inspected = false;
+    const svc = createMagpieService({
+      desktopStateDir: sandbox,
+      root,
+      dshHome: path.join(sandbox, 'dsh'),
+      configDir: path.join(sandbox, 'config-magpie'),
+      fetchJson: async () => { inspected = true; throw new Error('must not inspect'); },
+    });
+    fs.mkdirSync(root, { recursive: true });
+    fs.writeFileSync(path.join(root, 'prefs.json'), JSON.stringify({ enabled: false }));
+    await ensureMagpieRuntime(svc);
+    assert.equal(inspected, false);
   });
 });
 

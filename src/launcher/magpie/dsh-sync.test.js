@@ -64,7 +64,7 @@ test('syncDshToMagpieGateway upserts magpie channels while preserving user provi
     assert.match(creds, /MAGPIE_GATEWAY_KEY:\s*"?magpie"?/);
 
     // Detaching removes only owned Magpie channels, keeping custom-openai intact
-    detachMagpieDshChannels(dshHome);
+    await detachMagpieDshChannels(dshHome);
     const detached = fs.readFileSync(patchFile, 'utf8');
     assert.match(detached, /custom-openai:/);
     assert.doesNotMatch(detached, /MAGPIE_GATEWAY_KEY/);
@@ -124,13 +124,13 @@ test('detachWhaleBridgeDshChannel and remapDshDefaultModel preserve non-whalebri
     fs.writeFileSync(credsFile, 'WHALEBRIDGE_GATEWAY_KEY: "old"\nOTHER_KEY: "keep"\n');
 
     assert.deepEqual(readDshDefaultModel(dshHome), { provider: 'whalebridge', model: 'claude-3-7', reasoningEffort: '' });
-    detachWhaleBridgeDshChannel(dshHome);
+    await detachWhaleBridgeDshChannel(dshHome);
     assert.doesNotMatch(fs.readFileSync(patchFile, 'utf8'), /whalebridge:\r?\n/);
     assert.match(fs.readFileSync(patchFile, 'utf8'), /other:/);
     assert.doesNotMatch(fs.readFileSync(credsFile, 'utf8'), /WHALEBRIDGE_GATEWAY_KEY/);
     assert.match(fs.readFileSync(credsFile, 'utf8'), /OTHER_KEY/);
 
-    assert.equal(remapDshDefaultModel(dshHome, 'whalebridge', 'magpie'), true);
+    assert.equal(await remapDshDefaultModel(dshHome, 'whalebridge', 'magpie'), true);
     assert.deepEqual(readDshDefaultModel(dshHome), { provider: 'magpie', model: 'claude-3-7', reasoningEffort: '' });
   });
 });
@@ -177,7 +177,7 @@ test('syncDshToMagpieGateway throws on non-ok /v1/models and preserves existing 
 test('ensureMagpieCredentialRef writes version: 1 and losslessly migrates legacy unversioned credentials files', async () => {
   // 1. Fresh file includes version: 1 and refs.MAGPIE_GATEWAY_KEY
   await withOwnedTempDir('magpie-creds-new-', async (dshHome) => {
-    assert.equal(ensureMagpieCredentialRef(dshHome), true);
+    assert.equal(await ensureMagpieCredentialRef(dshHome), true);
     const text = fs.readFileSync(path.join(dshHome, '.credentials.yaml'), 'utf8');
     assert.equal(text, 'version: 1\nrefs:\n  MAGPIE_GATEWAY_KEY: magpie\n');
   });
@@ -186,7 +186,7 @@ test('ensureMagpieCredentialRef writes version: 1 and losslessly migrates legacy
   await withOwnedTempDir('magpie-creds-unversioned-refs-', async (dshHome) => {
     const file = path.join(dshHome, '.credentials.yaml');
     fs.writeFileSync(file, 'refs:\n  MAGPIE_GATEWAY_KEY: magpie\n  USER_KEY: "keep-secret"\n');
-    assert.equal(ensureMagpieCredentialRef(dshHome), true);
+    assert.equal(await ensureMagpieCredentialRef(dshHome), true);
     const text = fs.readFileSync(file, 'utf8');
     assert.equal(text, 'version: 1\nrefs:\n  MAGPIE_GATEWAY_KEY: magpie\n  USER_KEY: "keep-secret"\n');
   });
@@ -195,7 +195,7 @@ test('ensureMagpieCredentialRef writes version: 1 and losslessly migrates legacy
   await withOwnedTempDir('magpie-creds-flat-', async (dshHome) => {
     const file = path.join(dshHome, '.credentials.yaml');
     fs.writeFileSync(file, '# user comment\nOPENAI_API_KEY: "sk-test-1"\nDEEPSEEK_API_KEY: sk-test-2\n');
-    assert.equal(ensureMagpieCredentialRef(dshHome), true);
+    assert.equal(await ensureMagpieCredentialRef(dshHome), true);
     const text = fs.readFileSync(file, 'utf8');
     assert.match(text, /^version: 1\nrefs:\n/);
     assert.match(text, /  MAGPIE_GATEWAY_KEY: magpie\n/);
@@ -208,7 +208,7 @@ test('ensureMagpieCredentialRef writes version: 1 and losslessly migrates legacy
   await withOwnedTempDir('magpie-creds-custom-', async (dshHome) => {
     const file = path.join(dshHome, '.credentials.yaml');
     fs.writeFileSync(file, 'MAGPIE_GATEWAY_KEY: "custom-val"\nOTHER_KEY: keep\n');
-    assert.equal(ensureMagpieCredentialRef(dshHome), false);
+    assert.equal(await ensureMagpieCredentialRef(dshHome), false);
     const text = fs.readFileSync(file, 'utf8');
     assert.equal(text, 'version: 1\nrefs:\n  MAGPIE_GATEWAY_KEY: "custom-val"\n  OTHER_KEY: keep\n');
   });
@@ -217,7 +217,7 @@ test('ensureMagpieCredentialRef writes version: 1 and losslessly migrates legacy
   await withOwnedTempDir('magpie-creds-flow-', async (dshHome) => {
     const file = path.join(dshHome, '.credentials.yaml');
     fs.writeFileSync(file, '---\n# version: 99\nrefs: { OTHER: "x" } # keep comment\n');
-    assert.equal(ensureMagpieCredentialRef(dshHome), true);
+    assert.equal(await ensureMagpieCredentialRef(dshHome), true);
     const text = fs.readFileSync(file, 'utf8');
     const parsed = parseDocument(text, { uniqueKeys: true });
     assert.equal(parsed.errors.length, 0);
@@ -230,7 +230,7 @@ test('ensureMagpieCredentialRef writes version: 1 and losslessly migrates legacy
   await withOwnedTempDir('magpie-creds-directive-flat-', async (dshHome) => {
     const file = path.join(dshHome, '.credentials.yaml');
     fs.writeFileSync(file, '---\n# version: 1\nOPENAI_API_KEY: "sk-flat"\n');
-    assert.equal(ensureMagpieCredentialRef(dshHome), true);
+    assert.equal(await ensureMagpieCredentialRef(dshHome), true);
     const text = fs.readFileSync(file, 'utf8');
     const parsed = parseDocument(text, { uniqueKeys: true });
     assert.equal(parsed.errors.length, 0);
@@ -301,7 +301,7 @@ test('syncDshToMagpieGateway handles config: {}, 4-space indent, custom gateway 
     fs.writeFileSync(profilePatch, '[]\n');
     fs.writeFileSync(credsFile, 'version: 1\nrefs:\n  WHALEBRIDGE_GATEWAY_KEY: old-key\n  KEEP_KEY: ok\n');
 
-    const res1 = detachWhaleBridgeDshChannel(dshHome);
+    const res1 = await detachWhaleBridgeDshChannel(dshHome);
     assert.equal(res1.changed, true);
     const credsDoc = parseDocument(fs.readFileSync(credsFile, 'utf8'), { uniqueKeys: true });
     assert.equal(credsDoc.errors.length, 0);
@@ -321,7 +321,7 @@ test('syncDshToMagpieGateway handles config: {}, 4-space indent, custom gateway 
       '      other:',
       '        api: openai-completions',
     ].join('\n'));
-    const res2 = detachWhaleBridgeDshChannel(dshHome);
+    const res2 = await detachWhaleBridgeDshChannel(dshHome);
     assert.equal(res2.changed, true);
     const patchDoc = parseDocument(fs.readFileSync(profilePatch, 'utf8'), { uniqueKeys: true });
     assert.equal(patchDoc.errors.length, 0);
@@ -329,20 +329,32 @@ test('syncDshToMagpieGateway handles config: {}, 4-space indent, custom gateway 
     assert.ok(patchDoc.getIn([0, 'config', 'providers', 'other']));
   });
 
-  // Dead-PID takeover + active-PID contention on .credentials.yaml.lock
+  // Dead-PID takeover + corrupted/empty lock recovery + active-PID contention on .credentials.yaml.lock
   await withOwnedTempDir('magpie-dsh-lock-', async (dshHome) => {
     const credsFile = path.join(dshHome, '.credentials.yaml');
     const lockFile = `${credsFile}.lock`;
     // 1. Dead PID (99999999) lock is taken over automatically
     fs.writeFileSync(lockFile, '99999999\n');
-    assert.equal(ensureMagpieCredentialRef(dshHome), true);
+    assert.equal(await ensureMagpieCredentialRef(dshHome), true);
     assert.equal(fs.existsSync(lockFile), false);
 
-    // 2. Live PID (process.pid) contention causes timeout
-    const { withFileLockSync } = require('./dsh-sync');
+    // 2. Corrupted garbage lock is taken over automatically
+    fs.writeFileSync(lockFile, 'corrupted-lock-header\0');
+    assert.equal(await ensureMagpieCredentialRef(dshHome), true);
+    assert.equal(fs.existsSync(lockFile), false);
+
+    // 3. Stale empty lockfile (crash before PID write) is recovered after grace period
+    fs.writeFileSync(lockFile, '');
+    const past = new Date(Date.now() - 1000);
+    fs.utimesSync(lockFile, past, past);
+    assert.equal(await ensureMagpieCredentialRef(dshHome), true);
+    assert.equal(fs.existsSync(lockFile), false);
+
+    // 4. Live PID (process.pid) contention causes async timeout
+    const { withFileLock } = require('./dsh-sync');
     fs.writeFileSync(lockFile, `${process.pid}\n`);
-    assert.throws(
-      () => withFileLockSync(credsFile, () => {}, { waitMs: 60 }),
+    await assert.rejects(
+      () => withFileLock(credsFile, async () => {}, { waitMs: 60 }),
       /FILE_LOCK_TIMEOUT|timed out/,
     );
     fs.rmSync(lockFile, { force: true });
