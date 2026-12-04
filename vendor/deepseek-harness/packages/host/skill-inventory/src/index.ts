@@ -89,7 +89,7 @@ export class SkillInventoryGateway extends TypertRemoteService {
       throw new RemoteError(
         'gateway/internal',
         `Failed to read skills (${String(readFailures)}/${String(skills.length)}): ${firstReadError ?? 'unknown error'}`,
-        { failedCount: readFailures, totalCount: skills.length },
+        {},
       )
     }
     return { skills: entries, ...view.options.cwd === undefined ? {} : { cwd: view.options.cwd } }

@@ -585,7 +585,9 @@ describe('SkillInventoryGateway', () => {
     expect(failure).toBeInstanceOf(RemoteError)
     expect(failure).toMatchObject({
       code: 'gateway/internal',
-      details: { failedCount: 1, totalCount: 1 },
+      details: {},
     })
+    expect((failure as RemoteError).message).toContain('1/1')
+    expect((failure as RemoteError).message).toContain('EACCES')
   })
 })

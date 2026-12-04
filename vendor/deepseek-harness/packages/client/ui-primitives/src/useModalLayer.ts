@@ -111,7 +111,7 @@ function stackHorizontalRange(document: Document, stack: ToastStack): readonly [
   ]
 }
 
-function measureModalObstacles(document: Document, foreground: HTMLElement, span: readonly [number, number]): DOMRect[] {
+function measureModalObstacles(foreground: HTMLElement, span: readonly [number, number]): DOMRect[] {
   const [spanLeft, spanRight] = span
   const headerFooter = [...foreground.querySelectorAll<HTMLElement>('[data-dsh-modal-header], [data-dsh-modal-footer]')]
   const parts = headerFooter.length > 0 ? headerFooter : [foreground]
@@ -154,7 +154,7 @@ function positionToastStackForModal(document: Document, stack: ToastStack, foreg
   const minTop = 24
   const maxBottom = Math.max(minTop, viewportHeight - 20)
   const span = stackHorizontalRange(document, stack)
-  const obstacles = measureModalObstacles(document, foreground, span)
+  const obstacles = measureModalObstacles(foreground, span)
   if (obstacles.length === 0) return
   const { intervals, bands } = buildAvoidanceBands(obstacles, minTop, maxBottom)
   const naturalHeight = stack.element.scrollHeight > 0 ? stack.element.scrollHeight : 44
