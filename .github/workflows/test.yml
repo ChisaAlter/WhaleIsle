@@ -221,6 +221,10 @@ jobs:
         run: npm run prepare:whale-ui
       - name: GUI behavior tests
         run: node node_modules/pnpm/bin/pnpm.mjs --dir vendor/deepseek-harness run test:gui
+      - name: Verify client UI catalog
+        run: node node_modules/pnpm/bin/pnpm.mjs --dir vendor/deepseek-harness run verify-client-catalog
+      - name: Forge and Cordis client runner tests
+        run: node node_modules/pnpm/bin/pnpm.mjs --dir vendor/deepseek-harness exec vitest run packages/experimental/client-ui-forge packages/extensions/cordis-client-runner --maxWorkers 2
       - name: Core behavior tests
         run: node node_modules/pnpm/bin/pnpm.mjs --dir vendor/deepseek-harness exec vitest run packages/core/agent-loop packages/core/session packages/core/tools packages/llm packages/api/session-controller packages/api/workspace-controller packages/fs/tool-fs packages/workspace packages/session/session-projection-cache packages/subagent/subagent packages/boot/app-boot/tests/desktop-market.spec.ts packages/boot/app-boot/tests/desktop-pad.spec.ts --maxWorkers 2
       - name: Malformed tool recovery

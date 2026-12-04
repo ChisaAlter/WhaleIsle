@@ -141,7 +141,7 @@ export class SshPool {
       passphrase: proxyCfg.passphrase || '',
       hostKeyMode: proxyCfg.hostKeyMode || (this.config.hostKeyMode === 'off' ? 'accept-new' : this.config.hostKeyMode),
       proxy: undefined,
-    }, { knownHostsFile: this._knownHostsFile })
+    }, { knownHostsFile: this._knownHostsFile, Client: this._Client })
     this.proxyPool = localProxyPool
     try {
       if (!proxyCfg.password && this.proxyPasswordResolver) {

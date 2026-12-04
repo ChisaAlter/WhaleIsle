@@ -162,11 +162,10 @@ function positionToastStackForModal(document: Document, stack: ToastStack, foreg
   const preferredTop = Math.max(minTop, maxBottom - renderedHeight)
   if (!intervals.some(([start, end]) => start < maxBottom && end > preferredTop)) return
   const fitting = bands.filter(([start, end]) => end - start >= renderedHeight).sort((a, b) => b[1] - a[1])
-  const slot = fitting[0] ?? [...bands].sort((a, b) => ((b[1] - b[0]) - (a[1] - a[0])) || (b[1] - a[1]))[0]
-  if (slot !== undefined) {
+  if (fitting[0] !== undefined) {
     style.top = 'auto'
-    style.bottom = `${String(Math.max(0, viewportHeight - slot[1]))}px`
-    style.maxHeight = `${String(Math.max(0, slot[1] - slot[0]))}px`
+    style.bottom = `${String(Math.max(0, viewportHeight - fitting[0][1]))}px`
+    style.maxHeight = `${String(Math.max(0, fitting[0][1] - fitting[0][0]))}px`
     return
   }
   const minLeft = Math.min(...obstacles.map(r => r.left))
@@ -193,6 +192,13 @@ function positionToastStackForModal(document: Document, stack: ToastStack, foreg
     style.width = `${String(leftGutter)}px`
     style.maxWidth = `${String(leftGutter)}px`
     style.maxHeight = `${String(Math.max(0, maxBottom - minTop))}px`
+    return
+  }
+  const fallback = [...bands].sort((a, b) => ((b[1] - b[0]) - (a[1] - a[0])) || (b[1] - a[1]))[0]
+  if (fallback !== undefined) {
+    style.top = 'auto'
+    style.bottom = `${String(Math.max(0, viewportHeight - fallback[1]))}px`
+    style.maxHeight = `${String(Math.max(0, fallback[1] - fallback[0]))}px`
   }
 }
 

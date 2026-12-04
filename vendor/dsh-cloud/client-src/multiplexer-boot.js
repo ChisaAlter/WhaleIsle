@@ -53,8 +53,15 @@ function pickLocalDeviceId(state) {
  * from the active cloud UI state.
  * @param {() => Record<string, any>} getState
  */
-function createTargetResolver(getState) {
-  return () => {
+function createTargetResolver(getState, getCreateOverride) {
+  return (ctx) => {
+    const override = typeof getCreateOverride === 'function' ? getCreateOverride(ctx) : null;
+    if (override) {
+      return override;
+    }
+    if (ctx?.inferredTarget?.backend === 'local') {
+      return { backend: 'local', mode: 'local' };
+    }
     const state = getState();
     const target = state.executionTarget;
     if (!state.signedIn || !state.proxyBaseUrl || isDeviceBlocked(state) || target === 'local') {
@@ -297,7 +304,10 @@ export function bootstrapCloudMultiplexer(options = {}) {
         local: localBackend,
         cloud: primary,
         clouds: cloudList,
-        targetResolver: createTargetResolver(getEffectiveState),
+        targetResolver: createTargetResolver(
+          getEffectiveState,
+          (ctx) => (typeof store?.matchCreateTargetOverride === 'function' ? store.matchCreateTargetOverride(ctx) : null),
+        ),
       });
       if (win) {
         const muxRpc = mux.transport.rpc;
@@ -310,10 +320,21 @@ export function bootstrapCloudMultiplexer(options = {}) {
               && response?.value?.sessionId
               && store
             ) {
-              const mode = response.value.targetMode === 'local-target'
+              const rawMode = response.value.targetMode;
+              const execKind = response.value.executionTarget?.kind;
+              const parsed = decodeCloudId(response.value.sessionId);
+              const mode = rawMode === 'local-target' || rawMode === 'cloud-local-target' || execKind === 'local-daemon'
                 ? 'cloud-local-target'
-                : (decodeCloudId(response.value.sessionId) ? 'cloud-sandbox' : 'local');
-              store.recordSessionTarget(response.value.sessionId, mode);
+                : (parsed ? 'cloud-sandbox' : 'local');
+              const deviceId = String(
+                response.value.targetDeviceId
+                || response.value.executionTarget?.deviceId
+                || '',
+              ).trim();
+              store.recordSessionTarget(response.value.sessionId, mode, {
+                spaceId: parsed?.spaceId || '',
+                deviceId,
+              });
             }
             return response;
           },

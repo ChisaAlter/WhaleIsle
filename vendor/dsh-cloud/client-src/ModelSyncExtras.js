@@ -219,16 +219,22 @@ export function createModelSyncExtras({ cloudStore, useCloudState }) {
     const scope = uploadTarget?.scope ?? selectedScope ?? (personalSynced ? 'personal' : (spaceSynced ? 'space' : 'personal'));
     const matching = providerCreds.find((item) => (item.scope || 'personal') === scope) || null;
     const enabled = Boolean(matching);
+    const activeSpaceId = String(state.activeSpaceId || '').trim();
 
     const disableSync = async () => {
       setFeedback(null);
+      const targetSpaceId = scope === 'space' ? String(matching?.spaceId || activeSpaceId || '').trim() : '';
+      if (scope === 'space' && !targetSpaceId && !matching?.id) {
+        pushFeedback('error', t('modelSync.noActiveSpace'));
+        return;
+      }
       const res = await cloudStore.setCredentialSync({
         provider: providerId,
         scope,
         enabled: false,
         revokeUpstream: false,
         ...(matching?.id ? { credentialId: matching.id } : {}),
-        ...(scope === 'space' && state.activeSpaceId ? { spaceId: state.activeSpaceId } : {}),
+        ...(scope === 'space' && targetSpaceId ? { spaceId: targetSpaceId } : {}),
       });
       if (res && res.ok !== false) {
         setUploadTarget(null);
@@ -241,8 +247,12 @@ export function createModelSyncExtras({ cloudStore, useCloudState }) {
     const handleToggle = (nextEnabled) => {
       setFeedback(null);
       if (nextEnabled) {
+        if (scope === 'space' && !activeSpaceId) {
+          pushFeedback('error', t('modelSync.noActiveSpace'));
+          return;
+        }
         setSelectedScope(scope);
-        setUploadTarget({ scope, spaceId: scope === 'space' ? String(state.activeSpaceId || '') : '' });
+        setUploadTarget({ scope, spaceId: scope === 'space' ? activeSpaceId : '' });
         return;
       }
       void disableSync();
@@ -251,14 +261,18 @@ export function createModelSyncExtras({ cloudStore, useCloudState }) {
     const submitSecretUpload = async (secret) => {
       setFeedback(null);
       const targetScope = uploadTarget?.scope || scope;
-      const targetSpaceId = uploadTarget
-        ? uploadTarget.spaceId
-        : (targetScope === 'space' ? String(state.activeSpaceId || '') : '');
+      const targetSpaceId = targetScope === 'space'
+        ? String(uploadTarget ? uploadTarget.spaceId : activeSpaceId).trim()
+        : '';
+      if (targetScope === 'space' && !targetSpaceId) {
+        pushFeedback('error', t('modelSync.noActiveSpace'));
+        return;
+      }
       const res = await cloudStore.setCredentialSync({
         provider: providerId,
         scope: targetScope,
         enabled: true,
-        ...(targetScope === 'space' && targetSpaceId ? { spaceId: targetSpaceId } : {}),
+        ...(targetScope === 'space' ? { spaceId: targetSpaceId } : {}),
         secret,
         revokeUpstream: false,
       });
@@ -300,9 +314,13 @@ export function createModelSyncExtras({ cloudStore, useCloudState }) {
                 { id: 'space', label: t('modelSync.scopeSpace') },
               ],
               onChange: (next) => {
+                if (next === 'space' && !activeSpaceId) {
+                  pushFeedback('error', t('modelSync.noActiveSpace'));
+                  return;
+                }
                 setSelectedScope(next);
                 if (uploadTarget !== null) {
-                  setUploadTarget({ scope: next, spaceId: next === 'space' ? String(state.activeSpaceId || '') : '' });
+                  setUploadTarget({ scope: next, spaceId: next === 'space' ? activeSpaceId : '' });
                 }
                 setFeedback(null);
               },

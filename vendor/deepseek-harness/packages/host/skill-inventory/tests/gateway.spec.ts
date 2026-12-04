@@ -547,6 +547,7 @@ describe('SkillInventoryGateway', () => {
         writable: false,
         modelInvocable: true,
         userInvocable: true,
+        readError: enoent.message,
       },
       {
         name: 'healthy-skill',
@@ -565,5 +566,26 @@ describe('SkillInventoryGateway', () => {
     expect(warnings[0]?.name).toBe('skill-inventory')
     expect(warnings[0]?.args[0]).toEqual(expect.stringContaining('broken-skill'))
     expect(warnings[0]?.args[0]).toEqual(expect.stringContaining('ENOENT'))
+  })
+
+  it('throws RemoteError when every discovered skill fails to read', async () => {
+    const ctx = new Context()
+    contexts.push(ctx)
+    provideAgents(ctx)
+    const broken = summary({ name: 'only-broken', source: 'user-dsh', provider: 'filesystem' })
+    ctx.provide('skills', {
+      list: async () => [broken],
+      get: async () => { throw new Error('EACCES: permission denied') },
+      invalidate: () => {},
+    } as never)
+    await ctx.plugin(SkillInventoryGateway)
+    const gateway = ctx.get('skillInventory') as SkillInventoryGateway
+
+    const failure = await gateway.list({}).catch((error: unknown) => error)
+    expect(failure).toBeInstanceOf(RemoteError)
+    expect(failure).toMatchObject({
+      code: 'gateway/internal',
+      details: { failedCount: 1, totalCount: 1 },
+    })
   })
 })

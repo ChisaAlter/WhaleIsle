@@ -482,14 +482,16 @@ export function SkillsSection(props: SkillsSectionProps) {
   const renderRow = (skill: SkillInventoryEntry) => {
     const key = skillKey(skill)
     const pending = pendingRows[key]
+    const readError = skill.readError
+    const unreadable = readError !== undefined
     return (
-      <li key={key} className={styles.row}>
+      <li key={key} className={styles.row} data-unreadable={unreadable ? '' : undefined}>
         <button
           type="button"
           className={styles.rowMain}
-          disabled={!skill.writable}
+          disabled={!skill.writable || unreadable}
           onClick={() => {
-            if (!skill.writable || pending !== undefined) return
+            if (!skill.writable || unreadable || pending !== undefined) return
             setEditorError(undefined)
             requestDetail(skill)
           }}
@@ -497,10 +499,13 @@ export function SkillsSection(props: SkillsSectionProps) {
           <span className={styles.skillIcon}>{pending === 'detail' ? <StateDot state="ongoing" /> : <IconSkillOutline16 />}</span>
           <span className={styles.summary}>
             <span className={styles.name}>{skill.name}</span>
-            <span className={styles.description}>{skill.description}</span>
+            {readError !== undefined
+              ? <span className={styles.errorDescription} title={readError}>{format(t('unreadableDetail'), { error: readError })}</span>
+              : <span className={styles.description}>{skill.description}</span>}
           </span>
         </button>
         <div className={styles.rowMeta}>
+          {unreadable && <Tag tone="danger">{t('unreadableTag')}</Tag>}
           <Tag tone="neutral">{t(sourceLabel(skill.source))}</Tag>
           {skill.directory !== undefined && (
             <Button
@@ -517,14 +522,14 @@ export function SkillsSection(props: SkillsSectionProps) {
           )}
           <Switch
             checked={skill.modelInvocable}
-            disabled={!skill.writable || pending === 'invocation'}
+            disabled={!skill.writable || unreadable || pending === 'invocation'}
             loading={pending === 'invocation'}
             aria-label={format(t('modelFor'), { name: skill.name })}
             onChange={(event: ChangeEvent<HTMLInputElement>) => {
               setInvocation(skill, event.target.checked, skill.userInvocable)
             }}
           />
-          {skill.writable ? (
+          {skill.writable && !unreadable ? (
             <Button
               variant="ghost"
               size="sm"
@@ -545,12 +550,19 @@ export function SkillsSection(props: SkillsSectionProps) {
     )
   }
 
+  const unreadableCount = view.snapshot.skills.filter(skill => skill.readError !== undefined).length
+
   return (
     <SettingsPage className={styles.page}>
       {notice}
       {pageHeader}
 
       {cwd === undefined && <p className={styles.scopeNotice}>{t('projectCatalogUnavailable')}</p>}
+      {unreadableCount > 0 && (
+        <p className={styles.unreadableNotice} role="status">
+          {format(t('unreadableSummary'), { count: String(unreadableCount) })}
+        </p>
+      )}
 
       <div className={styles.controls}>
         <div className={styles.searchRow}>

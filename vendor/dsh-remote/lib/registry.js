@@ -426,7 +426,7 @@ function commitMachinesList(machines, id, rec) {
 
 /** Upsert a machine from `rw_connect` with staged secret keys and synchronous commit after persistence. */
 export async function upsertConnectedMachine({
-  machines, rec, platformBackend, secretsDir, persistPassword, deleteSecret, isStale, persistRegistry, onCommit,
+  machines, rec, platformBackend, secretsDir, persistPassword, deleteSecret, retireSecrets, isStale, persistRegistry, onCommit,
 }) {
   if (isStale && isStale()) return null
   const prev = machines.find((m) => m.host === rec.host && m.username === rec.username && Number(m.port) === rec.port) || null
@@ -451,48 +451,112 @@ export async function upsertConnectedMachine({
   if (onCommit) onCommit(id)
   const retired = [...saved.retiredKeys]
   if (shouldDeletePrevPasswordKey(prev, prevPwKey, stagedPwKey, saved.rec)) retired.push(prevPwKey)
-  await deleteKeysQuietly(Array.from(new Set(retired)), secretsDir, deleteSecret)
+  const uniqueRetired = Array.from(new Set(retired))
+  if (typeof retireSecrets === 'function') await retireSecrets(uniqueRetired)
+  else await deleteKeysQuietly(uniqueRetired, secretsDir, deleteSecret)
   return id
 }
 
-/** Delete a machine and its OS-keychain secrets without leaving dangling indices or clobbering newer switches. */
+/** Clone a machine record (including proxy sub-object) for immutable active-pool snapshotting. */
+export function cloneMachineSnapshot(m) {
+  if (!m) return null
+  return m.proxy ? { ...m, proxy: { ...m.proxy } } : { ...m }
+}
+
+function resolveProxySnapshot(srcProxy, fallbackProxy) {
+  if (srcProxy?.host) return { ...srcProxy }
+  if (fallbackProxy?.host) return { ...fallbackProxy }
+  return undefined
+}
+
+function pickField(src, fallback, key, defaultVal = '') {
+  if (src && src[key] !== undefined) return String(src[key])
+  if (fallback && fallback[key] !== undefined) return String(fallback[key])
+  return defaultVal
+}
+
+/** Build a synthetic snapshot for a direct (unsaved) connection request/config. */
+export function snapshotDirectTarget(src, fallback = {}) {
+  const host = String(src?.host || fallback.host || '')
+  return {
+    id: '',
+    name: host,
+    host,
+    port: Number(src?.port) || Number(fallback.port) || 22,
+    username: pickField(src, fallback, 'username'),
+    password: pickField(src, fallback, 'password'),
+    privateKeyPath: pickField(src, fallback, 'privateKeyPath'),
+    passphrase: pickField(src, fallback, 'passphrase'),
+    proxy: resolveProxySnapshot(src?.proxy, fallback.proxy),
+  }
+}
+
+/** Return keychain secret IDs currently referenced by a machine record. */
+export function secretKeysOfMachine(m) {
+  if (!m || !m.credentialBackend || m.credentialBackend === 'plain') return []
+  const keys = []
+  if (m.passwordSet && !m.password) keys.push(passwordSecretId(m))
+  if (m.passphraseSet && !m.passphrase) keys.push(passphraseSecretId(m))
+  if (m.proxy && m.proxy.passwordSet && !m.proxy.password) keys.push(proxyPasswordSecretId(m))
+  return [...new Set(keys.filter(Boolean))]
+}
+
+/** Collect all secret keys currently referenced by saved machines or an active snapshot. */
+export function collectPinnedSecretKeys(machines, committedMachine = null) {
+  const pinned = new Set(secretKeysOfMachine(committedMachine))
+  for (const item of machines || []) {
+    for (const key of secretKeysOfMachine(item)) pinned.add(key)
+  }
+  return pinned
+}
+
+/** Defer deleting retired keychain entries while an active committed snapshot still references them. */
+export function createSecretRetirementTracker({ secretsDir, deleteSecret, getPinnedKeys }) {
+  const deferred = new Set()
+  const flush = async () => {
+    const pinned = getPinnedKeys()
+    const ready = []
+    for (const key of deferred) {
+      if (!pinned.has(key)) {
+        deferred.delete(key)
+        ready.push(key)
+      }
+    }
+    await deleteKeysQuietly(ready, secretsDir, deleteSecret)
+  }
+  const retire = async (keys) => {
+    const pinned = getPinnedKeys()
+    const immediate = []
+    for (const key of new Set((keys || []).filter(Boolean))) {
+      if (pinned.has(key)) deferred.add(key)
+      else immediate.push(key)
+    }
+    await deleteKeysQuietly(immediate, secretsDir, deleteSecret)
+  }
+  return { retire, flush, pending: () => [...deferred] }
+}
+
+/** Delete a machine and its OS-keychain secrets without leaving dangling indices or clobbering active pool snapshots. */
 export async function deleteMachineEntry({
-  machines,
-  id,
-  secretsDir,
-  deleteSecret,
-  getCurrentId,
-  setCurrentId,
-  saveMachines,
-  activeSwitcher,
+  machines, id, secretsDir, deleteSecret, getCurrentId, setCurrentId, saveMachines, activeSwitcher,
 }) {
   const initialIdx = machines.findIndex((m) => m.id === id)
   if (initialIdx < 0) return { found: false }
   const m = machines[initialIdx]
-  await deleteMachineSecrets(m, secretsDir, deleteSecret)
+  const wasCurrent = getCurrentId() === m.id
+  const nextList = machines.filter((item) => item.id !== m.id)
+  saveMachines(nextList, wasCurrent ? null : getCurrentId())
   const idx = machines.findIndex((item) => item.id === m.id)
   if (idx >= 0) machines.splice(idx, 1)
-  const wasCurrent = getCurrentId() === m.id
-  if (wasCurrent) {
-    setCurrentId(null)
-    saveMachines(machines, null)
-  } else {
-    saveMachines(machines, getCurrentId())
-  }
+  if (wasCurrent) setCurrentId(null)
   await activeSwitcher.clearIfMachine(m.id)
+  await deleteMachineSecrets(m, secretsDir, deleteSecret)
   return { found: true, wasCurrent, currentId: getCurrentId() }
 }
 
 /** Add or update a standby machine entry under serialized registry access. */
 export async function saveMachineEntry({
-  machines,
-  body,
-  secretsDir,
-  platformBackend,
-  persistPassword,
-  deleteSecret,
-  getCurrentId,
-  saveMachines,
+  machines, body, secretsDir, platformBackend, persistPassword, deleteSecret, retireSecrets, getCurrentId, saveMachines,
 }) {
   const host = String(body.host || '').trim()
   if (!host) return { status: 400, error: 'host required' }
@@ -512,7 +576,8 @@ export async function saveMachineEntry({
     throw err
   }
   commitMachinesList(machines, id, rec)
-  await deleteKeysQuietly(retiredKeys, secretsDir, deleteSecret)
+  if (typeof retireSecrets === 'function') await retireSecrets(retiredKeys)
+  else await deleteKeysQuietly(retiredKeys, secretsDir, deleteSecret)
   return { status: 200, rec, warning, warningDetail }
 }
 
@@ -610,8 +675,9 @@ function normalizeOwner(nextOwner) {
 }
 
 /** Resolve the machine record currently committed to the active pool owner. */
-export function resolveCommittedMachine({ committedOwner, machines, committedEphemeral, config }) {
+export function resolveCommittedMachine({ committedOwner, committedMachine, machines, committedEphemeral, config }) {
   if (!committedOwner || committedOwner.kind === 'none') return null
+  if (committedMachine !== undefined) return committedMachine || null
   if (committedOwner.kind === 'machine') {
     return machines.find((m) => m.id === committedOwner.machineId) || null
   }
@@ -621,17 +687,7 @@ export function resolveCommittedMachine({ committedOwner, machines, committedEph
     return committedEphemeral
   }
   if (committedOwner.kind === 'direct' && config?.host) {
-    return {
-      id: '',
-      name: config.host,
-      host: config.host,
-      port: config.port,
-      username: config.username,
-      password: config.password,
-      privateKeyPath: config.privateKeyPath,
-      passphrase: config.passphrase,
-      proxy: config.proxy,
-    }
+    return snapshotDirectTarget(config)
   }
   return null
 }
@@ -645,16 +701,31 @@ export function createActivePoolSwitcher({
   resolveSecrets,
   commitActive,
   clearActive,
+  onReleaseSnapshot,
 }) {
   let epoch = 0
   let intentOwner = { kind: 'none', machineId: null }
   let committedOwner = { kind: 'none', machineId: null }
+  let committedMachineSnapshot = null
+  const replaceSnapshot = (nextSnap) => {
+    const prev = committedMachineSnapshot
+    committedMachineSnapshot = cloneMachineSnapshot(nextSnap)
+    if (prev && typeof onReleaseSnapshot === 'function') {
+      return Promise.resolve(onReleaseSnapshot(prev, committedMachineSnapshot)).catch((error) => {
+        console.warn('[dsh-remote/registry] deferred secret cleanup failed', error)
+      })
+    }
+    return Promise.resolve()
+  }
   return {
     claimEpoch(nextOwner, options = {}) {
       epoch += 1
       const normalized = normalizeOwner(nextOwner)
       intentOwner = normalized
-      if (options && options.committed) committedOwner = { ...normalized }
+      if (options && options.committed) {
+        committedOwner = { ...normalized }
+        void replaceSnapshot(options.machine || null)
+      }
       return epoch
     },
     setOwner(expectedEpoch, nextOwner) {
@@ -668,6 +739,9 @@ export function createActivePoolSwitcher({
     getCommittedOwner() {
       return { ...committedOwner }
     },
+    getCommittedMachine() {
+      return cloneMachineSnapshot(committedMachineSnapshot)
+    },
     invalidate() {
       epoch += 1
       intentOwner = { kind: 'none', machineId: null }
@@ -680,12 +754,14 @@ export function createActivePoolSwitcher({
       if (intentOwner.kind === 'none' || intentOwner.kind === 'pending') {
         intentOwner = { kind: 'machine', machineId: m.id || null }
       }
-      const secrets = await resolveSecrets(m)
+      const snap = cloneMachineSnapshot(m)
+      const secrets = await resolveSecrets(snap)
       if (myEpoch !== epoch) return false
-      commitActive(m, secrets)
-      committedOwner = m.id
-        ? { kind: intentOwner.kind === 'ephemeral' ? 'ephemeral' : 'machine', machineId: m.id }
+      commitActive(snap, secrets)
+      committedOwner = snap.id
+        ? { kind: intentOwner.kind === 'ephemeral' ? 'ephemeral' : 'machine', machineId: snap.id }
         : { kind: 'direct', machineId: null }
+      await replaceSnapshot(snap)
       return myEpoch === epoch
     },
     async clearActive(expectedEpoch) {
@@ -694,6 +770,7 @@ export function createActivePoolSwitcher({
       intentOwner = { kind: 'none', machineId: null }
       committedOwner = { kind: 'none', machineId: null }
       await clearActive()
+      await replaceSnapshot(null)
       return myEpoch === epoch
     },
     async clearIfMachine(machineId) {
@@ -708,6 +785,7 @@ export function createActivePoolSwitcher({
       if (matchesCommitted) {
         committedOwner = { kind: 'none', machineId: null }
         await clearActive()
+        await replaceSnapshot(null)
       }
       return true
     },

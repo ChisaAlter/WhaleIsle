@@ -420,6 +420,7 @@ export function createEmptyCloudState() {
     executionTarget: 'local',
     targetDeviceId: '',
     sessionTargets: {},
+    sessionTargetMeta: {},
     busy: false,
     error: '',
     notice: '',

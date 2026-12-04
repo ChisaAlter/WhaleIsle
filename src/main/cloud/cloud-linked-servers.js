@@ -281,20 +281,56 @@ function createLinkedServersOps(deps) {
     );
   }
 
-  /** @type {Promise<void>} */
-  let opQueue = Promise.resolve();
+  /** @type {Map<string, { mutationQueue: Promise<void>, activeMutations: number, mutationEpoch: number, inflightList: { key: string, promise: Promise<any> } | null }>} */
+  const sessionStates = new Map();
   let clearEpoch = 0;
 
+  /** @param {{ serverOrigin: string, userId: string | null }} captured */
+  function sessionKeyOf(captured) {
+    return `${captured.serverOrigin}|${captured.userId || ''}`;
+  }
+
+  /** @param {string} key */
+  function getSessionState(key) {
+    let entry = sessionStates.get(key);
+    if (!entry) {
+      entry = { mutationQueue: Promise.resolve(), activeMutations: 0, mutationEpoch: 0, inflightList: null };
+      sessionStates.set(key, entry);
+    }
+    return entry;
+  }
+
+  function invalidateSessionLists() {
+    clearEpoch += 1;
+    for (const st of sessionStates.values()) {
+      st.inflightList = null;
+    }
+  }
+
   /**
-   * Serialize directory reads and mutations so local cache writes never race
-   * against out-of-order HTTP completions.
+   * Serialize mutations per session epoch so mutations never resurrect deleted/updated cache
+   * entries, while never waiting behind slow reads or other accounts' sessions.
    * @template T
+   * @param {{ serverOrigin: string, accessToken: string, userId: string | null }} captured
    * @param {() => Promise<T>} task
    * @returns {Promise<T>}
    */
-  function serializeDirectoryOp(task) {
-    const run = opQueue.then(task, task);
-    opQueue = run.then(() => undefined, () => undefined);
+  function serializeSessionMutation(captured, task) {
+    const st = getSessionState(sessionKeyOf(captured));
+    st.activeMutations += 1;
+    st.mutationEpoch += 1;
+    st.inflightList = null;
+    const exec = async () => {
+      try {
+        return await task();
+      } finally {
+        st.mutationEpoch += 1;
+        st.inflightList = null;
+        st.activeMutations = Math.max(0, st.activeMutations - 1);
+      }
+    };
+    const run = st.mutationQueue.then(exec, exec);
+    st.mutationQueue = run.then(() => undefined, () => undefined);
     return run;
   }
 
@@ -305,7 +341,7 @@ function createLinkedServersOps(deps) {
     const officialMatch = (defaultIssuer && nextSession.serverOrigin === defaultIssuer)
       || (cached.officialOrigin && nextSession.serverOrigin === cached.officialOrigin);
     if (officialMatch && cached.officialUserId && cached.officialUserId !== nextSession.userId) {
-      clearEpoch += 1;
+      invalidateSessionLists();
       safeRemoveSync(cachePath);
     }
   }
@@ -360,20 +396,65 @@ function createLinkedServersOps(deps) {
     return { ok: true, enabled: false, oidcIssuer, servers: cached.servers, cached: true };
   }
 
+  /**
+   * @param {{
+   *   captured: { serverOrigin: string, accessToken: string, userId: string | null },
+   *   notFound: boolean,
+   *   data: any,
+   *   startClearEpoch: number,
+   *   listClearEpoch: number,
+   *   startMutationEpoch: number,
+   *   st: { mutationEpoch: number },
+   * }} params
+   */
+  function finalizeListResponse({ captured, notFound, data, startClearEpoch, listClearEpoch, startMutationEpoch, st }) {
+    if (!notFound && data?.enabled === true && Array.isArray(data?.servers)) {
+      const oidcIssuer = typeof data.oidcIssuer === 'string' && data.oidcIssuer.trim()
+        ? validateLinkedServerOrigin(data.oidcIssuer)
+        : captured.serverOrigin;
+      const servers = data.servers.map(normalizeLinkedServerItem);
+      const stale = startClearEpoch !== clearEpoch || listClearEpoch !== clearEpoch || startMutationEpoch !== st.mutationEpoch;
+      if (stale) {
+        const latest = readCache(captured.userId);
+        return {
+          ok: true,
+          enabled: true,
+          oidcIssuer: latest.officialOrigin || oidcIssuer,
+          servers: latest.servers,
+          cached: false,
+        };
+      }
+      writeCache(oidcIssuer, captured.userId, servers);
+      return { ok: true, enabled: true, oidcIssuer, servers, cached: false };
+    }
+    return readFallbackListResult(captured, notFound, data);
+  }
+
   async function listLinkedServers() {
     const startClearEpoch = clearEpoch;
     const captured = captureSession();
-    return serializeDirectoryOp(async () => {
-      if (!captured) {
-        const cached = readCache();
-        return {
-          ok: true,
-          enabled: false,
-          oidcIssuer: cached.officialOrigin || defaultIssuer,
-          servers: cached.servers,
-          cached: true,
-        };
-      }
+    if (!captured) {
+      const cached = readCache();
+      return {
+        ok: true,
+        enabled: false,
+        oidcIssuer: cached.officialOrigin || defaultIssuer,
+        servers: cached.servers,
+        cached: true,
+      };
+    }
+    const st = getSessionState(sessionKeyOf(captured));
+    while (st.activeMutations > 0) {
+      await st.mutationQueue;
+      assertSameSession(captured);
+    }
+    const listClearEpoch = clearEpoch;
+    const startMutationEpoch = st.mutationEpoch;
+    const coalesceKey = `${captured.accessToken}|${listClearEpoch}|${startMutationEpoch}`;
+    if (st.inflightList && st.inflightList.key === coalesceKey) {
+      return st.inflightList.promise;
+    }
+    const promise = (async () => {
       assertSameSession(captured);
       const { notFound, data } = await requestLinkedApi(
         captured.serverOrigin,
@@ -382,26 +463,14 @@ function createLinkedServersOps(deps) {
         { method: 'GET', allow404: true, fallbackCode: 'LINKED_SERVERS_LIST_FAILED' },
       );
       assertSameSession(captured);
-      if (!notFound && data?.enabled === true && Array.isArray(data?.servers)) {
-        const oidcIssuer = typeof data.oidcIssuer === 'string' && data.oidcIssuer.trim()
-          ? validateLinkedServerOrigin(data.oidcIssuer)
-          : captured.serverOrigin;
-        const servers = data.servers.map(normalizeLinkedServerItem);
-        if (startClearEpoch !== clearEpoch) {
-          const latest = readCache(captured.userId);
-          return {
-            ok: true,
-            enabled: true,
-            oidcIssuer: latest.officialOrigin || oidcIssuer,
-            servers: latest.servers,
-            cached: false,
-          };
-        }
-        writeCache(oidcIssuer, captured.userId, servers);
-        return { ok: true, enabled: true, oidcIssuer, servers, cached: false };
+      return finalizeListResponse({ captured, notFound, data, startClearEpoch, listClearEpoch, startMutationEpoch, st });
+    })().finally(() => {
+      if (st.inflightList && st.inflightList.promise === promise) {
+        st.inflightList = null;
       }
-      return readFallbackListResult(captured, notFound, data);
     });
+    st.inflightList = { key: coalesceKey, promise };
+    return promise;
   }
 
   /** @param {Record<string, any>} payload */
@@ -417,7 +486,7 @@ function createLinkedServersOps(deps) {
       : (payload.serverId === null ? null : undefined);
     const startClearEpoch = clearEpoch;
     const captured = requireSession();
-    return serializeDirectoryOp(async () => {
+    return serializeSessionMutation(captured, async () => {
       assertSameSession(captured);
       const { data } = await requestLinkedApi(
         captured.serverOrigin,
@@ -455,7 +524,7 @@ function createLinkedServersOps(deps) {
     const body = buildUpdatePayload(payload);
     const startClearEpoch = clearEpoch;
     const captured = requireSession();
-    return serializeDirectoryOp(async () => {
+    return serializeSessionMutation(captured, async () => {
       assertSameSession(captured);
       const { data } = await requestLinkedApi(
         captured.serverOrigin,
@@ -488,7 +557,7 @@ function createLinkedServersOps(deps) {
     const id = normalizeNonEmptyId(payload.id, 'id', 128);
     const startClearEpoch = clearEpoch;
     const captured = requireSession();
-    return serializeDirectoryOp(async () => {
+    return serializeSessionMutation(captured, async () => {
       assertSameSession(captured);
       const { data } = await requestLinkedApi(
         captured.serverOrigin,
@@ -518,7 +587,7 @@ function createLinkedServersOps(deps) {
     const id = normalizeNonEmptyId(payload.id, 'id', 128);
     const startClearEpoch = clearEpoch;
     const captured = requireSession();
-    return serializeDirectoryOp(async () => {
+    return serializeSessionMutation(captured, async () => {
       assertSameSession(captured);
       await requestLinkedApi(
         captured.serverOrigin,
@@ -560,7 +629,7 @@ function createLinkedServersOps(deps) {
   }
 
   function clearCache() {
-    clearEpoch += 1;
+    invalidateSessionLists();
     safeRemoveSync(cachePath);
   }
 

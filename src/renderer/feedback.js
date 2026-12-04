@@ -146,12 +146,19 @@
    * @param {number} renderedHeight
    * @returns {{ start: number, end: number } | null}
    */
-  function pickAvoidanceSlot(bands, renderedHeight) {
+  function pickFittingAvoidanceSlot(bands, renderedHeight) {
     const fitting = bands
       .filter(([start, end]) => end - start >= renderedHeight)
       .map(([start, end]) => ({ start, end }))
       .sort((a, b) => b.end - a.end);
-    if (fitting[0]) return fitting[0];
+    return fitting[0] || null;
+  }
+
+  /**
+   * @param {Array<[number, number]>} bands
+   * @returns {{ start: number, end: number } | null}
+   */
+  function pickLargestAvoidanceSlot(bands) {
     const largest = bands
       .map(([start, end]) => ({ start, end, height: end - start }))
       .sort((a, b) => (b.height - a.height) || (b.end - a.end))[0];
@@ -163,9 +170,10 @@
    * @param {number} minTop
    * @param {number} maxBottom
    * @param {number} renderedHeight
+   * @param {Array<[number, number]>} [bands]
    * @returns {{ side?: 'left' | 'right', gutter?: number, end?: number, maxHeight: number } | null}
    */
-  function pickGutterOrActionAvoidance(obstacleRects, minTop, maxBottom, renderedHeight) {
+  function pickGutterOrActionAvoidance(obstacleRects, minTop, maxBottom, renderedHeight, bands = []) {
     const minLeft = Math.min(...obstacleRects.map((r) => r.left));
     const maxRight = Math.max(...obstacleRects.map((r) => r.right));
     const rightGutter = Math.max(0, innerWidth - 20 - (maxRight + 8));
@@ -176,11 +184,16 @@
     if (leftGutter >= 140) {
       return { side: 'left', gutter: leftGutter, maxHeight: Math.max(0, maxBottom - minTop) };
     }
+    const narrowBand = pickLargestAvoidanceSlot(bands);
+    if (narrowBand) {
+      return { end: narrowBand.end, maxHeight: Math.max(0, narrowBand.end - narrowBand.start) };
+    }
     const actions = document.querySelector('#app-confirm:not([hidden]) .modal-actions');
     if (actions && isVisibleNode(actions) && typeof actions.getBoundingClientRect === 'function') {
       const actionRect = actions.getBoundingClientRect();
       if (actionRect && actionRect.width && actionRect.height) {
-        const slot = pickAvoidanceSlot(computeFreeBands(rectsToIntervals([actionRect], minTop, maxBottom), minTop, maxBottom), renderedHeight);
+        const actionBands = computeFreeBands(rectsToIntervals([actionRect], minTop, maxBottom), minTop, maxBottom);
+        const slot = pickFittingAvoidanceSlot(actionBands, renderedHeight) || pickLargestAvoidanceSlot(actionBands);
         if (slot) return { end: slot.end, maxHeight: Math.max(0, slot.end - slot.start) };
       }
     }
@@ -188,7 +201,7 @@
   }
 
   // Keep bottom-right docking by default, but anchor/clamp into an obstacle-free
-  // vertical band (or side gutter if the modal fills the full viewport height).
+  // vertical band (or side gutter before squeezing below renderedHeight).
   function placeStack() {
     if (!stack) return;
     stack.style.removeProperty('left');
@@ -216,14 +229,15 @@
     const renderedHeight = Math.min(defaultMaxHeight, Math.max(0, naturalHeight));
     const preferredTop = Math.max(minTop, maxBottom - renderedHeight);
     if (!intervals.some(([start, end]) => start < maxBottom && end > preferredTop)) return;
-    const best = pickAvoidanceSlot(computeFreeBands(intervals, minTop, maxBottom), renderedHeight);
+    const bands = computeFreeBands(intervals, minTop, maxBottom);
+    const best = pickFittingAvoidanceSlot(bands, renderedHeight);
     if (best) {
       stack.style.top = 'auto';
       stack.style.bottom = Math.max(0, innerHeight - best.end) + 'px';
       stack.style.maxHeight = Math.max(0, best.end - best.start) + 'px';
       return;
     }
-    const fallback = pickGutterOrActionAvoidance(obstacleRects, minTop, maxBottom, renderedHeight);
+    const fallback = pickGutterOrActionAvoidance(obstacleRects, minTop, maxBottom, renderedHeight, bands);
     if (!fallback) return;
     stack.style.top = 'auto';
     if (fallback.side === 'right' && fallback.gutter) {

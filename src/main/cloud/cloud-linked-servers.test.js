@@ -393,26 +393,40 @@ test('createLinkedServersOps serializes reads and mutations to prevent stale cac
       },
     });
 
-    // 1) Slow GET + concurrent POST: POST waits for GET to commit, cache keeps ['first', 'second']
+    // 1) Coalescing & non-blocking concurrency:
+    //    3 concurrent GETs issue only ONE HTTP GET, DELETE completes immediately without waiting behind slow GET,
+    //    and slow GET resolving afterward never overwrites cache with deleted item!
     holdNext = true;
-    const pGet1 = ops.listLinkedServers();
-    const pPost = ops.createLinkedServer({ name: 'Second', serverOrigin: 'https://second.example.com' });
+    const pGetCoalesced = [ops.listLinkedServers(), ops.listLinkedServers(), ops.listLinkedServers()];
     await new Promise((resolve) => setTimeout(resolve, 10));
     assert.deepEqual(events, ['start:GET']);
+    await ops.deleteLinkedServer({ id: 'first' });
+    assert.equal(events.includes('end:DELETE'), true);
+    assert.deepEqual(JSON.parse(fs.readFileSync(cacheFile, 'utf8')).servers.map((s) => s.id), []);
     releaseDeferred();
-    await Promise.all([pGet1, pPost]);
-    assert.deepEqual(events, ['start:GET', 'end:GET', 'start:POST', 'end:POST']);
-    assert.deepEqual(JSON.parse(fs.readFileSync(cacheFile, 'utf8')).servers.map((s) => s.id), ['first', 'second']);
+    const coalescedResults = await Promise.all(pGetCoalesced);
+    assert.equal(events.filter((e) => e === 'start:GET').length, 1);
+    assert.deepEqual(coalescedResults.map((r) => r.servers.length), [0, 0, 0]);
+    assert.deepEqual(JSON.parse(fs.readFileSync(cacheFile, 'utf8')).servers.map((s) => s.id), []);
 
-    // 2) Slow PATCH + concurrent GET: GET sees post-PATCH state instead of overwriting with stale snapshot
+    // Restore serverDb and create 'first' + 'second' for subsequent PATCH / DELETE / cross-session tests
+    serverDb = [firstSrv];
+    await ops.createLinkedServer({ name: 'Second', serverOrigin: 'https://second.example.com' });
+    assert.deepEqual(JSON.parse(fs.readFileSync(cacheFile, 'utf8')).servers.map((s) => s.id), ['second']);
+    serverDb = [firstSrv, secondSrv];
+    await ops.listLinkedServers();
+
+    // 2) Slow PATCH + concurrent GETs: GETs wait for PATCH to commit, coalesce into 1 GET, and see post-PATCH state
     holdNext = true;
     const pPatch = ops.updateLinkedServer({ id: 'first', name: 'Renamed First' });
-    const pGet2 = ops.listLinkedServers();
+    const pGet2a = ops.listLinkedServers();
+    const pGet2b = ops.listLinkedServers();
     await new Promise((resolve) => setTimeout(resolve, 10));
     assert.equal(events.at(-1), 'start:PATCH');
     releaseDeferred();
-    const [, get2Res] = await Promise.all([pPatch, pGet2]);
-    assert.equal(get2Res.servers.find((s) => s.id === 'first')?.name, 'Renamed First');
+    const [, get2ResA, get2ResB] = await Promise.all([pPatch, pGet2a, pGet2b]);
+    assert.equal(get2ResA.servers.find((s) => s.id === 'first')?.name, 'Renamed First');
+    assert.equal(get2ResB.servers.find((s) => s.id === 'first')?.name, 'Renamed First');
 
     // 3) Slow DELETE + concurrent GET: deleted 'first' is never resurrected
     holdNext = true;
@@ -435,10 +449,43 @@ test('createLinkedServersOps serializes reads and mutations to prevent stale cac
     await pGetCleared;
     assert.equal(fs.existsSync(cacheFile), false);
 
-    // 5) Switching session while queued behind slow GET rejects queued POST without hitting B's server
+    // 5a) Slow GET in session A never blocks session B's concurrent GET / POST
+    let releaseSlowA = null;
+    session = { serverOrigin: 'https://cloud.wisle.ai', accessToken: 'tok_user_a', userId: 'usr_a' };
+    const crossOps = createLinkedServersOps({
+      userDataDir,
+      officialOrigin: 'https://cloud.wisle.ai',
+      getActiveSession: () => session,
+      setServer: async () => ({}),
+      signInOAuth: async () => ({}),
+      signInExternalOAuth: async () => ({}),
+      fetchImpl: async (_url, init) => {
+        const auth = init?.headers?.Authorization || init?.headers?.authorization || '';
+        const method = init?.method || 'GET';
+        if (auth === 'Bearer tok_user_a' && method === 'GET') {
+          return await new Promise((resolve) => {
+            releaseSlowA = () => resolve(jsonRes(200, { enabled: true, oidcIssuer: 'https://cloud.wisle.ai', servers: [firstSrv] }));
+          });
+        }
+        return jsonRes(200, { enabled: true, oidcIssuer: 'https://cloud.wisle.ai', servers: [secondSrv] });
+      },
+    });
+    const pHangA = crossOps.listLinkedServers();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    session = { serverOrigin: 'https://cloud.wisle.ai', accessToken: 'tok_user_b', userId: 'usr_b' };
+    const bList = await crossOps.listLinkedServers();
+    assert.deepEqual(bList.servers.map((s) => s.id), ['second']);
+    releaseSlowA();
+    await assert.rejects(
+      () => pHangA,
+      (err) => Boolean(err && typeof err === 'object' && 'code' in err && err.code === 'CLOUD_SESSION_CHANGED'),
+    );
+
+    // 5b) Switching session while queued behind slow mutation rejects queued POST without hitting B's server
+    session = { serverOrigin: 'https://cloud.wisle.ai', accessToken: 'tok_user_serial', userId: 'usr_serial' };
     holdNext = true;
     const postCountBeforeSwitch = events.filter((e) => e === 'start:POST').length;
-    const pGetBeforeSwitch = ops.listLinkedServers();
+    const pPatchBeforeSwitch = ops.updateLinkedServer({ id: 'second', name: 'Will Fail' });
     const pQueuedPost = ops.createLinkedServer({ name: 'CrossUser', serverOrigin: 'https://cross.example.com' });
     await new Promise((resolve) => setTimeout(resolve, 10));
     session = {
@@ -448,7 +495,7 @@ test('createLinkedServersOps serializes reads and mutations to prevent stale cac
     };
     releaseDeferred();
     await assert.rejects(
-      () => pGetBeforeSwitch,
+      () => pPatchBeforeSwitch,
       (err) => Boolean(err && typeof err === 'object' && 'code' in err && err.code === 'CLOUD_SESSION_CHANGED'),
     );
     await assert.rejects(

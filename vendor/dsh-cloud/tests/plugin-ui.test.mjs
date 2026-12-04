@@ -2128,7 +2128,10 @@ test('Machine Switcher rebinds blank session on cloud switch with rollback on fa
     }),
     getUiWorkspace: () => ({
       selectDirectory: async () => selectedDir,
-      openWorkspace: async (wsId) => { openedWorkspaces.push(wsId); },
+      openWorkspace: async (wsId, beforeOpen) => {
+        beforeOpen?.(`loc-opened-${wsId}`);
+        openedWorkspaces.push(wsId);
+      },
       openSession: (sid) => { openedSessions.push(sid); },
     }),
   });
@@ -2282,5 +2285,266 @@ test('ModelSyncExtras locks upload scope when opening form before async space cr
   assert.ok(uploadCall);
   assert.equal(uploadCall[1].scope, 'personal');
   assert.equal('spaceId' in uploadCall[1], false);
+  store.dispose();
+});
+
+test('Machine Switcher isolates "Open folder..." local create from global executionTarget, requires committed navigation before clearing SSH, and verifies rebind mode/space/device', async () => {
+  const fetchCalls = [];
+  let releaseWsCreate = null;
+  let simulateAbortedNav = false;
+  let mockCreateImpl = null;
+  const openedSessions = [];
+
+  const h = createUiHarness({
+    signedIn: true,
+    serverMode: 'official',
+    user: { id: 'u-verify' },
+    activeSpaceId: 'sp-main',
+    spaces: [{ spaceId: 'sp-main', name: 'Main Space' }, { spaceId: 'sp-other', name: 'Other Space' }],
+    devicesPayload: {
+      localDevices: [],
+      serverDevices: [
+        { deviceId: 'dev-1', name: 'Box One', status: 'active', online: true },
+        { deviceId: 'dev-2', name: 'Box Two', status: 'active', online: true },
+      ],
+    },
+    devices: [
+      { deviceId: 'dev-1', name: 'Box One', status: 'active', online: true },
+      { deviceId: 'dev-2', name: 'Box Two', status: 'active', online: true },
+    ],
+    executionTarget: 'cloud-sandbox',
+    proxyBaseUrl: 'http://127.0.0.1:41000/spaces/sp-main',
+  });
+  h.reactMock.useEffect = (fn) => { fn(); };
+
+  const loaded = await loadClientWithMocks(h, {
+    shell: { hostname: 'WORKSTATION' },
+    fetch: async (url, opts) => {
+      fetchCalls.push([url, opts?.method || 'GET', opts?.body || '']);
+      if (url === '/api/dsh-remote/machines') {
+        return {
+          ok: true,
+          json: async () => ({
+            currentId: 'ssh-live',
+            machines: [{ id: 'ssh-live', name: 'SSH Live', host: '10.0.0.3', port: 22, username: 'dev' }],
+          }),
+        };
+      }
+      if (url === '/api/dsh-remote/status') {
+        return { ok: true, json: async () => ({ connected: true, machineId: 'ssh-live', host: '10.0.0.3' }) };
+      }
+      if (url === '/api/dsh-remote/current') {
+        return { ok: true, json: async () => ({ ok: true }) };
+      }
+      return { ok: false, json: async () => ({}) };
+    },
+  });
+
+  const store = loaded.createCloudStore({ cloudApi: h.cloudApi });
+  await store.start();
+  store.setExecutionTarget('cloud-sandbox');
+  const useCloudState = () => store.getSnapshot();
+  const HeroTarget = loaded.createHeroTargetSelector({
+    cloudStore: store,
+    useCloudState,
+    getSessions: () => ({
+      create: async (payload) => mockCreateImpl(payload),
+    }),
+    getWorkspaces: () => ({
+      list: { getSnapshot: () => ({ items: [{ workspaceId: 'lw-1', path: 'D:\\repo' }] }) },
+      create: async ({ path: dir }) => new Promise((resolve) => {
+        releaseWsCreate = () => resolve({ workspaceId: `ws-${dir}` });
+      }),
+    }),
+    getUiWorkspace: () => ({
+      selectDirectory: async () => 'D:\\repos\\local-proj',
+      openWorkspace: async (_wsId, beforeOpen) => {
+        if (!simulateAbortedNav) beforeOpen?.('loc-committed-1');
+      },
+      openSession: (sid) => openedSessions.push(sid),
+    }),
+  });
+  const t = (k, v) => translateCloud('zh', k, v);
+
+  // 1) While "Open folder..." create is pending, global executionTarget stays 'cloud-sandbox',
+  //    scoped override only matches workspace/create for chosen path, and aborted openWorkspace
+  //    does NOT flip executionTarget or clear SSH.
+  simulateAbortedNav = true;
+  let tree = h.renderTree(HeroTarget, { t, sessionId: 'cloud:sp-main:ses-cur', openWithDraft: (id) => openedSessions.push(id) });
+  findAll(tree, (n) => n.props['data-cloud-target-selector'] === 'true')[0].props.onClick();
+  await new Promise((r) => setTimeout(r, 15));
+  tree = h.renderTree(HeroTarget, { t, sessionId: 'cloud:sp-main:ses-cur', openWithDraft: (id) => openedSessions.push(id) });
+  const pendingFolder = findAll(tree, (n) => n.props['data-cloud-open-folder'] === 'true')[0].props.onClick({ preventDefault() {}, stopPropagation() {} });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(store.getSnapshot().executionTarget, 'cloud-sandbox');
+  assert.deepEqual(
+    { ...store.matchCreateTargetOverride({ endpoint: 'workspace/create', args: { path: 'D:\\repos\\local-proj' } }) },
+    { backend: 'local', mode: 'local', endpoint: 'workspace/create', path: 'D:\\repos\\local-proj' },
+  );
+  assert.equal(store.matchCreateTargetOverride({ endpoint: 'session/create', args: {} }), null);
+  releaseWsCreate();
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(store.getSnapshot().executionTarget, 'cloud-sandbox');
+  assert.equal(fetchCalls.some((c) => c[0] === '/api/dsh-remote/current'), false);
+
+  // 1b) When openWorkspace commits (calls beforeOpen), executionTarget becomes 'local' and SSH clears.
+  simulateAbortedNav = false;
+  tree = h.renderTree(HeroTarget, { t, sessionId: 'cloud:sp-main:ses-cur', openWithDraft: (id) => openedSessions.push(id) });
+  findAll(tree, (n) => n.props['data-cloud-target-selector'] === 'true')[0].props.onClick();
+  tree = h.renderTree(HeroTarget, { t, sessionId: 'cloud:sp-main:ses-cur', openWithDraft: (id) => openedSessions.push(id) });
+  findAll(tree, (n) => n.props['data-cloud-open-folder'] === 'true')[0].props.onClick({ preventDefault() {}, stopPropagation() {} });
+  await new Promise((r) => setTimeout(r, 15));
+  releaseWsCreate();
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(store.getSnapshot().executionTarget, 'local');
+  assert.equal(fetchCalls.some((c) => c[0] === '/api/dsh-remote/current' && JSON.parse(c[2]).id === ''), true);
+
+  // 2) Choosing Cloud Sandbox when transport recorded created session as cloud-local-target -> rejects,
+  //    rolls back executionTarget, does NOT open session, and preserves 'cloud-local-target' in sessionTargets.
+  store.setExecutionTarget('local');
+  mockCreateImpl = async () => {
+    store.recordSessionTarget('cloud:sp-main:ses-dev-real', 'cloud-local-target', { spaceId: 'sp-main', deviceId: 'dev-1' });
+    return 'cloud:sp-main:ses-dev-real';
+  };
+  tree = h.renderTree(HeroTarget, { t, sessionId: 'loc-blank', openWithDraft: (id) => openedSessions.push(id) });
+  findAll(tree, (n) => n.props['data-cloud-target-selector'] === 'true')[0].props.onClick();
+  tree = h.renderTree(HeroTarget, { t, sessionId: 'loc-blank', openWithDraft: (id) => openedSessions.push(id) });
+  await findAll(tree, (n) => n.props['data-menu-id'] === 'cloud-sandbox')[0].props.onClick();
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(store.getSnapshot().executionTarget, 'local');
+  assert.equal(openedSessions.includes('cloud:sp-main:ses-dev-real'), false);
+  assert.equal(store.getSnapshot().sessionTargets['cloud:sp-main:ses-dev-real'], 'cloud-local-target');
+
+  // 3) Choosing Cloud Sandbox when returned session belongs to wrong space -> rejects & rolls back.
+  mockCreateImpl = async () => 'cloud:sp-other:ses-wrong-space';
+  tree = h.renderTree(HeroTarget, { t, sessionId: 'loc-blank', openWithDraft: (id) => openedSessions.push(id) });
+  findAll(tree, (n) => n.props['data-cloud-target-selector'] === 'true')[0].props.onClick();
+  tree = h.renderTree(HeroTarget, { t, sessionId: 'loc-blank', openWithDraft: (id) => openedSessions.push(id) });
+  await findAll(tree, (n) => n.props['data-menu-id'] === 'cloud-sandbox')[0].props.onClick();
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(store.getSnapshot().executionTarget, 'local');
+  assert.equal(openedSessions.includes('cloud:sp-other:ses-wrong-space'), false);
+
+  // 4) Choosing remote device dev-2 when transport created dev-1 session -> rejects & rolls back without overwriting metadata.
+  mockCreateImpl = async () => {
+    store.recordSessionTarget('cloud:sp-main:ses-dev-1', 'cloud-local-target', { spaceId: 'sp-main', deviceId: 'dev-1' });
+    return 'cloud:sp-main:ses-dev-1';
+  };
+  tree = h.renderTree(HeroTarget, { t, sessionId: 'loc-blank', openWithDraft: (id) => openedSessions.push(id) });
+  findAll(tree, (n) => n.props['data-cloud-target-selector'] === 'true')[0].props.onClick();
+  tree = h.renderTree(HeroTarget, { t, sessionId: 'loc-blank', openWithDraft: (id) => openedSessions.push(id) });
+  await findAll(tree, (n) => n.props['data-menu-id'] === 'cloud-dev:dev-2')[0].props.onClick();
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(store.getSnapshot().executionTarget, 'local');
+  assert.equal(openedSessions.includes('cloud:sp-main:ses-dev-1'), false);
+  assert.equal(store.getSnapshot().sessionTargetMeta['cloud:sp-main:ses-dev-1']?.deviceId, 'dev-1');
+  store.dispose();
+});
+
+test('ModelSyncExtras rejects Space sync without activeSpaceId and binds explicit spaceId when locked', async () => {
+  const listeners = new Set();
+  let rawState = {
+    signedIn: true,
+    serverMode: 'official',
+    user: { id: 'u-space-req' },
+    activeSpaceId: '',
+    spaces: [],
+    syncedCredentials: [],
+  };
+  const h = createUiHarness(rawState);
+  const customCloudApi = {
+    ...h.cloudApi,
+    async getState() { return { ...rawState }; },
+    onStateChanged(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+  };
+  const loaded = await loadClientWithMocks(h);
+  const store = loaded.createCloudStore({ cloudApi: customCloudApi });
+  await store.start();
+  const useCloudState = () => store.getSnapshot();
+  const Extras = loaded.createModelSyncExtras({ cloudStore: store, useCloudState });
+  const t = (k, v) => translateCloud('zh', k, v);
+
+  // 1) Open personal form first so scope Select renders, then try switching to 'space' while activeSpaceId is empty -> blocked with error toast.
+  let tree = h.renderTree(Extras, { provider: { id: 'openai' }, t });
+  findAll(tree, (n) => n.type === 'button' && n.props.role === 'switch')[0].props.onClick();
+  tree = h.renderTree(Extras, { provider: { id: 'openai' }, t });
+  findAll(tree, (n) => n.type === 'select')[0].props.onChange('space');
+  tree = h.renderTree(Extras, { provider: { id: 'openai' }, t });
+  assert.equal(findAll(tree, (n) => n.type === 'select')[0].props.value, 'personal');
+  assert.match(textOf(findAll(tree, (n) => n.props['data-toast-tone'] === 'error')[0]), /工作空间/);
+
+  // 2) After activeSpaceId loads ('sp-first'), switching to 'space' binds 'sp-first' explicitly even if background switches activeSpaceId to 'sp-second'.
+  rawState = { ...rawState, activeSpaceId: 'sp-first', spaces: [{ spaceId: 'sp-first', name: 'First' }, { spaceId: 'sp-second', name: 'Second' }] };
+  for (const fn of [...listeners]) fn(rawState);
+  tree = h.renderTree(Extras, { provider: { id: 'openai' }, t });
+  findAll(tree, (n) => n.type === 'select')[0].props.onChange('space');
+  tree = h.renderTree(Extras, { provider: { id: 'openai' }, t });
+  assert.equal(findAll(tree, (n) => n.type === 'select')[0].props.value, 'space');
+
+  rawState = { ...rawState, activeSpaceId: 'sp-second' };
+  for (const fn of [...listeners]) fn(rawState);
+  h.apiCalls.length = 0;
+  tree = h.renderTree(Extras, { provider: { id: 'openai' }, t });
+  findAll(tree, (n) => n.type === 'input' && n.props.type === 'password')[0].props.onChange('sk-space-locked');
+  tree = h.renderTree(Extras, { provider: { id: 'openai' }, t });
+  findAll(tree, (n) => n.type === 'button' && textOf(n).includes(t('modelSync.confirmUpload')))[0].props.onClick();
+  await new Promise((r) => setTimeout(r, 15));
+
+  const uploadCall = h.apiCalls.find((c) => c[0] === 'setCredentialSync');
+  assert.ok(uploadCall);
+  assert.equal(uploadCall[1].scope, 'space');
+  assert.equal(uploadCall[1].spaceId, 'sp-first');
+  store.dispose();
+});
+
+test('cloud-store.refreshDetails commits devices, credentials, and billing without waiting on slow listLinkedServers', async () => {
+  let releaseLinked = null;
+  const baseState = {
+    signedIn: true,
+    serverMode: 'official',
+    serverOrigin: 'https://wisle.test',
+    user: { id: 'u-nonblock' },
+    activeSpaceId: 'sp-nb',
+    spaces: [{ spaceId: 'sp-nb', name: 'NB' }],
+  };
+  const api = {
+    async getState() { return { ...baseState }; },
+    async listDevices() { return { localDevices: [], serverDevices: [{ deviceId: 'dev-fast', online: true }] }; },
+    async listSyncedCredentials() { return { items: [{ id: 'cred-fast', provider: 'openai', scope: 'personal' }] }; },
+    async getBillingSummary() { return { account: { balanceCents: 777, currency: 'USD', status: 'active' }, items: [] }; },
+    listLinkedServers() {
+      return new Promise((resolve) => { releaseLinked = resolve; });
+    },
+  };
+  const store = createCloudStore({ cloudApi: api });
+  await store.start();
+  assert.equal(store.getSnapshot().devices.length, 1);
+  assert.equal(store.getSnapshot().syncedCredentials.length, 1);
+  assert.equal(store.getSnapshot().billingSummary?.balanceCents, 777);
+  assert.deepEqual(store.getSnapshot().linkedServers, []);
+
+  releaseLinked({
+    ok: true,
+    enabled: true,
+    cached: false,
+    oidcIssuer: 'https://wisle.test',
+    servers: [{
+      id: 'ls-slow',
+      name: 'Slow Node',
+      serverOrigin: 'https://slow.example.com',
+      oidcProviderId: 'wisle',
+      oidcClientId: 'woc-slow',
+      redirectUri: 'https://slow.example.com/cb',
+      allowAnyWisleUser: false,
+      createdAtMs: 1,
+      updatedAtMs: 1,
+    }],
+  });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(store.getSnapshot().linkedServers.length, 1);
+  assert.equal(store.getSnapshot().linkedServers[0].id, 'ls-slow');
   store.dispose();
 });

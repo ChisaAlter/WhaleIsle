@@ -431,6 +431,19 @@ test('feedback.js avoids visible #app-confirm modal and active controls in narro
   assert.equal(stackEl.style.right, '20px');
   assert.equal(Number.parseFloat(stackEl.style.width), 212);
   assert.equal(Number.parseFloat(stackEl.style.bottom), 20);
+
+  // Case 5 (1024x768 window): modal leaves a tiny 4px vertical sliver [24..28] + 176px right gutter -> uses gutter instead of 4px squeeze.
+  win.innerWidth = 1024;
+  win.innerHeight = 768;
+  sandbox.innerWidth = 1024;
+  sandbox.innerHeight = 768;
+  installVisible(toastEl, toRect(584, 684, 420, 64));
+  installVisible(modalCard, toRect(204, 36, 616, 712));
+  triggerPlacement();
+  assert.equal(stackEl.dataset.avoidGutter, 'true');
+  assert.equal(stackEl.style.right, '20px');
+  assert.equal(Number.parseFloat(stackEl.style.width), 176);
+  assert.equal(Number.parseFloat(stackEl.style.maxHeight), 724);
   n1.close();
 });
 

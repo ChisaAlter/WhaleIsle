@@ -249,6 +249,18 @@ test('CloudBackedCredentialProvider Mode A desktop control resolves synced refs/
     assert.deepEqual(await broker.handleDesktopControlRequest({ action: 'resolve-ref', ref: 'DEEPSEEK_API_KEY' }), { ok: true, hit: false });
     assert.deepEqual(await broker.handleDesktopControlRequest({ action: 'read-record', key: 'llm-pi-ai/openai-codex' }), { ok: true, hit: false });
     assert.deepEqual(await broker.handleDesktopControlRequest({ action: 'list-records' }), { ok: true, hit: false, records: [] });
+
+    // Uploading a Space-scoped credential without explicit spaceId rejects even if session.activeSpaceId is set.
+    activeSession = { serverOrigin: `http://127.0.0.1:${addr.port}`, accessToken: 'wisle_sess', activeSpaceId: 'sp_1' };
+    await assert.rejects(
+      () => broker.setCredentialSync({
+        provider: 'deepseek',
+        scope: 'space',
+        enabled: true,
+        secret: { apiKey: 'sk-missing-space' },
+      }),
+      { code: 'VALIDATION_ERROR' },
+    );
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

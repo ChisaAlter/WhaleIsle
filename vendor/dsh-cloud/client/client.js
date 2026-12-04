@@ -2318,6 +2318,19 @@ var require_transport_mux = __commonJS({
       }
       return payload;
     }
+    function annotateCloudCreateResult(rewritten, choice) {
+      if (!isPlainRecord(rewritten)) return rewritten;
+      const targetMode = typeof rewritten.targetMode === "string" && rewritten.targetMode ? rewritten.targetMode : choice.mode;
+      const execTarget = isPlainRecord(rewritten.executionTarget) ? rewritten.executionTarget : null;
+      const choiceExecTarget = isPlainRecord(choice.executionTarget) ? choice.executionTarget : null;
+      const candidates = [rewritten.targetDeviceId, execTarget?.deviceId, choiceExecTarget?.deviceId, choice.targetDeviceId];
+      const targetDeviceId = candidates.find((v) => typeof v === "string" && v) || "";
+      return {
+        ...rewritten,
+        ...targetMode ? { targetMode } : {},
+        ...targetDeviceId ? { targetDeviceId } : {}
+      };
+    }
     function normalizeTargetChoice(rawChoice, inferred, defaultSpaceId) {
       if (rawChoice === "local") return { backend: "local", mode: "local" };
       if (rawChoice === "cloud") {
@@ -2410,10 +2423,7 @@ var require_transport_mux = __commonJS({
           const res = await cloudBackend.rpc.call("/api", normalized, rawPayload, signal);
           if (!res.ok) return res;
           const rewritten = rewriteValueToVirtual(normalized, res.value, spaceId, router, "connected");
-          if (isPlainRecord(rewritten) && choice.mode) {
-            return { ok: true, value: { ...rewritten, targetMode: choice.mode } };
-          }
-          return { ok: true, value: rewritten };
+          return { ok: true, value: annotateCloudCreateResult(rewritten, choice) };
         } catch (error) {
           return errorToRpcFailure(error, "gateway/carrier-lost");
         }
@@ -3000,6 +3010,7 @@ var zh = Object.freeze({
   "modelSync.scopeLabel": "\u540C\u6B65\u4F5C\u7528\u57DF",
   "modelSync.scopePersonal": "\u4E2A\u4EBA\u8FDE\u63A5",
   "modelSync.scopeSpace": "Space \u5171\u4EAB",
+  "modelSync.noActiveSpace": "\u8BF7\u5148\u9009\u62E9\u53EF\u7528\u7684\u5DE5\u4F5C\u7A7A\u95F4\u540E\u518D\u540C\u6B65\u81F3 Space \u5171\u4EAB\u3002",
   "modelSync.routingLabel": "\u8DEF\u7531\u7B56\u7565",
   "modelSync.policyPersonalFirst": "\u4E2A\u4EBA\u8FDE\u63A5 > Space \u5171\u4EAB > \u670D\u52A1\u7AEF\u9ED8\u8BA4",
   "modelSync.policySpaceFirst": "Space \u5171\u4EAB > \u4E2A\u4EBA\u8FDE\u63A5 > \u670D\u52A1\u7AEF\u9ED8\u8BA4",
@@ -3255,6 +3266,7 @@ var en = Object.freeze({
   "modelSync.scopeLabel": "Sync Scope",
   "modelSync.scopePersonal": "Personal",
   "modelSync.scopeSpace": "Space Shared",
+  "modelSync.noActiveSpace": "Select an active Space before syncing to Space shared credentials.",
   "modelSync.routingLabel": "Routing Policy",
   "modelSync.policyPersonalFirst": "Personal > Space Shared > Server Default",
   "modelSync.policySpaceFirst": "Space Shared > Personal > Server Default",
@@ -4015,6 +4027,7 @@ function createEmptyCloudState() {
     executionTarget: "local",
     targetDeviceId: "",
     sessionTargets: {},
+    sessionTargetMeta: {},
     busy: false,
     error: "",
     notice: ""
@@ -4265,6 +4278,7 @@ function createCloudStore(options = {}) {
   let oauthPhase = "idle";
   let authOpGen = 0;
   let pendingBridgeCalls = 0;
+  const createTargetOverrides = [];
   const computeBusy = () => pendingBridgeCalls > 0 || oauthPhase === "starting" || oauthPhase === "cancelling";
   const emit = () => {
     for (const listener of [...listeners]) {
@@ -4362,16 +4376,30 @@ function createCloudStore(options = {}) {
         const callNoArg = (fn) => typeof fn === "function" ? fn().catch(() => null) : null;
         const bGen = ++billingGen;
         const lGen = ++linkedServersGen;
-        const [devRes, credRes, billRes, linkedRes] = await Promise.all([
+        const linkedPromise = callNoArg(bridge.listLinkedServers);
+        const [devRes, credRes, billRes] = await Promise.all([
           call(bridge.listDevices),
           call(bridge.listSyncedCredentials),
-          call(bridge.getBillingSummary),
-          callNoArg(bridge.listLinkedServers)
+          call(bridge.getBillingSummary)
         ]);
         if (disposed || gen !== refreshGen || !sameAuthContext(detailCtx, authContextOf(state))) return state;
         const effectiveBillRes = bGen === billingGen ? billRes : null;
-        const effectiveLinkedRes = lGen === linkedServersGen ? linkedRes : null;
-        setState((prev) => applySignedInResponses(prev, devRes, credRes, effectiveBillRes, effectiveLinkedRes));
+        const linkedPending = /* @__PURE__ */ Symbol("linked-pending");
+        const settledLinked = await Promise.race([linkedPromise, Promise.resolve(linkedPending)]);
+        if (settledLinked !== linkedPending) {
+          const effectiveLinkedRes = lGen === linkedServersGen ? settledLinked : null;
+          setState((prev) => applySignedInResponses(prev, devRes, credRes, effectiveBillRes, effectiveLinkedRes));
+        } else {
+          setState((prev) => applySignedInResponses(prev, devRes, credRes, effectiveBillRes, null));
+          if (linkedPromise && typeof linkedPromise.then === "function") {
+            void linkedPromise.then((linkedRes) => {
+              if (disposed || lGen !== linkedServersGen || !sameAuthContext(detailCtx, authContextOf(state), { checkSpace: false })) {
+                return;
+              }
+              setState((prev) => applySignedInResponses(prev, null, null, null, linkedRes));
+            });
+          }
+        }
       } else if (typeof bridge.listAuthProviders === "function") {
         const opts = immediateState.serverOrigin ? { serverOrigin: immediateState.serverOrigin } : void 0;
         const provRes = await bridge.listAuthProviders(opts).catch(() => null);
@@ -4670,12 +4698,40 @@ function createCloudStore(options = {}) {
       };
     });
   };
-  const recordSessionTarget = (sessionId, mode) => {
+  const recordSessionTarget = (sessionId, mode, meta = {}) => {
     if (!sessionId) return;
     setState((prev) => ({
       ...prev,
-      sessionTargets: { ...prev.sessionTargets, [sessionId]: mode }
+      sessionTargets: { ...prev.sessionTargets, [sessionId]: mode },
+      sessionTargetMeta: {
+        ...prev.sessionTargetMeta || {},
+        [sessionId]: {
+          mode,
+          spaceId: String(meta?.spaceId || "").trim(),
+          deviceId: String(meta?.deviceId || "").trim()
+        }
+      }
     }));
+  };
+  const runWithCreateTarget = async (target, fn) => {
+    const entry = { target };
+    createTargetOverrides.push(entry);
+    try {
+      return await fn();
+    } finally {
+      const idx = createTargetOverrides.lastIndexOf(entry);
+      if (idx >= 0) createTargetOverrides.splice(idx, 1);
+    }
+  };
+  const matchCreateTargetOverride = (ctx) => {
+    for (let i = createTargetOverrides.length - 1; i >= 0; i -= 1) {
+      const candidate = createTargetOverrides[i]?.target;
+      if (!candidate) continue;
+      if (candidate.endpoint && candidate.endpoint !== ctx?.endpoint) continue;
+      if (candidate.path !== void 0 && candidate.path !== ctx?.args?.path) continue;
+      return candidate;
+    }
+    return null;
   };
   const clearFeedback = () => setState((prev) => ({ ...prev, error: "", notice: "" }));
   return {
@@ -4688,6 +4744,8 @@ function createCloudStore(options = {}) {
     clearFeedback,
     setExecutionTarget,
     recordSessionTarget,
+    runWithCreateTarget,
+    matchCreateTargetOverride,
     setServer: (payload) => runBridgeCall("setServer", [payload], (res) => {
       if (res && typeof res === "object") syncExternalSnapshot(res);
     }),
@@ -5784,8 +5842,15 @@ function pickLocalDeviceId(state) {
   const localDev = Array.isArray(state.devices) ? state.devices.find((d) => Boolean(d?.isCurrent || d?.current)) : null;
   return localDev?.deviceId || localDev?.id || "local-desktop";
 }
-function createTargetResolver(getState) {
-  return () => {
+function createTargetResolver(getState, getCreateOverride) {
+  return (ctx) => {
+    const override = typeof getCreateOverride === "function" ? getCreateOverride(ctx) : null;
+    if (override) {
+      return override;
+    }
+    if (ctx?.inferredTarget?.backend === "local") {
+      return { backend: "local", mode: "local" };
+    }
     const state = getState();
     const target = state.executionTarget;
     if (!state.signedIn || !state.proxyBaseUrl || isDeviceBlocked(state) || target === "local") {
@@ -5952,7 +6017,10 @@ function bootstrapCloudMultiplexer(options = {}) {
         local: localBackend,
         cloud: primary,
         clouds: cloudList,
-        targetResolver: createTargetResolver(getEffectiveState)
+        targetResolver: createTargetResolver(
+          getEffectiveState,
+          (ctx) => typeof store?.matchCreateTargetOverride === "function" ? store.matchCreateTargetOverride(ctx) : null
+        )
       });
       if (win) {
         const muxRpc = mux.transport.rpc;
@@ -5960,8 +6028,17 @@ function bootstrapCloudMultiplexer(options = {}) {
           call: async (channel, endpoint, payload, callOpts) => {
             const response = await muxRpc.call(channel, endpoint, payload, callOpts);
             if (endpoint === "session/create" && response?.ok && response?.value?.sessionId && store) {
-              const mode = response.value.targetMode === "local-target" ? "cloud-local-target" : decodeCloudId(response.value.sessionId) ? "cloud-sandbox" : "local";
-              store.recordSessionTarget(response.value.sessionId, mode);
+              const rawMode = response.value.targetMode;
+              const execKind = response.value.executionTarget?.kind;
+              const parsed = decodeCloudId(response.value.sessionId);
+              const mode = rawMode === "local-target" || rawMode === "cloud-local-target" || execKind === "local-daemon" ? "cloud-local-target" : parsed ? "cloud-sandbox" : "local";
+              const deviceId = String(
+                response.value.targetDeviceId || response.value.executionTarget?.deviceId || ""
+              ).trim();
+              store.recordSessionTarget(response.value.sessionId, mode, {
+                spaceId: parsed?.spaceId || "",
+                deviceId
+              });
             }
             return response;
           },
@@ -8558,15 +8635,21 @@ function createModelSyncExtras({ cloudStore, useCloudState }) {
     const scope = uploadTarget?.scope ?? selectedScope ?? (personalSynced ? "personal" : spaceSynced ? "space" : "personal");
     const matching = providerCreds.find((item) => (item.scope || "personal") === scope) || null;
     const enabled = Boolean(matching);
+    const activeSpaceId = String(state.activeSpaceId || "").trim();
     const disableSync = async () => {
       setFeedback(null);
+      const targetSpaceId = scope === "space" ? String(matching?.spaceId || activeSpaceId || "").trim() : "";
+      if (scope === "space" && !targetSpaceId && !matching?.id) {
+        pushFeedback("error", t("modelSync.noActiveSpace"));
+        return;
+      }
       const res = await cloudStore.setCredentialSync({
         provider: providerId,
         scope,
         enabled: false,
         revokeUpstream: false,
         ...matching?.id ? { credentialId: matching.id } : {},
-        ...scope === "space" && state.activeSpaceId ? { spaceId: state.activeSpaceId } : {}
+        ...scope === "space" && targetSpaceId ? { spaceId: targetSpaceId } : {}
       });
       if (res && res.ok !== false) {
         setUploadTarget(null);
@@ -8578,8 +8661,12 @@ function createModelSyncExtras({ cloudStore, useCloudState }) {
     const handleToggle = (nextEnabled) => {
       setFeedback(null);
       if (nextEnabled) {
+        if (scope === "space" && !activeSpaceId) {
+          pushFeedback("error", t("modelSync.noActiveSpace"));
+          return;
+        }
         setSelectedScope(scope);
-        setUploadTarget({ scope, spaceId: scope === "space" ? String(state.activeSpaceId || "") : "" });
+        setUploadTarget({ scope, spaceId: scope === "space" ? activeSpaceId : "" });
         return;
       }
       void disableSync();
@@ -8587,12 +8674,16 @@ function createModelSyncExtras({ cloudStore, useCloudState }) {
     const submitSecretUpload = async (secret) => {
       setFeedback(null);
       const targetScope = uploadTarget?.scope || scope;
-      const targetSpaceId = uploadTarget ? uploadTarget.spaceId : targetScope === "space" ? String(state.activeSpaceId || "") : "";
+      const targetSpaceId = targetScope === "space" ? String(uploadTarget ? uploadTarget.spaceId : activeSpaceId).trim() : "";
+      if (targetScope === "space" && !targetSpaceId) {
+        pushFeedback("error", t("modelSync.noActiveSpace"));
+        return;
+      }
       const res = await cloudStore.setCredentialSync({
         provider: providerId,
         scope: targetScope,
         enabled: true,
-        ...targetScope === "space" && targetSpaceId ? { spaceId: targetSpaceId } : {},
+        ...targetScope === "space" ? { spaceId: targetSpaceId } : {},
         secret,
         revokeUpstream: false
       });
@@ -8630,9 +8721,13 @@ function createModelSyncExtras({ cloudStore, useCloudState }) {
               { id: "space", label: t("modelSync.scopeSpace") }
             ],
             onChange: (next) => {
+              if (next === "space" && !activeSpaceId) {
+                pushFeedback("error", t("modelSync.noActiveSpace"));
+                return;
+              }
               setSelectedScope(next);
               if (uploadTarget !== null) {
-                setUploadTarget({ scope: next, spaceId: next === "space" ? String(state.activeSpaceId || "") : "" });
+                setUploadTarget({ scope: next, spaceId: next === "space" ? activeSpaceId : "" });
               }
               setFeedback(null);
             },
@@ -8901,14 +8996,63 @@ function resolveLocalWorkspaceId(workspacesSvc) {
   const localItem = items.find((item) => item && typeof item.workspaceId === "string" && !decodeCloudId2(item.workspaceId));
   return localItem ? localItem.workspaceId : "";
 }
-function needsTargetSessionRebind({ nextTarget, nextDeviceId, prevTarget, prevDeviceId, sessionId, state }) {
+function pickExpectedSpaceId(state) {
+  if (typeof state?.activeSpaceId === "string" && state.activeSpaceId.trim()) {
+    return state.activeSpaceId.trim();
+  }
+  const first = Array.isArray(state?.spaces) ? state.spaces[0] : null;
+  return String(first?.spaceId || first?.id || "").trim();
+}
+function normalizeSessionMode(rawMode, execKind) {
+  const mode = typeof rawMode === "string" ? rawMode.trim() : "";
+  if (mode === "local-target" || mode === "cloud-local-target" || execKind === "local-daemon") {
+    return "cloud-local-target";
+  }
+  if (mode === "sandbox" || mode === "cloud-sandbox") return "cloud-sandbox";
+  if (mode === "local") return "local";
+  return "";
+}
+function resolveSessionMetaSource(raw, sessionsSvc, createdId) {
+  const resObj = raw && typeof raw === "object" ? raw.value && typeof raw.value === "object" ? raw.value : raw : null;
+  const listed = createdId ? sessionsSvc?.list?.getSnapshot?.()?.byId?.[createdId] || null : null;
+  return { resObj, listed };
+}
+function extractActualSessionMeta(createdId, raw, cloudState, sessionsSvc) {
+  const { resObj, listed } = resolveSessionMetaSource(raw, sessionsSvc, createdId);
+  const storeMeta = createdId ? cloudState?.sessionTargetMeta?.[createdId] || null : null;
+  const inStoreMode = createdId ? String(cloudState?.sessionTargets?.[createdId] || "") : "";
+  const mode = normalizeSessionMode(
+    resObj?.targetMode ?? resObj?.executionTarget?.kind ?? storeMeta?.mode ?? inStoreMode ?? listed?.targetMode,
+    resObj?.executionTarget?.kind ?? listed?.executionTarget?.kind
+  );
+  const parsed = createdId ? decodeCloudId2(createdId) : null;
+  const spaceId = String(
+    resObj?.spaceId || storeMeta?.spaceId || listed?.spaceId || parsed?.spaceId || ""
+  ).trim();
+  const deviceId = String(
+    resObj?.targetDeviceId || resObj?.executionTarget?.deviceId || resObj?.deviceId || storeMeta?.deviceId || listed?.targetDeviceId || listed?.executionTarget?.deviceId || ""
+  ).trim();
+  return {
+    mode,
+    spaceId,
+    deviceId,
+    hasStoreRecord: Boolean(inStoreMode)
+  };
+}
+function needsTargetSessionRebind({ nextTarget, nextDeviceId, nextSpaceId, prevTarget, prevDeviceId, sessionId, state }) {
+  const parsed = sessionId ? decodeCloudId2(sessionId) : null;
   if (nextTarget === "cloud-sandbox") {
-    return !sessionId || !decodeCloudId2(sessionId) || state?.sessionTargets?.[sessionId] !== "cloud-sandbox";
+    if (!sessionId || !parsed) return true;
+    if (nextSpaceId && parsed.spaceId !== nextSpaceId) return true;
+    return state?.sessionTargets?.[sessionId] !== "cloud-sandbox" || Boolean(state?.sessionTargetMeta?.[sessionId]?.deviceId);
   }
   if (nextTarget === "cloud-local-target") {
-    return !sessionId || !decodeCloudId2(sessionId) || state?.sessionTargets?.[sessionId] !== "cloud-local-target" || nextDeviceId !== prevDeviceId;
+    if (!sessionId || !parsed) return true;
+    if (nextSpaceId && parsed.spaceId !== nextSpaceId) return true;
+    const knownDeviceId = state?.sessionTargetMeta?.[sessionId]?.deviceId || prevDeviceId;
+    return state?.sessionTargets?.[sessionId] !== "cloud-local-target" || nextDeviceId !== knownDeviceId;
   }
-  return Boolean(sessionId && decodeCloudId2(sessionId)) || prevTarget !== "local" && Boolean(sessionId);
+  return Boolean(parsed) || prevTarget !== "local" && Boolean(sessionId);
 }
 function extractCreatedSessionId(res) {
   if (typeof res === "string") return res.trim();
@@ -8922,10 +9066,26 @@ function extractCreatedSessionId(res) {
 function extractCreateError(res) {
   return res && typeof res === "object" && res.ok === false ? res.error?.message || "" : "";
 }
-function matchesTargetSession(nextTarget, createdId) {
+function matchesTargetSession({ nextTarget, nextSpaceId, nextDeviceId, createdId, actualMeta }) {
   if (!createdId) return nextTarget === "local";
-  const isCloud = Boolean(decodeCloudId2(createdId));
-  return nextTarget === "local" ? !isCloud : isCloud;
+  const parsedCloud = decodeCloudId2(createdId);
+  if (nextTarget === "local") {
+    return !parsedCloud && (!actualMeta.mode || actualMeta.mode === "local");
+  }
+  if (!parsedCloud) return false;
+  if (nextSpaceId && (parsedCloud.spaceId !== nextSpaceId || actualMeta.spaceId && actualMeta.spaceId !== nextSpaceId)) {
+    return false;
+  }
+  if (nextTarget === "cloud-sandbox") {
+    return (!actualMeta.mode || actualMeta.mode === "cloud-sandbox") && !actualMeta.deviceId;
+  }
+  if (nextTarget === "cloud-local-target") {
+    if (actualMeta.mode && actualMeta.mode !== "cloud-local-target") return false;
+    if (nextDeviceId && actualMeta.deviceId && actualMeta.deviceId !== nextDeviceId) return false;
+    if (nextDeviceId && actualMeta.hasStoreRecord && !actualMeta.deviceId) return false;
+    return true;
+  }
+  return false;
 }
 async function createBoundBlankSession({ nextTarget, sessionsSvc, uiWorkspaceSvc, workspacesSvc, connectionSvc }) {
   if (nextTarget === "local") {
@@ -8933,25 +9093,25 @@ async function createBoundBlankSession({ nextTarget, sessionsSvc, uiWorkspaceSvc
     if (localWsId && typeof sessionsSvc?.create === "function") {
       const res = await sessionsSvc.create({ workspaceId: localWsId });
       const createdId = extractCreatedSessionId(res);
-      return createdId ? { attempted: true, ok: true, sessionId: createdId } : { attempted: true, ok: false, error: extractCreateError(res) };
+      return createdId ? { attempted: true, ok: true, sessionId: createdId, raw: res } : { attempted: true, ok: false, error: extractCreateError(res) };
     }
     if (typeof uiWorkspaceSvc?.openNoDirectory === "function") {
       await uiWorkspaceSvc.openNoDirectory();
-      return { attempted: true, ok: true, sessionId: "" };
+      return { attempted: true, ok: true, sessionId: "", raw: null };
     }
-    return { attempted: false, ok: true, sessionId: "" };
+    return { attempted: false, ok: true, sessionId: "", raw: null };
   }
   if (typeof sessionsSvc?.create === "function") {
     const res = await sessionsSvc.create({});
     const createdId = extractCreatedSessionId(res);
-    return createdId ? { attempted: true, ok: true, sessionId: createdId } : { attempted: true, ok: false, error: extractCreateError(res) };
+    return createdId ? { attempted: true, ok: true, sessionId: createdId, raw: res } : { attempted: true, ok: false, error: extractCreateError(res) };
   }
   if (typeof connectionSvc?.rpc?.call === "function") {
     const res = await connectionSvc.rpc.call("/api", "session/create", { args: {} });
     const createdId = extractCreatedSessionId(res);
-    return createdId ? { attempted: true, ok: true, sessionId: createdId } : { attempted: true, ok: false, error: extractCreateError(res) };
+    return createdId ? { attempted: true, ok: true, sessionId: createdId, raw: res } : { attempted: true, ok: false, error: extractCreateError(res) };
   }
-  return { attempted: false, ok: true, sessionId: "" };
+  return { attempted: false, ok: true, sessionId: "", raw: null };
 }
 async function pickDirectoryPath(uiWorkspaceSvc) {
   const picker = typeof uiWorkspaceSvc?.selectDirectory === "function" ? () => uiWorkspaceSvc.selectDirectory() : typeof uiWorkspaceSvc?.pickDirectory === "function" ? () => uiWorkspaceSvc.pickDirectory() : null;
@@ -8959,15 +9119,20 @@ async function pickDirectoryPath(uiWorkspaceSvc) {
   const chosenPath = await picker();
   return typeof chosenPath === "string" && chosenPath.trim() ? chosenPath : "";
 }
-async function createAndOpenLocalWorkspace({ chosenPath, uiWorkspaceSvc, workspacesSvc }) {
-  const created = await workspacesSvc.create({ path: chosenPath });
+async function createAndOpenLocalWorkspace({ chosenPath, cloudStore, uiWorkspaceSvc, workspacesSvc }) {
+  const invokeCreate = () => workspacesSvc.create({ path: chosenPath });
+  const created = typeof cloudStore?.runWithCreateTarget === "function" ? await cloudStore.runWithCreateTarget({ backend: "local", mode: "local", endpoint: "workspace/create", path: chosenPath }, invokeCreate) : await invokeCreate();
   if (!created?.workspaceId || decodeCloudId2(created.workspaceId)) {
     throw new Error("Failed to create local workspace");
   }
   if (typeof uiWorkspaceSvc?.openWorkspace === "function") {
-    await uiWorkspaceSvc.openWorkspace(created.workspaceId);
+    let committed = false;
+    await uiWorkspaceSvc.openWorkspace(created.workspaceId, (openedSessionId) => {
+      if (openedSessionId) committed = true;
+    });
+    return { workspaceId: created.workspaceId, committed };
   }
-  return created.workspaceId;
+  return { workspaceId: created.workspaceId, committed: true };
 }
 function createHeroTargetSelector({
   cloudStore,
@@ -9068,7 +9233,8 @@ function createHeroTargetSelector({
       return true;
     };
     const rebindTargetSession = async ({ nextTarget, nextDeviceId, prevTarget, prevDeviceId, seq }) => {
-      if (!needsTargetSessionRebind({ nextTarget, nextDeviceId, prevTarget, prevDeviceId, sessionId, state })) return;
+      const nextSpaceId = pickExpectedSpaceId(cloudStore.getSnapshot());
+      if (!needsTargetSessionRebind({ nextTarget, nextDeviceId, nextSpaceId, prevTarget, prevDeviceId, sessionId, state })) return;
       const sessionsSvc = getSessions?.();
       const uiWorkspaceSvc = getUiWorkspace?.();
       const workspacesSvc = getWorkspaces?.();
@@ -9091,14 +9257,21 @@ function createHeroTargetSelector({
       }
       if (seq !== selectionSeqRef.current) return;
       if (!outcome.attempted) return;
-      if (!outcome.ok || !matchesTargetSession(nextTarget, outcome.sessionId)) {
+      const latestSnap = cloudStore.getSnapshot();
+      const actualMeta = outcome.ok ? extractActualSessionMeta(outcome.sessionId, outcome.raw, latestSnap, sessionsSvc) : { mode: "", spaceId: "", deviceId: "", hasStoreRecord: false };
+      if (!outcome.ok || !matchesTargetSession({ nextTarget, nextSpaceId, nextDeviceId, createdId: outcome.sessionId, actualMeta })) {
         cloudStore.setExecutionTarget(prevTarget, { targetDeviceId: prevDeviceId });
         setSshError(outcome.error || t("machine.switchFailed"));
         return;
       }
       setSshError("");
       if (outcome.sessionId) {
-        cloudStore.recordSessionTarget(outcome.sessionId, nextTarget);
+        if (!actualMeta.hasStoreRecord) {
+          cloudStore.recordSessionTarget(outcome.sessionId, nextTarget, {
+            spaceId: actualMeta.spaceId || nextSpaceId,
+            deviceId: actualMeta.deviceId || (nextTarget === "cloud-local-target" ? nextDeviceId : "")
+          });
+        }
         if (typeof openWithDraft === "function") openWithDraft(outcome.sessionId);
         else uiWorkspaceSvc?.openSession?.(outcome.sessionId);
       }
@@ -9107,8 +9280,6 @@ function createHeroTargetSelector({
       event?.preventDefault?.();
       event?.stopPropagation?.();
       const seq = ++selectionSeqRef.current;
-      const prevTarget = activeTarget;
-      const prevDeviceId = String(state.targetDeviceId || "");
       setOpen(false);
       const uiWorkspaceSvc = getUiWorkspace?.();
       const workspacesSvc = getWorkspaces?.();
@@ -9129,21 +9300,20 @@ function createHeroTargetSelector({
         return;
       }
       if (!chosenPath || seq !== selectionSeqRef.current) return;
-      if (state.signedIn && prevTarget !== "local") {
-        cloudStore.setExecutionTarget("local");
-      }
+      let opened;
       try {
-        await createAndOpenLocalWorkspace({ chosenPath, uiWorkspaceSvc, workspacesSvc });
+        opened = await createAndOpenLocalWorkspace({ chosenPath, cloudStore, uiWorkspaceSvc, workspacesSvc });
       } catch (err) {
         if (seq === selectionSeqRef.current) {
-          if (state.signedIn && prevTarget !== "local") {
-            cloudStore.setExecutionTarget(prevTarget, { targetDeviceId: prevDeviceId });
-          }
           setSshError(err && typeof err === "object" && typeof err.message === "string" && err.message.trim() ? err.message.trim() : t("machine.switchFailed"));
         }
         return;
       }
-      if (seq !== selectionSeqRef.current) return;
+      if (seq !== selectionSeqRef.current || !opened?.committed) return;
+      const latestState = cloudStore.getSnapshot();
+      if (latestState.signedIn && (latestState.executionTarget || "local") !== "local") {
+        cloudStore.setExecutionTarget("local");
+      }
       await clearActiveSsh(seq);
     };
     const otherSubItems = [];

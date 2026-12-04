@@ -637,3 +637,63 @@ test('multiplexer-boot clears stale targetDeviceId and reverts to local across n
   boot.dispose();
   store.dispose();
 });
+
+test('multiplexer-boot honors per-call local workspace override and inferred local backend without mutating global executionTarget', async () => {
+  const calls = [];
+  const state = {
+    signedIn: true,
+    serverMode: 'official',
+    serverOrigin: 'https://wisle.test',
+    user: { id: 'u-boot' },
+    activeSpaceId: 'sp-alpha',
+    spaces: [{ spaceId: 'sp-alpha', name: 'Alpha' }],
+    deviceState: { state: 'active', canConnect: true, deviceId: 'dev-local', reason: null },
+    serverDevices: [{ deviceId: 'dev-local', isCurrent: true }, { deviceId: 'dev-remote', isCurrent: false, online: true }],
+    proxyBaseUrl: 'http://127.0.0.1:43120/cloud-proxy',
+  };
+  const mock = createMockCloudApi(state);
+  const store = createCloudStore({ cloudApi: mock.api });
+  await store.start();
+  const fakeWin = { __DSH_TRANSPORT__: { loadBundle: () => {}, rpc: { call: async () => ({ ok: true }), open: () => (async function* () {})() } } };
+  const boot = bootstrapCloudMultiplexer({
+    cloudApi: mock.api,
+    cloudStore: store,
+    windowObj: fakeWin,
+    createLocalBackend: () => createFakeStreamBackend(null, (ep) => {
+      calls.push(['local', ep]);
+      if (ep === 'workspace/create') return { ok: true, value: { workspace: { workspaceId: 'lw-local', path: 'D:\\app' } } };
+      return { ok: true, value: { sessionId: 'loc-session' } };
+    }),
+    createCloudBackend: (spaceId) => createFakeStreamBackend(spaceId, (ep) => {
+      calls.push(['cloud', ep]);
+      if (ep === 'workspace/create') return { ok: true, value: { workspace: { workspaceId: 'cw-cloud', path: '/app' } } };
+      return { ok: true, value: { sessionId: 'cld-session', executionTarget: { kind: 'local-daemon', deviceId: 'dev-remote' }, targetMode: 'local-target' } };
+    }),
+  });
+  await boot.sync();
+
+  store.setExecutionTarget('cloud-sandbox');
+  // 1) Explicit scoped override forces workspace/create to local while global executionTarget remains cloud-sandbox.
+  const wsRes = await store.runWithCreateTarget(
+    { backend: 'local', mode: 'local', endpoint: 'workspace/create', path: 'D:\\app' },
+    () => fakeWin.__DSH_TRANSPORT__.rpc.call('/api', 'workspace/create', { args: { request: { path: 'D:\\app' } } }),
+  );
+  assert.equal(wsRes.ok, true);
+  assert.equal(wsRes.value.workspace.workspaceId, 'lw-local');
+  assert.equal(store.getSnapshot().executionTarget, 'cloud-sandbox');
+
+  // 2) Creating a session inside a registered local workspace routes locally even while global executionTarget is cloud-sandbox.
+  const localSes = await fakeWin.__DSH_TRANSPORT__.rpc.call('/api', 'session/create', { args: { request: { workspaceId: 'lw-local' } } });
+  assert.equal(localSes.ok, true);
+  assert.equal(localSes.value.sessionId, 'loc-session');
+
+  // 3) Wrapped rpc records targetDeviceId in sessionTargetMeta for cloud-local-target responses.
+  store.setExecutionTarget('cloud-local-target', { targetDeviceId: 'dev-remote' });
+  const cldSes = await fakeWin.__DSH_TRANSPORT__.rpc.call('/api', 'session/create', { args: { request: {} } });
+  assert.equal(cldSes.value.sessionId, 'cloud:sp-alpha:cld-session');
+  assert.equal(store.getSnapshot().sessionTargets['cloud:sp-alpha:cld-session'], 'cloud-local-target');
+  assert.equal(store.getSnapshot().sessionTargetMeta['cloud:sp-alpha:cld-session']?.deviceId, 'dev-remote');
+
+  boot.dispose();
+  store.dispose();
+});

@@ -299,6 +299,29 @@ describe('Toast', () => {
     } finally { measured.mockRestore(); height.mockRestore() }
   })
 
+  it('prefers a usable side gutter over squeezing toast below renderedHeight into a 4px vertical sliver', async () => {
+    const measured = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      // At 1024x768, header top=36 -> band [24, 28] is only 4px high, while right gutter is 1024 - 20 - (820 + 8) = 176px.
+      if (this.hasAttribute('data-dsh-modal-header')) return new DOMRect(204, 36, 616, 62)
+      if (this.hasAttribute('data-dsh-modal-footer')) return new DOMRect(204, 712, 616, 36)
+      if (this.hasAttribute('data-dsh-toast')) return new DOMRect(584, 684, 420, 64)
+      return new DOMRect()
+    })
+    const height = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute('data-dsh-toast-stack') ? 64 : 0
+    })
+    try {
+      render(<section><Modal open title="Tall dialog" closeLabel="Close dialog" onClose={() => {}}
+        footer={<button>Cancel</button>}><input aria-label="Dialog field" /></Modal>
+      <Toast text="Notification" holdMs={null} onDone={() => {}} actions={[{ label: 'Dismiss', onClick: () => {} }]} /></section>)
+      await settle()
+      const stack = screen.getByRole('alert').parentElement!
+      expect(stack.dataset.dshAvoidGutter).toBe('')
+      expect(stack.style.width).toBe('176px')
+      expect(stack.style.maxHeight).toBe('724px')
+    } finally { measured.mockRestore(); height.mockRestore() }
+  })
+
   it('keeps simultaneous notices free of custom dialog header overlap and adjusts on height resize', async () => {
     let contentHeight = 100
     const measured = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {

@@ -774,3 +774,147 @@ test('lazy pool resolvers stay bound to committed machine during pending setCurr
     assert.equal(st.json.workspace, '/initial-b');
   });
 });
+
+test('editing active machine by same ID keeps pool resolvers on committed snapshot until pool switches and isolates unowned forwards', async () => {
+  await withHarnessEnv(async ({ apply, homeDir, ctx, postJson }) => {
+    const regDir = path.join(homeDir, 'remote-workspaces');
+    fs.mkdirSync(regDir, { recursive: true });
+    fs.writeFileSync(path.join(regDir, 'machines.json'), JSON.stringify({
+      list: [
+        {
+          id: 'm-1',
+          name: 'Box V1',
+          host: 'v1.example',
+          port: 22,
+          username: 'alice',
+          credentialBackend: 'windows',
+          password: '',
+          passwordSet: true,
+          proxy: { host: 'jump1.example', port: 22, username: 'j1', password: '', passwordSet: true },
+        },
+        {
+          id: 'saved-other',
+          name: 'Other Saved',
+          host: 'other.example',
+          port: 22,
+          username: 'bob',
+          credentialBackend: 'plain',
+          password: 'pw-other',
+        },
+      ],
+      currentId: null,
+    }), 'utf8');
+    fs.writeFileSync(path.join(regDir, 'forwards.json'), JSON.stringify({
+      defs: [
+        { id: 'fwd-saved', direction: 'local', listenPort: 19001, targetHost: '127.0.0.1', targetPort: 8001, autoStart: true, machineId: 'saved-other' },
+        { id: 'fwd-unowned', direction: 'local', listenPort: 19002, targetHost: '127.0.0.1', targetPort: 8002, autoStart: true, machineId: null },
+      ],
+    }), 'utf8');
+
+    const keyStore = new Map([
+      ['m-1', 'pw-v1'],
+      ['m-1.proxy-password', 'px-v1'],
+    ]);
+    const sockets = [];
+    const connectOpts = [];
+    const forwardCalls = [];
+    let readCount = 0;
+
+    class FullClient extends EventEmitter {
+      connect(opts) {
+        this._opts = opts;
+        connectOpts.push({ host: opts.host, password: opts.password, proxyPassword: opts.proxy?.password || '' });
+        sockets.push(this);
+        this.exec = (_cmd, execOpts, cb) => {
+          if (typeof execOpts === 'function') cb = execOpts;
+          const stream = new EventEmitter();
+          stream.stderr = new EventEmitter();
+          queueMicrotask(() => {
+            stream.emit('data', Buffer.from('ok\n'));
+            stream.emit('close', 0, null);
+          });
+          cb(null, stream);
+        };
+        this.forwardOut = (_srcIp, _srcPort, host, port, cb) => {
+          forwardCalls.push({ host, port });
+          if (host === 'v1.example') {
+            const chan = new EventEmitter();
+            chan.destroy = () => {};
+            chan.end = () => {};
+            chan.write = () => true;
+            chan.pause = () => chan;
+            chan.resume = () => chan;
+            cb(null, chan);
+            return;
+          }
+          cb(new Error('probe stop'));
+        };
+        queueMicrotask(() => this.emit('ready'));
+      }
+      end() {}
+    }
+
+    const cfg = baseConfig();
+    await apply(ctx, cfg, {
+      Client: FullClient,
+      platformBackend: () => 'windows',
+      getSecret: async (key) => {
+        readCount += 1;
+        return keyStore.get(key) || '';
+      },
+      deleteSecret: async (key) => { keyStore.delete(key); },
+      persistPassword: async ({ machineId, password }) => {
+        keyStore.set(machineId, password);
+        return { stored: 'secret', credentialBackend: 'windows', password: '', warning: '', error: '' };
+      },
+    });
+
+    // 1) Connect m-1 (v1), then edit same ID m-1 -> v2 while pool stays on v1.
+    assert.equal((await postJson('/dsh-remote/current', { id: 'm-1' })).status, 200);
+    assert.equal((await postJson('/dsh-remote/home', {})).status, 200);
+    const editRes = await postJson('/dsh-remote/machines', {
+      action: 'update',
+      id: 'm-1',
+      name: 'Box V2',
+      host: 'v2.example',
+      port: 22,
+      username: 'alice',
+      password: 'pw-v2',
+      encryptPassword: true,
+      proxy: { host: 'jump2.example', port: 22, username: 'j2', password: 'px-v2' },
+    });
+    assert.equal(editRes.status, 200);
+    // V1 keys MUST remain intact while pool still holds v1 snapshot.
+    assert.equal(keyStore.get('m-1'), 'pw-v1');
+    assert.equal(keyStore.get('m-1.proxy-password'), 'px-v1');
+
+    // Force reconnect on active v1 pool while clearing config in-memory secret copies.
+    const prevReads = readCount;
+    cfg.password = '';
+    if (cfg.proxy) cfg.proxy.password = '';
+    sockets.at(-1).emit('close');
+    // Direct reconnect hits pool.passwordResolver + pool.proxyPasswordResolver -> must resolve v1 secrets, never v2.
+    assert.equal((await postJson('/dsh-remote/home', {})).status, 200);
+    assert.ok(readCount >= prevReads + 2);
+    assert.equal(connectOpts.some((c) => c.host === 'v1.example' && c.password === 'pw-v1'), true);
+    assert.equal(connectOpts.some((c) => c.host === 'jump1.example' && c.password === 'px-v1'), true);
+    assert.equal(connectOpts.some((c) => c.password === 'pw-v2' || c.password === 'px-v2'), false);
+
+    // Switch to saved-other (releases v1 snapshot and deletes deferred v1 keys while keeping v2 keys).
+    assert.equal((await postJson('/dsh-remote/current', { id: 'saved-other' })).status, 200);
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(keyStore.has('m-1'), false);
+    assert.equal(keyStore.has('m-1.proxy-password'), false);
+
+    // 2) Direct /dsh-remote/connect (unowned) must NEVER auto-start saved-other's port forward.
+    const directRes = await postJson('/dsh-remote/connect', {
+      host: 'direct.example',
+      port: 22,
+      username: 'u',
+      password: 'p',
+    });
+    assert.equal(directRes.status, 200);
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(forwardCalls.some((f) => f.port === 8001), false);
+  });
+});

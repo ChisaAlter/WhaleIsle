@@ -41,7 +41,7 @@ import { searchRemote } from './search.js'
 import { resolveMirror, poolKey, lookupSessionCwd, encodeSegmentSafe, readSessionHeaderCwd, requestSessionHint } from './binding.js'
 import { TaskManager } from './tasks.js'
 import { ForwardManager } from './forwards.js'
-import { loadMachines as _loadMachines, saveMachines as _saveMachines, sanitizeMachine as _sanitizeMachine, applyMachine as _applyMachine, machineId as _machineId, passwordSecretId, passphraseSecretId, proxyPasswordSecretId, upsertConnectedMachine, createActivePoolSwitcher, applyMachineWithSecrets, clearSharedPoolState, createSerialQueue, deleteMachineEntry, saveMachineEntry, updateMachineWorkspace, updateProbeMetadata, resolveCommittedMachine } from './registry.js'
+import { loadMachines as _loadMachines, saveMachines as _saveMachines, sanitizeMachine as _sanitizeMachine, applyMachine as _applyMachine, machineId as _machineId, passwordSecretId, passphraseSecretId, proxyPasswordSecretId, upsertConnectedMachine, createActivePoolSwitcher, applyMachineWithSecrets, clearSharedPoolState, createSerialQueue, deleteMachineEntry, saveMachineEntry, updateMachineWorkspace, updateProbeMetadata, resolveCommittedMachine, createSecretRetirementTracker, collectPinnedSecretKeys, snapshotDirectTarget } from './registry.js'
 import { registerHttpTransports } from './http-transport.js'
 import { SshPool } from './pool.js'
 import { createFsRoutes } from './routes-fs.js'
@@ -274,9 +274,14 @@ export async function apply(ctx, config, deps) {
   const machinePassphrase = (m) => machineSecret(m, m && m.passphrase, m && passphraseSecretId(m))
   const machineProxyPassword = (m) => machineSecret(m, m && m.proxy && m.proxy.password, m && proxyPasswordSecretId(m))
 
-  // The pool resolves keychain-stored secrets lazily from its committed host.
+  // The pool resolves keychain-stored secrets lazily from its committed host snapshot.
   let activeSwitcher
-  const committedMachine = () => resolveCommittedMachine({ committedOwner: activeSwitcher.getCommittedOwner(), machines, committedEphemeral, config })
+  const secretRetirement = createSecretRetirementTracker({
+    secretsDir: secretsDir(),
+    deleteSecret: removeSecret,
+    getPinnedKeys: () => collectPinnedSecretKeys(machines, activeSwitcher ? activeSwitcher.getCommittedMachine() : null),
+  })
+  const committedMachine = () => resolveCommittedMachine({ committedOwner: activeSwitcher.getCommittedOwner(), committedMachine: activeSwitcher.getCommittedMachine(), machines, committedEphemeral, config })
   pool.passwordResolver = async () => machinePassword(committedMachine())
   pool.passphraseResolver = async () => machinePassphrase(committedMachine())
   pool.proxyPasswordResolver = async () => machineProxyPassword(committedMachine())
@@ -304,6 +309,7 @@ export async function apply(ctx, config, deps) {
         clearEphemeral: () => { ephemeral = null },
       })
     },
+    onReleaseSnapshot: () => secretRetirement.flush(),
   })
 
   const applyActiveMachine = (expectedEpoch) => activeSwitcher.applyActive(expectedEpoch)
@@ -447,7 +453,7 @@ export async function apply(ctx, config, deps) {
     const registryExplicitNone = store.explicitNone
     if (cur && cur.host && !store.currentId && !registryExplicitNone) {
       applyMachine(config, cur)
-      activeSwitcher.claimEpoch({ kind: 'direct', machineId: null }, { committed: true })
+      activeSwitcher.claimEpoch({ kind: 'direct', machineId: null }, { committed: true, machine: snapshotDirectTarget(config) })
     }
   }
 
@@ -512,7 +518,10 @@ export async function apply(ctx, config, deps) {
   // ── task + forward managers ───────────────────────────────────────────────
   const tasks = new TaskManager()
   const forwards = new ForwardManager(pool, { file: forwardsFile() })
-  pool.onReady = (client) => forwards.attach(client, committedMachine()?.id || null)
+  pool.onReady = (client) => {
+    const owner = activeSwitcher.getCommittedOwner()
+    forwards.attach(client, owner.kind === 'machine' ? (owner.machineId || null) : null)
+  }
   pool.onCloseHook = () => forwards.detach()
 
   // ── auto-push watcher (config.autoPush, default off) ──────────────────────
@@ -921,6 +930,7 @@ export async function apply(ctx, config, deps) {
               secretsDir: secretsDir(),
               persistPassword: writePassword,
               deleteSecret: removeSecret,
+              retireSecrets: (keys) => secretRetirement.retire(keys),
               isStale: () => !activeSwitcher.isCurrent(myEpoch),
               persistRegistry: (nextList, id) => saveMachines(nextList, id),
               onCommit: (id) => {
@@ -940,7 +950,7 @@ export async function apply(ctx, config, deps) {
         } else {
           ephemeral = { id: machineId(), name: host, ...rec }
           committedEphemeral = ephemeral
-          myEpoch = activeSwitcher.claimEpoch({ kind: 'ephemeral', machineId: ephemeral.id }, { committed: true })
+          myEpoch = activeSwitcher.claimEpoch({ kind: 'ephemeral', machineId: ephemeral.id }, { committed: true, machine: ephemeral })
           pool.setTarget({
             host, port: port || 22, username: user,
             password: rec.password, privateKeyPath: rec.privateKeyPath,
@@ -1956,7 +1966,7 @@ export async function apply(ctx, config, deps) {
           payload = parseJsonObject(await readBody(req, res))
           ephemeral = null
           committedEphemeral = null
-          myEpoch = activeSwitcher.claimEpoch({ kind: 'direct', machineId: null }, { committed: true })
+          myEpoch = activeSwitcher.claimEpoch({ kind: 'direct', machineId: null }, { committed: true, machine: snapshotDirectTarget(payload, config) })
           pool.setTarget({
             host: payload.host,
             port: payload.port,
@@ -2095,6 +2105,7 @@ export async function apply(ctx, config, deps) {
                 platformBackend: resolvePlatformBackend,
                 persistPassword: writePassword,
                 deleteSecret: removeSecret,
+                retireSecrets: (keys) => secretRetirement.retire(keys),
                 getCurrentId: () => store.currentId,
                 saveMachines,
               }))

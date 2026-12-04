@@ -1341,4 +1341,30 @@ describe('SkillsSection', () => {
     expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.getByText(projectSkill.name)).toBeTruthy()
   })
+
+  it('surfaces unreadable skills distinctly without allowing edits or toggles', async () => {
+    const broken: SkillInventoryEntry = {
+      name: 'broken-skill',
+      description: 'Original description',
+      source: 'user-dsh',
+      provider: 'filesystem',
+      writable: false,
+      modelInvocable: true,
+      userInvocable: true,
+      readError: 'ENOENT: missing SKILL.md',
+    }
+    const get = vi.fn(async () => detail())
+    render(<SkillsSection {...props({
+      list: async () => ({ skills: [broken, writableSkill] }),
+      get,
+    })} />)
+
+    expect(await screen.findByText(en.unreadableSummary.replace('{count}', '1'))).toBeTruthy()
+    expect(screen.getByText(en.unreadableTag)).toBeTruthy()
+    expect(screen.getByText(en.unreadableDetail.replace('{error}', 'ENOENT: missing SKILL.md'))).toBeTruthy()
+    const brokenRowBtn = screen.getByText('broken-skill').closest('button')!
+    expect(brokenRowBtn.disabled).toBe(true)
+    expect(screen.getByRole<HTMLInputElement>('switch', { name: `Model invocation for ${broken.name}` }).disabled).toBe(true)
+    expect(get).not.toHaveBeenCalled()
+  })
 })

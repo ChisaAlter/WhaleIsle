@@ -533,7 +533,8 @@ const WAVE5_FORK_FILE_MARKERS = [
     file: 'packages/host/skill-inventory/src/index.ts',
     includes: [
       'detail = await view.registry.get(summary.name, view.options)',
-      "this.ctx.logger('skill-inventory').warn(`failed to read skill",
+      'readFailures === skills.length',
+      'readError',
     ],
   },
   {
@@ -577,6 +578,14 @@ const WAVE5_FORK_FILE_MARKERS = [
   {
     file: 'packages/client/ui-settings-remote/src/client/GatewaySettingsTab.tsx',
     includes: ['SettingsDirtyBar', '<SettingsDirtyBar'],
+  },
+  {
+    file: 'packages/experimental/client-ui-forge/src/client/mount.ts',
+    includes: [
+      'const emptyWorktreeFace: WorktreeToggleInjected = {',
+      'const worktreeFace = (sessionId: SessionId | undefined): WorktreeToggleInjected => {',
+      'if (sessionId === undefined) return emptyWorktreeFace',
+    ],
   },
   {
     file: 'packages/client/ui-theme/src/client/AppearanceSection.tsx',

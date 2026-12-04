@@ -91,6 +91,8 @@ export function createCloudStore(options = {}) {
   let oauthPhase = 'idle';
   let authOpGen = 0;
   let pendingBridgeCalls = 0;
+  /** @type {Array<{ target: Record<string, any> }>} */
+  const createTargetOverrides = [];
 
   const computeBusy = () => pendingBridgeCalls > 0 || oauthPhase === 'starting' || oauthPhase === 'cancelling';
 
@@ -197,16 +199,30 @@ export function createCloudStore(options = {}) {
         const callNoArg = (fn) => (typeof fn === 'function' ? fn().catch(() => null) : null);
         const bGen = ++billingGen;
         const lGen = ++linkedServersGen;
-        const [devRes, credRes, billRes, linkedRes] = await Promise.all([
+        const linkedPromise = callNoArg(bridge.listLinkedServers);
+        const [devRes, credRes, billRes] = await Promise.all([
           call(bridge.listDevices),
           call(bridge.listSyncedCredentials),
           call(bridge.getBillingSummary),
-          callNoArg(bridge.listLinkedServers),
         ]);
         if (disposed || gen !== refreshGen || !sameAuthContext(detailCtx, authContextOf(state))) return state;
         const effectiveBillRes = bGen === billingGen ? billRes : null;
-        const effectiveLinkedRes = lGen === linkedServersGen ? linkedRes : null;
-        setState((prev) => applySignedInResponses(prev, devRes, credRes, effectiveBillRes, effectiveLinkedRes));
+        const linkedPending = Symbol('linked-pending');
+        const settledLinked = await Promise.race([linkedPromise, Promise.resolve(linkedPending)]);
+        if (settledLinked !== linkedPending) {
+          const effectiveLinkedRes = lGen === linkedServersGen ? settledLinked : null;
+          setState((prev) => applySignedInResponses(prev, devRes, credRes, effectiveBillRes, effectiveLinkedRes));
+        } else {
+          setState((prev) => applySignedInResponses(prev, devRes, credRes, effectiveBillRes, null));
+          if (linkedPromise && typeof linkedPromise.then === 'function') {
+            void linkedPromise.then((linkedRes) => {
+              if (disposed || lGen !== linkedServersGen || !sameAuthContext(detailCtx, authContextOf(state), { checkSpace: false })) {
+                return;
+              }
+              setState((prev) => applySignedInResponses(prev, null, null, null, linkedRes));
+            });
+          }
+        }
       } else if (typeof bridge.listAuthProviders === 'function') {
         const opts = immediateState.serverOrigin ? { serverOrigin: immediateState.serverOrigin } : undefined;
         const provRes = await bridge.listAuthProviders(opts).catch(() => null);
@@ -541,13 +557,51 @@ export function createCloudStore(options = {}) {
     });
   };
 
-  /** @param {string} sessionId @param {'cloud-local-target' | 'cloud-sandbox' | 'local'} mode */
-  const recordSessionTarget = (sessionId, mode) => {
+  /** @param {string} sessionId @param {'cloud-local-target' | 'cloud-sandbox' | 'local'} mode @param {{ spaceId?: string, deviceId?: string }} [meta] */
+  const recordSessionTarget = (sessionId, mode, meta = {}) => {
     if (!sessionId) return;
     setState((prev) => ({
       ...prev,
       sessionTargets: { ...prev.sessionTargets, [sessionId]: mode },
+      sessionTargetMeta: {
+        ...(prev.sessionTargetMeta || {}),
+        [sessionId]: {
+          mode,
+          spaceId: String(meta?.spaceId || '').trim(),
+          deviceId: String(meta?.deviceId || '').trim(),
+        },
+      },
     }));
+  };
+
+  /**
+   * Scope an explicit create-call target override across `fn()` without mutating global `executionTarget`.
+   * @template T
+   * @param {Record<string, any>} target
+   * @param {() => Promise<T>} fn
+   * @returns {Promise<T>}
+   */
+  const runWithCreateTarget = async (target, fn) => {
+    const entry = { target };
+    createTargetOverrides.push(entry);
+    try {
+      return await fn();
+    } finally {
+      const idx = createTargetOverrides.lastIndexOf(entry);
+      if (idx >= 0) createTargetOverrides.splice(idx, 1);
+    }
+  };
+
+  /** @param {{ endpoint?: string, args?: Record<string, any> }} [ctx] */
+  const matchCreateTargetOverride = (ctx) => {
+    for (let i = createTargetOverrides.length - 1; i >= 0; i -= 1) {
+      const candidate = createTargetOverrides[i]?.target;
+      if (!candidate) continue;
+      if (candidate.endpoint && candidate.endpoint !== ctx?.endpoint) continue;
+      if (candidate.path !== undefined && candidate.path !== ctx?.args?.path) continue;
+      return candidate;
+    }
+    return null;
   };
 
   const clearFeedback = () => setState((prev) => ({ ...prev, error: '', notice: '' }));
@@ -562,6 +616,8 @@ export function createCloudStore(options = {}) {
     clearFeedback,
     setExecutionTarget,
     recordSessionTarget,
+    runWithCreateTarget,
+    matchCreateTargetOverride,
     setServer: (payload) => runBridgeCall('setServer', [payload], (res) => {
       if (res && typeof res === 'object') syncExternalSnapshot(res);
     }),

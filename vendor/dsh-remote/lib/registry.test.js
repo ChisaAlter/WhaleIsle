@@ -509,3 +509,95 @@ test('saveMachineEntry preserves old jump-host proxy password when jump host cha
   assert.equal(store.size, 1)
   assert.equal(store.get('m-1.proxy-password'), 'pw-jump-old')
 })
+
+test('createActivePoolSwitcher + createSecretRetirementTracker keep same-id edits isolated until pool releases snapshot', async () => {
+  const { collectPinnedSecretKeys, createSecretRetirementTracker, resolveCommittedMachine, saveMachineEntry } = await import('./registry.js')
+  const store = new Map([
+    ['m-active', 'pw-v1'],
+    ['m-active.proxy-password', 'px-v1'],
+  ])
+  const machines = [{
+    id: 'm-active',
+    name: 'Box',
+    host: 'v1.example',
+    port: 22,
+    username: 'alice',
+    password: '',
+    passwordSet: true,
+    credentialBackend: 'windows',
+    proxy: { host: 'jump1.example', port: 22, username: 'bastion', password: '', passwordSet: true },
+  }]
+  let currentId = 'm-active'
+  let releasedFlush = null
+  const retirement = createSecretRetirementTracker({
+    secretsDir: '.',
+    deleteSecret: async (key) => { store.delete(key) },
+    getPinnedKeys: () => collectPinnedSecretKeys(machines, switcher.getCommittedMachine()),
+  })
+  const switcher = createActivePoolSwitcher({
+    resolveMachine: (owner) => machines.find((m) => m.id === owner?.machineId) || null,
+    resolveSecrets: async (m) => ({
+      pw: store.get(passwordSecretId(m)) || '',
+      passphrase: '',
+      proxyPassword: store.get(proxyPasswordSecretId(m)) || '',
+    }),
+    commitActive: () => {},
+    clearActive: async () => {},
+    onReleaseSnapshot: async () => {
+      releasedFlush = retirement.flush()
+      await releasedFlush
+    },
+  })
+
+  const ep = switcher.claimEpoch({ kind: 'machine', machineId: 'm-active' })
+  assert.equal(await switcher.applyActive(ep), true)
+  const v1Snap = switcher.getCommittedMachine()
+  assert.equal(v1Snap.host, 'v1.example')
+
+  // Edit same machine ID to a new target & credentials while v1 stays active on the pool.
+  const saveRes = await saveMachineEntry({
+    machines,
+    body: {
+      id: 'm-active',
+      host: 'v2.example',
+      port: 22,
+      username: 'alice',
+      password: 'pw-v2',
+      encryptPassword: true,
+      proxy: { host: 'jump2.example', port: 22, username: 'bastion2', password: 'px-v2' },
+    },
+    secretsDir: '.',
+    platformBackend: () => 'windows',
+    persistPassword: async ({ machineId, password }) => {
+      store.set(machineId, password)
+      return { stored: 'secret', credentialBackend: 'windows', password: '', warning: '', error: '' }
+    },
+    deleteSecret: async (key) => { store.delete(key) },
+    retireSecrets: (keys) => retirement.retire(keys),
+    getCurrentId: () => currentId,
+    saveMachines: () => {},
+  })
+  assert.equal(saveRes.status, 200)
+  // Old v1 keys are deferred, NOT deleted, and committedMachine still points at v1.
+  assert.equal(store.get('m-active'), 'pw-v1')
+  assert.equal(store.get('m-active.proxy-password'), 'px-v1')
+  assert.equal(retirement.pending().length, 2)
+  const resolved = resolveCommittedMachine({
+    committedOwner: switcher.getCommittedOwner(),
+    committedMachine: switcher.getCommittedMachine(),
+    machines,
+  })
+  assert.equal(resolved.host, 'v1.example')
+  assert.equal(store.get(passwordSecretId(resolved)), 'pw-v1')
+  assert.equal(store.get(proxyPasswordSecretId(resolved)), 'px-v1')
+
+  // Releasing v1 snapshot deletes old v1 keys and preserves v2 staged keys.
+  currentId = null
+  await switcher.clearActive()
+  await releasedFlush
+  assert.equal(store.has('m-active'), false)
+  assert.equal(store.has('m-active.proxy-password'), false)
+  assert.equal(retirement.pending().length, 0)
+  assert.equal(store.get(passwordSecretId(machines[0])), 'pw-v2')
+  assert.equal(store.get(proxyPasswordSecretId(machines[0])), 'px-v2')
+})
