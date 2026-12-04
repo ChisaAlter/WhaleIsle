@@ -145,12 +145,19 @@ function formatBillingSummary(account, ledger, limit, offset) {
  * `cloud-runtime.js` to preserve modular line and complexity budgets.
  * @param {{
  *   apiClient: any,
- *   oauthPkce: any,
+ *   runBrowserSignIn: (params: {
+ *     requestedOrigin?: string,
+ *     spaceId?: string | null,
+ *     requireOAuthEnabled?: boolean,
+ *     buildAuthOptions: (ctx: { targetOrigin: string, serverInfo: Record<string, any> | null }) => {
+ *       serverOrigin: string,
+ *       authorizationEndpoint?: string,
+ *       tokenEndpoint?: string,
+ *       spaceId?: string,
+ *       scope?: string,
+ *     },
+ *   }) => Promise<any>,
  *   getServerOrigin: () => string,
- *   getServerInfo?: () => Record<string, any> | null,
- *   setServerInfo?: (info: Record<string, any> | null) => void,
- *   resolveAuthTargetOrigin: (requestedOrigin?: string) => string,
- *   completeSignIn: (serverOrigin: string, tokens: Record<string, any>, preferredSpaceId?: string | null) => Promise<any>,
  *   getActiveSession: () => { serverOrigin: string, accessToken: string, userId?: string } | null,
  *   getActiveSpaceId: () => string | null,
  *   updateSpaceSummary?: (space: Record<string, any>, expectedSession?: { serverOrigin: string, accessToken: string, userId?: string | null }) => boolean | void,
@@ -224,29 +231,20 @@ function createPhase2CloudOps(deps) {
     if (!EXTERNAL_PROVIDER_RE.test(provider)) {
       throw createCloudError('VALIDATION_ERROR', `Invalid external OAuth provider: ${provider}`);
     }
-    const targetOrigin = deps.resolveAuthTargetOrigin(payload.serverOrigin);
-    let serverInfo = typeof deps.getServerInfo === 'function' ? deps.getServerInfo() : null;
-    try {
-      serverInfo = await deps.apiClient.getServerInfo(targetOrigin);
-      if (typeof deps.setServerInfo === 'function') deps.setServerInfo(serverInfo);
-    } catch (error) {
-      if (error && /** @type {any} */ (error).code === 'SERVER_UNREACHABLE') {
-        throw error;
-      }
-      /* Proceed with default /oauth/token path when reachable server lacks /server-info. */
-    }
-    const authOutcome = await deps.oauthPkce.authenticateWithBrowser({
-      serverOrigin: targetOrigin,
-      authorizationEndpoint: `/api/v1/auth/external/${encodeURIComponent(provider)}/start?redirect=true`,
-      tokenEndpoint: serverInfo?.oauth?.tokenEndpoint || '/oauth/token',
-      spaceId: typeof payload.spaceId === 'string' && payload.spaceId.trim() ? payload.spaceId.trim() : undefined,
-      scope: typeof payload.scope === 'string' && payload.scope.trim() ? payload.scope.trim() : undefined,
+    const spaceId = typeof payload.spaceId === 'string' && payload.spaceId.trim() ? payload.spaceId.trim() : null;
+    const scope = typeof payload.scope === 'string' && payload.scope.trim() ? payload.scope.trim() : undefined;
+    return await deps.runBrowserSignIn({
+      requestedOrigin: payload.serverOrigin,
+      spaceId,
+      requireOAuthEnabled: false,
+      buildAuthOptions: ({ targetOrigin, serverInfo }) => ({
+        serverOrigin: targetOrigin,
+        authorizationEndpoint: `/api/v1/auth/external/${encodeURIComponent(provider)}/start?redirect=true`,
+        tokenEndpoint: serverInfo?.oauth?.tokenEndpoint || '/oauth/token',
+        ...(spaceId ? { spaceId } : {}),
+        ...(scope ? { scope } : {}),
+      }),
     });
-    return await deps.completeSignIn(
-      targetOrigin,
-      authOutcome.tokens,
-      typeof payload.spaceId === 'string' && payload.spaceId.trim() ? payload.spaceId.trim() : null,
-    );
   }
 
   /** @param {{ spaceId?: string, limit?: number, offset?: number, kind?: string }} [opts] */

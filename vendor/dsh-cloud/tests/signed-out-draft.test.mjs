@@ -1,10 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { translateCloud } from '../client-src/locales.js';
+
+const require = createRequire(import.meta.url);
+const { createCloudRuntime } = require('../../../src/main/cloud/cloud-runtime.js');
+const { withOwnedTempDir } = require('../../../src/shared/fs-safe.js');
+const { createWorkspaceAuthority } = require('../../../src/main/workspace-authority.js');
 
 const TESTS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN_ROOT = path.resolve(TESTS_DIR, '..');
@@ -206,6 +213,7 @@ test('CloudAccountSection renders waiting OAuth open-auth/cancel controls and sw
   assert.ok(h.findAll(tree, (n) => n.props['data-wisle-action'] === 'open-auth')[0]);
   const cancelBtn = h.findAll(tree, (n) => n.props['data-cloud-action'] === 'cancel-oauth')[0];
   assert.ok(cancelBtn);
+  assert.equal(Boolean(cancelBtn.props.disabled), false);
   await cancelBtn.props.onClick();
   assert.equal(h.calls.some((c) => c[0] === 'cancelSignIn'), true);
 
@@ -249,4 +257,229 @@ test('CloudAccountSection renders waiting OAuth open-auth/cancel controls and sw
   assert.equal(h.calls.some((c) => c[0] === 'setServer' && c[1].mode === 'official'), true);
 
   store.dispose();
+});
+
+async function waitForCondition(predicate, describe) {
+  const deadline = Date.now() + 2500;
+  while (Date.now() < deadline) {
+    if (predicate()) return;
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  throw new Error(`Timed out waiting for ${describe()}`);
+}
+
+test('CloudAccountSection keeps cancel-oauth enabled while real cloud-runtime waits for browser OAuth and supports retry + external OAuth', async () => {
+  await withOwnedTempDir('wisle-dsh-cloud-oauth-cancel-', async (tmpDir) => {
+    const server = http.createServer((req, res) => {
+      const parsed = new URL(req.url || '/', 'http://127.0.0.1');
+      const ok = (data) => {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, data }));
+      };
+      if (req.method === 'GET' && parsed.pathname === '/api/v1/server-info') {
+        return ok({ serverId: 'srv-oauth', serverMode: 'official', displayName: 'OAuth Test', oauth: { enabled: true } });
+      }
+      if (req.method === 'GET' && parsed.pathname === '/api/v1/auth/providers') {
+        return ok({ providers: [{ id: 'github', name: 'GitHub' }] });
+      }
+      res.writeHead(404).end();
+    });
+    const serverB = http.createServer((req, res) => {
+      const parsed = new URL(req.url || '/', 'http://127.0.0.1');
+      if (req.method === 'GET' && parsed.pathname === '/api/v1/server-info') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, data: { serverId: 'srv-b', serverMode: 'self-hosted', displayName: 'Server B', oauth: { enabled: true } } }));
+        return;
+      }
+      if (req.method === 'GET' && parsed.pathname === '/api/v1/auth/providers') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, data: { providers: [] } }));
+        return;
+      }
+      res.writeHead(404).end();
+    });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    await new Promise((resolve) => serverB.listen(0, '127.0.0.1', resolve));
+    const port = server.address().port;
+    const serverOrigin = `http://127.0.0.1:${port}`;
+    const serverOriginB = `http://127.0.0.1:${serverB.address().port}`;
+
+    const runtime = createCloudRuntime({
+      userDataDir: tmpDir,
+      officialServerOrigin: serverOrigin,
+      safeStorage: {
+        isEncryptionAvailable: () => true,
+        encryptString: (s) => Buffer.from(`dpapi:${s}`, 'utf8'),
+        decryptString: (buf) => buf.toString('utf8').replace(/^dpapi:/, ''),
+      },
+      workspaceAuthority: createWorkspaceAuthority({ userDataDir: tmpDir }),
+      openExternal: async () => true,
+    });
+    await runtime.start();
+
+    const signInPromises = [];
+    const h = createHarness({});
+    h.cloudApi = {
+      getState: () => Promise.resolve(runtime.getState()),
+      setServer: (payload) => runtime.setServer(payload),
+      listAuthProviders: (opts) => runtime.listAuthProviders(opts),
+      signInOAuth: (opts) => {
+        const p = runtime.signInOAuth(opts);
+        signInPromises.push(p);
+        return p;
+      },
+      signInExternalOAuth: (payload) => runtime.signInExternalOAuth(payload),
+      cancelSignIn: () => runtime.cancelSignIn(),
+      onStateChanged: (fn) => runtime.onStateChanged(fn),
+    };
+    const mod = await loadClient(h);
+    const store = mod.createCloudStore({ cloudApi: h.cloudApi });
+    await store.start();
+    const AccountSection = mod.createCloudAccountSection({ cloudStore: store, useCloudState: () => store.getSnapshot() });
+    const t = (k, v) => translateCloud('zh', k, v);
+
+    try {
+      let tree = h.render(AccountSection, { t });
+      const signInBtn = h.findAll(tree, (n) => n.props['data-wisle-action'] === 'signin')[0];
+      assert.ok(signInBtn);
+      signInBtn.props.onClick();
+
+      await waitForCondition(
+        () => store.getSnapshot().signInPending === true && Boolean(store.getSnapshot().authorizeUrl),
+        () => `signInPending=true (${JSON.stringify(store.getSnapshot())})`,
+      );
+
+      tree = h.render(AccountSection, { t });
+      const cancelBtn = h.findAll(tree, (n) => n.props['data-cloud-action'] === 'cancel-oauth')[0];
+      const openAuthBtn = h.findAll(tree, (n) => n.props['data-wisle-action'] === 'open-auth')[0];
+      assert.ok(cancelBtn);
+      assert.equal(Boolean(cancelBtn.props.disabled), false);
+      assert.ok(openAuthBtn);
+      assert.equal(Boolean(openAuthBtn.props.disabled), false);
+
+      h.findAll(tree, (n) => n.props['data-cloud-action'] === 'open-server-modal')[0].props.onClick();
+      tree = h.render(AccountSection, { t });
+      h.findAll(tree, (n) => n.type === 'button' && h.textOf(n) === t('launcher.selfHosted'))[0].props.onClick();
+      tree = h.render(AccountSection, { t });
+      h.findAll(tree, (n) => n.type === 'input' && n.props['aria-label'] === t('account.serverOrigin'))[0]
+        .props.onChange({ target: { value: serverOrigin } });
+      tree = h.render(AccountSection, { t });
+      const modalOAuthBtn = h.findAll(tree, (n) => n.type === 'button' && h.textOf(n) === t('account.oauthSignIn'))[0];
+      assert.ok(modalOAuthBtn);
+      assert.equal(Boolean(modalOAuthBtn.props.disabled), true);
+      h.findAll(tree, (n) => n.type === 'button' && h.textOf(n) === t('common.close'))[0].props.onClick();
+      tree = h.render(AccountSection, { t });
+
+      await cancelBtn.props.onClick();
+      await waitForCondition(
+        () => store.getSnapshot().signInPending === false && store.getSnapshot().busy === false && runtime.getState().signInPending === false,
+        () => `cancel convergence (${JSON.stringify(store.getSnapshot())})`,
+      );
+      assert.equal(store.getSnapshot().error, '');
+
+      tree = h.render(AccountSection, { t });
+      const retrySignInBtn = h.findAll(tree, (n) => n.props['data-wisle-action'] === 'signin')[0];
+      assert.ok(retrySignInBtn);
+      assert.equal(Boolean(retrySignInBtn.props.disabled), false);
+
+      retrySignInBtn.props.onClick();
+      await waitForCondition(
+        () => store.getSnapshot().signInPending === true && Boolean(store.getSnapshot().authorizeUrl),
+        () => `retry signInPending=true (${JSON.stringify(store.getSnapshot())})`,
+      );
+      await assert.rejects(() => signInPromises[0], (err) => err?.code === 'OAUTH_CANCELLED');
+      assert.equal(store.getSnapshot().signInPending, true);
+      assert.equal(store.getSnapshot().busy, false);
+      assert.equal(store.getSnapshot().error, '');
+      tree = h.render(AccountSection, { t });
+      const retryCancelBtn = h.findAll(tree, (n) => n.props['data-cloud-action'] === 'cancel-oauth')[0];
+      assert.ok(retryCancelBtn);
+      assert.equal(Boolean(retryCancelBtn.props.disabled), false);
+      await retryCancelBtn.props.onClick();
+      await waitForCondition(
+        () => store.getSnapshot().signInPending === false && store.getSnapshot().busy === false,
+        () => `retry cancel (${JSON.stringify(store.getSnapshot())})`,
+      );
+
+      // Switching server while OAuth waits disposes pending OAuth cleanly without surfacing a spurious error toast.
+      void store.signInOAuth({ serverOrigin });
+      await waitForCondition(
+        () => store.getSnapshot().signInPending === true && Boolean(store.getSnapshot().authorizeUrl),
+        () => `before setServer (${JSON.stringify(store.getSnapshot())})`,
+      );
+      const switchRes = await store.setServer({ mode: 'self-hosted', serverOrigin: serverOriginB, verify: true });
+      assert.equal(switchRes.ok, true);
+      assert.equal(store.getSnapshot().signInPending, false);
+      assert.equal(store.getSnapshot().busy, false);
+      assert.equal(store.getSnapshot().error, '');
+
+      void store.signInExternalOAuth({ provider: 'github' });
+      await waitForCondition(
+        () => store.getSnapshot().signInPending === true && Boolean(store.getSnapshot().authorizeUrl),
+        () => `external OAuth signInPending=true (${JSON.stringify(store.getSnapshot())})`,
+      );
+      tree = h.render(AccountSection, { t });
+      const extCancelBtn = h.findAll(tree, (n) => n.props['data-cloud-action'] === 'cancel-oauth')[0];
+      assert.ok(extCancelBtn);
+      assert.equal(Boolean(extCancelBtn.props.disabled), false);
+      await extCancelBtn.props.onClick();
+      await waitForCondition(
+        () => store.getSnapshot().signInPending === false && store.getSnapshot().busy === false && runtime.getState().signInPending === false,
+        () => `external cancel (${JSON.stringify(store.getSnapshot())})`,
+      );
+      assert.equal(store.getSnapshot().error, '');
+    } finally {
+      store.dispose();
+      await runtime.stop();
+      server.closeAllConnections?.();
+      serverB.closeAllConnections?.();
+      await new Promise((resolve) => server.close(resolve));
+      await new Promise((resolve) => serverB.close(resolve));
+    }
+  }, { rmOptions: { maxRetries: 10, retryDelay: 50 } });
+});
+
+test('cloud-store surfaces cancelSignIn failures and keeps original OAuth timeout feedback alive', async () => {
+  let state = { signInPending: true, authorizeUrl: 'https://whaleisle.net/auth?s=1' };
+  /** @type {((s: any) => void) | null} */
+  let onChange = null;
+  const loginDeferred = Promise.withResolvers();
+  const h = createHarness({});
+  const mod = await loadClient(h);
+  const store = mod.createCloudStore({
+    cloudApi: {
+      getState: async () => ({ ...state }),
+      onStateChanged: (fn) => {
+        onChange = fn;
+        return () => { onChange = null; };
+      },
+      signInOAuth: () => loginDeferred.promise,
+      cancelSignIn: async () => {
+        throw new Error('bridge cancel failed');
+      },
+    },
+  });
+  await store.start();
+  try {
+    const signInPromise = store.signInOAuth();
+    onChange?.({ ...state });
+
+    const cancelRes = await store.cancelSignIn();
+    assert.equal(cancelRes.ok, false);
+    assert.match(cancelRes.error, /bridge cancel failed/);
+    assert.match(store.getSnapshot().error, /bridge cancel failed/);
+    assert.equal(store.getSnapshot().signInPending, true);
+    assert.equal(store.getSnapshot().busy, false);
+
+    state = { signInPending: false, authorizeUrl: null };
+    onChange?.({ ...state });
+    loginDeferred.reject(new Error('OAUTH_TIMEOUT'));
+    const signInRes = await signInPromise;
+    assert.equal(signInRes.ok, false);
+    assert.equal(store.getSnapshot().signInPending, false);
+    assert.equal(store.getSnapshot().busy, false);
+    assert.equal(store.getSnapshot().error, '浏览器授权超时，请重新发起登录');
+  } finally {
+    store.dispose();
+  }
 });

@@ -18,6 +18,9 @@ const {
   resolveTokenExpiresAtMs, pickInitialSpaceId, computeNextUserProfile,
   captureExpectedSession, matchesExpectedSession, computeNextSpacesSync,
   buildStandingGrantPayload,
+  createAuthAttemptController,
+  resolveServerTargetOrigin,
+  probeServerInfoForAuth,
 } = require('./cloud-runtime-helpers');
 const { tryGetDesktopDshHome } = require('../../shared/dsh-home');
 const { CloudBackedCredentialProvider } = require('./credential-broker');
@@ -104,12 +107,14 @@ function createCloudRuntime(options) {
   let spaces = [];
   /** @type {string | null} */
   let activeSpaceId = null;
-  let signInPending = false;
-  let pendingAuthorizeUrl = /** @type {string | null} */ (null);
   let profileSyncSeq = 0;
   serverConfig = loadServerPreference(userDataDir, officialOrigin);
 
   const oauthPkce = createOAuthPkceManager({ now, openExternal: options.openExternal, fetchImpl });
+  const authAttempts = createAuthAttemptController({
+    oauthPkce,
+    emitStateChanged: () => emitStateChanged(),
+  });
 
   const handleDeepLink = async (/** @type {import('./deep-link').ParsedWisleDeepLink} */ link) => {
     if (link.route === 'auth/callback') {
@@ -188,6 +193,7 @@ function createCloudRuntime(options) {
   }
 
   function getState() {
+    const { signInPending, pendingAuthorizeUrl } = authAttempts.getPendingState();
     return formatCloudRuntimeState({
       activeSession,
       signInPending,
@@ -306,13 +312,19 @@ function createCloudRuntime(options) {
     return profile.changed || synced.changed;
   }
 
-  /** @param {string} serverOrigin @param {Record<string, any>} authPayload @param {string | null} [preferredSpaceId] */
-  async function completeSignIn(serverOrigin, authPayload, preferredSpaceId = null) {
+  /** @param {string} serverOrigin @param {Record<string, any>} authPayload @param {string | null} [preferredSpaceId] @param {number | null} [expectedGen] */
+  async function completeSignIn(serverOrigin, authPayload, preferredSpaceId = null, expectedGen = null) {
     const cleanOrigin = normalizeServerOrigin(serverOrigin);
     const accessToken = normalizeNonEmptyId(authPayload.accessToken, 'accessToken', 16_384);
     const { user, resolvedSpaces, defaultSpace } = await resolveSignInProfile(apiClient, cleanOrigin, accessToken, authPayload);
+    if (expectedGen !== null) {
+      authAttempts.assertCurrent(expectedGen);
+    }
     const userId = normalizeNonEmptyId(user?.id, 'user.id', 256);
     const chosenSpaceId = pickInitialSpaceId(preferredSpaceId, defaultSpace, resolvedSpaces);
+    if (expectedGen !== null) {
+      authAttempts.commitIfCurrent(expectedGen);
+    }
 
     activeSession = sessionStore.save({
       serverOrigin: cleanOrigin,
@@ -384,7 +396,7 @@ function createCloudRuntime(options) {
   }
 
   async function stop() {
-    await oauthPkce.dispose();
+    await authAttempts.invalidate();
     await tunnelClient.stop({ keepDispatcher: false });
     await cloudProxy.stop();
     emitStateChanged();
@@ -392,37 +404,18 @@ function createCloudRuntime(options) {
 
   /** @param {{ mode: 'official' | 'self-hosted', serverOrigin?: string, verify?: boolean }} payload */
   async function setServer(payload) {
-    if (!isPlainObject(payload) || (payload.mode !== 'official' && payload.mode !== 'self-hosted')) {
-      throw createCloudError('VALIDATION_ERROR', "mode must be 'official' or 'self-hosted'");
-    }
-    if (payload.mode === 'official' && !officialOrigin) {
-      throw createCloudError('OFFICIAL_CLOUD_UNAVAILABLE', '当前未配置官方云服务，请使用自建服务器');
-    }
-    let targetOrigin = '';
-    if (payload.mode === 'official') {
-      targetOrigin = officialOrigin;
-    } else {
-      const rawOrigin = typeof payload.serverOrigin === 'string' ? payload.serverOrigin.trim() : '';
-      if (!rawOrigin) {
-        throw createCloudError('SERVER_ORIGIN_REQUIRED', '请填写服务器地址');
-      }
-      targetOrigin = normalizeServerOrigin(rawOrigin);
-    }
-    if (signInPending) {
-      signInPending = false;
-      pendingAuthorizeUrl = null;
-      await oauthPkce.dispose();
+    const { mode, targetOrigin, verify } = resolveServerTargetOrigin(payload, officialOrigin);
+    if (await authAttempts.invalidate()) {
+      emitStateChanged();
     }
     let probedInfo = null;
     try {
       probedInfo = await apiClient.getServerInfo(targetOrigin);
     } catch (error) {
-      if (payload.verify) {
-        throw error;
-      }
+      if (verify) throw error;
       probedInfo = null;
     }
-    serverConfig = saveServerPreference(userDataDir, payload.mode, targetOrigin);
+    serverConfig = saveServerPreference(userDataDir, mode, targetOrigin);
     serverInfo = probedInfo;
     profileSyncSeq += 1;
     emitStateChanged();
@@ -445,50 +438,60 @@ function createCloudRuntime(options) {
     return targetOrigin;
   }
 
-  /** @param {{ serverOrigin?: string, spaceId?: string }} [opts] */
-  async function signInOAuth(opts = {}) {
-    const targetOrigin = resolveAuthTargetOrigin(opts?.serverOrigin);
+  /**
+   * @param {{
+   *   requestedOrigin?: string,
+   *   spaceId?: string | null,
+   *   requireOAuthEnabled?: boolean,
+   *   buildAuthOptions: (ctx: { targetOrigin: string, serverInfo: Record<string, any> | null }) => {
+   *     serverOrigin: string,
+   *     authorizationEndpoint?: string,
+   *     tokenEndpoint?: string,
+   *     spaceId?: string,
+   *     scope?: string,
+   *   },
+   * }} params
+   */
+  async function runBrowserSignIn({ requestedOrigin, spaceId = null, requireOAuthEnabled = false, buildAuthOptions }) {
+    const targetOrigin = resolveAuthTargetOrigin(requestedOrigin);
+    const gen = await authAttempts.begin('browser');
     try {
-      serverInfo = await apiClient.getServerInfo(targetOrigin);
-    } catch (error) {
-      if (error && /** @type {any} */ (error).code === 'SERVER_UNREACHABLE') {
-        throw error;
+      const probedInfo = await probeServerInfoForAuth(apiClient, targetOrigin, () => authAttempts.assertCurrent(gen));
+      authAttempts.assertCurrent(gen);
+      serverInfo = probedInfo;
+      if (requireOAuthEnabled && serverInfo && serverInfo.oauth && serverInfo.oauth.enabled === false) {
+        throw createCloudError('OAUTH_UNAVAILABLE', '当前服务器未开启浏览器授权登录，请使用账号密码登录');
       }
-      serverInfo = null;
-    }
-    if (serverInfo && serverInfo.oauth && serverInfo.oauth.enabled === false) {
-      throw createCloudError('OAUTH_UNAVAILABLE', '当前服务器未开启浏览器授权登录，请使用账号密码登录');
-    }
-    signInPending = true;
-    pendingAuthorizeUrl = null;
-    emitStateChanged();
-    try {
+      authAttempts.enterBrowserWait(gen);
       const authOutcome = await oauthPkce.authenticateWithBrowser({
-        serverOrigin: targetOrigin,
-        authorizationEndpoint: serverInfo?.oauth?.authorizationEndpoint,
-        tokenEndpoint: serverInfo?.oauth?.tokenEndpoint,
-        spaceId: typeof opts?.spaceId === 'string' ? opts.spaceId : undefined,
-        onFlowReady: (/** @type {any} */ flow) => {
-          pendingAuthorizeUrl = typeof flow?.authorizationUrl === 'string' ? flow.authorizationUrl : null;
-          emitStateChanged();
-        },
+        ...buildAuthOptions({ targetOrigin, serverInfo }),
+        onFlowReady: (/** @type {import('./oauth-pkce').OAuthPkceFlowHandle} */ flow) => authAttempts.onFlowReady(gen, flow),
       });
-      signInPending = false;
-      pendingAuthorizeUrl = null;
-      return await completeSignIn(targetOrigin, authOutcome.tokens, opts?.spaceId || null);
+      authAttempts.assertCurrent(gen);
+      return await completeSignIn(targetOrigin, authOutcome.tokens, spaceId, gen);
     } finally {
-      if (signInPending || pendingAuthorizeUrl) {
-        signInPending = false;
-        pendingAuthorizeUrl = null;
-        emitStateChanged();
-      }
+      authAttempts.clearIfCurrent(gen);
     }
   }
 
+  /** @param {{ serverOrigin?: string, spaceId?: string }} [opts] */
+  async function signInOAuth(opts = {}) {
+    const spaceId = typeof opts?.spaceId === 'string' && opts.spaceId.trim() ? opts.spaceId.trim() : null;
+    return await runBrowserSignIn({
+      requestedOrigin: opts?.serverOrigin,
+      spaceId,
+      requireOAuthEnabled: true,
+      buildAuthOptions: ({ targetOrigin, serverInfo: info }) => ({
+        serverOrigin: targetOrigin,
+        authorizationEndpoint: info?.oauth?.authorizationEndpoint,
+        tokenEndpoint: info?.oauth?.tokenEndpoint,
+        spaceId: typeof opts?.spaceId === 'string' ? opts.spaceId : undefined,
+      }),
+    });
+  }
+
   async function cancelSignIn() {
-    signInPending = false;
-    pendingAuthorizeUrl = null;
-    await oauthPkce.dispose();
+    await authAttempts.invalidate();
     emitStateChanged();
     return getState();
   }
@@ -499,16 +502,23 @@ function createCloudRuntime(options) {
       throw createCloudError('VALIDATION_ERROR', 'signInPassword payload must be an object');
     }
     const targetOrigin = resolveAuthTargetOrigin(payload.serverOrigin);
-    const tokens = await apiClient.signInWithPassword(targetOrigin, {
-      email: payload.email,
-      password: payload.password,
-      displayName: payload.displayName,
-      register: Boolean(payload.register),
-    });
-    return await completeSignIn(targetOrigin, tokens, null);
+    const gen = await authAttempts.begin('password');
+    try {
+      const tokens = await apiClient.signInWithPassword(targetOrigin, {
+        email: payload.email,
+        password: payload.password,
+        displayName: payload.displayName,
+        register: Boolean(payload.register),
+      });
+      authAttempts.assertCurrent(gen);
+      return await completeSignIn(targetOrigin, tokens, null, gen);
+    } finally {
+      authAttempts.clearIfCurrent(gen);
+    }
   }
 
   async function signOut() {
+    await authAttempts.invalidate();
     const previousSession = activeSession;
     credentialBroker.clearCache();
     sessionStore.clear();
@@ -699,12 +709,8 @@ function createCloudRuntime(options) {
 
   const phase2Ops = createPhase2CloudOps({
     apiClient,
-    oauthPkce,
+    runBrowserSignIn,
     getServerOrigin: () => serverConfig.serverOrigin,
-    getServerInfo: () => serverInfo,
-    setServerInfo: (info) => { serverInfo = info; },
-    resolveAuthTargetOrigin,
-    completeSignIn,
     getActiveSession: () => activeSession,
     getActiveSpaceId: () => activeSpaceId,
     updateSpaceSummary: (space, expectedSession) => {

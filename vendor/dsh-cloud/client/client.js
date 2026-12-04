@@ -3399,20 +3399,20 @@ function installCloudStyles() {
   return () => style.remove();
 }
 
-// client-src/cloud-store.js
+// client-src/cloud-store-normalize.js
 var EXECUTION_TARGETS = Object.freeze([
   "local",
   "cloud-sandbox",
   "cloud-local-target"
 ]);
+var VALID_PLAN_IDS = /* @__PURE__ */ new Set(["free", "pro", "max"]);
+var VALID_MACHINE_SIZES = /* @__PURE__ */ new Set(["s_1c2g", "m_2c4g"]);
 var TRUST_MODES = Object.freeze(["enforce", "observe", "off"]);
 var DEFAULT_ROUTING_POLICY = Object.freeze({
   tierOrder: Object.freeze(["personal", "space", "server_default"]),
   blockServerFallback: false
 });
 var BLOCKED_DEVICE_STATES = /* @__PURE__ */ new Set(["tombstone", "foreign", "broken", "orphaned"]);
-var VALID_PLAN_IDS = /* @__PURE__ */ new Set(["free", "pro", "max"]);
-var VALID_MACHINE_SIZES = /* @__PURE__ */ new Set(["s_1c2g", "m_2c4g"]);
 function normalizeDeviceState(raw, prev) {
   if (typeof raw === "string" && raw) {
     return {
@@ -3701,41 +3701,34 @@ function createEmptyCloudState() {
     notice: ""
   };
 }
+var CLOUD_ERROR_PATTERNS = [
+  [/SERVER_ORIGIN_REQUIRED|Please.*serverOrigin|填写服务器地址/i, "\u8BF7\u5148\u586B\u5199\u5408\u6CD5\u7684\u670D\u52A1\u5668\u5730\u5740\uFF08\u4F8B\u5982 http://IP:8790\uFF09"],
+  [/OAUTH_CANCELLED|OAuth PKCE (manager disposed|flow cancelled)|OAuth sign-in cancelled|Sign-in superseded/i, ""],
+  [/OAUTH_TIMEOUT|OAuth PKCE login timed out/i, "\u6D4F\u89C8\u5668\u6388\u6743\u8D85\u65F6\uFF0C\u8BF7\u91CD\u65B0\u53D1\u8D77\u767B\u5F55"],
+  [/OAUTH_UNAVAILABLE/i, "\u5F53\u524D\u670D\u52A1\u5668\u672A\u5F00\u542F\u6D4F\u89C8\u5668\u6388\u6743\uFF0C\u8BF7\u4F7F\u7528\u90AE\u7BB1\u4E0E\u5BC6\u7801\u767B\u5F55"],
+  [/OFFICIAL_CLOUD_UNAVAILABLE/i, "\u5F53\u524D\u672A\u914D\u7F6E\u5B98\u65B9\u4E91\u670D\u52A1\uFF0C\u8BF7\u4F7F\u7528\u81EA\u5EFA\u670D\u52A1\u5668"],
+  [/SERVER_UNREACHABLE|fetch failed|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|timeout|aborted/i, "\u65E0\u6CD5\u8FDE\u63A5\u670D\u52A1\u5668\uFF0C\u8BF7\u68C0\u67E5\u670D\u52A1\u5668\u5730\u5740\u6216\u7F51\u7EDC\u8FDE\u901A\u6027"],
+  [/AUTH_INVALID_CREDENTIALS|Invalid credentials/i, "\u8D26\u53F7\u6216\u5BC6\u7801\u9519\u8BEF"],
+  [/USER_ALREADY_EXISTS|already exists|already registered/i, "\u8BE5\u90AE\u7BB1\u6216\u7528\u6237\u540D\u5DF2\u6CE8\u518C\uFF0C\u8BF7\u76F4\u63A5\u767B\u5F55"],
+  [/VALIDATION_ERROR.*(http|origin|url)/i, "\u670D\u52A1\u5668\u5730\u5740\u683C\u5F0F\u65E0\u6548\uFF0C\u8BF7\u4EE5 http:// \u6216 https:// \u5F00\u5934"],
+  [/^SUBSCRIPTION_REQUIRED(?::\s*)?$/i, "\u5F53\u524D\u8BA2\u9605\u65B9\u6848\u4E0D\u652F\u6301\u4E91\u7AEF\u6C99\u7BB1\uFF0C\u8BF7\u5148\u5151\u6362\u6216\u5347\u7EA7\u81F3 Pro / Max \u65B9\u6848"],
+  [/^PLAN_LIMIT_EXCEEDED(?::\s*)?$/i, "\u5DF2\u8D85\u51FA\u5F53\u524D\u8BA2\u9605\u65B9\u6848\u9650\u989D\uFF0C\u8BF7\u8C03\u6574\u914D\u7F6E\u6216\u5347\u7EA7\u65B9\u6848"]
+];
 function formatCloudErrorMessage(raw) {
-  const msg = raw instanceof Error ? raw.message : String(raw || "").trim();
-  if (!msg) return "";
-  if (/SERVER_ORIGIN_REQUIRED|Please.*serverOrigin|填写服务器地址/i.test(msg)) {
-    return "\u8BF7\u5148\u586B\u5199\u5408\u6CD5\u7684\u670D\u52A1\u5668\u5730\u5740\uFF08\u4F8B\u5982 http://IP:8790\uFF09";
-  }
-  if (/SERVER_UNREACHABLE|fetch failed|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|timeout|aborted/i.test(msg)) {
-    return "\u65E0\u6CD5\u8FDE\u63A5\u670D\u52A1\u5668\uFF0C\u8BF7\u68C0\u67E5\u670D\u52A1\u5668\u5730\u5740\u6216\u7F51\u7EDC\u8FDE\u901A\u6027";
-  }
-  if (/OFFICIAL_CLOUD_UNAVAILABLE/i.test(msg)) {
-    return "\u5F53\u524D\u672A\u914D\u7F6E\u5B98\u65B9\u4E91\u670D\u52A1\uFF0C\u8BF7\u4F7F\u7528\u81EA\u5EFA\u670D\u52A1\u5668";
-  }
-  if (/OAUTH_UNAVAILABLE/i.test(msg)) {
-    return "\u5F53\u524D\u670D\u52A1\u5668\u672A\u5F00\u542F\u6D4F\u89C8\u5668\u6388\u6743\uFF0C\u8BF7\u4F7F\u7528\u90AE\u7BB1\u4E0E\u5BC6\u7801\u767B\u5F55";
-  }
-  if (/OAUTH_CANCELLED/i.test(msg)) {
+  if (raw && typeof raw === "object" && "code" in raw && /** @type {any} */
+  raw.code === "OAUTH_CANCELLED") {
     return "";
   }
-  if (/OAUTH_TIMEOUT/i.test(msg)) {
-    return "\u6D4F\u89C8\u5668\u6388\u6743\u8D85\u65F6\uFF0C\u8BF7\u91CD\u65B0\u53D1\u8D77\u767B\u5F55";
-  }
-  if (/AUTH_INVALID_CREDENTIALS|Invalid credentials/i.test(msg)) {
-    return "\u8D26\u53F7\u6216\u5BC6\u7801\u9519\u8BEF";
-  }
-  if (/USER_ALREADY_EXISTS|already exists|already registered/i.test(msg)) {
-    return "\u8BE5\u90AE\u7BB1\u6216\u7528\u6237\u540D\u5DF2\u6CE8\u518C\uFF0C\u8BF7\u76F4\u63A5\u767B\u5F55";
-  }
-  if (/VALIDATION_ERROR.*(http|origin|url)/i.test(msg)) {
-    return "\u670D\u52A1\u5668\u5730\u5740\u683C\u5F0F\u65E0\u6548\uFF0C\u8BF7\u4EE5 http:// \u6216 https:// \u5F00\u5934";
-  }
-  if (/^SUBSCRIPTION_REQUIRED(?::\s*)?$/i.test(msg)) {
-    return "\u5F53\u524D\u8BA2\u9605\u65B9\u6848\u4E0D\u652F\u6301\u4E91\u7AEF\u6C99\u7BB1\uFF0C\u8BF7\u5148\u5151\u6362\u6216\u5347\u7EA7\u81F3 Pro / Max \u65B9\u6848";
-  }
-  if (/^PLAN_LIMIT_EXCEEDED(?::\s*)?$/i.test(msg)) {
-    return "\u5DF2\u8D85\u51FA\u5F53\u524D\u8BA2\u9605\u65B9\u6848\u9650\u989D\uFF0C\u8BF7\u8C03\u6574\u914D\u7F6E\u6216\u5347\u7EA7\u65B9\u6848";
+  const msg = raw instanceof Error ? raw.message : String(raw || "").trim();
+  if (!msg) return "";
+  for (const [pattern, text] of CLOUD_ERROR_PATTERNS) {
+    if (
+      /** @type {RegExp} */
+      pattern.test(msg)
+    ) return (
+      /** @type {string} */
+      text
+    );
   }
   return msg.replace(/^[A-Z][A-Z0-9_]+:\s*/, "");
 }
@@ -3780,6 +3773,9 @@ function buildRoutingPolicy(preset) {
   }
   return { tierOrder: ["personal", "space", "server_default"], blockServerFallback: false };
 }
+function normalizeExecutionTarget(target) {
+  return EXECUTION_TARGETS.includes(target) ? target : "local";
+}
 function deviceKeyOf(dev) {
   if (!dev || typeof dev !== "object") return "";
   return dev.deviceId || dev.id || "";
@@ -3813,16 +3809,40 @@ function mergeDevicesResponse(devRes) {
   const merged = byId.size > 0 ? Array.from(byId.values()) : [...serverDevices, ...localDevices];
   return { localDevices, serverDevices, merged };
 }
-function pickServerMode(src, prevMode) {
-  if (src.serverMode === "self-hosted" || src.serverMode === "official") return src.serverMode;
-  return prevMode;
+function resolvePendingAuthPatch(prev, src, signedIn) {
+  const signInPending = typeof src.signInPending === "boolean" ? src.signInPending : signedIn ? false : prev.signInPending;
+  let authorizeUrl = null;
+  if (signInPending) {
+    if (typeof src.authorizeUrl === "string" && src.authorizeUrl.trim()) {
+      authorizeUrl = src.authorizeUrl.trim();
+    } else if (src.authorizeUrl !== null) {
+      authorizeUrl = prev.authorizeUrl;
+    }
+  }
+  return { signInPending, authorizeUrl };
 }
-function resetSignedOutFields(next) {
+function resolveIdentityPatch(prev, src, signedIn) {
+  const spaces = Array.isArray(src.spaces) ? src.spaces.map(normalizeSpaceEntry) : signedIn ? (prev.spaces || []).map(normalizeSpaceEntry) : [];
+  const activeSpaceId = typeof src.activeSpaceId === "string" ? src.activeSpaceId : signedIn ? prev.activeSpaceId : "";
+  const deviceState = src.deviceState !== void 0 ? normalizeDeviceState(src.deviceState, prev.deviceState) : signedIn ? prev.deviceState : normalizeDeviceState("signed-out");
+  return {
+    user: src.user !== void 0 ? src.user : signedIn ? prev.user : null,
+    activeSpaceId,
+    spaces,
+    deviceState,
+    tunnelConnected: typeof src.tunnelConnected === "boolean" ? src.tunnelConnected : signedIn ? prev.tunnelConnected : false,
+    activeTunnelTasks: Array.isArray(src.activeTunnelTasks) ? src.activeTunnelTasks : signedIn ? prev.activeTunnelTasks : []
+  };
+}
+function resetContextSwitchCaches(next) {
+  next.billingSummary = null;
   next.localDevices = [];
   next.serverDevices = [];
   next.devices = [];
   next.syncedCredentials = [];
-  next.billingSummary = null;
+}
+function resetSignedOutFields(next) {
+  resetContextSwitchCaches(next);
   next.executionTarget = "local";
 }
 function mergeCloudState(prev, raw) {
@@ -3832,28 +3852,21 @@ function mergeCloudState(prev, raw) {
     raw
   );
   const signedIn = Boolean(src.signedIn);
-  const fallbackArr = (val, keep) => Array.isArray(val) ? val : keep;
   const proxyRaw = typeof src.proxyBaseUrl === "string" ? src.proxyBaseUrl.trim() : "";
-  const nextSignInPending = typeof src.signInPending === "boolean" ? src.signInPending : signedIn ? false : prev.signInPending;
+  const serverMode = src.serverMode === "self-hosted" || src.serverMode === "official" ? src.serverMode : prev.serverMode;
   const next = {
     ...prev,
     available: true,
     loaded: true,
     signedIn,
-    signInPending: nextSignInPending,
-    authorizeUrl: nextSignInPending ? typeof src.authorizeUrl === "string" && src.authorizeUrl.trim() ? src.authorizeUrl.trim() : src.authorizeUrl === null ? null : prev.authorizeUrl : null,
+    ...resolvePendingAuthPatch(prev, src, signedIn),
     officialAvailable: typeof src.officialAvailable === "boolean" ? src.officialAvailable : prev.officialAvailable,
     serverOrigin: typeof src.serverOrigin === "string" ? src.serverOrigin : prev.serverOrigin,
-    serverMode: pickServerMode(src, prev.serverMode),
+    serverMode,
     serverInfo: src.serverInfo !== void 0 ? src.serverInfo : prev.serverInfo,
-    user: src.user !== void 0 ? src.user : signedIn ? prev.user : null,
-    activeSpaceId: typeof src.activeSpaceId === "string" ? src.activeSpaceId : signedIn ? prev.activeSpaceId : "",
-    spaces: Array.isArray(src.spaces) ? src.spaces.map(normalizeSpaceEntry) : signedIn ? (prev.spaces || []).map(normalizeSpaceEntry) : [],
-    deviceState: src.deviceState !== void 0 ? normalizeDeviceState(src.deviceState, prev.deviceState) : signedIn ? prev.deviceState : normalizeDeviceState("signed-out"),
+    ...resolveIdentityPatch(prev, src, signedIn),
     trustMode: src.trustMode !== void 0 ? normalizeTrustMode(src.trustMode, prev.trustMode) : prev.trustMode,
-    standingGrants: fallbackArr(src.standingGrants, prev.standingGrants),
-    tunnelConnected: typeof src.tunnelConnected === "boolean" ? src.tunnelConnected : signedIn ? prev.tunnelConnected : false,
-    activeTunnelTasks: fallbackArr(src.activeTunnelTasks, signedIn ? prev.activeTunnelTasks : []),
+    standingGrants: Array.isArray(src.standingGrants) ? src.standingGrants : prev.standingGrants,
     proxyBaseUrl: proxyRaw || null
   };
   if (!next.signedIn) {
@@ -3863,13 +3876,25 @@ function mergeCloudState(prev, raw) {
   const prevCtx = authContextOf(prev);
   const nextCtx = authContextOf(next);
   if (prevCtx.signedIn && !sameAuthContext(prevCtx, nextCtx)) {
-    next.billingSummary = null;
-    next.localDevices = [];
-    next.serverDevices = [];
-    next.devices = [];
-    next.syncedCredentials = [];
+    resetContextSwitchCaches(next);
   }
   return next;
+}
+
+// client-src/cloud-store.js
+var AUTH_OVERRIDE_METHODS = /* @__PURE__ */ new Set(["setServer", "signInPassword", "signOut"]);
+function extractResultErrorMessage(method, result) {
+  const rawMsg = typeof result?.error === "string" ? result.error : result?.error?.message || `${method} failed`;
+  return formatCloudErrorMessage(rawMsg);
+}
+function formatFailureText(method, res, err) {
+  if (err !== void 0) {
+    return formatCloudErrorMessage(err) || `${method} failed`;
+  }
+  return extractResultErrorMessage(method, res) || `${method} failed`;
+}
+function isFailedBridgeResult(result) {
+  return Boolean(result && typeof result === "object" && result.ok === false);
 }
 function createCloudStore(options = {}) {
   const bridge = resolveCloudBridge(options.cloudApi);
@@ -3880,17 +3905,22 @@ function createCloudStore(options = {}) {
   const listeners = /* @__PURE__ */ new Set();
   let offStateChanged = null;
   let started = false;
+  let disposed = false;
   let refreshGen = 0;
   let billingGen = 0;
   let redeemGen = 0;
   let sandboxConfigGen = 0;
-  let bridgeOpGen = 0;
+  let oauthPhase = "idle";
+  let authOpGen = 0;
+  let pendingBridgeCalls = 0;
+  const computeBusy = () => pendingBridgeCalls > 0 || oauthPhase === "starting" || oauthPhase === "cancelling";
   const emit = () => {
     for (const listener of [...listeners]) {
       listener();
     }
   };
   const setState = (updater) => {
+    if (disposed) return;
     const next = updater(state);
     if (next === state) return;
     state = next;
@@ -3922,17 +3952,41 @@ function createCloudStore(options = {}) {
     const normalizedBill = normalizeBillingSummary(billRes);
     return normalizedBill ? { ...updated, billingSummary: normalizedBill } : updated;
   };
+  const syncExternalSnapshot = (raw) => {
+    if (disposed) return state;
+    const prevCtx = authContextOf(state);
+    const merged = mergeCloudState(state, raw);
+    if (merged === state) return state;
+    if (!sameAuthContext(prevCtx, authContextOf(merged))) {
+      bumpScopedEpochs();
+    }
+    if (oauthPhase === "cancelling") {
+      const held = {
+        ...merged,
+        signInPending: state.signInPending,
+        authorizeUrl: state.authorizeUrl,
+        busy: computeBusy()
+      };
+      setState(() => held);
+      return held;
+    }
+    if (merged.signInPending && (oauthPhase === "starting" || oauthPhase === "idle")) {
+      oauthPhase = "waiting";
+    } else if (!merged.signInPending && oauthPhase === "waiting") {
+      oauthPhase = "idle";
+    }
+    const synced = { ...merged, busy: computeBusy() };
+    setState(() => synced);
+    return synced;
+  };
   const refreshDetails = async () => {
-    if (!bridge) return state;
+    if (!bridge || disposed) return state;
     const gen = ++refreshGen;
     try {
       const nextRaw = await bridge.getState();
-      if (gen !== refreshGen) return state;
-      const prevCtx = authContextOf(state);
-      const immediateState = mergeCloudState(state, nextRaw);
+      if (disposed || gen !== refreshGen) return state;
+      const immediateState = syncExternalSnapshot(nextRaw);
       const detailCtx = authContextOf(immediateState);
-      if (!sameAuthContext(prevCtx, detailCtx)) bumpScopedEpochs();
-      setState(() => immediateState);
       if (immediateState.signedIn) {
         const arg = immediateState.activeSpaceId ? { spaceId: immediateState.activeSpaceId } : void 0;
         const call = (fn) => typeof fn === "function" ? fn(arg).catch(() => null) : null;
@@ -3942,30 +3996,29 @@ function createCloudStore(options = {}) {
           call(bridge.listSyncedCredentials),
           call(bridge.getBillingSummary)
         ]);
-        if (gen !== refreshGen || !sameAuthContext(detailCtx, authContextOf(state))) return state;
+        if (disposed || gen !== refreshGen || !sameAuthContext(detailCtx, authContextOf(state))) return state;
         const effectiveBillRes = bGen === billingGen ? billRes : null;
         setState((prev) => applySignedInResponses(prev, devRes, credRes, effectiveBillRes));
       } else if (typeof bridge.listAuthProviders === "function") {
         const opts = immediateState.serverOrigin ? { serverOrigin: immediateState.serverOrigin } : void 0;
         const provRes = await bridge.listAuthProviders(opts).catch(() => null);
-        if (gen !== refreshGen || !sameAuthContext(detailCtx, authContextOf(state), { checkSpace: false })) return state;
+        if (disposed || gen !== refreshGen || !sameAuthContext(detailCtx, authContextOf(state), { checkSpace: false })) return state;
         if (provRes) {
           setState((prev) => ({ ...prev, authProviders: extractAuthProviders(provRes) }));
         }
       }
       return state;
     } catch (err) {
-      if (gen !== refreshGen) return state;
+      if (disposed || gen !== refreshGen) return state;
       const message = formatCloudErrorMessage(err);
       setState((prev) => ({ ...prev, error: message }));
       return state;
     }
   };
   const runBridgeCall = async (method, args = [], onSuccess, onFailure, callOpts = {}) => {
-    if (!bridge || typeof bridge[method] !== "function") {
+    if (disposed || !bridge || typeof bridge[method] !== "function") {
       return { ok: false, error: `${method} unavailable` };
     }
-    const opId = ++bridgeOpGen;
     const startCtx = authContextOf(state);
     const requireSameSession = Boolean(callOpts.requireSameSession);
     const requireSameSpace = Boolean(callOpts.requireSameSpace);
@@ -3976,53 +4029,148 @@ function createCloudStore(options = {}) {
       }
       return false;
     };
-    const clearBusyIfCurrent = (patch = {}) => {
-      if (opId !== bridgeOpGen) return;
-      setState((prev) => ({ ...prev, ...patch, busy: false }));
-    };
-    setState((prev) => ({ ...prev, busy: true, error: "", notice: "" }));
+    if (AUTH_OVERRIDE_METHODS.has(method)) {
+      authOpGen += 1;
+      if (oauthPhase !== "cancelling") oauthPhase = "idle";
+    }
+    pendingBridgeCalls += 1;
+    setState((prev) => ({ ...prev, busy: computeBusy(), error: "", notice: "" }));
+    let outcome = { ok: false, error: `${method} failed` };
+    let nextError = null;
+    let stale = false;
     try {
       const result = await bridge[method](...args);
+      if (disposed) return { ok: false, error: "store disposed" };
       if (isStaleCall()) {
-        clearBusyIfCurrent();
+        stale = true;
         return { ok: false, stale: true, error: "" };
       }
-      if (result && typeof result === "object" && result.ok === false) {
-        const rawMsg = typeof result.error === "string" ? result.error : result.error?.message || `${method} failed`;
-        const message = formatCloudErrorMessage(rawMsg);
-        if (onFailure && message) onFailure(message);
-        if (opId === bridgeOpGen) {
-          setState((prev) => ({ ...prev, busy: false, error: message }));
+      if (isFailedBridgeResult(result)) {
+        nextError = extractResultErrorMessage(method, result);
+        outcome = { ok: false, error: nextError, raw: result };
+      } else {
+        if (onSuccess) onSuccess(result);
+        await refreshDetails();
+        if (disposed) return { ok: false, error: "store disposed" };
+        if (isStaleCall()) {
+          stale = true;
+          return { ok: false, stale: true, error: "" };
         }
-        return { ok: false, error: message, raw: result };
+        outcome = result == null ? { ok: true } : { ok: true, result };
       }
-      if (onSuccess) onSuccess(result);
-      await refreshDetails();
-      if (isStaleCall()) {
-        clearBusyIfCurrent();
-        return { ok: false, stale: true, error: "" };
-      }
-      clearBusyIfCurrent();
-      return result !== void 0 && result !== null ? { ok: true, result } : { ok: true };
     } catch (err) {
+      if (disposed) return { ok: false, error: "store disposed" };
       if (isStaleCall()) {
-        clearBusyIfCurrent();
+        stale = true;
         return { ok: false, stale: true, error: "" };
       }
-      const message = formatCloudErrorMessage(err);
-      if (onFailure && message) onFailure(message);
-      if (opId === bridgeOpGen) {
-        setState((prev) => ({ ...prev, busy: false, error: message }));
+      nextError = formatCloudErrorMessage(err);
+      outcome = { ok: false, error: nextError };
+    } finally {
+      pendingBridgeCalls = Math.max(0, pendingBridgeCalls - 1);
+      if (!disposed && stale) {
+        setState((prev) => ({ ...prev, busy: computeBusy() }));
       }
-      return { ok: false, error: message };
+    }
+    if (disposed) return { ok: false, error: "store disposed" };
+    if (stale) return { ok: false, stale: true, error: "" };
+    if (nextError && onFailure) onFailure(nextError);
+    setState((prev) => ({
+      ...prev,
+      busy: computeBusy(),
+      ...nextError !== null ? { error: nextError } : {}
+    }));
+    return outcome;
+  };
+  const applyOAuthFailure = (message, rawResult) => {
+    if (oauthPhase === "cancelling" && !message) {
+      return { ok: false, cancelled: true };
+    }
+    oauthPhase = "idle";
+    setState((prev) => ({
+      ...prev,
+      busy: computeBusy(),
+      signInPending: false,
+      authorizeUrl: null,
+      ...message ? { error: message } : {}
+    }));
+    if (rawResult !== void 0) {
+      return { ok: false, error: message, raw: rawResult };
+    }
+    return message ? { ok: false, error: message } : { ok: false, cancelled: true };
+  };
+  const runOAuthSignIn = async (method, args = []) => {
+    if (disposed || !bridge || typeof bridge[method] !== "function") {
+      return { ok: false, error: `${method} unavailable` };
+    }
+    const opGen = ++authOpGen;
+    oauthPhase = "starting";
+    setState((prev) => ({ ...prev, busy: computeBusy(), error: "", notice: "" }));
+    try {
+      const result = await bridge[method](...args);
+      if (disposed || opGen !== authOpGen) return { ok: false, cancelled: true };
+      if (isFailedBridgeResult(result)) {
+        return applyOAuthFailure(extractResultErrorMessage(method, result), result);
+      }
+      oauthPhase = "idle";
+      await refreshDetails();
+      if (opGen === authOpGen) {
+        setState((prev) => ({ ...prev, busy: computeBusy() }));
+      }
+      return result == null ? { ok: true } : { ok: true, result };
+    } catch (err) {
+      if (disposed || opGen !== authOpGen) return { ok: false, cancelled: true };
+      return applyOAuthFailure(formatCloudErrorMessage(err), void 0);
     }
   };
+  const cancelSignIn = async () => {
+    if (disposed) return { ok: false, error: "store disposed" };
+    if (oauthPhase === "cancelling") return { ok: true };
+    if (!bridge || typeof bridge.cancelSignIn !== "function") {
+      authOpGen += 1;
+      oauthPhase = "idle";
+      setState((prev) => ({ ...prev, busy: computeBusy(), signInPending: false, authorizeUrl: null, error: "" }));
+      await refreshDetails();
+      return { ok: true };
+    }
+    const cancelGen = authOpGen;
+    oauthPhase = "cancelling";
+    setState((prev) => ({ ...prev, busy: computeBusy(), error: "", notice: "" }));
+    let cancelRes = null;
+    let cancelErr = (
+      /** @type {unknown} */
+      void 0
+    );
+    try {
+      cancelRes = await bridge.cancelSignIn();
+    } catch (err) {
+      cancelErr = err;
+    }
+    if (disposed) return { ok: false, error: "store disposed" };
+    if (authOpGen !== cancelGen) {
+      if (oauthPhase === "cancelling") oauthPhase = "idle";
+      return cancelErr !== void 0 || cancelRes?.ok === false ? { ok: false, error: formatFailureText("cancelSignIn", cancelRes, cancelErr) } : { ok: true };
+    }
+    if (cancelErr !== void 0 || cancelRes?.ok === false) {
+      const message = formatFailureText("cancelSignIn", cancelRes, cancelErr);
+      oauthPhase = state.signInPending ? "waiting" : "idle";
+      setState((prev) => ({ ...prev, busy: computeBusy(), error: message }));
+      await refreshDetails();
+      return { ok: false, error: message };
+    }
+    authOpGen += 1;
+    oauthPhase = "idle";
+    setState((prev) => ({ ...prev, busy: computeBusy(), signInPending: false, authorizeUrl: null, error: "" }));
+    await refreshDetails();
+    return { ok: true };
+  };
   const listAuthProviders = async (opts) => {
-    if (!bridge || typeof bridge.listAuthProviders !== "function") {
+    if (disposed || !bridge || typeof bridge.listAuthProviders !== "function") {
       return { ok: false, providers: [] };
     }
     try {
       const res = await bridge.listAuthProviders(opts);
+      if (disposed) return { ok: false, providers: [] };
       const providers = extractAuthProviders(res);
       setState((prev) => ({ ...prev, authProviders: providers }));
       return { ok: true, providers };
@@ -4031,7 +4179,7 @@ function createCloudStore(options = {}) {
     }
   };
   const getBillingSummary = async (opts) => {
-    if (!bridge || typeof bridge.getBillingSummary !== "function") {
+    if (disposed || !bridge || typeof bridge.getBillingSummary !== "function") {
       return { ok: false, error: "getBillingSummary unavailable" };
     }
     const reqId = ++billingGen;
@@ -4047,6 +4195,7 @@ function createCloudStore(options = {}) {
     };
     try {
       const res = await bridge.getBillingSummary(effectiveOpts);
+      if (disposed) return { ok: false, error: "store disposed" };
       if (isStaleBilling()) return { ok: false, stale: true, error: "" };
       const summary = normalizeBillingSummary(res);
       if (!summary) {
@@ -4061,15 +4210,12 @@ function createCloudStore(options = {}) {
     }
   };
   const start = async () => {
-    if (started || !bridge) return state;
+    if (started || disposed || !bridge) return state;
     started = true;
     if (typeof bridge.onStateChanged === "function") {
       const unsub = bridge.onStateChanged((nextRaw) => {
-        const prevCtx = authContextOf(state);
-        const nextState = mergeCloudState(state, nextRaw);
-        const nextCtx = authContextOf(nextState);
-        if (!sameAuthContext(prevCtx, nextCtx)) bumpScopedEpochs();
-        setState(() => nextState);
+        if (disposed) return;
+        syncExternalSnapshot(nextRaw);
         void refreshDetails();
       });
       offStateChanged = typeof unsub === "function" ? unsub : null;
@@ -4077,11 +4223,12 @@ function createCloudStore(options = {}) {
     return refreshDetails();
   };
   const dispose = () => {
+    disposed = true;
     refreshGen += 1;
-    billingGen += 1;
-    redeemGen += 1;
-    sandboxConfigGen += 1;
-    bridgeOpGen += 1;
+    bumpScopedEpochs();
+    authOpGen += 1;
+    oauthPhase = "idle";
+    pendingBridgeCalls = 0;
     started = false;
     if (offStateChanged) {
       offStateChanged();
@@ -4090,8 +4237,7 @@ function createCloudStore(options = {}) {
     listeners.clear();
   };
   const setExecutionTarget = (target) => {
-    const valid = EXECUTION_TARGETS.includes(target) ? target : "local";
-    setState((prev) => ({ ...prev, executionTarget: valid }));
+    setState((prev) => ({ ...prev, executionTarget: normalizeExecutionTarget(target) }));
   };
   const recordSessionTarget = (sessionId, mode) => {
     if (!sessionId) return;
@@ -4112,23 +4258,11 @@ function createCloudStore(options = {}) {
     setExecutionTarget,
     recordSessionTarget,
     setServer: (payload) => runBridgeCall("setServer", [payload], (res) => {
-      if (res && typeof res === "object") {
-        const prevCtx = authContextOf(state);
-        const nextState = mergeCloudState(state, res);
-        if (!sameAuthContext(prevCtx, authContextOf(nextState))) bumpScopedEpochs();
-        setState(() => nextState);
-      }
+      if (res && typeof res === "object") syncExternalSnapshot(res);
     }),
     listAuthProviders,
-    signInOAuth: (opts) => runBridgeCall("signInOAuth", opts ? [opts] : []),
-    cancelSignIn: async () => {
-      setState((prev) => ({ ...prev, busy: false, signInPending: false, authorizeUrl: null, error: "" }));
-      if (bridge && typeof bridge.cancelSignIn === "function") {
-        await bridge.cancelSignIn().catch(() => null);
-      }
-      await refreshDetails();
-      return { ok: true };
-    },
+    signInOAuth: (opts) => runOAuthSignIn("signInOAuth", opts ? [opts] : []),
+    cancelSignIn,
     openExternalUrl: (rawUrl) => {
       if (typeof rawUrl !== "string") return;
       const target = rawUrl.trim();
@@ -4144,17 +4278,17 @@ function createCloudStore(options = {}) {
       }
       win?.open?.(target, "_blank", "noopener,noreferrer");
     },
-    signInExternalOAuth: (payload) => runBridgeCall("signInExternalOAuth", [payload]),
+    signInExternalOAuth: (payload) => runOAuthSignIn("signInExternalOAuth", [payload]),
     signInPassword: (payload) => runBridgeCall("signInPassword", [payload]),
     signOut: () => runBridgeCall("signOut", [], () => {
-      setState((prev) => mergeCloudState(prev, {
+      syncExternalSnapshot({
         signedIn: false,
         user: null,
         activeSpaceId: "",
         spaces: [],
         deviceState: normalizeDeviceState("signed-out"),
         proxyBaseUrl: null
-      }));
+      });
     }),
     confirmForeignDevice: (payload) => runBridgeCall("confirmForeignDevice", [payload]),
     listDevices: (opts) => runBridgeCall("listDevices", opts ? [opts] : []),
@@ -6038,7 +6172,7 @@ function CloudAccountSignedOut({ state, cloudStore, onDone, t }) {
               type: "button",
               variant: "outline",
               size: "md",
-              disabled: Boolean(state.busy || !trimmedOrigin),
+              disabled: Boolean(state.busy || state.signInPending || !trimmedOrigin),
               onClick: handleOAuth
             },
             t("account.oauthSignIn")

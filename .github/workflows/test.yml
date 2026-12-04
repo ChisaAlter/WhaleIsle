@@ -98,6 +98,8 @@ jobs:
       - run: npm ci
       - name: Build the shipped Harness profile
         run: npm run setup:harness
+      - name: Corner-shape stylesheet contract
+        run: node node_modules/pnpm/bin/pnpm.mjs --dir vendor/deepseek-harness exec vitest run packages/client/ui-theme/tests/corner-shape-styles.client.spec.ts
       - name: Install Playwright Chromium system deps
         if: steps.setup_whale.outputs.pw-cache-hit == 'true'
         run: node node_modules/pnpm/bin/pnpm.mjs --dir vendor/deepseek-harness/apps/web exec playwright install-deps chromium
@@ -125,7 +127,6 @@ jobs:
     timeout-minutes: 120
     env:
       LEFTHOOK: '0'
-      # CI 先跑 setup:harness/打包准备，前提缺失必须失败而不是跳过
       WHALE_REQUIRE_TEST_PREREQS: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -136,6 +137,8 @@ jobs:
           cache-office: 'true'
           is-release: ${{ needs.scope.outputs.release }}
           harness-changed: ${{ needs.scope.outputs.harness }}
+      - name: Harness CSS invalidation gate
+        run: node --test src/shared/harness-css-invalidation.test.js
       - run: npm ci
       - name: Lint
         run: npm run lint
@@ -167,21 +170,6 @@ jobs:
           retention-days: 14
       - name: Update download network recovery
         run: npm run qa:update-download
-      - name: GUI behavior tests
-        if: needs.scope.outputs.harness == 'true'
-        run: node node_modules/pnpm/bin/pnpm.mjs --dir vendor/deepseek-harness run test:gui
-      - name: Core behavior tests
-        if: needs.scope.outputs.harness == 'true'
-        run: node node_modules/pnpm/bin/pnpm.mjs --dir vendor/deepseek-harness exec vitest run packages/core/agent-loop packages/core/session packages/core/tools packages/llm packages/api/session-controller packages/api/workspace-controller packages/fs/tool-fs packages/workspace packages/session/session-projection-cache packages/subagent/subagent packages/boot/app-boot/tests/desktop-market.spec.ts packages/boot/app-boot/tests/desktop-pad.spec.ts --maxWorkers 2
-      - name: Malformed tool recovery
-        if: needs.scope.outputs.harness == 'true'
-        run: node node_modules/pnpm/bin/pnpm.mjs --dir vendor/deepseek-harness exec vitest run --config vitest.snapshot.config.ts snapshots/session/headless.snapshot.ts -t "replays malformed-tool-call-retry"
-      - name: Hardening & maturity suites
-        if: needs.scope.outputs.harness == 'true'
-        env:
-          DSH_COVERAGE_TEST_TIMEOUT_MS: '15000'
-        run: |
-          node node_modules/pnpm/bin/pnpm.mjs --dir vendor/deepseek-harness exec vitest run packages/compaction/compaction-basic packages/compaction/compaction-image-offload packages/compaction/compaction-tool-result-pruner packages/spill/spill-policy packages/fs/fs-observation-policy packages/fs/tool-fs-search packages/fs/tool-str-replace-editor packages/plan/plan-mode packages/todo/tool-todo packages/mcp/mcp-client packages/lsp/lsp packages/lsp/lsp-stdio packages/lsp/tool-lsp packages/subagent/tool-subagent packages/subagent/tool-subagent-control packages/subagent/subagent-dsh-sdk packages/team/tool-agent-team packages/context/time-context packages/skill/skill-filesystem packages/subprocess/subprocess-local/tests/native-windows.spec.ts packages/subprocess/subprocess-local/tests/windows-inspector.spec.ts packages/sandbox/sandbox-windows-acl/tests/acl-failure-paths.spec.ts packages/sandbox/sandbox-windows-acl/tests/acl-skill.spec.ts packages/sandbox/sandbox-windows-acl/tests/ffi.spec.ts packages/sandbox/sandbox-windows-acl/tests/grant-failure-paths.spec.ts packages/sandbox/sandbox-windows-acl/tests/index-failure-paths.spec.ts packages/sandbox/sandbox-windows-acl/tests/path-boundary.spec.ts packages/sandbox/sandbox-windows-acl/tests/provider-chain.spec.ts packages/sandbox/sandbox-windows-acl/tests/workspace-sid.spec.ts --maxWorkers 2
       - name: Maturity eval harness
         run: |
           npm run test:eval-harness
@@ -210,6 +198,38 @@ jobs:
             dist/latest.yml
           if-no-files-found: error
           retention-days: 30
+  windows-harness:
+    needs: scope
+    if: needs.scope.outputs.harness == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      LEFTHOOK: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: ./.github/actions/setup-whale
+        with:
+          cache-electron: 'false'
+          cache-harness: 'true'
+          cache-office: 'false'
+          is-release: ${{ needs.scope.outputs.release }}
+          harness-changed: ${{ needs.scope.outputs.harness }}
+      - run: npm ci
+      - name: Build the shipped Harness profile
+        run: npm run setup:harness
+      - name: Build Whale UI host runtime
+        run: npm run prepare:whale-ui
+      - name: GUI behavior tests
+        run: node node_modules/pnpm/bin/pnpm.mjs --dir vendor/deepseek-harness run test:gui
+      - name: Core behavior tests
+        run: node node_modules/pnpm/bin/pnpm.mjs --dir vendor/deepseek-harness exec vitest run packages/core/agent-loop packages/core/session packages/core/tools packages/llm packages/api/session-controller packages/api/workspace-controller packages/fs/tool-fs packages/workspace packages/session/session-projection-cache packages/subagent/subagent packages/boot/app-boot/tests/desktop-market.spec.ts packages/boot/app-boot/tests/desktop-pad.spec.ts --maxWorkers 2
+      - name: Malformed tool recovery
+        run: node node_modules/pnpm/bin/pnpm.mjs --dir vendor/deepseek-harness exec vitest run --config vitest.snapshot.config.ts snapshots/session/headless.snapshot.ts -t "replays malformed-tool-call-retry"
+      - name: Hardening & maturity suites
+        env:
+          DSH_COVERAGE_TEST_TIMEOUT_MS: '15000'
+        run: |
+          node node_modules/pnpm/bin/pnpm.mjs --dir vendor/deepseek-harness exec vitest run packages/compaction/compaction-basic packages/compaction/compaction-image-offload packages/compaction/compaction-tool-result-pruner packages/spill/spill-policy packages/fs/fs-observation-policy packages/fs/tool-fs-search packages/fs/tool-str-replace-editor packages/plan/plan-mode packages/todo/tool-todo packages/mcp/mcp-client packages/lsp/lsp packages/lsp/lsp-stdio packages/lsp/tool-lsp packages/subagent/tool-subagent packages/subagent/tool-subagent-control packages/subagent/subagent-dsh-sdk packages/team/tool-agent-team packages/context/time-context packages/skill/skill-filesystem packages/subprocess/subprocess-local/tests/native-windows.spec.ts packages/subprocess/subprocess-local/tests/windows-inspector.spec.ts packages/sandbox/sandbox-windows-acl/tests/acl-failure-paths.spec.ts packages/sandbox/sandbox-windows-acl/tests/acl-skill.spec.ts packages/sandbox/sandbox-windows-acl/tests/ffi.spec.ts packages/sandbox/sandbox-windows-acl/tests/grant-failure-paths.spec.ts packages/sandbox/sandbox-windows-acl/tests/index-failure-paths.spec.ts packages/sandbox/sandbox-windows-acl/tests/path-boundary.spec.ts packages/sandbox/sandbox-windows-acl/tests/provider-chain.spec.ts packages/sandbox/sandbox-windows-acl/tests/workspace-sid.spec.ts --maxWorkers 2
   macos:
     # Manual runs on request; the main push that bumps the version always, so
     # Release publishes the DMG with the Windows installer.
@@ -362,7 +382,7 @@ jobs:
   result:
     name: CI
     if: always()
-    needs: [scope, tools, web, windows, macos, linux-tests, macos-tests]
+    needs: [scope, tools, web, windows, windows-harness, macos, linux-tests, macos-tests]
     runs-on: ubuntu-latest
     steps:
       - env:
