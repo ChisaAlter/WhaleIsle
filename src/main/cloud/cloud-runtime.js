@@ -333,6 +333,7 @@ function createCloudRuntime(options) {
     spaces = resolvedSpaces.map(normalizeSpaceSummary);
     activeSpaceId = chosenSpaceId;
     profileSyncSeq += 1;
+    linkedServersOps.reconcileAccountCache({ serverOrigin: cleanOrigin, userId });
 
     await cloudProxy.start();
     try {

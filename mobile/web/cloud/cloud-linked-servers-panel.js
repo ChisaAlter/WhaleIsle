@@ -344,6 +344,8 @@ export function mountLinkedServersSection({
     onSwitchNode: (target) => void runSwitchLinkedNode({
       state,
       target,
+      session,
+      getLiveState,
       onOpenExternal: openSafeExternalBrowserUrl,
       onPrepareSwitch,
       onRefresh: notifyRefresh,

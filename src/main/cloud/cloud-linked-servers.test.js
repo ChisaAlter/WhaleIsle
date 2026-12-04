@@ -28,6 +28,9 @@ test('validateLinkedServerOrigin and normalizeLinkedServerItem enforce strict or
   for (const bad of [
     '',
     'ftp://vps.example.com',
+    'http://public.example.com',
+    'ws://127.0.0.1:8787',
+    'wss://vps.example.com',
     'https://vps.example.com/subpath',
     'https://vps.example.com/?q=1',
     'https://vps.example.com/#frag',
@@ -232,7 +235,17 @@ test('createLinkedServersOps handles CRUD, non-sensitive cache across self-hoste
     assert.deepEqual(deleted, { ok: true, deleted: true, id: 'ls_1' });
     assert.equal(JSON.parse(fs.readFileSync(cacheFile, 'utf8')).servers.length, 0);
 
-    // 7. signOut clearCache removes local cache file cleanly
+    // 7. Switching directly to another official user without signOut isolates/clears previous user's cache
+    await ops.createLinkedServer({ name: 'User A Node', serverOrigin: 'https://ua.example.com' });
+    assert.equal(JSON.parse(fs.readFileSync(cacheFile, 'utf8')).officialUserId, 'usr_alice');
+    session = { serverOrigin: 'https://cloud.wisle.ai', accessToken: 'tok_bob', userId: 'usr_bob' };
+    ops.reconcileAccountCache({ serverOrigin: 'https://cloud.wisle.ai', userId: 'usr_bob' });
+    assert.equal(fs.existsSync(cacheFile), false);
+
+    // 8. signOut clearCache removes local cache file cleanly
+    session = { serverOrigin: 'https://cloud.wisle.ai', accessToken: 'tok_official_1', userId: 'usr_alice' };
+    await ops.createLinkedServer({ name: 'Tmp', serverOrigin: 'https://tmp.example.com' });
+    assert.equal(fs.existsSync(cacheFile), true);
     ops.clearCache();
     assert.equal(fs.existsSync(cacheFile), false);
   } finally {

@@ -4533,7 +4533,10 @@ function createCloudStore(options = {}) {
         isCurrentEpoch: () => reqId === linkedServersActionGen
       });
     },
-    switchLinkedServer: (payload) => runOAuthSignIn("switchLinkedServer", [payload]),
+    switchLinkedServer: (payload) => {
+      setState((prev) => prev.lastLinkedServerSecret ? { ...prev, lastLinkedServerSecret: null } : prev);
+      return runOAuthSignIn("switchLinkedServer", [payload]);
+    },
     dismissLinkedServerSecret: () => setState((prev) => ({ ...prev, lastLinkedServerSecret: null })),
     redeemSubscriptionCode: (payload) => {
       const reqId = ++redeemGen;

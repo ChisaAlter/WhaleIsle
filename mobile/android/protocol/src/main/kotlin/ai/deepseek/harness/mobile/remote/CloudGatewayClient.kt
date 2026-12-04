@@ -328,8 +328,7 @@ interface CloudGatewayApi {
         accessToken: String,
         id: String,
         name: String? = null,
-        serverOrigin: String? = null,
-        oidcProviderId: String? = null,
+        serverId: String? = null,
         allowAnyWisleUser: Boolean? = null,
     ): CloudLinkedServer
 
@@ -892,8 +891,7 @@ class OkHttpCloudGatewayApi(
         accessToken: String,
         id: String,
         name: String?,
-        serverOrigin: String?,
-        oidcProviderId: String?,
+        serverId: String?,
         allowAnyWisleUser: Boolean?,
     ): CloudLinkedServer {
         val token = accessToken.trim()
@@ -906,16 +904,8 @@ class OkHttpCloudGatewayApi(
             if (cleanName.isEmpty()) throw CloudApiException("节点名称不能为空", "VALIDATION_ERROR", 400, false)
             fields["name"] = jsonValue(cleanName)
         }
-        if (serverOrigin != null) {
-            val cleanOrigin = try {
-                CloudGatewayClient.validateLinkedServerOrigin(serverOrigin)
-            } catch (err: IllegalArgumentException) {
-                throw CloudApiException(err.message ?: "服务器地址格式无效", "VALIDATION_ERROR", 400, false)
-            }
-            fields["serverOrigin"] = jsonValue(cleanOrigin)
-        }
-        if (oidcProviderId != null) {
-            fields["oidcProviderId"] = jsonValue(oidcProviderId.trim().ifBlank { "wisle" })
+        if (serverId != null) {
+            fields["serverId"] = if (serverId.isBlank()) JsonNull else jsonValue(serverId.trim())
         }
         if (allowAnyWisleUser != null) {
             fields["allowAnyWisleUser"] = jsonValue(allowAnyWisleUser)

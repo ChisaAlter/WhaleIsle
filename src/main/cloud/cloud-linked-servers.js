@@ -29,8 +29,20 @@ const LINKED_SERVERS_CACHE_FILE = 'cloud-linked-servers.json';
 const OIDC_PROVIDER_ID_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const REQUEST_TIMEOUT_MS = 10_000;
 
+/** @param {string} host @returns {boolean} */
+function isLocalOrPrivateHost(host) {
+  const clean = host.trim().toLowerCase().replace(/^\[/, '').replace(/\]$/, '');
+  if (clean === 'localhost' || clean === '127.0.0.1' || clean === '::1') return true;
+  const parts = clean.split('.');
+  if (parts.length !== 4) return false;
+  const nums = parts.map((p) => (/^\d+$/.test(p) ? Number(p) : -1));
+  if (nums.some((n) => n < 0 || n > 255)) return false;
+  const [a, b] = nums;
+  return a === 10 || a === 127 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 169 && b === 254);
+}
+
 /**
- * Validate a strict federated server origin (`http:` or `https:` without path/query/hash/credentials).
+ * Validate a strict federated server origin (`https:` or local/private `http:` without path/query/hash/credentials).
  * @param {unknown} rawOrigin
  * @returns {string}
  */
@@ -50,6 +62,9 @@ function validateLinkedServerOrigin(rawOrigin) {
   }
   if (parsed.hostname === '0.0.0.0' || parsed.hostname === '::' || parsed.hostname === '[::]') {
     throw createCloudError('VALIDATION_ERROR', 'serverOrigin cannot use an unspecified bind address');
+  }
+  if (parsed.protocol === 'http:' && !isLocalOrPrivateHost(parsed.hostname)) {
+    throw createCloudError('VALIDATION_ERROR', 'Public federated serverOrigin must use HTTPS');
   }
   return origin;
 }
@@ -230,36 +245,51 @@ function createLinkedServersOps(deps) {
     return captured;
   }
 
-  function readCache() {
+  /** @param {string | null} [expectedOfficialUserId] */
+  function readCache(expectedOfficialUserId = null) {
+    const empty = { officialOrigin: '', officialUserId: '', updatedAtMs: 0, servers: /** @type {ReturnType<typeof normalizeLinkedServerItem>[]} */ ([]) };
     const read = readFileNoFollowSync(cachePath);
-    if (read.status !== 'ok' || !read.text) {
-      return { officialOrigin: '', updatedAtMs: 0, servers: /** @type {ReturnType<typeof normalizeLinkedServerItem>[]} */ ([]) };
-    }
+    if (read.status !== 'ok' || !read.text) return empty;
     try {
       const parsed = JSON.parse(read.text);
-      if (!isPlainObject(parsed) || !Array.isArray(parsed.servers)) {
-        return { officialOrigin: '', updatedAtMs: 0, servers: [] };
+      if (!isPlainObject(parsed) || !Array.isArray(parsed.servers)) return empty;
+      const officialUserId = typeof parsed.officialUserId === 'string' ? parsed.officialUserId.trim() : '';
+      if (expectedOfficialUserId && officialUserId && officialUserId !== expectedOfficialUserId) {
+        safeRemoveSync(cachePath);
+        return empty;
       }
       const servers = parsed.servers.map(normalizeLinkedServerItem);
       const cachedIssuer = typeof parsed.officialOrigin === 'string' && parsed.officialOrigin.trim()
         ? validateLinkedServerOrigin(parsed.officialOrigin)
         : '';
-      return { officialOrigin: cachedIssuer, updatedAtMs: toFiniteMs(parsed.updatedAtMs), servers };
+      return { officialOrigin: cachedIssuer, officialUserId, updatedAtMs: toFiniteMs(parsed.updatedAtMs), servers };
     } catch {
-      return { officialOrigin: '', updatedAtMs: 0, servers: [] };
+      return empty;
     }
   }
 
-  /** @param {string} oidcIssuer @param {ReturnType<typeof normalizeLinkedServerItem>[]} servers */
-  function writeCache(oidcIssuer, servers) {
+  /** @param {string} oidcIssuer @param {string | null | undefined} officialUserId @param {ReturnType<typeof normalizeLinkedServerItem>[]} servers */
+  function writeCache(oidcIssuer, officialUserId, servers) {
     const cleanIssuer = oidcIssuer || defaultIssuer;
+    const cleanUid = typeof officialUserId === 'string' ? officialUserId.trim() : '';
     const sanitized = servers.map(normalizeLinkedServerItem);
     assertRegularWriteTarget(cachePath);
     atomicWriteFileSync(
       cachePath,
-      `${JSON.stringify({ version: 1, officialOrigin: cleanIssuer, updatedAtMs: now(), servers: sanitized }, null, 2)}\n`,
+      `${JSON.stringify({ version: 1, officialOrigin: cleanIssuer, officialUserId: cleanUid, updatedAtMs: now(), servers: sanitized }, null, 2)}\n`,
       { encoding: 'utf8', mode: 0o600 },
     );
+  }
+
+  /** @param {{ serverOrigin?: string, userId?: string | null }} [nextSession] */
+  function reconcileAccountCache(nextSession) {
+    if (!nextSession?.userId || !nextSession?.serverOrigin) return;
+    const cached = readCache();
+    const officialMatch = (defaultIssuer && nextSession.serverOrigin === defaultIssuer)
+      || (cached.officialOrigin && nextSession.serverOrigin === cached.officialOrigin);
+    if (officialMatch && cached.officialUserId && cached.officialUserId !== nextSession.userId) {
+      safeRemoveSync(cachePath);
+    }
   }
 
   /** @param {string} serverOrigin @param {string} accessToken @param {string} apiPath @param {{ method?: string, body?: unknown, allow404?: boolean, fallbackCode: string }} opts */
@@ -323,10 +353,13 @@ function createLinkedServersOps(deps) {
         ? validateLinkedServerOrigin(data.oidcIssuer)
         : captured.serverOrigin;
       const servers = data.servers.map(normalizeLinkedServerItem);
-      writeCache(oidcIssuer, servers);
+      writeCache(oidcIssuer, captured.userId, servers);
       return { ok: true, enabled: true, oidcIssuer, servers, cached: false };
     }
-    const cached = readCache();
+    const rawCached = readCache();
+    const onOfficial = (defaultIssuer && captured.serverOrigin === defaultIssuer)
+      || (rawCached.officialOrigin && captured.serverOrigin === rawCached.officialOrigin);
+    const cached = onOfficial ? readCache(captured.userId) : rawCached;
     const oidcIssuer = cached.officialOrigin
       || (!notFound && typeof data?.oidcIssuer === 'string' && data.oidcIssuer.trim()
         ? validateLinkedServerOrigin(data.oidcIssuer)
@@ -364,9 +397,9 @@ function createLinkedServersOps(deps) {
     );
     assertSameSession(captured);
     const receipt = parseLinkedServerSecretReceipt(data, captured.serverOrigin);
-    const cached = readCache();
+    const cached = readCache(captured.userId);
     const nextServers = cached.servers.filter((s) => s.id !== receipt.server.id).concat(receipt.server);
-    writeCache(receipt.oidcIssuer, nextServers);
+    writeCache(receipt.oidcIssuer, captured.userId, nextServers);
     return { ok: true, ...receipt };
   }
 
@@ -389,12 +422,12 @@ function createLinkedServersOps(deps) {
       throw createCloudError('INVALID_RESPONSE', 'Linked server update response is missing server');
     }
     const server = normalizeLinkedServerItem(data.server);
-    const cached = readCache();
+    const cached = readCache(captured.userId);
     const exists = cached.servers.some((s) => s.id === server.id);
     const nextServers = exists
       ? cached.servers.map((s) => (s.id === server.id ? server : s))
       : cached.servers.concat(server);
-    writeCache(cached.officialOrigin || captured.serverOrigin, nextServers);
+    writeCache(cached.officialOrigin || captured.serverOrigin, captured.userId, nextServers);
     return { ok: true, server };
   }
 
@@ -413,12 +446,12 @@ function createLinkedServersOps(deps) {
     );
     assertSameSession(captured);
     const receipt = parseLinkedServerSecretReceipt(data, captured.serverOrigin);
-    const cached = readCache();
+    const cached = readCache(captured.userId);
     const exists = cached.servers.some((s) => s.id === receipt.server.id);
     const nextServers = exists
       ? cached.servers.map((s) => (s.id === receipt.server.id ? receipt.server : s))
       : cached.servers.concat(receipt.server);
-    writeCache(receipt.oidcIssuer, nextServers);
+    writeCache(receipt.oidcIssuer, captured.userId, nextServers);
     return { ok: true, ...receipt };
   }
 
@@ -436,9 +469,10 @@ function createLinkedServersOps(deps) {
       { method: 'DELETE', fallbackCode: 'LINKED_SERVER_DELETE_FAILED' },
     );
     assertSameSession(captured);
-    const cached = readCache();
+    const cached = readCache(captured.userId);
     writeCache(
       cached.officialOrigin || captured.serverOrigin,
+      captured.userId,
       cached.servers.filter((s) => s.id !== id),
     );
     return { ok: true, deleted: true, id };
@@ -470,6 +504,7 @@ function createLinkedServersOps(deps) {
 
   return {
     clearCache,
+    reconcileAccountCache,
     listLinkedServers,
     createLinkedServer,
     updateLinkedServer,

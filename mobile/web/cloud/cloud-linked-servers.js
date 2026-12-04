@@ -105,8 +105,20 @@ function toNullableMs(val) {
   return Number.isFinite(num) && num >= 0 ? Math.trunc(num) : null;
 }
 
+/** @param {string} host @returns {boolean} */
+function isLocalOrPrivateHost(host) {
+  const clean = host.trim().toLowerCase().replace(/^\[/, '').replace(/\]$/, '');
+  if (clean === 'localhost' || clean === '127.0.0.1' || clean === '::1') return true;
+  const parts = clean.split('.');
+  if (parts.length !== 4) return false;
+  const nums = parts.map((p) => (/^\d+$/.test(p) ? Number(p) : -1));
+  if (nums.some((n) => n < 0 || n > 255)) return false;
+  const [a, b] = nums;
+  return a === 10 || a === 127 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 169 && b === 254);
+}
+
 /**
- * Validate a strict bare server origin (`http(s)://host[:port]` without path, query, hash, or credentials).
+ * Validate a strict bare server origin (`https://` or local/private `http://` without path, query, hash, or credentials).
  * @param {unknown} rawOrigin
  * @returns {string}
  */
@@ -118,11 +130,16 @@ export function validateLinkedServerOrigin(rawOrigin) {
       status: 400,
     });
   }
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(raw) && !/^https?:\/\//i.test(raw)) {
+    throw new CloudGatewayError('联邦节点地址仅支持 http 或 https 协议', {
+      code: 'VALIDATION_ERROR',
+      status: 400,
+    });
+  }
   const normalized = normalizeServerUrl(raw);
-  const candidate = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(raw) ? raw : normalized;
   let parsed;
   try {
-    parsed = new URL(candidate);
+    parsed = new URL(normalized);
   } catch {
     throw new CloudGatewayError('服务器地址格式无效', { code: 'VALIDATION_ERROR', status: 400 });
   }
@@ -137,6 +154,9 @@ export function validateLinkedServerOrigin(rawOrigin) {
   }
   if (parsed.hostname === '0.0.0.0' || parsed.hostname === '::' || parsed.hostname === '[::]') {
     throw new CloudGatewayError('服务器地址不可使用未指定绑定地址', { code: 'VALIDATION_ERROR', status: 400 });
+  }
+  if (parsed.protocol === 'http:' && !isLocalOrPrivateHost(parsed.hostname)) {
+    throw new CloudGatewayError('公网联邦节点必须使用 HTTPS 加密地址', { code: 'VALIDATION_ERROR', status: 400 });
   }
   return parsed.origin;
 }
@@ -257,7 +277,7 @@ export async function createLinkedServer(serverUrl, accessToken, payload, option
  * @param {string} serverUrl
  * @param {string} accessToken
  * @param {string} id
- * @param {{ name?: string, serverOrigin?: string, oidcProviderId?: string, allowAnyWisleUser?: boolean }} payload
+ * @param {{ name?: string, serverId?: string | null, allowAnyWisleUser?: boolean }} payload
  * @param {import('./cloud-api.js').CloudApiOptions} [options]
  * @returns {Promise<CloudLinkedServer>}
  */
@@ -268,8 +288,9 @@ export async function updateLinkedServer(serverUrl, accessToken, id, payload, op
   /** @type {Record<string, any>} */
   const body = {};
   if (payload?.name !== undefined) body.name = requireNonEmptyText(payload.name, '节点名称', 80);
-  if (payload?.serverOrigin !== undefined) body.serverOrigin = validateLinkedServerOrigin(payload.serverOrigin);
-  if (payload?.oidcProviderId !== undefined) body.oidcProviderId = normalizeProviderId(payload.oidcProviderId);
+  if (payload?.serverId !== undefined) {
+    body.serverId = payload.serverId === null ? null : requireNonEmptyText(payload.serverId, 'serverId', 128);
+  }
   if (payload?.allowAnyWisleUser !== undefined) body.allowAnyWisleUser = Boolean(payload.allowAnyWisleUser);
   if (Object.keys(body).length === 0) {
     throw new CloudGatewayError('缺少要更新的节点字段', { code: 'VALIDATION_ERROR', status: 400 });
@@ -683,6 +704,8 @@ export function applyLinkedSwitchForm(form, prep) {
  * @param {{
  *   state: LinkedServersUiState,
  *   target: { mode: 'official' } | { mode: 'self-hosted', serverOrigin: string, oidcProviderId?: string, name?: string },
+ *   session?: CloudSessionState | null,
+ *   getLiveState?: () => { session: CloudSessionState | null },
  *   startExternalAuthImpl?: typeof startExternalAuth,
  *   fetchImpl?: typeof fetch,
  *   onOpenExternal?: (url: string) => { url: string, opened: boolean },
@@ -694,6 +717,8 @@ export function applyLinkedSwitchForm(form, prep) {
 export async function runSwitchLinkedNode({
   state,
   target,
+  session = null,
+  getLiveState,
   startExternalAuthImpl = startExternalAuth,
   fetchImpl,
   onOpenExternal,
@@ -712,12 +737,15 @@ export async function runSwitchLinkedNode({
     onPrepareSwitch?.({ mode: 'official', serverOrigin: '', authorizeUrl: '' });
     return;
   }
+  const actionSeq = (state.actionSeq += 1);
   state.busy = true;
   onRefresh?.();
+  const stillSame = () => state.actionSeq === actionSeq && (!getLiveState || !session || isSameCloudSession(getLiveState()?.session, session));
   try {
     const cleanOrigin = validateLinkedServerOrigin(target.serverOrigin);
     const providerId = normalizeProviderId(target.oidcProviderId);
     const started = await startExternalAuthImpl(cleanOrigin, providerId, { clientId: 'wisle-mobile-web' }, { fetchImpl });
+    if (!stillSame()) return;
     const launched = onOpenExternal
       ? onOpenExternal(started.authorizeUrl)
       : { url: normalizeSafeExternalHttpUrl(started.authorizeUrl), opened: false };
@@ -727,9 +755,11 @@ export async function runSwitchLinkedNode({
     onToast?.(launched.opened ? `已打开 ${state.pendingSwitchLabel} 授权页` : '请点击下方链接完成节点授权', { tone: 'info' });
     onPrepareSwitch?.({ mode: 'self-hosted', serverOrigin: cleanOrigin, authorizeUrl: launched.url });
   } catch (error) {
-    state.error = formatCloudUiError(error, '发起节点 OIDC 切换失败');
+    if (stillSame()) state.error = formatCloudUiError(error, '发起节点 OIDC 切换失败');
   } finally {
-    state.busy = false;
-    onRefresh?.();
+    if (stillSame()) {
+      state.busy = false;
+      onRefresh?.();
+    }
   }
 }

@@ -174,6 +174,9 @@ class DshViewModel(
             cloudSpacePatchedFields.clear()
             cloudLinkedServersSeq++
             cloudLinkedServersActionSeq++
+            cloudLinkedServersEnabled = false
+            cloudLinkedServersCached = false
+            cloudLinkedServersIssuer = ""
             cloudLinkedServersBusy = false
             cloudLinkedServerSecret = null
             cloudLinkedServersError = ""
@@ -1257,7 +1260,7 @@ class DshViewModel(
     fun updateCloudLinkedServer(
         id: String,
         name: String? = null,
-        serverOrigin: String? = null,
+        serverId: String? = null,
         allowAnyWisleUser: Boolean? = null,
     ) {
         val current = cloudSession ?: return
@@ -1275,7 +1278,7 @@ class DshViewModel(
                     accessToken = current.accessToken,
                     id = id,
                     name = name,
-                    serverOrigin = serverOrigin,
+                    serverId = serverId,
                     allowAnyWisleUser = allowAnyWisleUser,
                 )
                 val latest = cloudSession

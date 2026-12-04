@@ -314,14 +314,13 @@ class DshViewModelCloudTest {
             accessToken: String,
             id: String,
             name: String?,
-            serverOrigin: String?,
-            oidcProviderId: String?,
+            serverId: String?,
             allowAnyWisleUser: Boolean?,
         ): CloudLinkedServer {
             val existing = linkedServersDb.first { it.id == id }
             val updated = existing.copy(
                 name = name ?: existing.name,
-                serverOrigin = serverOrigin ?: existing.serverOrigin,
+                serverId = serverId ?: existing.serverId,
                 allowAnyWisleUser = allowAnyWisleUser ?: existing.allowAnyWisleUser,
                 updatedAtMs = existing.updatedAtMs + 1,
             )

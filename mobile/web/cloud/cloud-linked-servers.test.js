@@ -173,6 +173,9 @@ test('validateLinkedServerOrigin and normalizeLinkedServerItem enforce bare orig
   for (const bad of [
     '',
     'ftp://vps.example.com',
+    'http://public.example.com',
+    'ws://127.0.0.1:8787',
+    'wss://vps.example.com',
     'https://vps.example.com/subpath',
     'https://vps.example.com/?q=1',
     'vps.example.com?q=1',
@@ -519,6 +522,36 @@ test('DOM rendering, one-time snippet dismiss, and one-click OIDC switch', async
     officialBtn.click();
     await new Promise((r) => setTimeout(r, 10));
     assert.deepEqual(switchedPrep, { mode: 'official', serverOrigin: '', authorizeUrl: '' });
+
+    // Slow switch response completing after logout/account change must be discarded
+    const switchRaceState = createLinkedServersUiState();
+    let switchGateResolve;
+    let switchLiveSession = session;
+    let racePrepared = false;
+    const switchPromise = runSwitchLinkedNode({
+      state: switchRaceState,
+      target: { mode: 'self-hosted', serverOrigin: 'https://lab.example.com', oidcProviderId: 'wisle' },
+      session,
+      getLiveState: () => ({ session: switchLiveSession }),
+      startExternalAuthImpl: async () => new Promise((resolve) => {
+        switchGateResolve = () => resolve({
+          provider: 'wisle',
+          name: 'Wisle',
+          kind: 'oidc',
+          authorizeUrl: 'https://cloud.wisle.ai/oidc/authorize?client_id=woc_race',
+          state: 'st_race',
+          nonce: 'nc_race',
+          callbackUrl: 'https://lab.example.com/api/v1/auth/external/wisle/callback',
+          expiresAtMs: null,
+        });
+      }),
+      onPrepareSwitch: () => { racePrepared = true; },
+    });
+    switchLiveSession = null;
+    switchGateResolve();
+    await switchPromise;
+    assert.equal(racePrepared, false);
+    assert.equal(switchRaceState.pendingSwitchUrl, '');
 
     // Unused exports sanity coverage for policy/rotate/delete runners
     assert.equal(typeof runToggleLinkedServerPolicy, 'function');
