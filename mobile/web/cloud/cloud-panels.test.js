@@ -47,8 +47,12 @@ function createFakeDom() {
       this.listeners.get(type).push(fn);
     }
 
+    dispatchEvent(type) {
+      for (const fn of this.listeners.get(type) || []) fn();
+    }
+
     click() {
-      for (const fn of this.listeners.get('click') || []) fn();
+      this.dispatchEvent('click');
     }
   }
 
@@ -243,6 +247,228 @@ test('cloud-panels renders OAuth providers, billing ledger, and bundle migration
     assert.ok(switcher);
     findNodes(switcher, (n) => n.tagName === 'BUTTON')[0].click();
     assert.equal(switched, 'spc_1');
+  } finally {
+    globalThis.document = prevDoc;
+  }
+});
+
+test('cloud-panels formats subscription line, renders redeem and machine spec controls, and enforces Free/member gates', () => {
+  const proBilling = {
+    accountId: 'a1',
+    ownerUserId: 'u1',
+    balanceCents: 990,
+    currency: 'USD',
+    quotaLimitCents: null,
+    usedThisPeriodCents: 0,
+    status: 'active',
+    periodStartMs: null,
+    updatedAtMs: null,
+    subscription: {
+      subscriptionId: 'sub_pro',
+      ownerUserId: 'u1',
+      planId: 'pro',
+      planName: 'Pro',
+      status: 'active',
+      billingCycle: 'monthly',
+      source: 'redemption_code',
+      includedComputeMinutes: 18000,
+      usedComputeMinutes: 0,
+      remainingComputeMinutes: 18000,
+      currentPeriodStartMs: 1_700_000_000_000,
+      currentPeriodEndMs: 1_702_592_000_000,
+      activeSandboxes: 1,
+      maxConcurrentSandboxes: 1,
+      allowedMachineSizes: ['s_1c2g', 'm_2c4g'],
+      defaultMachineSize: 's_1c2g',
+      sandboxDiskGb: 20,
+      bundleStorageGb: 5,
+      allowCloudSandbox: true,
+      allowHandoff: true,
+      allowBundleSync: true,
+      maxSyncedCredentials: 100,
+      enforcementEnabled: true,
+    },
+    account: /** @type {any} */ ({}),
+    items: [],
+    total: 0,
+    limit: 10,
+    offset: 0,
+  };
+
+  const proLine = formatBillingSummaryLine(proBilling);
+  assert.match(proLine, /Pro/);
+  assert.match(proLine, /18000 分钟/);
+  assert.match(proLine, /1C\/2G 300h/);
+  assert.match(proLine, /2C\/4G 150h/);
+  assert.match(proLine, /并发 1\/1/);
+
+  const freeBilling = {
+    ...proBilling,
+    subscription: {
+      ...proBilling.subscription,
+      planId: 'free',
+      planName: 'Free',
+      includedComputeMinutes: 0,
+      remainingComputeMinutes: 0,
+      currentPeriodEndMs: null,
+      activeSandboxes: 0,
+      maxConcurrentSandboxes: 0,
+      allowedMachineSizes: [],
+      defaultMachineSize: null,
+      allowCloudSandbox: false,
+      enforcementEnabled: true,
+    },
+  };
+  const freeLine = formatBillingSummaryLine(freeBilling);
+  assert.match(freeLine, /Free/);
+  assert.match(freeLine, /0 分钟/);
+
+  const prevDoc = globalThis.document;
+  globalThis.document = /** @type {any} */ (createFakeDom());
+  try {
+    const ui = makeFakeUi();
+    const proOpts = globalThis.document.createElement('div');
+    let typedCode = '';
+    let redeemSubmitted = 0;
+    let selectedSpec = '';
+    renderBillingSummarySection({
+      options: proOpts,
+      ui,
+      billing: proBilling,
+      activeSpace: { id: 'spc_1', name: 'Personal', kind: 'personal', role: 'owner', ownerUserId: 'u1', blockServerFallback: false, sandboxMachineSize: 's_1c2g' },
+      redeemCode: '',
+      onRedeemCodeInput: (v) => { typedCode = v; },
+      onRedeemSubmit: () => { redeemSubmitted += 1; },
+      onMachineSizeChange: (v) => { selectedSpec = v; },
+      onRefresh: () => {},
+    });
+
+    const proInputs = findNodes(proOpts, (n) => n.tagName === 'INPUT');
+    const proBtns = findNodes(proOpts, (n) => n.tagName === 'BUTTON');
+    const proSelects = findNodes(proOpts, (n) => n.tagName === 'SELECT');
+    assert.equal(proInputs.length, 1);
+    assert.equal(proSelects.length, 1);
+    assert.equal(proSelects[0].disabled, false);
+    assert.equal(proSelects[0].value, 's_1c2g');
+
+    // Redeem button starts disabled when code is empty, then enables on input
+    const redeemBtn = proBtns.find((b) => b.textContent === '兑换激活');
+    assert.ok(redeemBtn);
+    assert.equal(redeemBtn.disabled, true);
+    proInputs[0].value = 'WISLE-MAX-30D';
+    proInputs[0].dispatchEvent('input');
+    assert.equal(typedCode, 'WISLE-MAX-30D');
+    assert.equal(redeemBtn.disabled, false);
+    redeemBtn.click();
+    assert.equal(redeemSubmitted, 1);
+
+    proSelects[0].value = 'm_2c4g';
+    proSelects[0].dispatchEvent('change');
+    assert.equal(selectedSpec, 'm_2c4g');
+
+    // Enforced Free disables machine spec selector
+    const freeOpts = globalThis.document.createElement('div');
+    renderBillingSummarySection({
+      options: freeOpts,
+      ui,
+      billing: freeBilling,
+      activeSpace: { id: 'spc_1', name: 'Personal', kind: 'personal', role: 'owner', ownerUserId: 'u1', blockServerFallback: false, sandboxMachineSize: 's_1c2g' },
+      onRefresh: () => {},
+    });
+    const freeSelect = findNodes(freeOpts, (n) => n.tagName === 'SELECT')[0];
+    assert.equal(freeSelect.disabled, true);
+
+    // Non-admin/owner member disables machine spec selector even on Pro
+    const memberOpts = globalThis.document.createElement('div');
+    renderBillingSummarySection({
+      options: memberOpts,
+      ui,
+      billing: proBilling,
+      activeSpace: { id: 'spc_team', name: 'Team', kind: 'team', role: 'member', ownerUserId: 'u2', blockServerFallback: false, sandboxMachineSize: 'm_2c4g' },
+      onRefresh: () => {},
+    });
+    const memberSelect = findNodes(memberOpts, (n) => n.tagName === 'SELECT')[0];
+    assert.equal(memberSelect.disabled, true);
+
+    // Explicit sandboxConfigAllowed overrides role fallback
+    const blockedAdminOpts = globalThis.document.createElement('div');
+    renderBillingSummarySection({
+      options: blockedAdminOpts,
+      ui,
+      billing: proBilling,
+      activeSpace: {
+        id: 'spc_blocked',
+        name: 'Blocked',
+        kind: 'team',
+        role: 'admin',
+        ownerUserId: 'u2',
+        blockServerFallback: false,
+        sandboxMachineSize: 's_1c2g',
+        sandboxConfigAllowed: false,
+      },
+      onRefresh: () => {},
+    });
+    assert.equal(findNodes(blockedAdminOpts, (n) => n.tagName === 'SELECT')[0].disabled, true);
+
+    const allowedMemberOpts = globalThis.document.createElement('div');
+    renderBillingSummarySection({
+      options: allowedMemberOpts,
+      ui,
+      billing: proBilling,
+      activeSpace: {
+        id: 'spc_allowed',
+        name: 'Allowed',
+        kind: 'team',
+        role: 'member',
+        ownerUserId: 'u2',
+        blockServerFallback: false,
+        sandboxMachineSize: 's_1c2g',
+        sandboxConfigAllowed: true,
+      },
+      onRefresh: () => {},
+    });
+    assert.equal(findNodes(allowedMemberOpts, (n) => n.tagName === 'SELECT')[0].disabled, false);
+
+    // Non-owned shared space shows personal-account redeem hint when currentUserId differs
+    const sharedAdminOpts = globalThis.document.createElement('div');
+    renderBillingSummarySection({
+      options: sharedAdminOpts,
+      ui,
+      billing: proBilling,
+      activeSpace: {
+        id: 'spc_shared',
+        name: 'Shared Team',
+        kind: 'team',
+        role: 'admin',
+        ownerUserId: 'u2',
+        blockServerFallback: false,
+        sandboxMachineSize: 's_1c2g',
+        sandboxConfigAllowed: true,
+      },
+      currentUserId: 'u1',
+      onRefresh: () => {},
+    });
+    const sharedDescs = findNodes(sharedAdminOpts, (n) => (n.textContent || '').includes('兑换码将激活到个人账户'));
+    assert.equal(sharedDescs.length, 1);
+
+    const ownedOpts = globalThis.document.createElement('div');
+    renderBillingSummarySection({
+      options: ownedOpts,
+      ui,
+      billing: proBilling,
+      activeSpace: {
+        id: 'spc_mine',
+        name: 'Mine',
+        kind: 'personal',
+        role: 'owner',
+        ownerUserId: 'u1',
+        blockServerFallback: false,
+        sandboxMachineSize: 's_1c2g',
+      },
+      currentUserId: 'u1',
+      onRefresh: () => {},
+    });
+    assert.equal(findNodes(ownedOpts, (n) => (n.textContent || '').includes('兑换码将激活到个人账户')).length, 0);
   } finally {
     globalThis.document = prevDoc;
   }

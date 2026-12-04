@@ -49,6 +49,69 @@ function createUiHarness(initialState) {
       apiCalls.push(['getBillingSummary', opts]);
       return state.billingSummary || { ok: false, error: 'billing disabled' };
     },
+    async redeemSubscriptionCode(payload) {
+      apiCalls.push(['redeemSubscriptionCode', payload]);
+      if (state.nextRedeemError) {
+        const msg = state.nextRedeemError;
+        state = { ...state, nextRedeemError: '' };
+        throw new Error(msg);
+      }
+      const nextSub = {
+        subscriptionId: 'sub_pro',
+        ownerUserId: state.user?.id || 'usr_1',
+        planId: 'pro',
+        planName: 'Pro',
+        status: 'active',
+        billingCycle: 'monthly',
+        source: 'redemption',
+        includedComputeMinutes: 18000,
+        usedComputeMinutes: 0,
+        remainingComputeMinutes: 18000,
+        currentPeriodStartMs: 1700000000000,
+        currentPeriodEndMs: 1735689600000,
+        activeSandboxes: 0,
+        maxConcurrentSandboxes: 1,
+        allowedMachineSizes: ['s_1c2g', 'm_2c4g'],
+        defaultMachineSize: 's_1c2g',
+        sandboxDiskGb: 20,
+        bundleStorageGb: 5,
+        allowCloudSandbox: true,
+        allowHandoff: true,
+        allowBundleSync: true,
+        maxSyncedCredentials: 100,
+        enforcementEnabled: true,
+      };
+      state = {
+        ...state,
+        billingSummary: {
+          ...(state.billingSummary || { account: { balanceCents: 0, currency: 'USD', quotaLimitCents: null, usedThisPeriodCents: 0, status: 'active' }, items: [] }),
+          subscription: nextSub,
+        },
+      };
+      return {
+        ok: true,
+        subscription: nextSub,
+        redemption: {
+          id: 'red_1',
+          redemptionId: 'red_1',
+          code: payload.code,
+          planId: 'pro',
+          action: 'activate',
+          grantedMinutes: 18000,
+          durationDays: 30,
+        },
+      };
+    },
+    async setSpaceSandboxConfig(payload) {
+      apiCalls.push(['setSpaceSandboxConfig', payload]);
+      const nextSpaces = (state.spaces || []).map((sp) => {
+        const id = sp.spaceId || sp.id;
+        return id === payload.spaceId ? { ...sp, sandboxMachineSize: payload.machineSize } : sp;
+      });
+      state = { ...state, spaces: nextSpaces };
+      const updated = nextSpaces.find((sp) => (sp.spaceId || sp.id) === payload.spaceId) || { id: payload.spaceId, sandboxMachineSize: payload.machineSize };
+      return { ok: true, spaceId: payload.spaceId, sandboxMachineSize: payload.machineSize, space: updated };
+    },
     async signInPassword(payload) {
       apiCalls.push(['signInPassword', payload]);
       return { ok: true };
@@ -538,7 +601,6 @@ test('CloudLauncher uses standard Menu items/side=top, preserves single Settings
 
   stopDs();
   dsStore.dispose();
-  store.dispose();
 });
 
 test('CloudAccountSection, ModelSyncExtras, HybridExecutionUi, and CloudNotices match real cloud-runtime & credential-broker schemas', async () => {
@@ -951,7 +1013,6 @@ test('Phase 2 UI renders third-party OAuth providers, billing summary, session b
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(reconnectCalls, 1);
   disposers.forEach((d) => d());
-  store.dispose();
 });
 
 test('cloud-store commits getState immediately without blocking officialAvailable on slow listAuthProviders', async () => {
@@ -996,5 +1057,540 @@ test('cloud-store commits getState immediately without blocking officialAvailabl
   tree = h.renderTree(AccountSection, { t });
   assert.ok(findAll(tree, (n) => n.type === 'button' && textOf(n) === '官方云')[0]);
   assert.ok(findAll(tree, (n) => n.type === 'button' && textOf(n) === '自建服务器')[0]);
+
+  store.dispose();
+});
+
+test('Subscription UI displays Free enforcement notice, redeems Pro code, computes 1C/2G & 2C/4G hours, and gates space machineSize by plan and role', async () => {
+  const h = createUiHarness({
+    signedIn: true,
+    officialAvailable: true,
+    serverMode: 'official',
+    serverOrigin: 'https://whaleisle.net',
+    user: { id: 'usr_sub', displayName: 'SubTester', email: 'sub@wisle.test' },
+    activeSpaceId: 'sp-sub',
+    spaces: [{ id: 'sp-sub', spaceId: 'sp-sub', ownerUserId: 'usr_sub', name: 'Main Space', role: 'owner', sandboxMachineSize: 's_1c2g' }],
+    deviceState: { state: 'active', canConnect: true, deviceId: 'dev-sub', reason: null },
+    trustMode: { mode: 'enforce', effectiveMode: 'enforce', sealIntact: true, tamperDetected: false, lockedToEnforce: false, canDowngrade: true, canIssueStandingGrant: true, reason: null },
+    standingGrants: [],
+    tunnelConnected: true,
+    activeTunnelTasks: [],
+    proxyBaseUrl: 'http://127.0.0.1:41999/spaces/sp-sub',
+    billingSummary: {
+      account: {
+        balanceCents: 0,
+        currency: 'USD',
+        quotaLimitCents: null,
+        usedThisPeriodCents: 0,
+        status: 'active',
+        subscription: {
+          subscriptionId: 'sub_free',
+          ownerUserId: 'usr_sub',
+          planId: 'free',
+          planName: 'Free',
+          status: 'active',
+          billingCycle: 'monthly',
+          source: 'default',
+          includedComputeMinutes: 0,
+          usedComputeMinutes: 0,
+          remainingComputeMinutes: 0,
+          currentPeriodStartMs: null,
+          currentPeriodEndMs: null,
+          activeSandboxes: 0,
+          maxConcurrentSandboxes: 0,
+          allowedMachineSizes: [],
+          defaultMachineSize: null,
+          sandboxDiskGb: 0,
+          bundleStorageGb: 0,
+          allowCloudSandbox: false,
+          allowHandoff: false,
+          allowBundleSync: false,
+          maxSyncedCredentials: 10,
+          enforcementEnabled: true,
+        },
+      },
+      items: [],
+    },
+  });
+
+  const loaded = await loadClientWithMocks(h);
+  const store = createCloudStore({ cloudApi: h.cloudApi });
+  await store.start();
+  const useCloudState = () => store.getSnapshot();
+  const t = (k, v) => translateCloud('zh', k, v);
+  const AccountSection = loaded.createCloudAccountSection({ cloudStore: store, useCloudState });
+
+  let tree = h.renderTree(AccountSection, { t });
+  assert.equal(textOf(findAll(tree, (n) => n.props['data-cloud-subscription'] === 'header-plan')[0]), 'Free');
+
+  // Expand DisclosureRow to access BillingSummaryPanel subscription block
+  findAll(tree, (n) => n.props['data-cloud-advanced-toggle'] !== undefined)[0]
+    .children.find((c) => c.type === 'div')
+    .children.find((c) => c.type === 'button').props.onClick();
+  tree = h.renderTree(AccountSection, { t });
+
+  const subPanel = findAll(tree, (n) => n.props['data-cloud-subscription'] === 'panel')[0];
+  assert.ok(subPanel);
+  assert.ok(findAll(subPanel, (n) => n.props['data-cloud-subscription'] === 'free-notice')[0]);
+  assert.match(textOf(subPanel), /0 \/ 0 分钟/);
+  assert.match(textOf(subPanel), /0 \/ 0/);
+  assert.ok(findAll(subPanel, (n) => n.props['data-cloud-machine-hint'] === 'disabled')[0]);
+  assert.equal(findAll(subPanel, (n) => n.props['data-cloud-machine-size'] === 's_1c2g')[0].props.disabled, true);
+  assert.equal(findAll(subPanel, (n) => n.props['data-cloud-machine-size'] === 'm_2c4g')[0].props.disabled, true);
+
+  // Failed redemption renders inline error feedback
+  h.setState({ nextRedeemError: 'REDEMPTION_CODE_INVALID: 兑换码无效' });
+  findAll(tree, (n) => n.props['data-cloud-input'] === 'redeem-code')[0].props.onChange({ target: { value: 'invalid' } });
+  tree = h.renderTree(AccountSection, { t });
+  await findAll(tree, (n) => n.props['data-cloud-action'] === 'redeem-code')[0].props.onClick();
+  tree = h.renderTree(AccountSection, { t });
+  const redeemErr = findAll(tree, (n) => n.props['data-cloud-redeem-feedback'] === 'error')[0];
+  assert.ok(redeemErr);
+  assert.match(textOf(redeemErr), /兑换码无效/);
+
+  // Valid Pro code redeems, refreshes billing & state, enables machine spec selector
+  findAll(tree, (n) => n.props['data-cloud-input'] === 'redeem-code')[0].props.onChange({ target: { value: 'wisle-pro-2026' } });
+  tree = h.renderTree(AccountSection, { t });
+  await findAll(tree, (n) => n.props['data-cloud-action'] === 'redeem-code')[0].props.onClick();
+  tree = h.renderTree(AccountSection, { t });
+
+  assert.equal(h.apiCalls.some((c) => c[0] === 'redeemSubscriptionCode' && c[1].code === 'WISLE-PRO-2026'), true);
+  assert.ok(findAll(tree, (n) => n.props['data-cloud-redeem-feedback'] === 'ok')[0]);
+  const proPanel = findAll(tree, (n) => n.props['data-cloud-subscription'] === 'panel')[0];
+  assert.equal(textOf(findAll(proPanel, (n) => n.props['data-cloud-subscription'] === 'plan-name')[0]), 'Pro');
+  assert.match(textOf(proPanel), /2025-01-01/);
+  assert.match(textOf(proPanel), /18000 \/ 18000 分钟/);
+  assert.match(textOf(proPanel), /1C\/2G 约 300 小时 · 2C\/4G 约 150 小时/);
+  assert.match(textOf(proPanel), /0 \/ 1/);
+  assert.equal(findAll(proPanel, (n) => n.props['data-cloud-subscription'] === 'free-notice').length, 0);
+
+  const m2Btn = findAll(proPanel, (n) => n.props['data-cloud-machine-size'] === 'm_2c4g')[0];
+  assert.equal(m2Btn.props.disabled, false);
+  await m2Btn.props.onClick();
+  tree = h.renderTree(AccountSection, { t });
+  assert.equal(
+    h.apiCalls.some((c) => c[0] === 'setSpaceSandboxConfig' && c[1].spaceId === 'sp-sub' && c[1].machineSize === 'm_2c4g'),
+    true,
+  );
+  assert.equal(store.getSnapshot().spaces[0].sandboxMachineSize, 'm_2c4g');
+  assert.ok(findAll(tree, (n) => n.props['data-cloud-machine-feedback'] === 'ok')[0]);
+
+  // Member role disables machine spec selector with role hint even on Pro plan
+  h.setState({
+    spaces: [{ id: 'sp-sub', spaceId: 'sp-sub', name: 'Main Space', role: 'member', sandboxMachineSize: 'm_2c4g', sandboxConfigAllowed: false }],
+  });
+  await store.refreshDetails();
+  tree = h.renderTree(AccountSection, { t });
+  assert.equal(findAll(tree, (n) => n.props['data-cloud-machine-size'] === 's_1c2g')[0].props.disabled, true);
+  assert.match(textOf(findAll(tree, (n) => n.props['data-cloud-machine-hint'] === 'disabled')[0]), /Owner|Admin/);
+
+  // P2-3 & P2-4: Personal-Free admin inside Pro Team Space:
+  // - manual refresh passes activeSpaceId
+  // - sandboxConfigAllowed: true enables machine selector even when actor is non-owner admin
+  // - redeeming in non-owner team space omits spaceId & shows personal redemption hint
+  h.setState({
+    activeSpaceId: 'sp-team',
+    spaces: [{
+      id: 'sp-team',
+      spaceId: 'sp-team',
+      name: 'Team Pro Space',
+      ownerUserId: 'usr_team_owner',
+      role: 'admin',
+      sandboxMachineSize: 's_1c2g',
+      sandboxConfigAllowed: true,
+    }],
+    billingSummary: {
+      account: {
+        balanceCents: 0,
+        currency: 'USD',
+        quotaLimitCents: null,
+        usedThisPeriodCents: 0,
+        status: 'active',
+        subscription: {
+          planId: 'free',
+          planName: 'Free',
+          status: 'active',
+          includedComputeMinutes: 0,
+          usedComputeMinutes: 0,
+          remainingComputeMinutes: 0,
+          activeSandboxes: 0,
+          maxConcurrentSandboxes: 0,
+          allowedMachineSizes: [],
+          defaultMachineSize: null,
+          allowCloudSandbox: false,
+          enforcementEnabled: true,
+        },
+      },
+      items: [],
+    },
+  });
+  await store.refreshDetails();
+  tree = h.renderTree(AccountSection, { t });
+  assert.equal(findAll(tree, (n) => n.props['data-cloud-machine-size'] === 'm_2c4g')[0].props.disabled, false);
+  assert.ok(findAll(tree, (n) => n.props['data-cloud-subscription'] === 'redeem-personal-hint')[0]);
+
+  const callLenBeforeRefresh = h.apiCalls.length;
+  await findAll(tree, (n) => n.props['data-cloud-action'] === 'refresh-billing')[0].props.onClick();
+  const refreshCall = h.apiCalls.slice(callLenBeforeRefresh).find((c) => c[0] === 'getBillingSummary');
+  assert.equal(refreshCall?.[1]?.spaceId, 'sp-team');
+
+  findAll(tree, (n) => n.props['data-cloud-input'] === 'redeem-code')[0].props.onChange({ target: { value: 'wisle-pro-personal' } });
+  tree = h.renderTree(AccountSection, { t });
+  await findAll(tree, (n) => n.props['data-cloud-action'] === 'redeem-code')[0].props.onClick();
+  const teamRedeemCall = h.apiCalls.filter((c) => c[0] === 'redeemSubscriptionCode').at(-1);
+  assert.equal(teamRedeemCall?.[1].code, 'WISLE-PRO-PERSONAL');
+  assert.equal('spaceId' in (teamRedeemCall?.[1] || {}), false);
+
+  // Unknown-owner Space (omits ownerUserId even if role is 'owner') also triggers personal redemption hint and omits spaceId
+  h.setState({
+    activeSpaceId: 'sp-unknown',
+    spaces: [{
+      id: 'sp-unknown',
+      spaceId: 'sp-unknown',
+      name: 'Unknown Owner Space',
+      role: 'owner',
+      sandboxMachineSize: 's_1c2g',
+      sandboxConfigAllowed: true,
+    }],
+  });
+  await store.refreshDetails();
+  tree = h.renderTree(AccountSection, { t });
+  assert.ok(findAll(tree, (n) => n.props['data-cloud-subscription'] === 'redeem-personal-hint')[0]);
+  findAll(tree, (n) => n.props['data-cloud-input'] === 'redeem-code')[0].props.onChange({ target: { value: 'wisle-pro-unknown' } });
+  tree = h.renderTree(AccountSection, { t });
+  await findAll(tree, (n) => n.props['data-cloud-action'] === 'redeem-code')[0].props.onClick();
+  const unknownRedeemCall = h.apiCalls.filter((c) => c[0] === 'redeemSubscriptionCode').at(-1);
+  assert.equal(unknownRedeemCall?.[1].code, 'WISLE-PRO-UNKNOWN');
+  assert.equal('spaceId' in (unknownRedeemCall?.[1] || {}), false);
+
+  // P2-5: Wallet status badge renders independently from subscription status (frozen wallet + active Pro never shows "生效中" in billing header)
+  const setWalletAndSubStatus = async (walletStatus, subStatus) => {
+    h.setState({
+      billingSummary: {
+        account: {
+          balanceCents: 0,
+          currency: 'USD',
+          quotaLimitCents: null,
+          usedThisPeriodCents: 0,
+          status: walletStatus,
+          subscription: {
+            planId: 'pro',
+            planName: 'Pro',
+            status: subStatus,
+            includedComputeMinutes: 18000,
+            usedComputeMinutes: 0,
+            remainingComputeMinutes: 18000,
+            activeSandboxes: 0,
+            maxConcurrentSandboxes: 1,
+            allowedMachineSizes: ['s_1c2g', 'm_2c4g'],
+            defaultMachineSize: 's_1c2g',
+            allowCloudSandbox: true,
+            enforcementEnabled: true,
+          },
+        },
+        items: [],
+      },
+    });
+    await store.refreshDetails();
+  };
+
+  await setWalletAndSubStatus('frozen', 'active');
+  tree = h.renderTree(AccountSection, { t });
+  const frozenBadge = findAll(tree, (n) => n.props['data-cloud-billing'] === 'wallet-status')[0];
+  assert.equal(textOf(frozenBadge), '钱包已冻结');
+  assert.equal(frozenBadge.children[0]?.props['data-tag'], 'danger');
+  const subStatusTag = findAll(tree, (n) => n.props['data-cloud-subscription'] === 'status')[0];
+  assert.equal(textOf(subStatusTag), '生效中');
+  assert.equal(subStatusTag.children[0]?.props['data-tag'], 'outline');
+
+  const tEn = (k, v) => translateCloud('en', k, v);
+  tree = h.renderTree(AccountSection, { t: tEn });
+  assert.equal(textOf(findAll(tree, (n) => n.props['data-cloud-billing'] === 'wallet-status')[0]), 'Wallet Frozen');
+  assert.equal(textOf(findAll(tree, (n) => n.props['data-cloud-subscription'] === 'status')[0]), 'Active');
+
+  await setWalletAndSubStatus('exhausted', 'expired');
+  tree = h.renderTree(AccountSection, { t });
+  const exhaustedBadge = findAll(tree, (n) => n.props['data-cloud-billing'] === 'wallet-status')[0];
+  assert.equal(textOf(exhaustedBadge), '余额已耗尽');
+  assert.equal(exhaustedBadge.children[0]?.props['data-tag'], 'warning');
+  assert.equal(findAll(tree, (n) => n.props['data-cloud-subscription'] === 'status')[0].children[0]?.props['data-tag'], 'warning');
+
+  await setWalletAndSubStatus('suspended', 'active');
+  tree = h.renderTree(AccountSection, { t });
+  const suspendedBadge = findAll(tree, (n) => n.props['data-cloud-billing'] === 'wallet-status')[0];
+  assert.equal(textOf(suspendedBadge), '钱包已停用');
+  assert.equal(suspendedBadge.children[0]?.props['data-tag'], 'danger');
+
+  await setWalletAndSubStatus('active', 'active');
+  tree = h.renderTree(AccountSection, { t });
+  const activeWalletBadge = findAll(tree, (n) => n.props['data-cloud-billing'] === 'wallet-status')[0];
+  assert.equal(textOf(activeWalletBadge), '钱包正常');
+  assert.equal(activeWalletBadge.children[0]?.props['data-tag'], 'outline');
+
+  store.dispose();
+});
+
+test('cloud-store guards getBillingSummary, redeemSubscriptionCode, and setSpaceSandboxConfig against stale response races', async () => {
+  /** @type {Array<(val: any) => void>} */
+  const pendingResolvers = [];
+  let activeSpaceId = 'sp-a';
+  let currentBilling = {
+    account: { balanceCents: 100, currency: 'USD', quotaLimitCents: null, usedThisPeriodCents: 0, status: 'active' },
+    items: [],
+  };
+  let spaces = [
+    { id: 'sp-a', spaceId: 'sp-a', name: 'Space A', sandboxMachineSize: 's_1c2g' },
+    { id: 'sp-b', spaceId: 'sp-b', name: 'Space B', sandboxMachineSize: 's_1c2g' },
+  ];
+  const listeners = new Set();
+  let state = {
+    signedIn: true,
+    serverMode: 'official',
+    serverOrigin: 'https://whaleisle.net',
+    user: { id: 'u1', displayName: 'Tester' },
+    activeSpaceId,
+    spaces,
+  };
+
+  const cloudApi = {
+    async getState() { return { ...state, activeSpaceId, spaces }; },
+    async listDevices() { return { localDevices: [], serverDevices: [] }; },
+    async listSyncedCredentials() { return { items: [] }; },
+    async getBillingSummary(opts) {
+      if (opts?.spaceId === 'sp-a') {
+        return await new Promise((resolve) => pendingResolvers.push(resolve));
+      }
+      return {
+        account: {
+          balanceCents: 2500,
+          currency: 'USD',
+          quotaLimitCents: null,
+          usedThisPeriodCents: 0,
+          status: 'active',
+          subscription: { planId: 'max', planName: 'Max', includedComputeMinutes: 45000, remainingComputeMinutes: 45000 },
+        },
+        items: [],
+      };
+    },
+    async setSpaceSandboxConfig(payload) {
+      if (payload.machineSize === 'm_2c4g') {
+        return await new Promise((resolve) => pendingResolvers.push(resolve));
+      }
+      spaces = spaces.map((sp) => (sp.id === payload.spaceId ? { ...sp, sandboxMachineSize: payload.machineSize } : sp));
+      return { ok: true, spaceId: payload.spaceId, sandboxMachineSize: payload.machineSize, space: spaces.find((s) => s.id === payload.spaceId) };
+    },
+    async redeemSubscriptionCode() {
+      return await new Promise((resolve) => pendingResolvers.push(resolve));
+    },
+    async signOut() {
+      state = { ...state, signedIn: false, user: null, activeSpaceId: '', spaces: [] };
+      for (const fn of [...listeners]) fn(state);
+      return { ok: true };
+    },
+    onStateChanged(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+  };
+
+  const store = createCloudStore({ cloudApi });
+  const startPromise = store.start();
+  while (pendingResolvers.length === 0) {
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  // Drain initial getBillingSummary for sp-a
+  pendingResolvers.shift()?.(currentBilling);
+  await startPromise;
+
+  // 1) Stale getBillingSummary for sp-a finishing after switching to sp-b must not overwrite sp-b billing
+  const staleBillPromise = store.getBillingSummary({ spaceId: 'sp-a' });
+  activeSpaceId = 'sp-b';
+  state = { ...state, activeSpaceId: 'sp-b' };
+  for (const fn of [...listeners]) fn(state);
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(store.getSnapshot().billingSummary?.subscription?.planId, 'max');
+  assert.equal(store.getSnapshot().billingSummary?.balanceCents, 2500);
+
+  pendingResolvers.shift()?.({
+    account: {
+      balanceCents: 0,
+      currency: 'USD',
+      quotaLimitCents: null,
+      usedThisPeriodCents: 0,
+      status: 'active',
+      subscription: { planId: 'free', planName: 'Free', includedComputeMinutes: 0, remainingComputeMinutes: 0 },
+    },
+    items: [],
+  });
+  const staleBillRes = await staleBillPromise;
+  assert.equal(staleBillRes.stale, true);
+  assert.equal(store.getSnapshot().billingSummary?.subscription?.planId, 'max');
+  assert.equal(store.getSnapshot().billingSummary?.balanceCents, 2500);
+
+  // 2) Overlapping setSpaceSandboxConfig: slow m_2c4g resolving after fast s_1c2g must be ignored
+  const slowSandbox = store.setSpaceSandboxConfig({ spaceId: 'sp-b', machineSize: 'm_2c4g' });
+  assert.equal(store.getSnapshot().busy, true);
+  const fastSandbox = await store.setSpaceSandboxConfig({ spaceId: 'sp-b', machineSize: 's_1c2g' });
+  assert.equal(fastSandbox.ok, true);
+  assert.equal(store.getSnapshot().spaces.find((s) => s.id === 'sp-b')?.sandboxMachineSize, 's_1c2g');
+  pendingResolvers.shift()?.({
+    ok: true,
+    spaceId: 'sp-b',
+    sandboxMachineSize: 'm_2c4g',
+    space: { id: 'sp-b', sandboxMachineSize: 'm_2c4g' },
+  });
+  const slowSandboxRes = await slowSandbox;
+  assert.equal(slowSandboxRes.stale, true);
+  assert.equal(store.getSnapshot().spaces.find((s) => s.id === 'sp-b')?.sandboxMachineSize, 's_1c2g');
+
+  // 3) Stale redeemSubscriptionCode resolving after signOut must not restore billingSummary or clear newer busy
+  const slowRedeem = store.redeemSubscriptionCode({ code: 'WISLE-PRO-1' });
+  assert.equal(store.getSnapshot().busy, true);
+  await store.signOut();
+  pendingResolvers.shift()?.({
+    ok: true,
+    subscription: { planId: 'pro', planName: 'Pro', includedComputeMinutes: 18000, remainingComputeMinutes: 18000 },
+    redemption: { id: 'red_stale', planId: 'pro' },
+  });
+  const staleRedeemRes = await slowRedeem;
+  assert.equal(staleRedeemRes.stale, true);
+  assert.equal(store.getSnapshot().signedIn, false);
+  assert.equal(store.getSnapshot().billingSummary, null);
+
+  store.dispose();
+});
+
+test('cloud-store resets stale context on space/user/server switch, isolates personal redeem in non-owner space, and shares billingGen across refreshDetails & getBillingSummary', async () => {
+  const listeners = new Set();
+  /** @type {Array<(val: any) => void>} */
+  const slowRefreshBilling = [];
+  let state = {
+    signedIn: true,
+    serverMode: 'official',
+    serverOrigin: 'https://srv1.wisle.test',
+    user: { id: 'usr_a', displayName: 'User A' },
+    activeSpaceId: 'sp-team',
+    spaces: [
+      { id: 'sp-team', spaceId: 'sp-team', ownerUserId: 'usr_team_owner', name: 'Shared Team Space', role: 'admin', sandboxMachineSize: 's_1c2g' },
+      { id: 'sp-other', spaceId: 'sp-other', ownerUserId: 'usr_a', name: 'Personal Space', role: 'owner', sandboxMachineSize: 's_1c2g' },
+    ],
+  };
+  let nextBillingMode = 'pro-team';
+  let slowNextBilling = false;
+
+  const makeBilling = (planId, balanceCents) => ({
+    account: {
+      balanceCents,
+      currency: 'USD',
+      quotaLimitCents: null,
+      usedThisPeriodCents: 0,
+      status: 'active',
+      subscription: {
+        subscriptionId: `sub_${planId}`,
+        planId,
+        planName: planId === 'max' ? 'Max' : (planId === 'pro' ? 'Pro' : 'Free'),
+        includedComputeMinutes: planId === 'max' ? 45000 : (planId === 'pro' ? 18000 : 0),
+        remainingComputeMinutes: planId === 'max' ? 45000 : (planId === 'pro' ? 18000 : 0),
+      },
+    },
+    items: [],
+  });
+
+  const cloudApi = {
+    async getState() { return { ...state }; },
+    async listDevices() {
+      return {
+        localDevices: [{ deviceId: `dev-${state.user.id}`, state: 'active', isCurrent: true }],
+        serverDevices: [],
+      };
+    },
+    async listSyncedCredentials() {
+      return { items: [{ id: `cred-${state.user.id}`, provider: 'openai', scope: 'personal' }] };
+    },
+    async getBillingSummary() {
+      if (slowNextBilling) {
+        slowNextBilling = false;
+        return await new Promise((resolve) => slowRefreshBilling.push(resolve));
+      }
+      if (nextBillingMode === 'max-manual') return makeBilling('max', 4200);
+      return makeBilling('pro', 1500);
+    },
+    async redeemSubscriptionCode() {
+      return {
+        ok: true,
+        subscription: {
+          subscriptionId: 'sub_personal_max',
+          planId: 'max',
+          planName: 'Max',
+          includedComputeMinutes: 45000,
+          remainingComputeMinutes: 45000,
+        },
+        redemption: { id: 'red_personal', planId: 'max' },
+      };
+    },
+    onStateChanged(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+  };
+
+  const store = createCloudStore({ cloudApi });
+  await store.start();
+  assert.equal(store.getSnapshot().billingSummary?.subscription?.planId, 'pro');
+  assert.equal(store.getSnapshot().syncedCredentials.length, 1);
+
+  // P2-2: Personal redeem inside non-owner team space must NOT overwrite shared Space billingSummary.subscription
+  const redeemRes = await store.redeemSubscriptionCode({ code: 'WISLE-MAX-PERSONAL' });
+  assert.equal(redeemRes.ok, true);
+  assert.equal(store.getSnapshot().billingSummary?.subscription?.planId, 'pro');
+
+  // P2-4: refreshDetails billing response older than manual getBillingSummary must not clobber newer manual billing
+  slowNextBilling = true;
+  const refreshPromise = store.refreshDetails();
+  while (slowRefreshBilling.length === 0) {
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  nextBillingMode = 'max-manual';
+  const manualRes = await store.getBillingSummary({ spaceId: 'sp-team' });
+  assert.equal(manualRes.ok, true);
+  assert.equal(store.getSnapshot().billingSummary?.subscription?.planId, 'max');
+  assert.equal(store.getSnapshot().billingSummary?.balanceCents, 4200);
+
+  // Slow refreshDetails resolves with stale 'pro' billing -> must be ignored
+  slowRefreshBilling.shift()?.(makeBilling('pro', 1500));
+  await refreshPromise;
+  assert.equal(store.getSnapshot().billingSummary?.subscription?.planId, 'max');
+  assert.equal(store.getSnapshot().billingSummary?.balanceCents, 4200);
+
+  // P1-1a: Switching activeSpaceId while signed in immediately clears billingSummary, devices, and syncedCredentials
+  assert.equal(store.getSnapshot().devices.length, 1);
+  assert.equal(store.getSnapshot().localDevices.length, 1);
+  state = { ...state, activeSpaceId: 'sp-other' };
+  for (const fn of [...listeners]) fn(state);
+  assert.equal(store.getSnapshot().billingSummary, null);
+  assert.equal(store.getSnapshot().localDevices.length, 0);
+  assert.equal(store.getSnapshot().serverDevices.length, 0);
+  assert.equal(store.getSnapshot().devices.length, 0);
+  assert.equal(store.getSnapshot().syncedCredentials.length, 0);
+
+  // Allow refresh for sp-other to populate credentials/devices before testing user/server switch
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(store.getSnapshot().syncedCredentials.length, 1);
+  assert.equal(store.getSnapshot().devices.length, 1);
+
+  // P1-1b: Switching userId/serverOrigin while signed in clears billingSummary, syncedCredentials, and devices immediately
+  state = {
+    ...state,
+    serverOrigin: 'https://srv2.wisle.test',
+    user: { id: 'usr_b', displayName: 'User B' },
+    activeSpaceId: 'sp-b',
+  };
+  for (const fn of [...listeners]) fn(state);
+  assert.equal(store.getSnapshot().billingSummary, null);
+  assert.equal(store.getSnapshot().localDevices.length, 0);
+  assert.equal(store.getSnapshot().serverDevices.length, 0);
+  assert.equal(store.getSnapshot().syncedCredentials.length, 0);
+  assert.equal(store.getSnapshot().devices.length, 0);
+
   store.dispose();
 });

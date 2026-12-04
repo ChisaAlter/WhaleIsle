@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { atomicWriteFileSync } = require('../../shared/fs-safe');
+const { constantTimeEqual } = require('../../shared/secret');
 const { DAY_MS, RUN_DEFAULT_ALLOWLIST, resolveStandingPathPrefixes } = require('./cloud-handoff');
 const { createCloudError, isPlainObject, normalizeNonEmptyId, normalizeServerOrigin } = require('./crypto-envelope');
 const { MAX_STANDING_GRANT_TTL_MS, READ_ONLY_METHODS } = require('./trust-policy');
@@ -115,6 +116,44 @@ function saveServerPreference(userDataDir, mode, serverOrigin) {
 }
 
 /**
+ * Normalize a SpaceSummary entry while preserving fields and defaulting `sandboxMachineSize`.
+ * @param {any} space
+ */
+function normalizeSpaceSummary(space) {
+  if (!isPlainObject(space)) return space;
+  const rawSize = typeof space.sandboxMachineSize === 'string' ? space.sandboxMachineSize.trim() : '';
+  const sandboxMachineSize = rawSize === 'm_2c4g' ? 'm_2c4g' : 's_1c2g';
+  return {
+    ...space,
+    sandboxMachineSize,
+    sandboxConfigAllowed: typeof space.sandboxConfigAllowed === 'boolean' ? space.sandboxConfigAllowed : null,
+  };
+}
+
+/**
+ * Upsert an updated SpaceSummary into `spaces` preserving existing metadata.
+ * @param {Array<Record<string, any>>} spaces
+ * @param {unknown} updatedSpace
+ * @returns {Array<Record<string, any>>}
+ */
+function mergeUpdatedSpace(spaces, updatedSpace) {
+  if (!isPlainObject(updatedSpace)) return spaces;
+  const normalized = normalizeSpaceSummary(updatedSpace);
+  const targetId = normalized.id || normalized.spaceId;
+  if (!targetId) return spaces;
+  let found = false;
+  const next = spaces.map((sp) => {
+    const spId = sp?.id || sp?.spaceId;
+    if (spId === targetId) {
+      found = true;
+      return normalizeSpaceSummary({ ...sp, ...normalized });
+    }
+    return sp;
+  });
+  return found ? next : [...next, normalized];
+}
+
+/**
  * Format public Wisle Cloud runtime state snapshot for IPC & listeners.
  * @param {{
  *   activeSession: import('./session-store').CloudSessionRecord | null,
@@ -164,7 +203,7 @@ function formatCloudRuntimeState({
       }
       : null,
     activeSpaceId,
-    spaces: spaces.map((s) => ({ ...s })),
+    spaces: spaces.map((s) => normalizeSpaceSummary(s)),
     deviceState,
     trustMode: {
       mode: trust.mode,
@@ -302,6 +341,20 @@ function buildStandingGrantPayload(payload, activeSpaceId, authority) {
 }
 
 /**
+ * Capture minimal session identity before an async operation.
+ * @param {import('./session-store').CloudSessionRecord | null | undefined} session
+ * @returns {{ serverOrigin: string, userId: string, accessToken: string } | null}
+ */
+function captureExpectedSession(session) {
+  if (!session) return null;
+  return {
+    serverOrigin: session.serverOrigin,
+    userId: session.userId,
+    accessToken: session.accessToken,
+  };
+}
+
+/**
  * Single owner of in-flight auth attempt generation, browser-wait state, and PKCE disposal.
  * @param {{
  *   oauthPkce: ReturnType<import('./oauth-pkce').createOAuthPkceManager>,
@@ -403,6 +456,65 @@ function createAuthAttemptController({ oauthPkce, emitStateChanged }) {
 }
 
 /**
+ * Check whether `activeSession` still matches an async-captured session identity.
+ * @param {import('./session-store').CloudSessionRecord | null | undefined} activeSession
+ * @param {{ serverOrigin: string, userId?: string | null, accessToken?: string } | null | undefined} expectedSession
+ * @returns {boolean}
+ */
+function matchesExpectedSession(activeSession, expectedSession) {
+  if (!expectedSession) return Boolean(activeSession);
+  return Boolean(
+    activeSession
+    && activeSession.serverOrigin === expectedSession.serverOrigin
+    && constantTimeEqual(activeSession.accessToken || '', expectedSession.accessToken || '')
+    && (!expectedSession.userId || activeSession.userId === expectedSession.userId),
+  );
+}
+
+/**
+ * Serialize Space summaries with sorted object keys to avoid key-order false diffs.
+ * @param {Array<Record<string, any>>} list
+ * @returns {string}
+ */
+function canonicalSpacesJson(list) {
+  return JSON.stringify((list || []).map((item) => {
+    if (!isPlainObject(item)) return item;
+    /** @type {Record<string, any>} */
+    const sorted = {};
+    for (const key of Object.keys(item).sort()) sorted[key] = item[key];
+    return sorted;
+  }));
+}
+
+/**
+ * Compute updated `spaces` and `activeSpaceId` from `/api/v1/auth/me` and whether either changed.
+ * @param {Array<Record<string, any>>} prevSpaces
+ * @param {string | null} prevActiveSpaceId
+ * @param {Record<string, any> | null | undefined} me
+ */
+function computeNextSpacesSync(prevSpaces, prevActiveSpaceId, me) {
+  let spaces = prevSpaces;
+  let spacesChanged = false;
+  if (Array.isArray(me?.spaces)) {
+    const prevNormalized = (prevSpaces || []).map(normalizeSpaceSummary);
+    const nextSpaces = me.spaces.map(normalizeSpaceSummary);
+    spacesChanged = canonicalSpacesJson(nextSpaces) !== canonicalSpacesJson(prevNormalized);
+    spaces = nextSpaces;
+  }
+  let activeSpaceId = prevActiveSpaceId;
+  let spaceIdChanged = false;
+  if (!prevActiveSpaceId && isPlainObject(me?.activeSpace) && typeof me.activeSpace.id === 'string' && me.activeSpace.id.trim()) {
+    activeSpaceId = me.activeSpace.id.trim();
+    spaceIdChanged = true;
+  }
+  return {
+    spaces,
+    activeSpaceId,
+    changed: spacesChanged || spaceIdChanged,
+  };
+}
+
+/**
  * @param {unknown} payload
  * @param {string} officialOrigin
  * @returns {{ mode: 'official' | 'self-hosted', targetOrigin: string, verify: boolean }}
@@ -441,6 +553,44 @@ async function probeServerInfoForAuth(apiClient, targetOrigin, onBeforeThrow) {
   }
 }
 
+/**
+ * Resolve requested vs configured server origin for auth flows, updating stored preference if switched.
+ * @param {string | undefined} requestedOrigin
+ * @param {{ mode: 'official' | 'self-hosted', serverOrigin: string }} currentConfig
+ * @param {string} userDataDir
+ * @param {string} officialOrigin
+ * @returns {{ targetOrigin: string, nextServerConfig: { mode: 'official' | 'self-hosted', serverOrigin: string } }}
+ */
+function resolveTargetOriginAndPersist(requestedOrigin, currentConfig, userDataDir, officialOrigin) {
+  const candidate = typeof requestedOrigin === 'string' && requestedOrigin.trim()
+    ? requestedOrigin.trim()
+    : currentConfig.serverOrigin;
+  if (!candidate) {
+    throw createCloudError('SERVER_ORIGIN_REQUIRED', '请先填写服务器地址');
+  }
+  const targetOrigin = normalizeServerOrigin(candidate);
+  let nextServerConfig = currentConfig;
+  if (targetOrigin !== currentConfig.serverOrigin) {
+    const nextMode = officialOrigin && targetOrigin === officialOrigin ? 'official' : 'self-hosted';
+    nextServerConfig = saveServerPreference(userDataDir, nextMode, targetOrigin);
+  }
+  return { targetOrigin, nextServerConfig };
+}
+
+/**
+ * Format public desktop cloud status payload for `getDesktopCloudStatus`.
+ * @param {Record<string, any>} snapshot
+ */
+function formatDesktopCloudStatus(snapshot) {
+  return {
+    ok: true,
+    signedIn: snapshot.signedIn,
+    serverOrigin: snapshot.serverOrigin || null,
+    activeSpaceId: snapshot.activeSpaceId || null,
+    deviceId: snapshot.deviceState?.deviceId || null,
+  };
+}
+
 module.exports = {
   TUNNEL_CAPABILITIES,
   resolveConfiguredOfficialOrigin,
@@ -448,12 +598,19 @@ module.exports = {
   loadServerPreference,
   saveServerPreference,
   formatCloudRuntimeState,
+  normalizeSpaceSummary,
+  mergeUpdatedSpace,
   resolveSignInProfile,
   resolveTokenExpiresAtMs,
   pickInitialSpaceId,
   computeNextUserProfile,
+  captureExpectedSession,
+  matchesExpectedSession,
+  computeNextSpacesSync,
   buildStandingGrantPayload,
   createAuthAttemptController,
   resolveServerTargetOrigin,
   probeServerInfoForAuth,
+  resolveTargetOriginAndPersist,
+  formatDesktopCloudStatus,
 };

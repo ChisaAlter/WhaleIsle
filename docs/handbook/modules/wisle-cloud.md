@@ -7,7 +7,7 @@
 
 ## 用户路径
 
-- **账号与空间管理**：侧栏底部 `settings.launcher`、告警横幅 `settings.notice` 与「设置 → 账户」（`settings.section('account')`, `order: -10`）由 `vendor/dsh-cloud` 承载，支持切换「官方云 | 自建服务器」、OAuth2 PKCE、自建服账密及 GitHub/Google/OIDC 第三方 OAuth 登录；登录态可切换 Space、查看账户余额与周期配额、管理设备六态与 `.seal` 信任策略或 30 天 `standing-grant`。DeepSeek 模型账号收束于「设置 → 提供方与模型」顶部（`ui-settings-account`）。
+- **账号与空间管理**：侧栏底部 `settings.launcher`、告警横幅 `settings.notice` 与「设置 → 账户」（`settings.section('account')`, `order: -10`）由 `vendor/dsh-cloud` 承载，支持切换「官方云 | 自建服务器」、OAuth2 PKCE、自建服账密及 GitHub/Google/OIDC 第三方 OAuth 登录；登录态可切换 Space、查看账户余额与周期配额、订阅方案（`Free`/`Pro`/`Max`）、剩余算力分钟数（含 `1C/2G` 与 `2C/4G` 折合小时数）与并发沙箱上限、使用兑换码激活订阅、为当前 Space 配置云端沙箱规格（`1C/2G · 1x` / `2C/4G · 2x`），并管理设备六态与 `.seal` 信任策略或 30 天 `standing-grant`。DeepSeek 模型账号收束于「设置 → 提供方与模型」顶部（`ui-settings-account`）。
 - **单侧栏混排与混合执行**：登录且本地代理就绪后，`dsh-cloud` 客户端通过 `src/shared/cloud-multiplexer` 接管 `window.__DSH_TRANSPORT__` 与 `window.__DSH_FILE_UPLOAD__`，并调用 `ctx.connection.reconnect()` 热切换；本机会话沿用原 ID，云端会话以 `cloud:<spaceId>:<id>` 混排展示，支持会话目标选择（本机 / 云端沙箱 / 云端·挂本机 Worktree）、`handoffToLocal` / `handoffToCloud` 与 Portable Session Bundle 导出导入。
 - **移动端直连**：`mobile/web` 与 `mobile/android` 连接页并列展示「Wisle 云端空间（24/7 在线）」与「已保存的电脑 / 扫码配对」，支持多 Space 切换、第三方 OAuth 登录、账户余额/配额展示与会话 Bundle 迁移。
 
@@ -15,7 +15,7 @@
 
 ### 1. 桌面主进程运行时（`src/main/cloud/`）
 
-- **统一编排器与状态机**：`cloud-runtime.js` 整合会话、设备、信任策略、OAuth PKCE、深链、设备隧道、模式 A 凭据代理、反向代理与 Handoff，并通过 `cloud-ipc.js` 挂载 `window.shell.cloud` 通道（完整签名见 [`window.shell` 能力索引](../appendix/shell-api.md#wisle-cloud)）。
+- **统一编排器与状态机**：`cloud-runtime.js`（协同 `cloud-phase2-ops.js` 与 `cloud-runtime-helpers.js`）整合会话、设备、信任策略、OAuth PKCE、深链、设备隧道、模式 A 凭据代理、反向代理、账单订阅/兑换码、Space 沙箱规格（保留 `sandboxMachineSize`）与 Handoff，并通过 `cloud-ipc.js` 挂载 24 个 `shell:cloud-*` invoke 通道及状态事件到 `window.shell.cloud`（完整签名见 [`window.shell` 能力索引](../appendix/shell-api.md#wisle-cloud)）。
 - **双凭据物理分离与 `.seal`**：
   - `session-store.js`：`cloud-session.json` 经 `safeStorage` 加密存储用户登录令牌，登出即删除；缺乏可用密钥库时 Fail-closed 拒写明文。
   - `device-store.js` + `device-store-codec.js`：`cloud-devices.json` / `cloud-device-ids.json` 按 `(serverOrigin, spaceId)` 持久化设备身份，实现 `unpaired | signed-out | foreign | online | offline | revoked(tombstone)` 六态机；`tombstone` 不可逆，换号触发 `foreign` 需确认清理。

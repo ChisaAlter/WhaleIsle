@@ -10,6 +10,132 @@ const { createCloudError, errorMessageOf, isPlainObject, normalizeNonEmptyId, no
 const MAX_BUILD_OUTPUT_BYTES = 512 * 1024;
 const BUILD_COMMAND_TIMEOUT_MS = 120_000;
 const SHELL_META_RE = /[;|&`$\r\n<>]/;
+const SUBSCRIPTION_BOOLEAN_KEYS = ['allowCloudSandbox', 'allowHandoff', 'allowBundleSync', 'enforcementEnabled'];
+const SUBSCRIPTION_MINUTE_KEYS = ['includedComputeMinutes', 'usedComputeMinutes', 'remainingComputeMinutes'];
+const SPACE_BOOLEAN_KEYS = ['sandboxMachineSizeExplicit', 'sandboxConfigAllowed'];
+
+/**
+ * Require all named keys to exist as strict boolean primitives.
+ * @param {Record<string, any>} obj
+ * @param {string[]} keys
+ * @param {string} errorMessage
+ */
+function assertRequiredStrictBooleans(obj, keys, errorMessage) {
+  for (const key of keys) {
+    if (!(key in obj) || typeof obj[key] !== 'boolean') {
+      throw createCloudError('INVALID_RESPONSE', errorMessage);
+    }
+  }
+}
+
+/**
+ * Require all named keys to exist as finite numbers meeting `allowZero ? >= 0 : > 0`.
+ * @param {Record<string, any>} obj
+ * @param {string[]} keys
+ * @param {boolean} allowZero
+ * @param {string} errorMessage
+ */
+function assertRequiredFiniteNumbers(obj, keys, allowZero, errorMessage) {
+  for (const key of keys) {
+    const val = obj[key];
+    const valid = (key in obj)
+      && typeof val === 'number'
+      && Number.isFinite(val)
+      && (allowZero ? val >= 0 : val > 0);
+    if (!valid) {
+      throw createCloudError('INVALID_RESPONSE', errorMessage);
+    }
+  }
+}
+
+/**
+ * Check that a value is a non-empty string with no leading or trailing whitespace.
+ * @param {unknown} val
+ * @returns {boolean}
+ */
+function isStrictUntrimmedId(val) {
+  return typeof val === 'string' && val.length > 0 && val.trim() === val;
+}
+
+/**
+ * Validate strict HTTP 2xx subscription redeem payload receipt.
+ * @param {unknown} data
+ * @returns {{ subscription: Record<string, any>, redemption: Record<string, any> }}
+ */
+function validateRedeemSubscriptionReceipt(data) {
+  if (!isPlainObject(data) || !isPlainObject(data.subscription) || !isPlainObject(data.redemption)) {
+    throw createCloudError('INVALID_RESPONSE', 'Subscription redeem response is missing subscription or redemption receipt');
+  }
+  const sub = data.subscription;
+  const red = data.redemption;
+  const subIdOk = isStrictUntrimmedId(sub.subscriptionId);
+  const subPlanOk = sub.planId === 'pro' || sub.planId === 'max';
+  const redIdOk = isStrictUntrimmedId(red.id);
+  const redPlanOk = red.planId === sub.planId;
+  const redActionOk = red.action === 'activate' || red.action === 'extend' || red.action === 'upgrade';
+  if (!subIdOk || !subPlanOk || !redIdOk || !redPlanOk || !redActionOk) {
+    throw createCloudError('INVALID_RESPONSE', 'Subscription redeem response has invalid subscription or redemption fields');
+  }
+  assertRequiredStrictBooleans(
+    sub,
+    SUBSCRIPTION_BOOLEAN_KEYS,
+    'Subscription redeem response is missing or has invalid subscription boolean field',
+  );
+  assertRequiredFiniteNumbers(
+    sub,
+    SUBSCRIPTION_MINUTE_KEYS,
+    true,
+    'Subscription redeem response is missing or has invalid compute minutes field',
+  );
+  assertRequiredFiniteNumbers(
+    red,
+    ['grantedMinutes'],
+    true,
+    'Subscription redeem response is missing or has invalid grantedMinutes',
+  );
+  assertRequiredFiniteNumbers(
+    red,
+    ['durationDays'],
+    false,
+    'Subscription redeem response is missing or has invalid durationDays',
+  );
+  return { subscription: sub, redemption: red };
+}
+
+/**
+ * Validate strict HTTP 2xx space sandbox config payload receipt.
+ * @param {unknown} data
+ * @param {string} spaceId
+ * @returns {{ space: Record<string, any>, sandboxMachineSize: 's_1c2g' | 'm_2c4g' }}
+ */
+function validateSpaceSandboxReceipt(data, spaceId) {
+  if (!isPlainObject(data)) {
+    throw createCloudError('INVALID_RESPONSE', 'Space sandbox config response must be an object');
+  }
+  if (data.space !== undefined && data.space !== null && !isPlainObject(data.space)) {
+    throw createCloudError('INVALID_RESPONSE', 'Space sandbox config response has invalid space wrapper');
+  }
+  const space = isPlainObject(data.space) ? data.space : data;
+  if (!isPlainObject(space) || typeof space.id !== 'string' || space.id !== spaceId) {
+    throw createCloudError('INVALID_RESPONSE', 'Space sandbox config response is missing matching space id');
+  }
+  const rawSize = space.sandboxMachineSize;
+  if (rawSize !== 's_1c2g' && rawSize !== 'm_2c4g') {
+    throw createCloudError('INVALID_RESPONSE', 'Space sandbox config response is missing valid sandboxMachineSize');
+  }
+  assertRequiredStrictBooleans(
+    space,
+    SPACE_BOOLEAN_KEYS,
+    'Space sandbox config response is missing or has invalid boolean flag',
+  );
+  const validOwner = ('ownerUserId' in space) && (
+    space.ownerUserId === null || isStrictUntrimmedId(space.ownerUserId)
+  );
+  if (!validOwner) {
+    throw createCloudError('INVALID_RESPONSE', 'Space sandbox config response is missing or has invalid ownerUserId');
+  }
+  return { space, sandboxMachineSize: rawSize };
+}
 
 /**
  * Unwrap standard `{ ok, data, error }` Wisle-Cloud JSON envelopes.
@@ -318,6 +444,62 @@ function createCloudApiClient(options = {}) {
   }
 
   /**
+   * Fetch Wisle Cloud subscription summary (`GET /api/v1/billing/subscription`).
+   * @param {string} serverOrigin
+   * @param {string} accessToken
+   * @param {{ spaceId?: string }} [opts]
+   */
+  async function getBillingSubscription(serverOrigin, accessToken, opts = {}) {
+    const query = typeof opts?.spaceId === 'string' && opts.spaceId.trim()
+      ? `?spaceId=${encodeURIComponent(opts.spaceId.trim())}`
+      : '';
+    return await requestJson(serverOrigin, `/api/v1/billing/subscription${query}`, {
+      method: 'GET',
+      accessToken,
+      fallbackCode: 'BILLING_SUBSCRIPTION_FAILED',
+    });
+  }
+
+  /**
+   * Redeem a Wisle Cloud subscription activation code (`POST /api/v1/billing/redeem`).
+   * @param {string} serverOrigin
+   * @param {string} accessToken
+   * @param {{ code: string, spaceId?: string }} body
+   */
+  async function redeemSubscriptionCode(serverOrigin, accessToken, body) {
+    const data = await requestJson(serverOrigin, '/api/v1/billing/redeem', {
+      method: 'POST',
+      accessToken,
+      body,
+      fallbackCode: 'SUBSCRIPTION_REDEEM_FAILED',
+    });
+    validateRedeemSubscriptionReceipt(data);
+    return data;
+  }
+
+  /**
+   * Update active space cloud sandbox machine size (`PATCH /api/v1/spaces/:spaceId/sandbox-config`).
+   * @param {string} serverOrigin
+   * @param {string} accessToken
+   * @param {string} spaceId
+   * @param {{ machineSize: 's_1c2g' | 'm_2c4g' }} body
+   */
+  async function setSpaceSandboxConfig(serverOrigin, accessToken, spaceId, body) {
+    const data = await requestJson(
+      serverOrigin,
+      `/api/v1/spaces/${encodeURIComponent(spaceId)}/sandbox-config`,
+      {
+        method: 'PATCH',
+        accessToken,
+        body,
+        fallbackCode: 'SPACE_SANDBOX_CONFIG_FAILED',
+      },
+    );
+    validateSpaceSandboxReceipt(data, spaceId);
+    return data;
+  }
+
+  /**
    * Upload a Portable Session Bundle v1 to create a Space cloud session (`POST /api/v1/spaces/:spaceId/sessions/import`).
    * @param {string} serverOrigin
    * @param {string} accessToken
@@ -391,6 +573,9 @@ function createCloudApiClient(options = {}) {
     fetchHandoff,
     listAuthProviders,
     getBillingAccount,
+    getBillingSubscription,
+    redeemSubscriptionCode,
+    setSpaceSandboxConfig,
     listBillingLedger,
     importSessionBundle,
     exportSessionBundle,
@@ -578,4 +763,6 @@ module.exports = {
   createCloudApiClient,
   decodeRemoteHandoffPayload,
   runLocalBuildCommand,
+  validateRedeemSubscriptionReceipt,
+  validateSpaceSandboxReceipt,
 };

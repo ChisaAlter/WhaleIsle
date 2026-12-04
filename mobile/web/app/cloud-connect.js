@@ -10,16 +10,26 @@ import {
 } from '../cloud/cloud-store.js';
 import {
   CloudGatewayClient,
-  exportCloudSessionBundle,
   fetchAuthProviders,
-  fetchBillingSummary,
   fetchServerInfo,
-  importCloudSessionBundle,
   loginWithPassword,
   loginWithToken,
   logoutCloudSession,
   startExternalAuth,
 } from '../cloud/cloud-client.js';
+import {
+  billingCacheKey,
+  formatCloudUiError,
+  isSameCloudSession,
+  loadBillingSummaryState,
+  mergeRefreshedSpacesPreservingPatched,
+  resetCloudSessionUiCache,
+  resetCloudSpaceUiCache,
+  runCloudBundleExport,
+  runCloudBundleImport,
+  runSpaceSandboxConfigUpdate,
+  runSubscriptionRedeem,
+} from '../cloud/cloud-session-ops.js';
 import {
   buildCloudSummaryLabels,
   downloadExportedBundleJson,
@@ -70,6 +80,19 @@ const form = {
   billingKey: '',
   billingLoading: false,
   billingError: '',
+  billingSeq: 0,
+  redeemCode: '',
+  redeemBusy: false,
+  redeemMessage: '',
+  redeemError: '',
+  redeemSeq: 0,
+  machineSizeBusy: false,
+  machineSizeMessage: '',
+  machineSizeError: '',
+  machineSizeSeq: 0,
+  spacesSyncSeq: 0,
+  spacePatchSeqById: /** @type {Record<string, number>} */ ({}),
+  patchedSpaceFieldsById: /** @type {Record<string, any>} */ ({}),
   bundleBusy: false,
   /** @type {Record<string, any> | null} */
   bundleExported: null,
@@ -84,23 +107,20 @@ const form = {
  * @returns {string}
  */
 function errorMessage(error, fallback) {
-  if (error instanceof Error && error.message) return error.message;
-  if (error && typeof error === 'object' && 'message' in error && typeof error.message === 'string' && error.message) {
-    return error.message;
-  }
-  return fallback;
+  return formatCloudUiError(error, fallback);
 }
 
 function resetCloudUiSessionCache() {
-  form.billing = null;
-  form.billingKey = '';
-  form.billingLoading = false;
-  form.billingError = '';
-  form.bundleBusy = false;
-  form.bundleExported = null;
-  form.bundleImportText = '';
-  form.bundleMessage = '';
-  form.bundleError = '';
+  resetCloudSessionUiCache(form);
+}
+
+/** @param {string} [overrideSpaceId] */
+function getLiveCloudState(overrideSpaceId) {
+  const liveSession = loadCloudSession(localStorage);
+  return {
+    session: liveSession,
+    spaceId: typeof overrideSpaceId === 'string' ? overrideSpaceId : (liveSession?.activeSpaceId || ''),
+  };
 }
 
 function syncInitialFormFromStorage() {
@@ -166,37 +186,6 @@ async function loadAuthProvidersForOrigin(origin, handlers, force = false) {
 }
 
 /**
- * @param {CloudSessionState} session
- * @param {string} spaceId
- * @param {{ force?: boolean, onDone?: () => void }} [opts]
- */
-async function loadBillingSummaryForSession(session, spaceId, opts = {}) {
-  const key = `${session.serverOrigin}::${spaceId || ''}`;
-  if (!opts.force && form.billingKey === key && (form.billing || form.billingLoading || form.billingError)) {
-    return;
-  }
-  form.billingKey = key;
-  form.billingLoading = true;
-  form.billingError = '';
-  if (opts.force) opts.onDone?.();
-  try {
-    const summary = await fetchBillingSummary(session.serverOrigin, session.accessToken, { spaceId });
-    if (form.billingKey === key) {
-      form.billing = summary;
-    }
-  } catch (error) {
-    if (form.billingKey === key) {
-      form.billingError = errorMessage(error, '无法获取账户余额与配额');
-    }
-  } finally {
-    if (form.billingKey === key) {
-      form.billingLoading = false;
-      opts.onDone?.();
-    }
-  }
-}
-
-/**
  * Render the «Wisle 云端空间（24/7 在线）» card inside `#cloud-dock`.
  * Coexists alongside saved computers and QR pairing on the connect screen.
  * @param {CloudDockHandlers} [handlers]
@@ -242,9 +231,14 @@ async function refreshCloudSpacesFromSession(session, selectedSpaceId, handlers)
   form.error = '';
   renderCloudDock({ busy: true, onConnect: handlers.onConnect });
   try {
+    const syncSeq = (form.spacesSyncSeq || 0) + 1;
+    form.spacesSyncSeq = syncSeq;
+    const patchSnapshot = { ...(form.spacePatchSeqById || {}) };
     const me = await loginWithToken(session.serverOrigin, session.accessToken, {
       spaceId: selectedSpaceId,
     });
+    if (!isSameCloudSession(loadCloudSession(localStorage), session) || form.spacesSyncSeq !== syncSeq) return;
+    const mergedSpaces = mergeRefreshedSpacesPreservingPatched(me.spaces, patchSnapshot, form);
     saveCloudSession({
       serverOrigin: session.serverOrigin,
       serverMode: session.serverMode,
@@ -253,11 +247,15 @@ async function refreshCloudSpacesFromSession(session, selectedSpaceId, handlers)
       accessToken: session.accessToken,
       refreshToken: session.refreshToken,
       user: me.user,
-      spaces: me.spaces,
+      spaces: mergedSpaces,
       activeSpaceId: me.activeSpace?.id || selectedSpaceId,
     }, localStorage);
-    await loadBillingSummaryForSession(session, me.activeSpace?.id || selectedSpaceId, {
+    await loadBillingSummaryState({
+      form,
+      session,
+      spaceId: me.activeSpace?.id || selectedSpaceId,
       force: true,
+      getLiveState: () => getLiveCloudState(),
       onDone: () => renderCloudDock({ busy: false, onConnect: handlers.onConnect }),
     });
     setToast('云端空间已更新', { tone: 'success' });
@@ -277,10 +275,14 @@ async function refreshCloudSpacesFromSession(session, selectedSpaceId, handlers)
 function renderSignedInCard(card, session, { busy = false, onConnect }) {
   const spaces = session.spaces.length
     ? session.spaces
-    : (session.activeSpaceId ? [{ id: session.activeSpaceId, name: session.activeSpaceId, role: '', kind: 'personal', ownerUserId: '', blockServerFallback: false }] : []);
+    : (session.activeSpaceId ? [{ id: session.activeSpaceId, name: session.activeSpaceId, role: '', kind: 'personal', ownerUserId: '', blockServerFallback: false, sandboxMachineSize: 's_1c2g' }] : []);
   const selectedSpaceId = session.activeSpaceId || spaces[0]?.id || '';
 
-  void loadBillingSummaryForSession(session, selectedSpaceId, {
+  void loadBillingSummaryState({
+    form,
+    session,
+    spaceId: selectedSpaceId,
+    getLiveState: () => getLiveCloudState(),
     onDone: () => renderCloudDock({ onConnect }),
   });
 
@@ -297,7 +299,7 @@ function renderSignedInCard(card, session, { busy = false, onConnect }) {
     applyButtonBusy: buttonBusy,
     onSpaceSelect: (nextSpaceId) => {
       setActiveCloudSpace(nextSpaceId, localStorage);
-      form.billingKey = '';
+      resetCloudSpaceUiCache(form);
       renderCloudDock({ busy, onConnect });
     },
     onConnect: (spaceId) => {
@@ -602,7 +604,24 @@ export function renderCloudDetailsSection({
   }
 
   if (session) {
-    void loadBillingSummaryForSession(session, cloud.spaceId, { onDone: () => onRefresh?.() });
+    const activeSpaceRaw = spaces.find((/** @type {CloudSpaceSummary} */ s) => s.id === cloud.spaceId) || null;
+    const activeSpace = activeSpaceRaw
+      ? { ...activeSpaceRaw, role: activeSpaceRaw.role || cloud.role || 'member' }
+      : (cloud.spaceId
+        ? {
+          id: String(cloud.spaceId),
+          name: String(cloud.spaceName || cloud.spaceId),
+          kind: 'personal',
+          role: String(cloud.role || 'member'),
+          ownerUserId: '',
+          blockServerFallback: false,
+          sandboxMachineSize: 's_1c2g',
+        }
+        : null);
+    const currentSpaceId = String(cloud.spaceId || '');
+    const getLiveState = () => getLiveCloudState(String(state.cloud?.spaceId || ''));
+    if (form.billingKey && form.billingKey !== billingCacheKey(session, currentSpaceId)) resetCloudSpaceUiCache(form);
+    void loadBillingSummaryState({ form, session, spaceId: currentSpaceId, getLiveState, onDone: () => onRefresh?.() });
     renderBillingSummarySection({
       options,
       ui: settingsUi,
@@ -610,8 +629,28 @@ export function renderCloudDetailsSection({
       loading: form.billingLoading,
       error: form.billingError,
       busy: form.bundleBusy,
+      activeSpace,
+      currentUserId: String(session.user?.id || ''),
+      redeemCode: form.redeemCode,
+      redeemBusy: form.redeemBusy,
+      redeemMessage: form.redeemMessage,
+      redeemError: form.redeemError,
+      onRedeemCodeInput: (next) => {
+        form.redeemCode = next;
+        form.redeemError = '';
+        form.redeemMessage = '';
+      },
+      onRedeemSubmit: () => {
+        void runSubscriptionRedeem({ form, session, cloud, spaceId: currentSpaceId, activeSpace, getLiveState, onRefresh, onToast: setToast });
+      },
+      machineSizeBusy: form.machineSizeBusy,
+      machineSizeMessage: form.machineSizeMessage,
+      machineSizeError: form.machineSizeError,
+      onMachineSizeChange: (machineSize) => {
+        void runSpaceSandboxConfigUpdate({ form, session, cloud, spaceId: currentSpaceId, machineSize, getLiveState, onRefresh, onToast: setToast });
+      },
       onRefresh: () => {
-        void loadBillingSummaryForSession(session, cloud.spaceId, { force: true, onDone: () => onRefresh?.() });
+        void loadBillingSummaryState({ form, session, spaceId: currentSpaceId, force: true, getLiveState, onDone: () => onRefresh?.() });
       },
     });
     renderBundleMigrationSection({
@@ -625,7 +664,15 @@ export function renderCloudDetailsSection({
       message: form.bundleMessage,
       error: form.bundleError,
       onExport: () => {
-        void handleBundleExport(session, cloud.spaceId, String(state.sessionId || ''), onRefresh);
+        void runCloudBundleExport({
+          form,
+          session,
+          spaceId: String(cloud.spaceId || ''),
+          sessionId: String(state.sessionId || ''),
+          onRefresh,
+          onDownload: downloadExportedBundleJson,
+          onToast: setToast,
+        });
       },
       onDownloadBundle: () => downloadExportedBundleJson(form.bundleExported, String(state.sessionId || '')),
       onImportTextChange: (next) => {
@@ -633,7 +680,14 @@ export function renderCloudDetailsSection({
         form.bundleError = '';
       },
       onImportSubmit: () => {
-        void handleBundleImport(session, cloud.spaceId, onRefresh, onSessionImported);
+        void runCloudBundleImport({
+          form,
+          session,
+          spaceId: String(cloud.spaceId || ''),
+          onRefresh,
+          onSessionImported,
+          onToast: setToast,
+        });
       },
     });
   }
@@ -651,67 +705,6 @@ export function renderCloudDetailsSection({
   options.append(sectionNode(null, '退出 Wisle 账号会清除本机保存的 JWT；云端空间会话不受影响。', disconnectBtn));
   options.append(sectionNode(null, null, logoutBtn));
   options.append(descNode('云端空间 24/7 在线，不依赖桌面端常驻。', 'row-desc settings-note'));
-}
-
-/**
- * @param {CloudSessionState} session
- * @param {string} spaceId
- * @param {string} sessionId
- * @param {(() => void) | undefined} onRefresh
- */
-async function handleBundleExport(session, spaceId, sessionId, onRefresh) {
-  if (form.bundleBusy || !sessionId || !spaceId) return;
-  form.bundleBusy = true;
-  form.bundleError = '';
-  form.bundleMessage = '';
-  onRefresh?.();
-  try {
-    const exported = await exportCloudSessionBundle(session.serverOrigin, session.accessToken, spaceId, sessionId);
-    form.bundleExported = exported;
-    form.bundleMessage = `已导出会话 Bundle (${exported.bundleId || sessionId})`;
-    downloadExportedBundleJson(exported, sessionId);
-    setToast('已导出会话 Bundle v1', { tone: 'success' });
-  } catch (error) {
-    form.bundleError = errorMessage(error, '导出会话 Bundle 失败');
-  } finally {
-    form.bundleBusy = false;
-    onRefresh?.();
-  }
-}
-
-/**
- * @param {CloudSessionState} session
- * @param {string} spaceId
- * @param {(() => void) | undefined} onRefresh
- * @param {((result: Record<string, any>) => Promise<void> | void) | undefined} onSessionImported
- */
-async function handleBundleImport(session, spaceId, onRefresh, onSessionImported) {
-  if (form.bundleBusy || !spaceId) return;
-  let parsed;
-  try {
-    parsed = JSON.parse(form.bundleImportText);
-  } catch {
-    form.bundleError = 'Bundle JSON 格式无效，请检查后重试';
-    onRefresh?.();
-    return;
-  }
-  form.bundleBusy = true;
-  form.bundleError = '';
-  form.bundleMessage = '';
-  onRefresh?.();
-  try {
-    const imported = await importCloudSessionBundle(session.serverOrigin, session.accessToken, spaceId, parsed);
-    const count = Number(imported?.importedEventCount || 0);
-    form.bundleImportText = '';
-    form.bundleMessage = `已导入会话 ${imported?.sessionId || ''}（共 ${count} 条事件）`;
-    setToast('已导入会话 Bundle 到当前空间', { tone: 'success' });
-    await onSessionImported?.(imported);
-  } catch (error) {
-    form.bundleError = errorMessage(error, '导入会话 Bundle 失败');
-  } finally {
-    form.bundleBusy = false;
-    onRefresh?.();
-  }
 }
 
 /**

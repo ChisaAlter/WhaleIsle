@@ -9,7 +9,17 @@ const CLOUD_SESSION_KEY = 'dsh-wisle-cloud-session';
 
 /**
  * @typedef {{ id: string, username: string, email: string, displayName: string, authProvider: string }} CloudUserSummary
- * @typedef {{ id: string, name: string, kind: string, role: string, ownerUserId: string, blockServerFallback: boolean }} CloudSpaceSummary
+ * @typedef {{
+ *   id: string,
+ *   name: string,
+ *   kind: string,
+ *   role: string,
+ *   ownerUserId: string,
+ *   blockServerFallback: boolean,
+ *   sandboxMachineSize: string,
+ *   sandboxMachineSizeExplicit?: boolean | null,
+ *   sandboxConfigAllowed?: boolean | null,
+ * }} CloudSpaceSummary
  * @typedef {{
  *   serverOrigin: string,
  *   serverMode: 'official' | 'self-hosted',
@@ -110,19 +120,27 @@ function normalizeUserSummary(user) {
  * @param {unknown} space
  * @returns {CloudSpaceSummary | null}
  */
-function normalizeSpaceSummary(space) {
+export function normalizeCloudSpaceSummary(space) {
   if (!space || typeof space !== 'object') return null;
   const raw = /** @type {Record<string, unknown>} */ (space);
   const id = pickTrimmed(raw.id);
   if (!id) return null;
   const name = pickTrimmed(raw.name) || id;
+  const rawSize = pickTrimmed(raw.sandboxMachineSize);
   return {
     id,
     name,
-    kind: pickTrimmed(raw.kind, 'personal'),
-    role: pickTrimmed(raw.role, 'member'),
+    kind: pickTrimmed(raw.kind, 'personal') || 'personal',
+    role: pickTrimmed(raw.role, 'member') || 'member',
     ownerUserId: pickTrimmed(raw.ownerUserId),
     blockServerFallback: raw.blockServerFallback === true,
+    sandboxMachineSize: rawSize || 's_1c2g',
+    ...(typeof raw.sandboxMachineSizeExplicit === 'boolean'
+      ? { sandboxMachineSizeExplicit: raw.sandboxMachineSizeExplicit }
+      : {}),
+    ...(typeof raw.sandboxConfigAllowed === 'boolean'
+      ? { sandboxConfigAllowed: raw.sandboxConfigAllowed }
+      : {}),
   };
 }
 
@@ -136,7 +154,7 @@ function normalizeSpaces(spaces) {
   /** @type {CloudSpaceSummary[]} */
   const out = [];
   for (const item of spaces) {
-    const normalized = normalizeSpaceSummary(item);
+    const normalized = normalizeCloudSpaceSummary(item);
     if (!normalized || seen.has(normalized.id)) continue;
     seen.add(normalized.id);
     out.push(normalized);
@@ -316,6 +334,32 @@ export function setActiveCloudSpace(spaceId, storage = globalThis.localStorage) 
   const trimmed = String(spaceId || '').trim();
   if (!trimmed) return loadCloudState(storage);
   return saveCloudSession({ activeSpaceId: trimmed }, storage);
+}
+
+/**
+ * Merge an updated Space summary (for example after changing sandboxMachineSize)
+ * into the persisted cloud session when present.
+ * @param {unknown} space
+ * @param {Storage | null | undefined} [storage]
+ * @returns {CloudSessionState | null}
+ */
+export function updateStoredCloudSpace(space, storage = globalThis.localStorage) {
+  const normalized = normalizeCloudSpaceSummary(space);
+  const current = loadCloudSession(storage);
+  if (!normalized || !current) return current;
+  let found = false;
+  const nextSpaces = current.spaces.map((item) => {
+    if (item.id !== normalized.id) return item;
+    found = true;
+    return {
+      ...item,
+      ...normalized,
+      name: normalized.name || item.name,
+      role: normalized.role || item.role,
+    };
+  });
+  if (!found) nextSpaces.push(normalized);
+  return saveCloudSession({ spaces: nextSpaces }, storage);
 }
 
 /**

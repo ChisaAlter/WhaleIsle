@@ -43,23 +43,48 @@ class DshViewModelCloudTest {
             protocolVersion = "1.0",
             authMethods = listOf("password", "token"),
         ),
-        private val spaces: List<CloudSpaceSummary> = listOf(
-            CloudSpaceSummary(id = "space-1", name = "Personal Space", kind = "personal", role = "owner"),
-            CloudSpaceSummary(id = "space-2", name = "Team Lab", kind = "team", role = "admin"),
+        private var spaces: List<CloudSpaceSummary> = listOf(
+            CloudSpaceSummary(
+                id = "space-1",
+                name = "Personal Space",
+                kind = "personal",
+                role = "owner",
+                ownerUserId = "u-tok",
+                sandboxConfigAllowed = true,
+            ),
+            CloudSpaceSummary(
+                id = "space-2",
+                name = "Team Lab",
+                kind = "team",
+                role = "admin",
+                ownerUserId = "u-owner-other",
+                sandboxConfigAllowed = true,
+            ),
         ),
         private val providers: List<CloudAuthProvider> = listOf(
             CloudAuthProvider(id = "github", name = "GitHub", kind = "oauth2", startUrl = "/api/v1/auth/external/github/start"),
         ),
         private val externalStartUrl: String = "https://github.com/login/oauth/authorize?state=android_s1",
+        private val userIdForToken: (String) -> String = { "u-tok" },
     ) : CloudGatewayApi {
         var passwordLogins = 0
         var tokenLogins = 0
         var logoutCalls = 0
         var billingCalls = 0
+        var redeemCalls = 0
+        var sandboxConfigCalls = 0
         var refreshCalls = 0
+        val recordedRedeemSpaceIds = mutableListOf<String>()
         var nextRefreshFailure: Throwable? = null
         var nextBillingFailure: Throwable? = null
+        var nextRedeemFailure: Throwable? = null
+        var nextSandboxConfigFailure: Throwable? = null
         var billingSpaceOverride: String? = null
+        var subscriptionSummary: CloudSubscriptionSummary? = null
+        var onBillingFetch: (suspend (accessToken: String, spaceId: String) -> CloudBillingSummary?)? = null
+        var onRedeemCall: (suspend (accessToken: String, code: String, spaceId: String) -> CloudRedeemResult?)? = null
+        var onSandboxConfigCall: (suspend (accessToken: String, spaceId: String, machineSize: String) -> CloudSpaceSummary?)? = null
+        var onLoginWithToken: (suspend (accessToken: String, spaceId: String) -> CloudSessionRecord?)? = null
 
         override suspend fun fetchServerInfo(serverUrl: String): CloudServerInfo = info
 
@@ -92,6 +117,7 @@ class DshViewModelCloudTest {
         ): CloudBillingSummary {
             billingCalls++
             nextBillingFailure?.let { throw it }
+            onBillingFetch?.invoke(accessToken, spaceId)?.let { return it }
             return CloudBillingSummary(
                 account = CloudBillingAccount(
                     accountId = "acct_1",
@@ -101,6 +127,7 @@ class DshViewModelCloudTest {
                     quotaLimitCents = 5000L,
                     usedThisPeriodCents = 1200L,
                     status = "active",
+                    subscription = subscriptionSummary,
                 ),
                 items = listOf(
                     CloudBillingLedgerItem(
@@ -116,6 +143,64 @@ class DshViewModelCloudTest {
                 total = 1,
                 spaceId = billingSpaceOverride ?: spaceId,
             )
+        }
+
+        override suspend fun redeemSubscriptionCode(
+            serverUrl: String,
+            accessToken: String,
+            code: String,
+            spaceId: String,
+        ): CloudRedeemResult {
+            redeemCalls++
+            recordedRedeemSpaceIds += spaceId
+            nextRedeemFailure?.let { throw it }
+            onRedeemCall?.invoke(accessToken, code, spaceId)?.let { return it }
+            val nextSub = CloudSubscriptionSummary(
+                subscriptionId = "sub_pro",
+                ownerUserId = "usr-1",
+                planId = "pro",
+                planName = "Pro",
+                status = "active",
+                billingCycle = "monthly",
+                source = "redemption_code",
+                includedComputeMinutes = 18000L,
+                usedComputeMinutes = 0L,
+                remainingComputeMinutes = 18000L,
+                currentPeriodStartMs = 1_700_000_000_000L,
+                currentPeriodEndMs = 1_702_592_000_000L,
+                activeSandboxes = 1,
+                maxConcurrentSandboxes = 1,
+                allowedMachineSizes = listOf("s_1c2g", "m_2c4g"),
+                defaultMachineSize = "s_1c2g",
+                sandboxDiskGb = 20,
+                bundleStorageGb = 5,
+                allowCloudSandbox = true,
+                allowHandoff = true,
+                allowBundleSync = true,
+                maxSyncedCredentials = 100,
+                enforcementEnabled = true,
+            )
+            subscriptionSummary = nextSub
+            return CloudRedeemResult(
+                subscription = nextSub,
+                redemption = obj("id" to "red_1", "planId" to "pro"),
+            )
+        }
+
+        override suspend fun updateSpaceSandboxConfig(
+            serverUrl: String,
+            accessToken: String,
+            spaceId: String,
+            machineSize: String,
+        ): CloudSpaceSummary {
+            sandboxConfigCalls++
+            nextSandboxConfigFailure?.let { throw it }
+            onSandboxConfigCall?.invoke(accessToken, spaceId, machineSize)?.let { return it }
+            val target = spaces.find { it.id == spaceId }
+                ?: CloudSpaceSummary(id = spaceId, name = spaceId, kind = "personal", role = "owner")
+            val updated = target.copy(sandboxMachineSize = machineSize)
+            spaces = spaces.map { if (it.id == spaceId) updated else it }
+            return updated
         }
 
         override suspend fun loginWithPassword(
@@ -147,6 +232,7 @@ class DshViewModelCloudTest {
             serverInfo: CloudServerInfo?,
         ): CloudSessionRecord {
             tokenLogins++
+            onLoginWithToken?.invoke(accessToken, spaceId)?.let { return it }
             val origin = CloudGatewayClient.normalizeServerUrl(serverUrl)
             val resolvedSpace = spaceId.ifBlank { spaces.first().id }
             return CloudSessionRecord(
@@ -156,7 +242,7 @@ class DshViewModelCloudTest {
                 serverId = info.serverId,
                 accessToken = accessToken,
                 activeSpaceId = resolvedSpace,
-                user = CloudUserSummary(id = "u-tok", username = "token-user", displayName = "Token User"),
+                user = CloudUserSummary(id = userIdForToken(accessToken), username = "token-user", displayName = "Token User"),
                 spaces = spaces,
                 savedAt = System.currentTimeMillis(),
             )
@@ -656,6 +742,879 @@ class DshViewModelCloudTest {
             assertEquals("", vm.error)
             assertEquals("", vm.cloudConnectionHint)
         } finally {
+            withContext(dispatcher) { vm.leaveComputer() }
+        }
+    }
+
+    @Test
+    fun subscriptionRedeemAndSpaceSandboxConfigUpdateViewModelStateAndPersist() = runVmTest { dispatcher, await ->
+        val store = TestCloudStore()
+        val api = FakeCloudGatewayApi().apply {
+            subscriptionSummary = CloudSubscriptionSummary(
+                subscriptionId = "sub_free",
+                ownerUserId = "usr-1",
+                planId = "free",
+                planName = "Free",
+                status = "active",
+                includedComputeMinutes = 0L,
+                remainingComputeMinutes = 0L,
+                maxConcurrentSandboxes = 0,
+                enforcementEnabled = true,
+            )
+        }
+        val vm = withContext(dispatcher) {
+            DshViewModel(store).apply { cloudApi = api }
+        }
+        try {
+            withContext(dispatcher) {
+                vm.signInCloudToken(OFFICIAL_WISLE_CLOUD_URL, "jwt-token-1", spaceId = "space-1", autoConnect = false)
+            }
+            await(5_000L) { vm.cloudBillingSummary != null && !vm.cloudBillingBusy }
+            val freeSummary = vm.cloudBillingSummary!!
+            val freeLine = ai.deepseek.harness.mobile.ui.formatBillingSummaryLine(freeSummary)
+            assertTrue(freeLine.contains("Free"))
+            assertTrue(freeLine.contains("0 分钟"))
+            assertTrue(freeLine.contains("$24.50"))
+
+            // Blank code validation sets error without hitting API
+            withContext(dispatcher) { vm.redeemCloudSubscriptionCode("   ") }
+            assertEquals(0, api.redeemCalls)
+            assertTrue(vm.cloudRedeemError.contains("兑换码"))
+
+            // API error surfaces clean feedback
+            api.nextRedeemFailure = CloudApiException("该兑换码已使用", "CODE_ALREADY_REDEEMED", 409, false)
+            withContext(dispatcher) { vm.redeemCloudSubscriptionCode("USED-CODE") }
+            await(5_000L) { !vm.cloudRedeemBusy && vm.cloudRedeemError.isNotBlank() }
+            assertEquals(1, api.redeemCalls)
+            assertTrue(vm.cloudRedeemError.contains("已使用"))
+
+            // Successful redeem updates billing summary & message (owned space passes spaceId)
+            api.nextRedeemFailure = null
+            withContext(dispatcher) { vm.redeemCloudSubscriptionCode("WISLE-PRO-30D") }
+            await(5_000L) { !vm.cloudRedeemBusy && vm.cloudRedeemMessage.isNotBlank() }
+            assertEquals("", vm.cloudRedeemError)
+            assertEquals("space-1", api.recordedRedeemSpaceIds.last())
+            assertTrue(vm.cloudRedeemMessage.contains("Pro"))
+            val proSummary = vm.cloudBillingSummary!!
+            assertEquals("pro", proSummary.account.subscription?.planId)
+            val proLine = ai.deepseek.harness.mobile.ui.formatBillingSummaryLine(proSummary)
+            assertTrue(proLine.contains("Pro"))
+            assertTrue(proLine.contains("18000 分钟"))
+            assertTrue(proLine.contains("1C/2G 300h"))
+            assertTrue(proLine.contains("2C/4G 150h"))
+
+            // Switching to non-owner admin space omits spaceId on redeem (personal account redeem)
+            withContext(dispatcher) { vm.switchCloudSpace("space-2") }
+            await(5_000L) { vm.cloudSession?.activeSpaceId == "space-2" && !vm.cloudBillingBusy }
+            withContext(dispatcher) { vm.redeemCloudSubscriptionCode("WISLE-PERSONAL-30D") }
+            await(5_000L) { !vm.cloudRedeemBusy && vm.cloudRedeemMessage.isNotBlank() }
+            assertEquals("", api.recordedRedeemSpaceIds.last())
+            withContext(dispatcher) { vm.switchCloudSpace("space-1") }
+            await(5_000L) { vm.cloudSession?.activeSpaceId == "space-1" && !vm.cloudBillingBusy }
+
+            // Successful sandbox machine size update persists to cloudSession + store
+            withContext(dispatcher) { vm.updateCloudSpaceSandboxConfig("m_2c4g", "space-1") }
+            await(5_000L) { !vm.cloudSandboxConfigBusy && vm.cloudSandboxConfigMessage.isNotBlank() }
+            assertEquals("", vm.cloudSandboxConfigError)
+            assertTrue(vm.cloudSandboxConfigMessage.contains("2C/4G"))
+            assertEquals("m_2c4g", vm.cloudSession?.spaces?.find { it.id == "space-1" }?.sandboxMachineSize)
+            assertTrue(store.cloudSessionJson.contains("m_2c4g"))
+
+            // 403 error surfaces cleanly without mutating stored size
+            api.nextSandboxConfigFailure = CloudApiException("仅空间管理员可调整", "AUTH_FORBIDDEN", 403, false)
+            withContext(dispatcher) { vm.updateCloudSpaceSandboxConfig("s_1c2g", "space-1") }
+            await(5_000L) { !vm.cloudSandboxConfigBusy && vm.cloudSandboxConfigError.isNotBlank() }
+            assertTrue(vm.cloudSandboxConfigError.contains("管理员"))
+            assertEquals("m_2c4g", vm.cloudSession?.spaces?.find { it.id == "space-1" }?.sandboxMachineSize)
+        } finally {
+            withContext(dispatcher) { vm.leaveComputer() }
+        }
+    }
+
+    @Test
+    fun staleBillingRedeemAndSandboxResponsesAreIgnoredAcrossSameServerAccountAndSpaceSwitches() = runVmTest { dispatcher, await ->
+        val store = TestCloudStore()
+        val aBillingStarted = CompletableDeferred<Unit>()
+        val aBillingGate = CompletableDeferred<Unit>()
+        val aRedeemStarted = CompletableDeferred<Unit>()
+        val aRedeemGate = CompletableDeferred<Unit>()
+        val aSandboxStarted = CompletableDeferred<Unit>()
+        val aSandboxGate = CompletableDeferred<Unit>()
+        val bRedeemStarted = CompletableDeferred<Unit>()
+        val bRedeemGate = CompletableDeferred<Unit>()
+
+        val api = FakeCloudGatewayApi(
+            spaces = listOf(
+                CloudSpaceSummary(id = "space-a", name = "A Space", kind = "personal", role = "owner", ownerUserId = "u-a", sandboxConfigAllowed = true),
+                CloudSpaceSummary(id = "space-b", name = "B Space", kind = "personal", role = "owner", ownerUserId = "u-b", sandboxConfigAllowed = true),
+            ),
+            userIdForToken = { tok -> if (tok == "jwt-a") "u-a" else "u-b" },
+        ).apply {
+            onBillingFetch = { token, spaceId ->
+                if (token == "jwt-a") {
+                    aBillingStarted.complete(Unit)
+                    aBillingGate.await()
+                    CloudBillingSummary(
+                        account = CloudBillingAccount(
+                            accountId = "acct_a",
+                            ownerUserId = "u-a",
+                            balanceCents = 100L,
+                            subscription = CloudSubscriptionSummary(subscriptionId = "sub_a", ownerUserId = "u-a", planId = "free", planName = "Free"),
+                        ),
+                        spaceId = spaceId,
+                    )
+                } else {
+                    CloudBillingSummary(
+                        account = CloudBillingAccount(
+                            accountId = "acct_b",
+                            ownerUserId = "u-b",
+                            balanceCents = 9000L,
+                            subscription = CloudSubscriptionSummary(subscriptionId = "sub_b", ownerUserId = "u-b", planId = "max", planName = "Max", includedComputeMinutes = 60000L, remainingComputeMinutes = 60000L),
+                        ),
+                        spaceId = spaceId,
+                    )
+                }
+            }
+            onRedeemCall = { token, _, _ ->
+                if (token == "jwt-a") {
+                    aRedeemStarted.complete(Unit)
+                    aRedeemGate.await()
+                    CloudRedeemResult(
+                        subscription = CloudSubscriptionSummary(subscriptionId = "sub_a_pro", ownerUserId = "u-a", planId = "pro", planName = "Pro-A"),
+                        redemption = obj("id" to "red_a"),
+                    )
+                } else {
+                    bRedeemStarted.complete(Unit)
+                    bRedeemGate.await()
+                    CloudRedeemResult(
+                        subscription = CloudSubscriptionSummary(subscriptionId = "sub_b_max", ownerUserId = "u-b", planId = "max", planName = "Max-B", includedComputeMinutes = 60000L, remainingComputeMinutes = 60000L),
+                        redemption = obj("id" to "red_b"),
+                    )
+                }
+            }
+            onSandboxConfigCall = { token, spaceId, machineSize ->
+                if (token == "jwt-a") {
+                    aSandboxStarted.complete(Unit)
+                    aSandboxGate.await()
+                }
+                CloudSpaceSummary(id = spaceId, name = spaceId, kind = "personal", role = "owner", ownerUserId = if (token == "jwt-a") "u-a" else "u-b", sandboxMachineSize = machineSize)
+            }
+        }
+        val vm = withContext(dispatcher) { DshViewModel(store).apply { cloudApi = api } }
+        try {
+            withContext(dispatcher) {
+                vm.signInCloudToken(OFFICIAL_WISLE_CLOUD_URL, "jwt-a", spaceId = "space-a", autoConnect = false)
+            }
+            withTimeout(5_000L) { aBillingStarted.await() }
+
+            withContext(dispatcher) {
+                vm.redeemCloudSubscriptionCode("CODE-A", "space-a")
+                vm.updateCloudSpaceSandboxConfig("m_2c4g", "space-a")
+            }
+            withTimeout(5_000L) {
+                aRedeemStarted.await()
+                aSandboxStarted.await()
+            }
+
+            // Switch to account B on the SAME Wisle server before A's operations finish
+            withContext(dispatcher) {
+                vm.signInCloudToken(OFFICIAL_WISLE_CLOUD_URL, "jwt-b", spaceId = "space-b", autoConnect = false)
+            }
+            await(5_000L) { vm.cloudSession?.user?.id == "u-b" && vm.cloudBillingSummary?.account?.balanceCents == 9000L && !vm.cloudBillingBusy }
+
+            // Start B's redeem so cloudRedeemBusy is true
+            withContext(dispatcher) { vm.redeemCloudSubscriptionCode("CODE-B", "space-b") }
+            withTimeout(5_000L) { bRedeemStarted.await() }
+            assertTrue(vm.cloudRedeemBusy)
+
+            // Now complete all stale A operations
+            aBillingGate.complete(Unit)
+            aRedeemGate.complete(Unit)
+            aSandboxGate.complete(Unit)
+            withContext(dispatcher) { yield() }
+
+            // B's state and active busy flag remain intact
+            assertEquals("u-b", vm.cloudSession?.user?.id)
+            assertEquals(9000L, vm.cloudBillingSummary?.account?.balanceCents)
+            assertEquals("max", vm.cloudBillingSummary?.account?.subscription?.planId)
+            assertEquals("", vm.cloudRedeemMessage)
+            assertEquals("", vm.cloudSandboxConfigMessage)
+            assertTrue(vm.cloudRedeemBusy)
+            assertEquals("s_1c2g", vm.cloudSession?.spaces?.find { it.id == "space-a" }?.sandboxMachineSize)
+
+            // Release B's redeem -> succeeds cleanly
+            bRedeemGate.complete(Unit)
+            await(5_000L) { !vm.cloudRedeemBusy && vm.cloudRedeemMessage.isNotBlank() }
+            assertTrue(vm.cloudRedeemMessage.contains("Max"))
+        } finally {
+            aBillingGate.complete(Unit)
+            aRedeemGate.complete(Unit)
+            aSandboxGate.complete(Unit)
+            bRedeemGate.complete(Unit)
+            withContext(dispatcher) { vm.leaveComputer() }
+        }
+    }
+
+    @Test
+    fun postRedeemRefreshesSpacesPreservesSharedBillingAndPreventsAccountSpaceRollback() = runVmTest { dispatcher, await ->
+        val store = TestCloudStore()
+        var ownUnlocked = false
+        val slowFreeStarted = CompletableDeferred<Unit>()
+        val slowFreeGate = CompletableDeferred<Unit>()
+        var blockNextSpace1Billing = false
+        val slowAccountRefreshStarted = CompletableDeferred<Unit>()
+        val slowAccountRefreshGate = CompletableDeferred<Unit>()
+        var deferAccountRefresh = false
+
+        val api = FakeCloudGatewayApi(
+            spaces = listOf(
+                CloudSpaceSummary(
+                    id = "space-1",
+                    name = "Owned Space",
+                    kind = "personal",
+                    role = "owner",
+                    ownerUserId = "u-tok",
+                    sandboxConfigAllowed = false,
+                ),
+                CloudSpaceSummary(
+                    id = "space-2",
+                    name = "Shared Space",
+                    kind = "team",
+                    role = "admin",
+                    ownerUserId = "u-owner-other",
+                    sandboxConfigAllowed = true,
+                ),
+            ),
+        ).apply {
+            onLoginWithToken = { token, spaceId ->
+                if (deferAccountRefresh) {
+                    deferAccountRefresh = false
+                    slowAccountRefreshStarted.complete(Unit)
+                    slowAccountRefreshGate.await()
+                }
+                CloudSessionRecord(
+                    serverOrigin = CloudGatewayClient.normalizeServerUrl(OFFICIAL_WISLE_CLOUD_URL),
+                    serverMode = "official",
+                    serverDisplayName = "Wisle Cloud Official",
+                    serverId = "wisle-official",
+                    accessToken = token,
+                    activeSpaceId = spaceId.ifBlank { "space-1" },
+                    user = CloudUserSummary(id = "u-tok", username = "token-user", displayName = "Token User"),
+                    spaces = listOf(
+                        CloudSpaceSummary(
+                            id = "space-1",
+                            name = "Owned Space",
+                            kind = "personal",
+                            role = "owner",
+                            ownerUserId = "u-tok",
+                            sandboxMachineSize = "s_1c2g",
+                            sandboxConfigAllowed = ownUnlocked,
+                        ),
+                        CloudSpaceSummary(
+                            id = "space-2",
+                            name = "Shared Space",
+                            kind = "team",
+                            role = "admin",
+                            ownerUserId = "u-owner-other",
+                            sandboxConfigAllowed = true,
+                        ),
+                    ),
+                    savedAt = System.currentTimeMillis(),
+                )
+            }
+            onBillingFetch = { _, spaceId ->
+                if (spaceId == "space-2") {
+                    CloudBillingSummary(
+                        account = CloudBillingAccount(
+                            accountId = "acct_shared",
+                            ownerUserId = "u-owner-other",
+                            balanceCents = 2222L,
+                            subscription = CloudSubscriptionSummary(
+                                subscriptionId = "sub_shared",
+                                ownerUserId = "u-owner-other",
+                                planId = "free",
+                                planName = "Free",
+                                enforcementEnabled = true,
+                            ),
+                        ),
+                        spaceId = "space-2",
+                    )
+                } else if (blockNextSpace1Billing) {
+                    blockNextSpace1Billing = false
+                    slowFreeStarted.complete(Unit)
+                    slowFreeGate.await()
+                    CloudBillingSummary(
+                        account = CloudBillingAccount(
+                            accountId = "acct_1",
+                            ownerUserId = "u-tok",
+                            balanceCents = 100L,
+                            subscription = CloudSubscriptionSummary(
+                                subscriptionId = "sub_old_free",
+                                ownerUserId = "u-tok",
+                                planId = "free",
+                                planName = "Free",
+                            ),
+                        ),
+                        spaceId = "space-1",
+                    )
+                } else {
+                    val plan = if (ownUnlocked) "pro" else "free"
+                    CloudBillingSummary(
+                        account = CloudBillingAccount(
+                            accountId = "acct_1",
+                            ownerUserId = "u-tok",
+                            balanceCents = 3333L,
+                            subscription = CloudSubscriptionSummary(
+                                subscriptionId = "sub_$plan",
+                                ownerUserId = "u-tok",
+                                planId = plan,
+                                planName = if (ownUnlocked) "Pro" else "Free",
+                                includedComputeMinutes = if (ownUnlocked) 18000L else 0L,
+                                remainingComputeMinutes = if (ownUnlocked) 18000L else 0L,
+                            ),
+                        ),
+                        spaceId = "space-1",
+                    )
+                }
+            }
+            onRedeemCall = { _, _, spaceId ->
+                if (spaceId == "space-1") ownUnlocked = true
+                CloudRedeemResult(
+                    subscription = CloudSubscriptionSummary(
+                        subscriptionId = "sub_pro",
+                        ownerUserId = "u-tok",
+                        planId = "pro",
+                        planName = "Pro",
+                        includedComputeMinutes = 18000L,
+                        remainingComputeMinutes = 18000L,
+                        enforcementEnabled = true,
+                    ),
+                    redemption = obj("id" to "red_new", "planId" to "pro"),
+                )
+            }
+        }
+        val vm = withContext(dispatcher) {
+            DshViewModel(store).apply {
+                cloudApi = api
+                createCloudClient = { rec, mux, ack -> FakeCloudTransport(rec, mux, ack, hostResponder()) }
+            }
+        }
+        try {
+            withContext(dispatcher) {
+                vm.signInCloudToken(OFFICIAL_WISLE_CLOUD_URL, "jwt-1", spaceId = "space-2", autoConnect = false)
+            }
+            await(5_000L) { vm.cloudBillingSummary?.spaceId == "space-2" && !vm.cloudBillingBusy }
+
+            // P2-2: redeeming on a non-owner shared space omits spaceId, shows personal hint, and does NOT clobber Free billing
+            withContext(dispatcher) { vm.redeemCloudSubscriptionCode("WISLE-PRO-SHARE") }
+            await(5_000L) { !vm.cloudRedeemBusy && vm.cloudRedeemMessage.isNotBlank() }
+            assertEquals("", api.recordedRedeemSpaceIds.last())
+            assertTrue(vm.cloudRedeemMessage.contains("个人账户"))
+            assertEquals("free", vm.cloudBillingSummary?.account?.subscription?.planId)
+
+            // Switch to owned space-1
+            withContext(dispatcher) { vm.switchCloudSpace("space-1") }
+            await(5_000L) { vm.cloudBillingSummary?.spaceId == "space-1" && !vm.cloudBillingBusy }
+            assertEquals(false, vm.cloudSession?.spaces?.find { it.id == "space-1" }?.sandboxConfigAllowed)
+
+            // P2-4 + P2-3: slow pre-redeem Free billing completes AFTER owned redeem -> Pro billing preserved & space sandboxConfigAllowed unlocked
+            blockNextSpace1Billing = true
+            withContext(dispatcher) { vm.refreshCloudBilling("space-1") }
+            withTimeout(5_000L) { slowFreeStarted.await() }
+
+            withContext(dispatcher) { vm.redeemCloudSubscriptionCode("WISLE-PRO-OWN") }
+            await(5_000L) { !vm.cloudRedeemBusy && vm.cloudRedeemMessage.isNotBlank() }
+            assertEquals("space-1", api.recordedRedeemSpaceIds.last())
+            assertEquals(true, vm.cloudSession?.spaces?.find { it.id == "space-1" }?.sandboxConfigAllowed)
+            assertEquals("pro", vm.cloudBillingSummary?.account?.subscription?.planId)
+
+            slowFreeGate.complete(Unit)
+            withContext(dispatcher) { yield() }
+            assertEquals("pro", vm.cloudBillingSummary?.account?.subscription?.planId)
+
+            // P2-5: concurrent switchCloudSpace during refreshCloudAccount must NOT roll back activeSpaceId to space-1
+            deferAccountRefresh = true
+            withContext(dispatcher) { vm.refreshCloudAccount() }
+            withTimeout(5_000L) { slowAccountRefreshStarted.await() }
+            withContext(dispatcher) { vm.switchCloudSpace("space-2") }
+            await(5_000L) { vm.cloudSession?.activeSpaceId == "space-2" && vm.cloudBillingSummary?.spaceId == "space-2" && !vm.cloudBillingBusy }
+
+            slowAccountRefreshGate.complete(Unit)
+            withContext(dispatcher) { yield() }
+            assertEquals("space-2", vm.cloudSession?.activeSpaceId)
+            assertEquals("space-2", vm.cloudBillingSummary?.spaceId)
+            assertEquals(2222L, vm.cloudBillingSummary?.account?.balanceCents)
+
+            // P2-4 connectCloudSpace to another Space resets stale Space billing & loads target Space billing
+            withContext(dispatcher) { vm.connectCloudSpace("space-1") }
+            await(5_000L) { vm.cloudSession?.activeSpaceId == "space-1" && vm.cloudBillingSummary?.spaceId == "space-1" && !vm.cloudBillingBusy }
+            assertEquals("space-1", vm.cloudBillingSummary?.spaceId)
+            assertEquals(3333L, vm.cloudBillingSummary?.account?.balanceCents)
+        } finally {
+            slowFreeGate.complete(Unit)
+            slowAccountRefreshGate.complete(Unit)
+            withContext(dispatcher) { vm.leaveComputer() }
+        }
+    }
+
+    @Test
+    fun concurrentSpaceSwitchDuringRedeemRefreshesSpacesAndUnifiedAccountSeqPreventsStaleOverwrite() = runVmTest { dispatcher, await ->
+        val store = TestCloudStore()
+        var ownUnlocked = false
+        val redeemStarted = CompletableDeferred<Unit>()
+        val redeemGate = CompletableDeferred<Unit>()
+        val staleRefreshStarted = CompletableDeferred<Unit>()
+        val staleRefreshGate = CompletableDeferred<Unit>()
+        var blockNextRedeem = false
+        var blockNextStaleRefresh = false
+
+        val api = FakeCloudGatewayApi(
+            spaces = listOf(
+                CloudSpaceSummary(
+                    id = "space-1",
+                    name = "Owned Space",
+                    kind = "personal",
+                    role = "owner",
+                    ownerUserId = "u-tok",
+                    sandboxConfigAllowed = false,
+                ),
+                CloudSpaceSummary(
+                    id = "space-2",
+                    name = "Shared Space",
+                    kind = "team",
+                    role = "admin",
+                    ownerUserId = "u-owner-other",
+                    sandboxConfigAllowed = true,
+                ),
+            ),
+        ).apply {
+            onLoginWithToken = { token, spaceId ->
+                if (blockNextStaleRefresh) {
+                    blockNextStaleRefresh = false
+                    staleRefreshStarted.complete(Unit)
+                    staleRefreshGate.await()
+                    CloudSessionRecord(
+                        serverOrigin = CloudGatewayClient.normalizeServerUrl(OFFICIAL_WISLE_CLOUD_URL),
+                        serverMode = "official",
+                        serverDisplayName = "Wisle Cloud Official",
+                        serverId = "wisle-official",
+                        accessToken = token,
+                        activeSpaceId = spaceId.ifBlank { "space-1" },
+                        user = CloudUserSummary(id = "u-tok", username = "token-user", displayName = "Token User"),
+                        spaces = listOf(
+                            CloudSpaceSummary(
+                                id = "space-1",
+                                name = "Stale Old Space",
+                                kind = "personal",
+                                role = "owner",
+                                ownerUserId = "u-tok",
+                                sandboxConfigAllowed = false,
+                            ),
+                            CloudSpaceSummary(
+                                id = "space-2",
+                                name = "Shared Space",
+                                kind = "team",
+                                role = "admin",
+                                ownerUserId = "u-owner-other",
+                                sandboxConfigAllowed = true,
+                            ),
+                        ),
+                        savedAt = System.currentTimeMillis(),
+                    )
+                } else {
+                    CloudSessionRecord(
+                        serverOrigin = CloudGatewayClient.normalizeServerUrl(OFFICIAL_WISLE_CLOUD_URL),
+                        serverMode = "official",
+                        serverDisplayName = "Wisle Cloud Official",
+                        serverId = "wisle-official",
+                        accessToken = token,
+                        activeSpaceId = spaceId.ifBlank { "space-1" },
+                        user = CloudUserSummary(id = "u-tok", username = "token-user", displayName = "Token User"),
+                        spaces = listOf(
+                            CloudSpaceSummary(
+                                id = "space-1",
+                                name = "Owned Space",
+                                kind = "personal",
+                                role = "owner",
+                                ownerUserId = "u-tok",
+                                sandboxConfigAllowed = ownUnlocked,
+                            ),
+                            CloudSpaceSummary(
+                                id = "space-2",
+                                name = "Shared Space",
+                                kind = "team",
+                                role = "admin",
+                                ownerUserId = "u-owner-other",
+                                sandboxConfigAllowed = true,
+                            ),
+                        ),
+                        savedAt = System.currentTimeMillis(),
+                    )
+                }
+            }
+            onBillingFetch = { _, spaceId ->
+                CloudBillingSummary(
+                    account = CloudBillingAccount(
+                        accountId = "acct_1",
+                        ownerUserId = if (spaceId == "space-2") "u-owner-other" else "u-tok",
+                        balanceCents = if (spaceId == "space-2") 200L else 100L,
+                        subscription = CloudSubscriptionSummary(
+                            subscriptionId = if (spaceId == "space-2") "sub_team" else "sub_own",
+                            planId = if (spaceId == "space-1" && ownUnlocked) "pro" else "free",
+                            planName = if (spaceId == "space-1" && ownUnlocked) "Pro" else "Free",
+                        ),
+                    ),
+                    spaceId = spaceId,
+                )
+            }
+            onRedeemCall = { _, _, spaceId ->
+                if (blockNextRedeem) {
+                    blockNextRedeem = false
+                    redeemStarted.complete(Unit)
+                    redeemGate.await()
+                }
+                if (spaceId == "space-1") ownUnlocked = true
+                CloudRedeemResult(
+                    subscription = CloudSubscriptionSummary(subscriptionId = "sub_pro", ownerUserId = "u-tok", planId = "pro", planName = "Pro"),
+                    redemption = obj("id" to "red_x", "planId" to "pro", "action" to "activate"),
+                )
+            }
+        }
+        val vm = withContext(dispatcher) {
+            DshViewModel(store).apply {
+                cloudApi = api
+                createCloudClient = { rec, mux, ack -> FakeCloudTransport(rec, mux, ack, hostResponder()) }
+            }
+        }
+        try {
+            withContext(dispatcher) {
+                vm.signInCloudToken(OFFICIAL_WISLE_CLOUD_URL, "jwt-race", spaceId = "space-1", autoConnect = false)
+            }
+            await(5_000L) { vm.cloudSession?.activeSpaceId == "space-1" && !vm.cloudBillingBusy }
+
+            // P2-3: start redeem on space-1, switch to space-2 mid-flight -> spaces STILL refresh while activeSpaceId stays space-2
+            blockNextRedeem = true
+            withContext(dispatcher) { vm.redeemCloudSubscriptionCode("WISLE-CONCURRENT", "space-1") }
+            withTimeout(5_000L) { redeemStarted.await() }
+            withContext(dispatcher) { vm.switchCloudSpace("space-2") }
+            await(5_000L) { vm.cloudSession?.activeSpaceId == "space-2" && !vm.cloudBillingBusy }
+
+            redeemGate.complete(Unit)
+            await(5_000L) { vm.cloudSession?.spaces?.find { it.id == "space-1" }?.sandboxConfigAllowed == true && !vm.cloudBillingBusy }
+            assertEquals("space-2", vm.cloudSession?.activeSpaceId)
+            assertEquals("space-2", vm.cloudBillingSummary?.spaceId)
+            assertEquals("", vm.cloudRedeemMessage)
+
+            // P2-2 unified cloudAccountRefreshSeq: slow manual refreshCloudAccount returning sandboxConfigAllowed=false must NOT overwrite post-redeem spaces
+            withContext(dispatcher) { vm.switchCloudSpace("space-1") }
+            await(5_000L) { vm.cloudSession?.activeSpaceId == "space-1" && !vm.cloudBillingBusy }
+            blockNextStaleRefresh = true
+            withContext(dispatcher) { vm.refreshCloudAccount() }
+            withTimeout(5_000L) { staleRefreshStarted.await() }
+
+            withContext(dispatcher) { vm.redeemCloudSubscriptionCode("WISLE-NEWER", "space-1") }
+            await(5_000L) { !vm.cloudRedeemBusy && vm.cloudRedeemMessage.isNotBlank() }
+            assertEquals(true, vm.cloudSession?.spaces?.find { it.id == "space-1" }?.sandboxConfigAllowed)
+
+            staleRefreshGate.complete(Unit)
+            withContext(dispatcher) { yield() }
+            assertEquals(true, vm.cloudSession?.spaces?.find { it.id == "space-1" }?.sandboxConfigAllowed)
+            assertEquals("Owned Space", vm.cloudSession?.spaces?.find { it.id == "space-1" }?.name)
+        } finally {
+            redeemGate.complete(Unit)
+            staleRefreshGate.complete(Unit)
+            withContext(dispatcher) { vm.leaveComputer() }
+        }
+    }
+
+    @Test
+    fun manualRefreshNeverStuckWithRedeemInFlightAuthMeSurvivesSpaceSwitchAndPatchBeatsStaleMe() = runVmTest { dispatcher, await ->
+        val store = TestCloudStore()
+        var ownUnlocked = false
+        var currentSize = "s_1c2g"
+        val manualMeStarted = CompletableDeferred<Unit>()
+        val manualMeGate = CompletableDeferred<Unit>()
+        val postRedeemMeStarted = CompletableDeferred<Unit>()
+        val postRedeemMeGate = CompletableDeferred<Unit>()
+        var mode = "normal"
+
+        val api = FakeCloudGatewayApi(
+            spaces = listOf(
+                CloudSpaceSummary(
+                    id = "space-1",
+                    name = "Owned Space",
+                    kind = "personal",
+                    role = "owner",
+                    ownerUserId = "u-tok",
+                    sandboxMachineSize = "s_1c2g",
+                    sandboxConfigAllowed = false,
+                ),
+                CloudSpaceSummary(
+                    id = "space-2",
+                    name = "Shared Space",
+                    kind = "team",
+                    role = "admin",
+                    ownerUserId = "u-owner-other",
+                    sandboxMachineSize = "s_1c2g",
+                    sandboxConfigAllowed = true,
+                ),
+            ),
+        ).apply {
+            onLoginWithToken = { token, spaceId ->
+                when (mode) {
+                    "manual_slow_stale" -> {
+                        mode = "normal"
+                        manualMeStarted.complete(Unit)
+                        manualMeGate.await()
+                        CloudSessionRecord(
+                            serverOrigin = CloudGatewayClient.normalizeServerUrl(OFFICIAL_WISLE_CLOUD_URL),
+                            serverMode = "official",
+                            serverDisplayName = "Wisle Cloud Official",
+                            serverId = "wisle-official",
+                            accessToken = token,
+                            activeSpaceId = spaceId.ifBlank { "space-1" },
+                            user = CloudUserSummary(id = "u-tok", username = "token-user", displayName = "Token User"),
+                            spaces = listOf(
+                                CloudSpaceSummary(
+                                    id = "space-1",
+                                    name = "Owned Space",
+                                    kind = "personal",
+                                    role = "owner",
+                                    ownerUserId = "u-tok",
+                                    sandboxMachineSize = "s_1c2g",
+                                    sandboxConfigAllowed = false,
+                                ),
+                                CloudSpaceSummary(
+                                    id = "space-2",
+                                    name = "Shared Space",
+                                    kind = "team",
+                                    role = "admin",
+                                    ownerUserId = "u-owner-other",
+                                    sandboxMachineSize = "s_1c2g",
+                                    sandboxConfigAllowed = true,
+                                ),
+                            ),
+                            savedAt = System.currentTimeMillis(),
+                        )
+                    }
+                    "post_redeem_slow" -> {
+                        mode = "normal"
+                        postRedeemMeStarted.complete(Unit)
+                        postRedeemMeGate.await()
+                        CloudSessionRecord(
+                            serverOrigin = CloudGatewayClient.normalizeServerUrl(OFFICIAL_WISLE_CLOUD_URL),
+                            serverMode = "official",
+                            serverDisplayName = "Wisle Cloud Official",
+                            serverId = "wisle-official",
+                            accessToken = token,
+                            activeSpaceId = spaceId.ifBlank { "space-1" },
+                            user = CloudUserSummary(id = "u-tok", username = "token-user", displayName = "Token User"),
+                            spaces = listOf(
+                                CloudSpaceSummary(
+                                    id = "space-1",
+                                    name = "Owned Space",
+                                    kind = "personal",
+                                    role = "owner",
+                                    ownerUserId = "u-tok",
+                                    sandboxMachineSize = currentSize,
+                                    sandboxConfigAllowed = ownUnlocked,
+                                ),
+                                CloudSpaceSummary(
+                                    id = "space-2",
+                                    name = "Shared Space",
+                                    kind = "team",
+                                    role = "admin",
+                                    ownerUserId = "u-owner-other",
+                                    sandboxMachineSize = "s_1c2g",
+                                    sandboxConfigAllowed = true,
+                                ),
+                            ),
+                            savedAt = System.currentTimeMillis(),
+                        )
+                    }
+                    else -> {
+                        CloudSessionRecord(
+                            serverOrigin = CloudGatewayClient.normalizeServerUrl(OFFICIAL_WISLE_CLOUD_URL),
+                            serverMode = "official",
+                            serverDisplayName = "Wisle Cloud Official",
+                            serverId = "wisle-official",
+                            accessToken = token,
+                            activeSpaceId = spaceId.ifBlank { "space-1" },
+                            user = CloudUserSummary(id = "u-tok", username = "token-user", displayName = "Token User"),
+                            spaces = listOf(
+                                CloudSpaceSummary(
+                                    id = "space-1",
+                                    name = "Owned Space",
+                                    kind = "personal",
+                                    role = "owner",
+                                    ownerUserId = "u-tok",
+                                    sandboxMachineSize = currentSize,
+                                    sandboxConfigAllowed = ownUnlocked,
+                                ),
+                                CloudSpaceSummary(
+                                    id = "space-2",
+                                    name = "Shared Space",
+                                    kind = "team",
+                                    role = "admin",
+                                    ownerUserId = "u-owner-other",
+                                    sandboxMachineSize = "s_1c2g",
+                                    sandboxConfigAllowed = true,
+                                ),
+                            ),
+                            savedAt = System.currentTimeMillis(),
+                        )
+                    }
+                }
+            }
+            onBillingFetch = { _, spaceId ->
+                CloudBillingSummary(
+                    account = CloudBillingAccount(
+                        accountId = "acct_1",
+                        ownerUserId = "u-tok",
+                        balanceCents = 1000L,
+                        subscription = CloudSubscriptionSummary(subscriptionId = "sub_1", planId = if (ownUnlocked) "pro" else "free"),
+                    ),
+                    spaceId = spaceId,
+                )
+            }
+            onRedeemCall = { _, _, spaceId ->
+                if (spaceId == "space-1") ownUnlocked = true
+                CloudRedeemResult(
+                    subscription = CloudSubscriptionSummary(subscriptionId = "sub_pro", ownerUserId = "u-tok", planId = "pro", planName = "Pro"),
+                    redemption = obj("id" to "red_1", "planId" to "pro", "action" to "activate"),
+                )
+            }
+            onSandboxConfigCall = { _, spaceId, machineSize ->
+                currentSize = machineSize
+                CloudSpaceSummary(
+                    id = spaceId,
+                    name = "Owned Space",
+                    kind = "personal",
+                    role = "owner",
+                    ownerUserId = "u-tok",
+                    sandboxMachineSize = machineSize,
+                    sandboxMachineSizeExplicit = true,
+                    sandboxConfigAllowed = true,
+                )
+            }
+        }
+        val vm = withContext(dispatcher) {
+            DshViewModel(store).apply {
+                cloudApi = api
+                createCloudClient = { rec, mux, ack -> FakeCloudTransport(rec, mux, ack, hostResponder()) }
+            }
+        }
+        try {
+            withContext(dispatcher) {
+                vm.signInCloudToken(OFFICIAL_WISLE_CLOUD_URL, "jwt-r4", spaceId = "space-1", autoConnect = false)
+            }
+            await(5_000L) { vm.cloudSession?.activeSpaceId == "space-1" && !vm.cloudBillingBusy }
+
+            // P2-1: manual refreshCloudAccount runs concurrently with redeem -> cloudAuthBusy still clears cleanly while stale spaces are ignored
+            mode = "manual_slow_stale"
+            withContext(dispatcher) { vm.refreshCloudAccount() }
+            withTimeout(5_000L) { manualMeStarted.await() }
+            assertTrue(vm.cloudAuthBusy)
+
+            withContext(dispatcher) { vm.redeemCloudSubscriptionCode("WISLE-UNLOCK", "space-1") }
+            await(5_000L) { !vm.cloudRedeemBusy && vm.cloudSession?.spaces?.find { it.id == "space-1" }?.sandboxConfigAllowed == true }
+            assertTrue(vm.cloudAuthBusy)
+
+            manualMeGate.complete(Unit)
+            await(5_000L) { !vm.cloudAuthBusy }
+            assertEquals(true, vm.cloudSession?.spaces?.find { it.id == "space-1" }?.sandboxConfigAllowed)
+
+            // P2-2: switchCloudSpace while post-redeem /auth/me is in flight STILL writes updated spaces while keeping new activeSpaceId
+            ownUnlocked = false
+            withContext(dispatcher) {
+                vm.updateCloudSpaceSandboxConfig("s_1c2g", "space-1")
+            }
+            await(5_000L) { !vm.cloudSandboxConfigBusy }
+            mode = "post_redeem_slow"
+            withContext(dispatcher) { vm.redeemCloudSubscriptionCode("WISLE-SWITCH-ME", "space-1") }
+            withTimeout(5_000L) { postRedeemMeStarted.await() }
+            assertTrue(ownUnlocked)
+
+            // Switch space while /auth/me is mid-flight (does NOT bump cloudAccountRefreshSeq)
+            withContext(dispatcher) { vm.switchCloudSpace("space-2") }
+            await(5_000L) { vm.cloudSession?.activeSpaceId == "space-2" && !vm.cloudBillingBusy }
+
+            postRedeemMeGate.complete(Unit)
+            await(5_000L) { vm.cloudSession?.spaces?.find { it.id == "space-1" }?.sandboxConfigAllowed == true && !vm.cloudBillingBusy }
+            assertEquals("space-2", vm.cloudSession?.activeSpaceId)
+
+            // P2-3: PATCH sandbox-config protects patched fields per spaceId so an earlier slow /auth/me
+            // cannot revert space-1 while still applying space-2 updates from the same /auth/me payload
+            withContext(dispatcher) { vm.switchCloudSpace("space-1") }
+            await(5_000L) { vm.cloudSession?.activeSpaceId == "space-1" && !vm.cloudBillingBusy }
+            currentSize = "s_1c2g"
+            val slowPatchRaceGate = CompletableDeferred<Unit>()
+            val slowPatchRaceStarted = CompletableDeferred<Unit>()
+            val prevOnLogin = api.onLoginWithToken
+            try {
+                // First seed space-2 with sandboxConfigAllowed = false
+                api.onLoginWithToken = { token, spaceId ->
+                    CloudSessionRecord(
+                        serverOrigin = CloudGatewayClient.normalizeServerUrl(OFFICIAL_WISLE_CLOUD_URL),
+                        serverMode = "official",
+                        serverDisplayName = "Wisle Cloud Official",
+                        serverId = "wisle-official",
+                        accessToken = token,
+                        activeSpaceId = spaceId.ifBlank { "space-1" },
+                        user = CloudUserSummary(id = "u-tok", username = "token-user", displayName = "Token User"),
+                        spaces = listOf(
+                            CloudSpaceSummary(id = "space-1", name = "Owned Space", kind = "personal", role = "owner", ownerUserId = "u-tok", sandboxMachineSize = "s_1c2g", sandboxMachineSizeExplicit = false, sandboxConfigAllowed = true),
+                            CloudSpaceSummary(id = "space-2", name = "Shared Space", kind = "team", role = "admin", ownerUserId = "u-owner-other", sandboxMachineSize = "s_1c2g", sandboxConfigAllowed = false),
+                        ),
+                        savedAt = System.currentTimeMillis(),
+                    )
+                }
+                withContext(dispatcher) { vm.refreshCloudAccount() }
+                await(5_000L) { !vm.cloudAuthBusy && vm.cloudSession?.spaces?.find { it.id == "space-2" }?.sandboxConfigAllowed == false }
+
+                api.onLoginWithToken = { token, spaceId ->
+                    slowPatchRaceStarted.complete(Unit)
+                    slowPatchRaceGate.await()
+                    CloudSessionRecord(
+                        serverOrigin = CloudGatewayClient.normalizeServerUrl(OFFICIAL_WISLE_CLOUD_URL),
+                        serverMode = "official",
+                        serverDisplayName = "Wisle Cloud Official",
+                        serverId = "wisle-official",
+                        accessToken = token,
+                        activeSpaceId = spaceId.ifBlank { "space-1" },
+                        user = CloudUserSummary(id = "u-tok", username = "token-user", displayName = "Token User"),
+                        spaces = listOf(
+                            CloudSpaceSummary(id = "space-1", name = "Owned Space", kind = "personal", role = "owner", ownerUserId = "u-tok", sandboxMachineSize = "s_1c2g", sandboxMachineSizeExplicit = false, sandboxConfigAllowed = true),
+                            CloudSpaceSummary(id = "space-2", name = "Shared Space", kind = "team", role = "admin", ownerUserId = "u-owner-other", sandboxMachineSize = "s_1c2g", sandboxConfigAllowed = true),
+                        ),
+                        savedAt = System.currentTimeMillis(),
+                    )
+                }
+                mode = "normal"
+                withContext(dispatcher) { vm.refreshCloudAccount() }
+                withTimeout(5_000L) { slowPatchRaceStarted.await() }
+
+                withContext(dispatcher) { vm.updateCloudSpaceSandboxConfig("m_2c4g", "space-1") }
+                await(5_000L) { !vm.cloudSandboxConfigBusy && vm.cloudSession?.spaces?.find { it.id == "space-1" }?.sandboxMachineSize == "m_2c4g" }
+
+                slowPatchRaceGate.complete(Unit)
+                await(5_000L) { !vm.cloudAuthBusy }
+                val space1 = vm.cloudSession?.spaces?.find { it.id == "space-1" }
+                val space2 = vm.cloudSession?.spaces?.find { it.id == "space-2" }
+                assertEquals("m_2c4g", space1?.sandboxMachineSize)
+                assertEquals(true, space1?.sandboxMachineSizeExplicit)
+                assertEquals(true, space2?.sandboxConfigAllowed)
+                val persisted = Json { ignoreUnknownKeys = true }.decodeFromString(CloudSessionRecord.serializer(), store.cloudSessionJson)
+                assertEquals("m_2c4g", persisted.spaces.find { it.id == "space-1" }?.sandboxMachineSize)
+                assertEquals(true, persisted.spaces.find { it.id == "space-1" }?.sandboxMachineSizeExplicit)
+                assertEquals(true, persisted.spaces.find { it.id == "space-2" }?.sandboxConfigAllowed)
+            } finally {
+                slowPatchRaceGate.complete(Unit)
+                api.onLoginWithToken = prevOnLogin
+            }
+        } finally {
+            manualMeGate.complete(Unit)
+            postRedeemMeGate.complete(Unit)
             withContext(dispatcher) { vm.leaveComputer() }
         }
     }

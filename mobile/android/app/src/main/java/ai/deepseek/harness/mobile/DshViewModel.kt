@@ -115,6 +115,98 @@ class DshViewModel(
         private set
     var cloudBillingError by mutableStateOf("")
         private set
+    var cloudRedeemBusy by mutableStateOf(false)
+        private set
+    var cloudRedeemError by mutableStateOf("")
+        private set
+    var cloudRedeemMessage by mutableStateOf("")
+        private set
+    var cloudSandboxConfigBusy by mutableStateOf(false)
+        private set
+    var cloudSandboxConfigError by mutableStateOf("")
+        private set
+    var cloudSandboxConfigMessage by mutableStateOf("")
+        private set
+    private var cloudBillingSeq = 0L
+    private var cloudRedeemSeq = 0L
+    private var cloudSandboxConfigSeq = 0L
+    private var cloudAccountRefreshSeq = 0L
+    private var manualAccountRefreshSeq = 0L
+    private var cloudAccountEpoch = 0L
+    private data class PatchedSpaceFields(
+        val sandboxMachineSize: String,
+        val sandboxMachineSizeExplicit: Boolean?,
+        val sandboxConfigAllowed: Boolean?,
+    )
+    private val cloudSpacePatchSeq = mutableMapOf<String, Long>()
+    private val cloudSpacePatchedFields = mutableMapOf<String, PatchedSpaceFields>()
+    private fun sameCloudSession(a: CloudSessionRecord?, b: CloudSessionRecord?): Boolean {
+        if (a == null || b == null) return false
+        return a.serverOrigin == b.serverOrigin &&
+            a.accessToken == b.accessToken &&
+            a.user?.id.orEmpty() == b.user?.id.orEmpty()
+    }
+    private fun invalidateCloudOperations(accountChanged: Boolean = false) {
+        if (accountChanged) {
+            cloudAccountEpoch++
+            cloudAccountRefreshSeq++
+            cloudSpacePatchSeq.clear()
+            cloudSpacePatchedFields.clear()
+        }
+        manualAccountRefreshSeq++
+        cloudBillingSeq++
+        cloudRedeemSeq++
+        cloudSandboxConfigSeq++
+        cloudBillingBusy = false
+        cloudRedeemBusy = false
+        cloudSandboxConfigBusy = false
+        cloudAuthBusy = false
+    }
+    private fun mergeRefreshedCloudSpaces(
+        refreshedSpaces: List<CloudSpaceSummary>,
+        patchSnapshot: Map<String, Long>,
+    ): List<CloudSpaceSummary> = refreshedSpaces.map { incoming ->
+        val currentSeq = cloudSpacePatchSeq[incoming.id] ?: 0L
+        val snapSeq = patchSnapshot[incoming.id] ?: 0L
+        val patched = if (currentSeq > snapSeq) cloudSpacePatchedFields[incoming.id] else null
+        if (patched == null) {
+            incoming
+        } else {
+            incoming.copy(
+                sandboxMachineSize = patched.sandboxMachineSize.ifBlank { incoming.sandboxMachineSize },
+                sandboxMachineSizeExplicit = patched.sandboxMachineSizeExplicit ?: incoming.sandboxMachineSizeExplicit,
+                sandboxConfigAllowed = patched.sandboxConfigAllowed ?: incoming.sandboxConfigAllowed,
+            )
+        }
+    }
+    private fun prepareCloudSpaceSwitch(spaceId: String): CloudSessionRecord? {
+        val current = cloudSession ?: return null
+        val target = spaceId.trim()
+        if (target.isBlank()) return null
+        val updated = current.copy(activeSpaceId = target, savedAt = System.currentTimeMillis())
+        persistCloudSession(updated)
+        invalidateCloudOperations(accountChanged = false)
+        cloudBillingSummary = null
+        cloudBillingError = ""
+        cloudRedeemError = ""
+        cloudRedeemMessage = ""
+        cloudSandboxConfigError = ""
+        cloudSandboxConfigMessage = ""
+        refreshCloudBilling(target)
+        return updated
+    }
+    internal fun isOwnedCloudSpace(session: CloudSessionRecord?, spaceId: String = session?.activeSpaceId.orEmpty()): Boolean {
+        val current = session ?: return false
+        val userId = current.user?.id.orEmpty().trim()
+        val cleanSpace = spaceId.trim().ifBlank { current.activeSpaceId.trim() }
+        if (userId.isBlank() || cleanSpace.isBlank()) return false
+        val target = current.spaces.find { it.id == cleanSpace } ?: return false
+        return target.ownerUserId.trim() == userId
+    }
+    private fun resolveOwnedRedeemSpaceId(session: CloudSessionRecord, spaceId: String): String {
+        val cleanSpace = spaceId.trim().ifBlank { session.activeSpaceId.trim() }
+        return if (isOwnedCloudSpace(session, cleanSpace)) cleanSpace else ""
+    }
     private val defaultCloudApi by lazy { OkHttpCloudGatewayApi() }
     private var customCloudApi: CloudGatewayApi? = null
     internal var cloudApi: CloudGatewayApi
@@ -602,6 +694,7 @@ class DshViewModel(
     fun refreshCloudBilling(spaceId: String = cloudSession?.activeSpaceId.orEmpty()) {
         val current = cloudSession ?: return
         val targetSpace = spaceId.trim().ifBlank { current.activeSpaceId }
+        val seq = ++cloudBillingSeq
         cloudBillingBusy = true
         cloudBillingError = ""
         viewModelScope.launch {
@@ -612,7 +705,7 @@ class DshViewModel(
                     spaceId = targetSpace,
                 )
                 val latest = cloudSession
-                if (latest?.serverOrigin == current.serverOrigin && latest.activeSpaceId == targetSpace) {
+                if (seq == cloudBillingSeq && sameCloudSession(latest, current) && latest?.activeSpaceId == targetSpace) {
                     if (summary.spaceId.isNotBlank() && summary.spaceId != targetSpace) {
                         cloudBillingSummary = null
                         cloudBillingError = "账单空间与当前空间不一致"
@@ -623,12 +716,14 @@ class DshViewModel(
             } catch (failure: Throwable) {
                 if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
                 val latest = cloudSession
-                if (latest?.serverOrigin == current.serverOrigin && latest.activeSpaceId == targetSpace) {
+                if (seq == cloudBillingSeq && sameCloudSession(latest, current) && latest?.activeSpaceId == targetSpace) {
                     cloudBillingSummary = null
                     cloudBillingError = formatRpcError(failure, "无法获取云端余额与配额")
                 }
             } finally {
-                cloudBillingBusy = false
+                if (seq == cloudBillingSeq) {
+                    cloudBillingBusy = false
+                }
             }
         }
     }
@@ -658,8 +753,13 @@ class DshViewModel(
                 cloudProbeInfo = info
                 val record = cloudApi.loginWithPassword(serverUrl, usernameOrEmail, password, info)
                 persistCloudSession(record)
+                invalidateCloudOperations(accountChanged = true)
                 cloudBillingSummary = null
                 cloudPendingAuthUrl = ""
+                cloudRedeemError = ""
+                cloudRedeemMessage = ""
+                cloudSandboxConfigError = ""
+                cloudSandboxConfigMessage = ""
                 cloudAuthBusy = false
                 refreshCloudBilling(record.activeSpaceId)
                 if (autoConnect) connectCloudSpace(record.activeSpaceId)
@@ -680,8 +780,13 @@ class DshViewModel(
                 cloudProbeInfo = info
                 val record = cloudApi.loginWithToken(serverUrl, accessToken, spaceId, info)
                 persistCloudSession(record)
+                invalidateCloudOperations(accountChanged = true)
                 cloudBillingSummary = null
                 cloudPendingAuthUrl = ""
+                cloudRedeemError = ""
+                cloudRedeemMessage = ""
+                cloudSandboxConfigError = ""
+                cloudSandboxConfigMessage = ""
                 cloudAuthBusy = false
                 refreshCloudBilling(record.activeSpaceId)
                 if (autoConnect) connectCloudSpace(record.activeSpaceId)
@@ -695,18 +800,49 @@ class DshViewModel(
     fun refreshCloudAccount() {
         val current = cloudSession ?: return
         if (cloudAuthBusy) return
+        val accountSeq = ++cloudAccountRefreshSeq
+        val manualSeq = ++manualAccountRefreshSeq
+        val patchSnapshot = cloudSpacePatchSeq.toMap()
         cloudAuthBusy = true
         cloudAuthError = ""
         viewModelScope.launch {
             try {
                 val refreshed = cloudApi.loginWithToken(current.serverOrigin, current.accessToken, current.activeSpaceId)
-                persistCloudSession(refreshed.copy(refreshToken = current.refreshToken, expiresAtMs = current.expiresAtMs))
-                refreshCloudBilling(refreshed.activeSpaceId)
+                val latest = cloudSession
+                if (accountSeq == cloudAccountRefreshSeq && sameCloudSession(latest, current)) {
+                    val mergedSpaces = mergeRefreshedCloudSpaces(refreshed.spaces, patchSnapshot)
+                    val latestActive = latest!!.activeSpaceId.trim()
+                    val preservedSpaceId = if (
+                        latestActive.isNotBlank() &&
+                        mergedSpaces.any { it.id == latestActive }
+                    ) {
+                        latestActive
+                    } else {
+                        refreshed.activeSpaceId
+                    }
+                    persistCloudSession(
+                        refreshed.copy(
+                            refreshToken = latest.refreshToken,
+                            expiresAtMs = latest.expiresAtMs,
+                            spaces = mergedSpaces,
+                            activeSpaceId = preservedSpaceId,
+                        ),
+                    )
+                    refreshCloudBilling(preservedSpaceId)
+                }
             } catch (failure: Throwable) {
                 if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
-                cloudAuthError = formatRpcError(failure, "刷新 Wisle 空间失败")
+                if (
+                    accountSeq == cloudAccountRefreshSeq &&
+                    manualSeq == manualAccountRefreshSeq &&
+                    sameCloudSession(cloudSession, current)
+                ) {
+                    cloudAuthError = formatRpcError(failure, "刷新 Wisle 空间失败")
+                }
             } finally {
-                cloudAuthBusy = false
+                if (manualSeq == manualAccountRefreshSeq) {
+                    cloudAuthBusy = false
+                }
             }
         }
     }
@@ -718,6 +854,7 @@ class DshViewModel(
             }
         }
         persistCloudSession(null)
+        invalidateCloudOperations(accountChanged = true)
         cloudConnectionHint = ""
         cloudAuthError = ""
         cloudProbeInfo = null
@@ -726,18 +863,207 @@ class DshViewModel(
         cloudPendingAuthUrl = ""
         cloudBillingSummary = null
         cloudBillingError = ""
+        cloudRedeemError = ""
+        cloudRedeemMessage = ""
+        cloudSandboxConfigError = ""
+        cloudSandboxConfigMessage = ""
         unconfirmedPrompts.keys.removeAll { it.startsWith("cloud:") }
         if (activeTargetKind == ActiveTargetKind.CLOUD) leaveComputer()
     }
-    fun switchCloudSpace(spaceId: String) {
+    fun clearCloudRedeemFeedback() {
+        cloudRedeemError = ""
+        cloudRedeemMessage = ""
+    }
+    fun clearCloudSandboxConfigFeedback() {
+        cloudSandboxConfigError = ""
+        cloudSandboxConfigMessage = ""
+    }
+    fun redeemCloudSubscriptionCode(code: String, spaceId: String = cloudSession?.activeSpaceId.orEmpty()) {
         val current = cloudSession ?: return
+        if (cloudRedeemBusy) return
+        val cleanCode = code.trim()
+        if (cleanCode.isBlank()) {
+            cloudRedeemError = "请输入订阅兑换码"
+            cloudRedeemMessage = ""
+            return
+        }
+        val targetSpace = spaceId.trim().ifBlank { current.activeSpaceId }
+        val redeemSpaceId = resolveOwnedRedeemSpaceId(current, targetSpace)
+        val updateDisplayedBilling = targetSpace.isBlank() || (redeemSpaceId.isNotBlank() && redeemSpaceId == targetSpace)
+        val seq = ++cloudRedeemSeq
+        val accountEpoch = cloudAccountEpoch
+        cloudRedeemBusy = true
+        cloudRedeemError = ""
+        cloudRedeemMessage = ""
+        viewModelScope.launch {
+            try {
+                val result = cloudApi.redeemSubscriptionCode(
+                    serverUrl = current.serverOrigin,
+                    accessToken = current.accessToken,
+                    code = cleanCode,
+                    spaceId = redeemSpaceId,
+                )
+                val latest = cloudSession
+                if (accountEpoch != cloudAccountEpoch || !sameCloudSession(latest, current)) return@launch
+                if (seq == cloudRedeemSeq && latest?.activeSpaceId == targetSpace) {
+                    val sub = result.subscription
+                    val planLabel = sub?.let {
+                        when (it.planId.lowercase()) {
+                            "pro" -> "Pro"
+                            "max" -> "Max"
+                            "free" -> "Free"
+                            else -> it.planName.ifBlank { it.planId }
+                        }
+                    } ?: "订阅"
+                    cloudRedeemMessage = if (updateDisplayedBilling) {
+                        "兑换成功，已激活 $planLabel"
+                    } else {
+                        "兑换成功，已激活个人账户 $planLabel（当前共享空间配额不变）"
+                    }
+                    if (updateDisplayedBilling && sub != null) {
+                        cloudBillingSeq++
+                        val existing = cloudBillingSummary
+                        if (existing != null) {
+                            cloudBillingSummary = existing.copy(account = existing.account.copy(subscription = sub))
+                        }
+                    }
+                }
+                val accountSeq = ++cloudAccountRefreshSeq
+                val patchSnapshot = cloudSpacePatchSeq.toMap()
+                val spaceQueryHint = latest!!.activeSpaceId.ifBlank { targetSpace }
+                runCatching {
+                    val refreshedMe = cloudApi.loginWithToken(current.serverOrigin, current.accessToken, spaceQueryHint)
+                    val afterMe = cloudSession
+                    if (accountEpoch == cloudAccountEpoch && accountSeq == cloudAccountRefreshSeq && sameCloudSession(afterMe, current)) {
+                        val mergedSpaces = mergeRefreshedCloudSpaces(refreshedMe.spaces, patchSnapshot)
+                        val currentActive = afterMe!!.activeSpaceId.trim()
+                        val preservedSpace = if (
+                            currentActive.isNotBlank() &&
+                            mergedSpaces.any { it.id == currentActive }
+                        ) {
+                            currentActive
+                        } else {
+                            refreshedMe.activeSpaceId
+                        }
+                        persistCloudSession(
+                            afterMe.copy(
+                                user = refreshedMe.user ?: afterMe.user,
+                                spaces = mergedSpaces.ifEmpty { afterMe.spaces },
+                                activeSpaceId = preservedSpace,
+                            ),
+                        )
+                    }
+                }
+                val afterRefreshMe = cloudSession
+                if (accountEpoch == cloudAccountEpoch && sameCloudSession(afterRefreshMe, current)) {
+                    val refreshSpace = afterRefreshMe!!.activeSpaceId.trim().ifBlank { targetSpace }
+                    val billingSeq = ++cloudBillingSeq
+                    cloudBillingBusy = true
+                    cloudBillingError = ""
+                    try {
+                        val refreshed = cloudApi.fetchBillingSummary(
+                            serverUrl = current.serverOrigin,
+                            accessToken = current.accessToken,
+                            spaceId = refreshSpace,
+                        )
+                        val after = cloudSession
+                        if (billingSeq == cloudBillingSeq && sameCloudSession(after, current) && after?.activeSpaceId == refreshSpace) {
+                            if (refreshed.spaceId.isBlank() || refreshed.spaceId == refreshSpace) {
+                                cloudBillingSummary = refreshed
+                            } else {
+                                cloudBillingSummary = null
+                                cloudBillingError = "账单空间与当前空间不一致"
+                            }
+                        }
+                    } catch (_: Throwable) {
+                        // Best-effort refresh after confirmed redeem; keep redeemMessage intact.
+                    } finally {
+                        if (billingSeq == cloudBillingSeq) {
+                            cloudBillingBusy = false
+                        }
+                    }
+                }
+            } catch (failure: Throwable) {
+                if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
+                val latest = cloudSession
+                if (seq == cloudRedeemSeq && sameCloudSession(latest, current) && latest?.activeSpaceId == targetSpace) {
+                    cloudRedeemError = formatRpcError(failure, "兑换订阅码失败")
+                }
+            } finally {
+                if (seq == cloudRedeemSeq) {
+                    cloudRedeemBusy = false
+                }
+            }
+        }
+    }
+    fun updateCloudSpaceSandboxConfig(machineSize: String, spaceId: String = cloudSession?.activeSpaceId.orEmpty()) {
+        val current = cloudSession ?: return
+        if (cloudSandboxConfigBusy) return
+        val targetSpace = spaceId.trim().ifBlank { current.activeSpaceId }
+        if (targetSpace.isBlank()) {
+            cloudSandboxConfigError = "缺少目标云端空间 ID"
+            cloudSandboxConfigMessage = ""
+            return
+        }
+        val cleanSize = machineSize.trim()
+        val seq = ++cloudSandboxConfigSeq
+        cloudSandboxConfigBusy = true
+        cloudSandboxConfigError = ""
+        cloudSandboxConfigMessage = ""
+        viewModelScope.launch {
+            try {
+                val updatedSpace = cloudApi.updateSpaceSandboxConfig(
+                    serverUrl = current.serverOrigin,
+                    accessToken = current.accessToken,
+                    spaceId = targetSpace,
+                    machineSize = cleanSize,
+                )
+                val latest = cloudSession
+                if (seq == cloudSandboxConfigSeq && sameCloudSession(latest, current) && latest?.activeSpaceId == targetSpace) {
+                    var found = false
+                    val nextSpaces = latest.spaces.map { existing ->
+                        if (existing.id == updatedSpace.id) {
+                            found = true
+                            updatedSpace.copy(
+                                name = updatedSpace.name.ifBlank { existing.name },
+                                role = updatedSpace.role.ifBlank { existing.role },
+                                ownerUserId = updatedSpace.ownerUserId.ifBlank { existing.ownerUserId },
+                                sandboxMachineSize = updatedSpace.sandboxMachineSize.ifBlank { cleanSize },
+                                sandboxMachineSizeExplicit = updatedSpace.sandboxMachineSizeExplicit ?: existing.sandboxMachineSizeExplicit,
+                                sandboxConfigAllowed = updatedSpace.sandboxConfigAllowed ?: existing.sandboxConfigAllowed,
+                            )
+                        } else {
+                            existing
+                        }
+                    }
+                    val mergedSpaces = if (found) nextSpaces else (nextSpaces + updatedSpace)
+                    val resolvedSize = updatedSpace.sandboxMachineSize.ifBlank { cleanSize }
+                    cloudSpacePatchSeq[updatedSpace.id] = (cloudSpacePatchSeq[updatedSpace.id] ?: 0L) + 1L
+                    cloudSpacePatchedFields[updatedSpace.id] = PatchedSpaceFields(
+                        sandboxMachineSize = resolvedSize,
+                        sandboxMachineSizeExplicit = updatedSpace.sandboxMachineSizeExplicit,
+                        sandboxConfigAllowed = updatedSpace.sandboxConfigAllowed,
+                    )
+                    persistCloudSession(latest.copy(spaces = mergedSpaces))
+                    val specLabel = if (resolvedSize == "m_2c4g") "2C/4G · 2x" else "1C/2G · 1x"
+                    cloudSandboxConfigMessage = "当前空间算力规格已切换为 $specLabel"
+                }
+            } catch (failure: Throwable) {
+                if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
+                val latest = cloudSession
+                if (seq == cloudSandboxConfigSeq && sameCloudSession(latest, current) && latest?.activeSpaceId == targetSpace) {
+                    cloudSandboxConfigError = formatRpcError(failure, "更新云沙箱算力规格失败")
+                }
+            } finally {
+                if (seq == cloudSandboxConfigSeq) {
+                    cloudSandboxConfigBusy = false
+                }
+            }
+        }
+    }
+    fun switchCloudSpace(spaceId: String) {
         val target = spaceId.trim()
-        if (target.isBlank()) return
-        val updated = current.copy(activeSpaceId = target, savedAt = System.currentTimeMillis())
-        persistCloudSession(updated)
-        cloudBillingSummary = null
-        cloudBillingError = ""
-        refreshCloudBilling(target)
+        val updated = prepareCloudSpaceSwitch(target) ?: return
         if (activeTargetKind == ActiveTargetKind.CLOUD && route == Route.Chat) {
             val active = client
             val epoch = generation
@@ -822,9 +1148,11 @@ class DshViewModel(
             return
         }
         val targetSpaceId = spaceId.ifBlank { session.activeSpaceId }.ifBlank { session.spaces.firstOrNull()?.id.orEmpty() }
-        val updatedSession = if (targetSpaceId != session.activeSpaceId) {
-            session.copy(activeSpaceId = targetSpaceId, savedAt = System.currentTimeMillis()).also { persistCloudSession(it) }
-        } else session
+        val updatedSession = if (targetSpaceId.isNotBlank() && targetSpaceId != session.activeSpaceId) {
+            prepareCloudSpaceSwitch(targetSpaceId) ?: session
+        } else {
+            session
+        }
         val serverKey = cloudServerKey(updatedSession, targetSpaceId)
         val displayTitle = cloudSpaceTitle(updatedSession, targetSpaceId)
         lastConnectionOffer = null

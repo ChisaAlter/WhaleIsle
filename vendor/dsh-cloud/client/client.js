@@ -38,9 +38,9 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 ));
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-// src/shared/cloud-multiplexer/id-routing.js
+// ../../src/shared/cloud-multiplexer/id-routing.js
 var require_id_routing = __commonJS({
-  "src/shared/cloud-multiplexer/id-routing.js"(exports, module2) {
+  "../../src/shared/cloud-multiplexer/id-routing.js"(exports, module2) {
     "use strict";
     var CLOUD_ID_PREFIX = "cloud:";
     var CLOUD_EVENT_ID_PREFIX = "cloud::";
@@ -519,9 +519,9 @@ var require_id_routing = __commonJS({
   }
 });
 
-// src/shared/cloud-multiplexer/wire-rewriter.js
+// ../../src/shared/cloud-multiplexer/wire-rewriter.js
 var require_wire_rewriter = __commonJS({
-  "src/shared/cloud-multiplexer/wire-rewriter.js"(exports, module2) {
+  "../../src/shared/cloud-multiplexer/wire-rewriter.js"(exports, module2) {
     "use strict";
     var {
       isPlainRecord,
@@ -750,9 +750,9 @@ var require_wire_rewriter = __commonJS({
   }
 });
 
-// src/shared/cloud-multiplexer/stream-utils.js
+// ../../src/shared/cloud-multiplexer/stream-utils.js
 var require_stream_utils = __commonJS({
-  "src/shared/cloud-multiplexer/stream-utils.js"(exports, module2) {
+  "../../src/shared/cloud-multiplexer/stream-utils.js"(exports, module2) {
     "use strict";
     var { isPlainRecord } = require_id_routing();
     function rpcError(code, message, details = {}) {
@@ -1006,9 +1006,9 @@ var require_stream_utils = __commonJS({
   }
 });
 
-// src/shared/cloud-multiplexer/events-mux.js
+// ../../src/shared/cloud-multiplexer/events-mux.js
 var require_events_mux = __commonJS({
-  "src/shared/cloud-multiplexer/events-mux.js"(exports, module2) {
+  "../../src/shared/cloud-multiplexer/events-mux.js"(exports, module2) {
     "use strict";
     var {
       decodeCloudEventId,
@@ -1472,9 +1472,9 @@ var require_events_mux = __commonJS({
   }
 });
 
-// src/shared/cloud-multiplexer/workspace-aggregator.js
+// ../../src/shared/cloud-multiplexer/workspace-aggregator.js
 var require_workspace_aggregator = __commonJS({
-  "src/shared/cloud-multiplexer/workspace-aggregator.js"(exports, module2) {
+  "../../src/shared/cloud-multiplexer/workspace-aggregator.js"(exports, module2) {
     "use strict";
     var { isPlainRecord } = require_id_routing();
     var { rewriteValueToVirtual } = require_wire_rewriter();
@@ -1752,9 +1752,9 @@ var require_workspace_aggregator = __commonJS({
   }
 });
 
-// src/shared/cloud-multiplexer/aggregators.js
+// ../../src/shared/cloud-multiplexer/aggregators.js
 var require_aggregators = __commonJS({
-  "src/shared/cloud-multiplexer/aggregators.js"(exports, module2) {
+  "../../src/shared/cloud-multiplexer/aggregators.js"(exports, module2) {
     "use strict";
     var {
       extractTargetFromCall,
@@ -2257,9 +2257,9 @@ var require_aggregators = __commonJS({
   }
 });
 
-// src/shared/cloud-multiplexer/transport-mux.js
+// ../../src/shared/cloud-multiplexer/transport-mux.js
 var require_transport_mux = __commonJS({
-  "src/shared/cloud-multiplexer/transport-mux.js"(exports, module2) {
+  "../../src/shared/cloud-multiplexer/transport-mux.js"(exports, module2) {
     "use strict";
     var {
       createIdRouter,
@@ -2564,9 +2564,9 @@ var require_transport_mux = __commonJS({
   }
 });
 
-// src/shared/cloud-multiplexer/upload-mux.js
+// ../../src/shared/cloud-multiplexer/upload-mux.js
 var require_upload_mux = __commonJS({
-  "src/shared/cloud-multiplexer/upload-mux.js"(exports, module2) {
+  "../../src/shared/cloud-multiplexer/upload-mux.js"(exports, module2) {
     "use strict";
     var { createIdRouter } = require_id_routing();
     var RELATIVE_DUMMY_ORIGIN = "http://wisle-upload.invalid";
@@ -2674,9 +2674,9 @@ var require_upload_mux = __commonJS({
   }
 });
 
-// src/shared/cloud-multiplexer/index.js
+// ../../src/shared/cloud-multiplexer/index.js
 var require_cloud_multiplexer = __commonJS({
-  "src/shared/cloud-multiplexer/index.js"(exports, module2) {
+  "../../src/shared/cloud-multiplexer/index.js"(exports, module2) {
     "use strict";
     var {
       HOST_GLOBAL_NAMESPACES,
@@ -2777,7 +2777,7 @@ var require_cloud_multiplexer = __commonJS({
   }
 });
 
-// vendor/dsh-cloud/client-src/index.js
+// client-src/index.js
 var index_exports = {};
 __export(index_exports, {
   NS: () => NS,
@@ -2800,7 +2800,7 @@ __export(index_exports, {
 module.exports = __toCommonJS(index_exports);
 var React6 = __toESM(require("react"), 1);
 
-// vendor/dsh-cloud/client-src/locales.js
+// client-src/locales.js
 var NS = "dsh-cloud";
 var zh = Object.freeze({
   "launcher.menu": "\u8D26\u53F7\u4E0E\u8BBE\u7F6E\u83DC\u5355",
@@ -2874,6 +2874,35 @@ var zh = Object.freeze({
   "account.billingLedgerTitle": "\u6700\u8FD1\u8D26\u5355\u8BB0\u5F55",
   "account.billingLedgerEmpty": "\u6682\u65E0\u8D26\u5355\u8BB0\u5F55",
   "account.billingUnavailable": "\u5F53\u524D\u670D\u52A1\u5668\u672A\u5F00\u542F\u8BA1\u8D39",
+  "account.walletStatusActive": "\u94B1\u5305\u6B63\u5E38",
+  "account.walletStatusFrozen": "\u94B1\u5305\u5DF2\u51BB\u7ED3",
+  "account.walletStatusExhausted": "\u4F59\u989D\u5DF2\u8017\u5C3D",
+  "account.walletStatusSuspended": "\u94B1\u5305\u5DF2\u505C\u7528",
+  "account.subPlanLabel": "\u5F53\u524D\u65B9\u6848",
+  "account.subStatusActive": "\u751F\u6548\u4E2D",
+  "account.subStatusExpired": "\u5DF2\u8FC7\u671F",
+  "account.subExpiresAt": "\u5230\u671F\u65F6\u95F4\uFF1A{date}",
+  "account.subComputeMinutes": "\u7B97\u529B\u5206\u949F\u6570\uFF08\u5269\u4F59 / \u603B\u989D\uFF09",
+  "account.subComputeValue": "{remaining} / {included} \u5206\u949F",
+  "account.subHoursEquivalent": "\u6298\u5408\uFF1A1C/2G \u7EA6 {h1} \u5C0F\u65F6 \xB7 2C/4G \u7EA6 {h2} \u5C0F\u65F6",
+  "account.subConcurrency": "\u5E76\u53D1\u4E91\u7AEF\u6C99\u7BB1",
+  "account.subFreeNotice": "Free \u65B9\u6848\u542B 0 \u5206\u949F\u4E91\u7AEF\u6C99\u7BB1\u7B97\u529B\uFF08\u9632\u6EE5\u7528\u9650\u5236\uFF09\uFF1B\u7EAF\u672C\u5730\u4F7F\u7528\u4E0E\u81EA\u5EFA\u670D\u52A1\u5668\u59CB\u7EC8\u514D\u8D39\u3002",
+  "account.subRedeemLabel": "\u8BA2\u9605\u5151\u6362\u7801",
+  "account.subRedeemPlaceholder": "\u8F93\u5165 Pro / Max \u5151\u6362\u7801\uFF08\u5982 WISLE-PRO-XXXX\uFF09",
+  "account.subRedeemButton": "\u6FC0\u6D3B\u5151\u6362\u7801",
+  "account.subRedeemSuccess": "\u5151\u6362\u7801\u5DF2\u6FC0\u6D3B\uFF0C\u8BA2\u9605\u65B9\u6848\u5DF2\u5237\u65B0\u3002",
+  "account.subRedeemSuccessPlan": "\u5151\u6362\u6210\u529F\uFF1A\u5DF2\u542F\u7528 {plan} \u65B9\u6848\u3002",
+  "account.subRedeemError": "\u5151\u6362\u7801\u6FC0\u6D3B\u5931\u8D25",
+  "account.subRedeemPersonalHint": "\u5F53\u524D\u7A7A\u95F4\u4E3A\u56E2\u961F/\u4ED6\u4EBA\u6240\u6709\uFF0C\u5151\u6362\u7801\u5C06\u6FC0\u6D3B\u81F3\u4F60\u7684\u4E2A\u4EBA\u8D26\u53F7\u3002",
+  "account.subMachineTitle": "\u4E91\u7AEF\u6C99\u7BB1\u89C4\u683C\uFF08{space}\uFF09",
+  "account.subMachineDefaultSpace": "\u5F53\u524D\u5DE5\u4F5C\u7A7A\u95F4",
+  "account.subMachineS1c2g": "1C/2G \xB7 1x",
+  "account.subMachineM2c4g": "2C/4G \xB7 2x",
+  "account.subMachineDisabledFree": "Free \u65B9\u6848\u5728\u5F00\u542F\u8BA1\u8D39\u6821\u9A8C\u540E\u4E0D\u53EF\u542F\u52A8\u4E91\u7AEF\u6C99\u7BB1\uFF1B\u5151\u6362 Pro / Max \u540E\u53EF\u5207\u6362\u89C4\u683C\uFF08\u7EAF\u672C\u5730\u4E0E\u81EA\u5EFA\u670D\u514D\u8D39\uFF09\u3002",
+  "account.subMachineDisabledRole": "\u4EC5\u5DE5\u4F5C\u7A7A\u95F4 Owner \u6216 Admin \u53EF\u4FEE\u6539\u6C99\u7BB1\u5BB9\u5668\u89C4\u683C\u3002",
+  "account.subMachineDisabledNoSpace": "\u8BF7\u5148\u9009\u62E9\u53EF\u7528\u7684\u5DE5\u4F5C\u7A7A\u95F4\u3002",
+  "account.subMachineSaved": "\u5DF2\u5207\u6362\u4E3A {size}",
+  "account.subMachineError": "\u6C99\u7BB1\u89C4\u683C\u66F4\u65B0\u5931\u8D25",
   "account.spacesTitle": "\u5DE5\u4F5C\u7A7A\u95F4",
   "account.spacesEmpty": "\u6682\u65E0\u53EF\u7528\u5DE5\u4F5C\u7A7A\u95F4",
   "account.devicesTitle": "\u5DF2\u8FDE\u63A5\u8BBE\u5907",
@@ -3057,6 +3086,35 @@ var en = Object.freeze({
   "account.billingLedgerTitle": "Recent activity",
   "account.billingLedgerEmpty": "No billing entries yet",
   "account.billingUnavailable": "Billing is not enabled on this server",
+  "account.walletStatusActive": "Wallet Active",
+  "account.walletStatusFrozen": "Wallet Frozen",
+  "account.walletStatusExhausted": "Wallet Exhausted",
+  "account.walletStatusSuspended": "Wallet Suspended",
+  "account.subPlanLabel": "Current Plan",
+  "account.subStatusActive": "Active",
+  "account.subStatusExpired": "Expired",
+  "account.subExpiresAt": "Expires: {date}",
+  "account.subComputeMinutes": "Compute Minutes (Remaining / Included)",
+  "account.subComputeValue": "{remaining} / {included} min",
+  "account.subHoursEquivalent": "Equivalent: ~{h1}h @ 1C/2G \xB7 ~{h2}h @ 2C/4G",
+  "account.subConcurrency": "Concurrent Sandboxes",
+  "account.subFreeNotice": "Free plan includes 0 cloud sandbox minutes; local desktop and self-hosted servers remain 100% free.",
+  "account.subRedeemLabel": "Redemption Code",
+  "account.subRedeemPlaceholder": "Enter Pro / Max code (e.g. WISLE-PRO-XXXX)",
+  "account.subRedeemButton": "Redeem",
+  "account.subRedeemSuccess": "Code redeemed and subscription updated.",
+  "account.subRedeemSuccessPlan": "Code redeemed: {plan} plan is now active.",
+  "account.subRedeemError": "Failed to redeem code",
+  "account.subRedeemPersonalHint": "This shared workspace is owned by someone else; redeeming applies to your personal account.",
+  "account.subMachineTitle": "Cloud Sandbox Spec ({space})",
+  "account.subMachineDefaultSpace": "Active Workspace",
+  "account.subMachineS1c2g": "1C/2G \xB7 1x",
+  "account.subMachineM2c4g": "2C/4G \xB7 2x",
+  "account.subMachineDisabledFree": "Free plan cannot launch enforced cloud sandboxes. Redeem Pro / Max to change specs (local & self-hosted remain free).",
+  "account.subMachineDisabledRole": "Only workspace Owners or Admins can change sandbox machine size.",
+  "account.subMachineDisabledNoSpace": "Select an active workspace first.",
+  "account.subMachineSaved": "Updated sandbox spec to {size}",
+  "account.subMachineError": "Failed to update sandbox spec",
   "account.spacesTitle": "Workspaces",
   "account.spacesEmpty": "No workspaces available",
   "account.devicesTitle": "Paired Devices",
@@ -3169,7 +3227,7 @@ var en = Object.freeze({
   "common.retry": "Retry"
 });
 
-// vendor/dsh-cloud/client-src/styles.js
+// client-src/styles.js
 var STYLE_ID = "dsh-cloud";
 var CSS = `
 .dshc-launcherLayer { position: relative; flex: none; display: flex; align-items: center; width: 100%; min-width: 0; }
@@ -3306,6 +3364,26 @@ var CSS = `
 .dshc-serverLink:hover { color: var(--dsw-alias-label-secondary); background: var(--dsw-alias-interactive-bg-hover); }
 .dshc-modalDesc { margin: 0 0 12px; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary); }
 .dshc-serverModalBody { padding: 4px; box-sizing: border-box; }
+.dshc-subBox {
+  display: flex; flex-direction: column; gap: 10px; padding: 12px;
+  border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-1);
+}
+.dshc-progressTrack {
+  width: 100%; height: 6px; border-radius: 999px; overflow: hidden;
+  background: var(--dsw-alias-bg-skeleton);
+}
+.dshc-progressFill {
+  height: 100%; border-radius: 999px;
+  background: var(--dsw-alias-state-business-primary);
+  transition: width 0.2s ease;
+}
+.dshc-infoBanner {
+  padding: 8px 10px; border-radius: var(--dsw-radius-md);
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-surface-secondary);
+  color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px;
+}
 `;
 function installCloudStyles() {
   if (typeof document === "undefined" || !document.head) return () => {
@@ -3321,12 +3399,14 @@ function installCloudStyles() {
   return () => style.remove();
 }
 
-// vendor/dsh-cloud/client-src/cloud-store-normalize.js
+// client-src/cloud-store-normalize.js
 var EXECUTION_TARGETS = Object.freeze([
   "local",
   "cloud-sandbox",
   "cloud-local-target"
 ]);
+var VALID_PLAN_IDS = /* @__PURE__ */ new Set(["free", "pro", "max"]);
+var VALID_MACHINE_SIZES = /* @__PURE__ */ new Set(["s_1c2g", "m_2c4g"]);
 var TRUST_MODES = Object.freeze(["enforce", "observe", "off"]);
 var DEFAULT_ROUTING_POLICY = Object.freeze({
   tierOrder: Object.freeze(["personal", "space", "server_default"]),
@@ -3481,6 +3561,88 @@ function pickLedgerList(root) {
   }
   return [];
 }
+function nullableFiniteNum(value) {
+  if (value === null || value === void 0 || value === "") return null;
+  const num = Number(value);
+  return Number.isFinite(num) ? num : null;
+}
+function nonNegNum(value, fallback = 0) {
+  if (value === null || value === void 0 || value === "") return fallback;
+  const num = Number(value);
+  return Number.isFinite(num) ? Math.max(0, num) : fallback;
+}
+function normalizeSpaceEntry(space) {
+  if (!space || typeof space !== "object") return space;
+  const rec = (
+    /** @type {Record<string, any>} */
+    space
+  );
+  const rawSize = typeof rec.sandboxMachineSize === "string" ? rec.sandboxMachineSize.trim() : "";
+  const sandboxMachineSize = rawSize === "m_2c4g" ? "m_2c4g" : "s_1c2g";
+  return {
+    ...rec,
+    sandboxMachineSize,
+    sandboxConfigAllowed: typeof rec.sandboxConfigAllowed === "boolean" ? rec.sandboxConfigAllowed : null
+  };
+}
+function authContextOf(s) {
+  const userId = s?.user?.id || s?.user?.userId || s?.user?.email || "";
+  return {
+    signedIn: Boolean(s?.signedIn),
+    serverOrigin: String(s?.serverOrigin || ""),
+    userId: String(userId),
+    activeSpaceId: String(s?.activeSpaceId || "")
+  };
+}
+function sameAuthContext(a, b, { checkSpace = true } = {}) {
+  if (a.signedIn !== b.signedIn) return false;
+  if (a.serverOrigin !== b.serverOrigin) return false;
+  if (a.userId !== b.userId) return false;
+  if (checkSpace && a.activeSpaceId !== b.activeSpaceId) return false;
+  return true;
+}
+function normalizeSubscriptionSummary(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const rec = (
+    /** @type {Record<string, any>} */
+    raw
+  );
+  const rawPlan = typeof rec.planId === "string" ? rec.planId.trim().toLowerCase() : "free";
+  const planId = VALID_PLAN_IDS.has(rawPlan) ? rawPlan : "free";
+  const defaultPlanName = planId === "max" ? "Max" : planId === "pro" ? "Pro" : "Free";
+  const includedComputeMinutes = nonNegNum(rec.includedComputeMinutes, 0);
+  const usedComputeMinutes = nonNegNum(rec.usedComputeMinutes, 0);
+  const remainingComputeMinutes = rec.remainingComputeMinutes !== void 0 && rec.remainingComputeMinutes !== null ? nonNegNum(rec.remainingComputeMinutes, 0) : Math.max(0, includedComputeMinutes - usedComputeMinutes);
+  const allowedMachineSizes = Array.isArray(rec.allowedMachineSizes) ? rec.allowedMachineSizes.filter((s) => typeof s === "string" && VALID_MACHINE_SIZES.has(s)) : planId === "free" ? [] : ["s_1c2g", "m_2c4g"];
+  const rawDefaultSize = typeof rec.defaultMachineSize === "string" ? rec.defaultMachineSize.trim() : "";
+  const defaultMachineSize = VALID_MACHINE_SIZES.has(rawDefaultSize) ? rawDefaultSize : allowedMachineSizes[0] || null;
+  const defaultMaxCreds = planId === "max" ? 500 : planId === "pro" ? 100 : 10;
+  return {
+    subscriptionId: typeof rec.subscriptionId === "string" ? rec.subscriptionId : null,
+    ownerUserId: typeof rec.ownerUserId === "string" ? rec.ownerUserId : null,
+    planId,
+    planName: firstNonEmptyString([rec.planName], defaultPlanName),
+    status: firstNonEmptyString([rec.status], "active"),
+    billingCycle: firstNonEmptyString([rec.billingCycle], "monthly"),
+    source: firstNonEmptyString([rec.source], "default"),
+    includedComputeMinutes,
+    usedComputeMinutes,
+    remainingComputeMinutes,
+    currentPeriodStartMs: nullableFiniteNum(rec.currentPeriodStartMs),
+    currentPeriodEndMs: nullableFiniteNum(rec.currentPeriodEndMs),
+    activeSandboxes: nonNegNum(rec.activeSandboxes, 0),
+    maxConcurrentSandboxes: nonNegNum(rec.maxConcurrentSandboxes, 0),
+    allowedMachineSizes,
+    defaultMachineSize,
+    sandboxDiskGb: nonNegNum(rec.sandboxDiskGb, 0),
+    bundleStorageGb: nonNegNum(rec.bundleStorageGb, 0),
+    allowCloudSandbox: typeof rec.allowCloudSandbox === "boolean" ? rec.allowCloudSandbox : planId !== "free",
+    allowHandoff: typeof rec.allowHandoff === "boolean" ? rec.allowHandoff : planId !== "free",
+    allowBundleSync: typeof rec.allowBundleSync === "boolean" ? rec.allowBundleSync : planId !== "free",
+    maxSyncedCredentials: nonNegNum(rec.maxSyncedCredentials, defaultMaxCreds),
+    enforcementEnabled: Boolean(rec.enforcementEnabled)
+  };
+}
 function normalizeBillingSummary(raw) {
   if (!raw || typeof raw !== "object") return null;
   const root = (
@@ -3489,9 +3651,10 @@ function normalizeBillingSummary(raw) {
   );
   if (root.ok === false) return null;
   const account = root.account && typeof root.account === "object" ? root.account : root;
-  const numOrNull = (v) => Number.isFinite(Number(v)) ? Number(v) : null;
+  const numOrNull = (v) => nullableFiniteNum(v);
   const currency = firstNonEmptyString([account.currency], "USD").toUpperCase();
   const status = firstNonEmptyString([account.status], "active");
+  const subscription = normalizeSubscriptionSummary(root.subscription ?? account.subscription ?? null);
   return {
     loaded: true,
     balanceCents: numOrNull(account.balanceCents ?? account.balance),
@@ -3499,6 +3662,7 @@ function normalizeBillingSummary(raw) {
     quotaLimitCents: account.quotaLimitCents === null ? null : numOrNull(account.quotaLimitCents ?? account.quotaCents),
     usedThisPeriodCents: numOrNull(account.usedThisPeriodCents ?? account.usedCents),
     status,
+    subscription,
     ledger: pickLedgerList(root).map(normalizeLedgerEntry)
   };
 }
@@ -3546,7 +3710,9 @@ var CLOUD_ERROR_PATTERNS = [
   [/SERVER_UNREACHABLE|fetch failed|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|timeout|aborted/i, "\u65E0\u6CD5\u8FDE\u63A5\u670D\u52A1\u5668\uFF0C\u8BF7\u68C0\u67E5\u670D\u52A1\u5668\u5730\u5740\u6216\u7F51\u7EDC\u8FDE\u901A\u6027"],
   [/AUTH_INVALID_CREDENTIALS|Invalid credentials/i, "\u8D26\u53F7\u6216\u5BC6\u7801\u9519\u8BEF"],
   [/USER_ALREADY_EXISTS|already exists|already registered/i, "\u8BE5\u90AE\u7BB1\u6216\u7528\u6237\u540D\u5DF2\u6CE8\u518C\uFF0C\u8BF7\u76F4\u63A5\u767B\u5F55"],
-  [/VALIDATION_ERROR.*(http|origin|url)/i, "\u670D\u52A1\u5668\u5730\u5740\u683C\u5F0F\u65E0\u6548\uFF0C\u8BF7\u4EE5 http:// \u6216 https:// \u5F00\u5934"]
+  [/VALIDATION_ERROR.*(http|origin|url)/i, "\u670D\u52A1\u5668\u5730\u5740\u683C\u5F0F\u65E0\u6548\uFF0C\u8BF7\u4EE5 http:// \u6216 https:// \u5F00\u5934"],
+  [/^SUBSCRIPTION_REQUIRED(?::\s*)?$/i, "\u5F53\u524D\u8BA2\u9605\u65B9\u6848\u4E0D\u652F\u6301\u4E91\u7AEF\u6C99\u7BB1\uFF0C\u8BF7\u5148\u5151\u6362\u6216\u5347\u7EA7\u81F3 Pro / Max \u65B9\u6848"],
+  [/^PLAN_LIMIT_EXCEEDED(?::\s*)?$/i, "\u5DF2\u8D85\u51FA\u5F53\u524D\u8BA2\u9605\u65B9\u6848\u9650\u989D\uFF0C\u8BF7\u8C03\u6574\u914D\u7F6E\u6216\u5347\u7EA7\u65B9\u6848"]
 ];
 function formatCloudErrorMessage(raw) {
   if (raw && typeof raw === "object" && "code" in raw && /** @type {any} */
@@ -3656,7 +3822,7 @@ function resolvePendingAuthPatch(prev, src, signedIn) {
   return { signInPending, authorizeUrl };
 }
 function resolveIdentityPatch(prev, src, signedIn) {
-  const spaces = Array.isArray(src.spaces) ? src.spaces : signedIn ? prev.spaces : [];
+  const spaces = Array.isArray(src.spaces) ? src.spaces.map(normalizeSpaceEntry) : signedIn ? (prev.spaces || []).map(normalizeSpaceEntry) : [];
   const activeSpaceId = typeof src.activeSpaceId === "string" ? src.activeSpaceId : signedIn ? prev.activeSpaceId : "";
   const deviceState = src.deviceState !== void 0 ? normalizeDeviceState(src.deviceState, prev.deviceState) : signedIn ? prev.deviceState : normalizeDeviceState("signed-out");
   return {
@@ -3668,12 +3834,15 @@ function resolveIdentityPatch(prev, src, signedIn) {
     activeTunnelTasks: Array.isArray(src.activeTunnelTasks) ? src.activeTunnelTasks : signedIn ? prev.activeTunnelTasks : []
   };
 }
-function resetSignedOutFields(next) {
+function resetContextSwitchCaches(next) {
+  next.billingSummary = null;
   next.localDevices = [];
   next.serverDevices = [];
   next.devices = [];
   next.syncedCredentials = [];
-  next.billingSummary = null;
+}
+function resetSignedOutFields(next) {
+  resetContextSwitchCaches(next);
   next.executionTarget = "local";
 }
 function mergeCloudState(prev, raw) {
@@ -3700,11 +3869,19 @@ function mergeCloudState(prev, raw) {
     standingGrants: Array.isArray(src.standingGrants) ? src.standingGrants : prev.standingGrants,
     proxyBaseUrl: proxyRaw || null
   };
-  if (!next.signedIn) resetSignedOutFields(next);
+  if (!next.signedIn) {
+    resetSignedOutFields(next);
+    return next;
+  }
+  const prevCtx = authContextOf(prev);
+  const nextCtx = authContextOf(next);
+  if (prevCtx.signedIn && !sameAuthContext(prevCtx, nextCtx)) {
+    resetContextSwitchCaches(next);
+  }
   return next;
 }
 
-// vendor/dsh-cloud/client-src/cloud-store.js
+// client-src/cloud-store.js
 var AUTH_OVERRIDE_METHODS = /* @__PURE__ */ new Set(["setServer", "signInPassword", "signOut"]);
 function extractResultErrorMessage(method, result) {
   const rawMsg = typeof result?.error === "string" ? result.error : result?.error?.message || `${method} failed`;
@@ -3730,6 +3907,9 @@ function createCloudStore(options = {}) {
   let started = false;
   let disposed = false;
   let refreshGen = 0;
+  let billingGen = 0;
+  let redeemGen = 0;
+  let sandboxConfigGen = 0;
   let oauthPhase = "idle";
   let authOpGen = 0;
   let pendingBridgeCalls = 0;
@@ -3753,6 +3933,11 @@ function createCloudStore(options = {}) {
       listeners.delete(listener);
     };
   };
+  const bumpScopedEpochs = () => {
+    billingGen += 1;
+    redeemGen += 1;
+    sandboxConfigGen += 1;
+  };
   const applySignedInResponses = (base, devRes, credRes, billRes) => {
     let updated = base;
     if (devRes) {
@@ -3769,8 +3954,12 @@ function createCloudStore(options = {}) {
   };
   const syncExternalSnapshot = (raw) => {
     if (disposed) return state;
+    const prevCtx = authContextOf(state);
     const merged = mergeCloudState(state, raw);
     if (merged === state) return state;
+    if (!sameAuthContext(prevCtx, authContextOf(merged))) {
+      bumpScopedEpochs();
+    }
     if (oauthPhase === "cancelling") {
       const held = {
         ...merged,
@@ -3797,20 +3986,23 @@ function createCloudStore(options = {}) {
       const nextRaw = await bridge.getState();
       if (disposed || gen !== refreshGen) return state;
       const immediateState = syncExternalSnapshot(nextRaw);
+      const detailCtx = authContextOf(immediateState);
       if (immediateState.signedIn) {
         const arg = immediateState.activeSpaceId ? { spaceId: immediateState.activeSpaceId } : void 0;
         const call = (fn) => typeof fn === "function" ? fn(arg).catch(() => null) : null;
+        const bGen = ++billingGen;
         const [devRes, credRes, billRes] = await Promise.all([
           call(bridge.listDevices),
           call(bridge.listSyncedCredentials),
           call(bridge.getBillingSummary)
         ]);
-        if (disposed || gen !== refreshGen) return state;
-        setState((prev) => applySignedInResponses(prev, devRes, credRes, billRes));
+        if (disposed || gen !== refreshGen || !sameAuthContext(detailCtx, authContextOf(state))) return state;
+        const effectiveBillRes = bGen === billingGen ? billRes : null;
+        setState((prev) => applySignedInResponses(prev, devRes, credRes, effectiveBillRes));
       } else if (typeof bridge.listAuthProviders === "function") {
         const opts = immediateState.serverOrigin ? { serverOrigin: immediateState.serverOrigin } : void 0;
         const provRes = await bridge.listAuthProviders(opts).catch(() => null);
-        if (disposed || gen !== refreshGen) return state;
+        if (disposed || gen !== refreshGen || !sameAuthContext(detailCtx, authContextOf(state), { checkSpace: false })) return state;
         if (provRes) {
           setState((prev) => ({ ...prev, authProviders: extractAuthProviders(provRes) }));
         }
@@ -3823,10 +4015,20 @@ function createCloudStore(options = {}) {
       return state;
     }
   };
-  const runBridgeCall = async (method, args = [], onSuccess, onFailure) => {
+  const runBridgeCall = async (method, args = [], onSuccess, onFailure, callOpts = {}) => {
     if (disposed || !bridge || typeof bridge[method] !== "function") {
       return { ok: false, error: `${method} unavailable` };
     }
+    const startCtx = authContextOf(state);
+    const requireSameSession = Boolean(callOpts.requireSameSession);
+    const requireSameSpace = Boolean(callOpts.requireSameSpace);
+    const isStaleCall = () => {
+      if (typeof callOpts.isCurrentEpoch === "function" && !callOpts.isCurrentEpoch()) return true;
+      if (requireSameSession && !sameAuthContext(startCtx, authContextOf(state), { checkSpace: requireSameSpace })) {
+        return true;
+      }
+      return false;
+    };
     if (AUTH_OVERRIDE_METHODS.has(method)) {
       authOpGen += 1;
       if (oauthPhase !== "cancelling") oauthPhase = "idle";
@@ -3835,24 +4037,43 @@ function createCloudStore(options = {}) {
     setState((prev) => ({ ...prev, busy: computeBusy(), error: "", notice: "" }));
     let outcome = { ok: false, error: `${method} failed` };
     let nextError = null;
+    let stale = false;
     try {
       const result = await bridge[method](...args);
       if (disposed) return { ok: false, error: "store disposed" };
+      if (isStaleCall()) {
+        stale = true;
+        return { ok: false, stale: true, error: "" };
+      }
       if (isFailedBridgeResult(result)) {
         nextError = extractResultErrorMessage(method, result);
         outcome = { ok: false, error: nextError, raw: result };
       } else {
         if (onSuccess) onSuccess(result);
         await refreshDetails();
+        if (disposed) return { ok: false, error: "store disposed" };
+        if (isStaleCall()) {
+          stale = true;
+          return { ok: false, stale: true, error: "" };
+        }
         outcome = result == null ? { ok: true } : { ok: true, result };
       }
     } catch (err) {
+      if (disposed) return { ok: false, error: "store disposed" };
+      if (isStaleCall()) {
+        stale = true;
+        return { ok: false, stale: true, error: "" };
+      }
       nextError = formatCloudErrorMessage(err);
       outcome = { ok: false, error: nextError };
     } finally {
       pendingBridgeCalls = Math.max(0, pendingBridgeCalls - 1);
+      if (!disposed && stale) {
+        setState((prev) => ({ ...prev, busy: computeBusy() }));
+      }
     }
     if (disposed) return { ok: false, error: "store disposed" };
+    if (stale) return { ok: false, stale: true, error: "" };
     if (nextError && onFailure) onFailure(nextError);
     setState((prev) => ({
       ...prev,
@@ -3961,9 +4182,21 @@ function createCloudStore(options = {}) {
     if (disposed || !bridge || typeof bridge.getBillingSummary !== "function") {
       return { ok: false, error: "getBillingSummary unavailable" };
     }
+    const reqId = ++billingGen;
+    const startCtx = authContextOf(state);
+    const effectiveOpts = opts?.spaceId ? opts : startCtx.activeSpaceId ? { ...opts || {}, spaceId: startCtx.activeSpaceId } : opts;
+    const requestedSpaceId = typeof effectiveOpts?.spaceId === "string" ? effectiveOpts.spaceId.trim() : "";
+    const isStaleBilling = () => {
+      if (reqId !== billingGen) return true;
+      const curCtx = authContextOf(state);
+      if (!sameAuthContext(startCtx, curCtx, { checkSpace: false })) return true;
+      if (requestedSpaceId && curCtx.activeSpaceId && requestedSpaceId !== curCtx.activeSpaceId) return true;
+      return false;
+    };
     try {
-      const res = await bridge.getBillingSummary(opts);
+      const res = await bridge.getBillingSummary(effectiveOpts);
       if (disposed) return { ok: false, error: "store disposed" };
+      if (isStaleBilling()) return { ok: false, stale: true, error: "" };
       const summary = normalizeBillingSummary(res);
       if (!summary) {
         const message = typeof res?.error === "string" ? res.error : res?.error?.message || "getBillingSummary failed";
@@ -3972,6 +4205,7 @@ function createCloudStore(options = {}) {
       setState((prev) => ({ ...prev, billingSummary: summary }));
       return { ok: true, summary };
     } catch (err) {
+      if (isStaleBilling()) return { ok: false, stale: true, error: "" };
       return { ok: false, error: err instanceof Error ? err.message : String(err) };
     }
   };
@@ -3991,6 +4225,7 @@ function createCloudStore(options = {}) {
   const dispose = () => {
     disposed = true;
     refreshGen += 1;
+    bumpScopedEpochs();
     authOpGen += 1;
     oauthPhase = "idle";
     pendingBridgeCalls = 0;
@@ -4073,6 +4308,64 @@ function createCloudStore(options = {}) {
       if (nextPolicy) setState((prev) => ({ ...prev, routingPolicy: nextPolicy }));
     }),
     getBillingSummary,
+    redeemSubscriptionCode: (payload) => {
+      const reqId = ++redeemGen;
+      const normalized = typeof payload === "string" ? { code: payload.trim().toUpperCase() } : {
+        code: String(payload?.code || "").trim().toUpperCase(),
+        ...typeof payload?.spaceId === "string" && payload.spaceId.trim() ? { spaceId: payload.spaceId.trim() } : {}
+      };
+      return runBridgeCall("redeemSubscriptionCode", [normalized], (res) => {
+        const sub = normalizeSubscriptionSummary(res?.subscription);
+        if (!sub) return;
+        billingGen += 1;
+        setState((prev) => {
+          const activeSpaceId = typeof prev.activeSpaceId === "string" ? prev.activeSpaceId.trim() : "";
+          const currentUserId = String(prev?.user?.id || prev?.user?.userId || "").trim();
+          const activeSpace = (prev.spaces || []).find((sp) => (sp?.spaceId || sp?.id) === activeSpaceId) || null;
+          const ownerUserId = typeof activeSpace?.ownerUserId === "string" ? activeSpace.ownerUserId.trim() : "";
+          const appliesToActiveSpace = !activeSpaceId || normalized.spaceId && normalized.spaceId === activeSpaceId || Boolean(ownerUserId && currentUserId && ownerUserId === currentUserId);
+          if (!appliesToActiveSpace) return prev;
+          return {
+            ...prev,
+            billingSummary: prev.billingSummary ? { ...prev.billingSummary, subscription: sub } : {
+              loaded: true,
+              balanceCents: 0,
+              currency: "USD",
+              quotaLimitCents: null,
+              usedThisPeriodCents: 0,
+              status: "active",
+              subscription: sub,
+              ledger: []
+            }
+          };
+        });
+      }, void 0, {
+        requireSameSession: true,
+        requireSameSpace: Boolean(normalized.spaceId),
+        isCurrentEpoch: () => reqId === redeemGen
+      });
+    },
+    setSpaceSandboxConfig: (payload) => {
+      const reqId = ++sandboxConfigGen;
+      return runBridgeCall("setSpaceSandboxConfig", [payload], (res) => {
+        const nextSpace = res?.space && typeof res.space === "object" ? normalizeSpaceEntry(res.space) : null;
+        const targetId = res?.spaceId || nextSpace?.id || nextSpace?.spaceId || payload?.spaceId;
+        const nextSize = res?.sandboxMachineSize || nextSpace?.sandboxMachineSize || payload?.machineSize;
+        if (targetId && (nextSize === "s_1c2g" || nextSize === "m_2c4g")) {
+          setState((prev) => ({
+            ...prev,
+            spaces: (prev.spaces || []).map((sp) => {
+              const id = sp?.spaceId || sp?.id;
+              return id === targetId ? normalizeSpaceEntry({ ...sp, ...nextSpace || {}, sandboxMachineSize: nextSize }) : sp;
+            })
+          }));
+        }
+      }, void 0, {
+        requireSameSession: true,
+        requireSameSpace: true,
+        isCurrentEpoch: () => reqId === sandboxConfigGen
+      });
+    },
     handoffToLocal: (payload) => runBridgeCall("handoffToLocal", [payload], () => {
       setState((prev) => ({ ...prev, notice: "handoff-local-ok" }));
     }),
@@ -4106,7 +4399,7 @@ function createCloudStore(options = {}) {
   };
 }
 
-// vendor/dsh-cloud/client-src/deepseek-account-store.js
+// client-src/deepseek-account-store.js
 var ACTIVE_ATTEMPT_PHASES = /* @__PURE__ */ new Set(["initializing", "waiting-browser", "exchanging", "committing"]);
 function createEmptyDeepSeekState() {
   return {
@@ -4525,10 +4818,10 @@ function createDeepSeekAccountStore(options = {}) {
   };
 }
 
-// vendor/dsh-cloud/client-src/multiplexer-boot.js
+// client-src/multiplexer-boot.js
 var import_cloud_multiplexer = __toESM(require_cloud_multiplexer(), 1);
 
-// vendor/dsh-cloud/client-src/harness-rpc-backend.js
+// client-src/harness-rpc-backend.js
 var nextIdCounter = 0;
 function trimTrailingSlashes(url) {
   return String(url || "").replace(/\/+$/, "");
@@ -4991,7 +5284,7 @@ function createHarnessRpcBackend({
   };
 }
 
-// vendor/dsh-cloud/client-src/multiplexer-boot.js
+// client-src/multiplexer-boot.js
 var { createWisleCloudMultiplexer, decodeCloudId } = import_cloud_multiplexer.default;
 function pickSpaceId(state) {
   if (state.activeSpaceId) return state.activeSpaceId;
@@ -5261,7 +5554,7 @@ function bootstrapCloudMultiplexer(options = {}) {
   };
 }
 
-// vendor/dsh-cloud/client-src/CloudLauncher.js
+// client-src/CloudLauncher.js
 var React = __toESM(require("react"), 1);
 var Primitives = __toESM(require("@deepseek-ai/dsh-client-ui-primitives"), 1);
 var import_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primitives");
@@ -5540,12 +5833,12 @@ function createCloudNotices({ useCloudState }) {
   };
 }
 
-// vendor/dsh-cloud/client-src/CloudAccountSection.js
+// client-src/CloudAccountSection.js
 var React3 = __toESM(require("react"), 1);
 var Primitives3 = __toESM(require("@deepseek-ai/dsh-client-ui-primitives"), 1);
 var import_dsh_client_ui_primitives3 = require("@deepseek-ai/dsh-client-ui-primitives");
 
-// vendor/dsh-cloud/client-src/CloudAccountSignedOut.js
+// client-src/CloudAccountSignedOut.js
 var React2 = __toESM(require("react"), 1);
 var Primitives2 = __toESM(require("@deepseek-ai/dsh-client-ui-primitives"), 1);
 var import_dsh_client_ui_primitives2 = require("@deepseek-ai/dsh-client-ui-primitives");
@@ -5935,7 +6228,7 @@ function CloudServerModal({ open, onClose, state, cloudStore, t }) {
   );
 }
 
-// vendor/dsh-cloud/client-src/CloudAccountSection.js
+// client-src/CloudAccountSection.js
 var h3 = React3.createElement;
 var isComponentType2 = (comp) => typeof comp === "function" || typeof comp === "object" && comp !== null && "$$typeof" in comp;
 var FALLBACK_DEEPSEEK_STATE2 = Object.freeze({
@@ -6062,11 +6355,17 @@ function SpacesPanel({ state, t }) {
         const id = typeof sp === "string" ? sp : sp?.spaceId || sp?.id || String(index);
         const title = typeof sp === "object" && sp?.name ? sp.name : id;
         const active = id === state.activeSpaceId;
+        const machineSize = typeof sp === "object" && sp?.sandboxMachineSize === "m_2c4g" ? t("account.subMachineM2c4g") : t("account.subMachineS1c2g");
         return h3(
           "div",
           { key: id, className: "dshc-listItem" },
           h3("span", null, title),
-          active ? h3(import_dsh_client_ui_primitives3.Tag, { tone: "outline" }, "active") : null
+          h3(
+            "div",
+            { className: "dshc-row" },
+            h3("span", { "data-cloud-space-machine": id }, h3(import_dsh_client_ui_primitives3.Tag, { tone: "outline" }, machineSize)),
+            active ? h3(import_dsh_client_ui_primitives3.Tag, { tone: "outline" }, "active") : null
+          )
         );
       })
     )
@@ -6348,37 +6647,201 @@ function BillingLedgerList({ ledger, currency, t }) {
     })
   );
 }
+function formatComputeHours(minutes, multiplier) {
+  const numeric = Number(minutes);
+  if (!Number.isFinite(numeric) || numeric <= 0) return "0";
+  const hours = numeric / (60 * multiplier);
+  const rounded = Math.round(hours * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+function formatExpiryDate(ms) {
+  if (ms === null || ms === void 0 || !Number.isFinite(Number(ms)) || Number(ms) <= 0) return "";
+  return new Date(Number(ms)).toISOString().slice(0, 10);
+}
+function resolveMachineDisabledReason(sub, activeSpace, activeSpaceId, t) {
+  if (!activeSpaceId) return t("account.subMachineDisabledNoSpace");
+  const role = typeof activeSpace?.role === "string" ? activeSpace.role.trim().toLowerCase() : "";
+  if (typeof activeSpace?.sandboxConfigAllowed === "boolean") {
+    if (activeSpace.sandboxConfigAllowed) return "";
+    return role && role !== "owner" && role !== "admin" ? t("account.subMachineDisabledRole") : t("account.subMachineDisabledFree");
+  }
+  const noAllowedSizes = Array.isArray(sub.allowedMachineSizes) && sub.allowedMachineSizes.length === 0;
+  if (sub.enforcementEnabled && (sub.planId === "free" || !sub.allowCloudSandbox || noAllowedSizes)) {
+    return t("account.subMachineDisabledFree");
+  }
+  if (role && role !== "owner" && role !== "admin") {
+    return t("account.subMachineDisabledRole");
+  }
+  return "";
+}
+var SANDBOX_MACHINE_OPTIONS = Object.freeze([
+  Object.freeze({ id: "s_1c2g", labelKey: "account.subMachineS1c2g" }),
+  Object.freeze({ id: "m_2c4g", labelKey: "account.subMachineM2c4g" })
+]);
+var WALLET_STATUS_META = Object.freeze({
+  active: Object.freeze({ key: "account.walletStatusActive", tone: "outline" }),
+  frozen: Object.freeze({ key: "account.walletStatusFrozen", tone: "danger" }),
+  exhausted: Object.freeze({ key: "account.walletStatusExhausted", tone: "warning" }),
+  suspended: Object.freeze({ key: "account.walletStatusSuspended", tone: "danger" })
+});
+function formatWalletStatusMeta(rawStatus, t) {
+  const status = typeof rawStatus === "string" ? rawStatus.trim().toLowerCase() : "";
+  if (!status) return null;
+  const known = WALLET_STATUS_META[status];
+  if (known) return { label: t(known.key), tone: known.tone };
+  return { label: String(rawStatus).trim(), tone: "outline" };
+}
 function BillingSummaryPanel({ state, cloudStore, t }) {
-  const [localBilling, setLocalBilling] = React3.useState(
-    /** @type {Record<string, any> | null} */
+  const [localBillingState, setLocalBillingState] = React3.useState(
+    /** @type {{ key: string, summary: Record<string, any> } | null} */
     null
   );
   const [loading, setLoading] = React3.useState(false);
+  const [redeemCode, setRedeemCode] = React3.useState("");
+  const [redeeming, setRedeeming] = React3.useState(false);
+  const [redeemFeedbackState, setRedeemFeedbackState] = React3.useState(
+    /** @type {{ key: string, tone: 'ok' | 'error', text: string } | null} */
+    null
+  );
+  const [updatingMachine, setUpdatingMachine] = React3.useState(false);
+  const [machineFeedbackState, setMachineFeedbackState] = React3.useState(
+    /** @type {{ key: string, tone: 'ok' | 'error', text: string } | null} */
+    null
+  );
+  const spacesList = Array.isArray(state.spaces) ? state.spaces : [];
+  const activeSpace = spacesList.find((sp) => (sp?.spaceId || sp?.id) === state.activeSpaceId) || spacesList[0] || null;
+  const activeSpaceId = String(state.activeSpaceId || activeSpace?.spaceId || activeSpace?.id || "");
+  const currentUserId = String(state.user?.id || state.user?.userId || "").trim();
+  const contextKey = `${Boolean(state.signedIn)}|${state.serverOrigin || ""}|${currentUserId}|${activeSpaceId}`;
+  const contextKeyRef = React3.useRef(contextKey);
+  const billingReqRef = React3.useRef(0);
+  const redeemReqRef = React3.useRef(0);
+  const machineReqRef = React3.useRef(0);
+  contextKeyRef.current = contextKey;
+  const localBilling = localBillingState && localBillingState.key === contextKey ? localBillingState.summary : null;
+  const redeemFeedback = redeemFeedbackState && redeemFeedbackState.key === contextKey ? redeemFeedbackState : null;
+  const machineFeedback = machineFeedbackState && machineFeedbackState.key === contextKey ? machineFeedbackState : null;
   const loadBilling = async () => {
+    const reqId = ++billingReqRef.current;
+    const capturedKey = contextKeyRef.current;
+    const queryOpts = activeSpaceId ? { spaceId: activeSpaceId } : void 0;
     setLoading(true);
     try {
       if (typeof cloudStore?.getBillingSummary === "function") {
-        const res = await cloudStore.getBillingSummary();
-        if (res?.summary) setLocalBilling(res.summary);
+        const res = await cloudStore.getBillingSummary(queryOpts);
+        if (reqId !== billingReqRef.current || contextKeyRef.current !== capturedKey) return;
+        if (res?.summary) setLocalBillingState({ key: capturedKey, summary: res.summary });
         return;
       }
-      const raw = await globalThis?.window?.shell?.cloud?.getBillingSummary?.();
+      const raw = await globalThis?.window?.shell?.cloud?.getBillingSummary?.(queryOpts);
+      if (reqId !== billingReqRef.current || contextKeyRef.current !== capturedKey) return;
       const normalized = normalizeBillingSummary(raw);
-      if (normalized) setLocalBilling(normalized);
+      if (normalized) setLocalBillingState({ key: capturedKey, summary: normalized });
     } catch {
-      setLocalBilling(null);
+      if (reqId === billingReqRef.current && contextKeyRef.current === capturedKey) {
+        setLocalBillingState(null);
+      }
     } finally {
-      setLoading(false);
+      if (reqId === billingReqRef.current && contextKeyRef.current === capturedKey) setLoading(false);
     }
   };
   React3.useEffect(() => {
+    billingReqRef.current += 1;
+    redeemReqRef.current += 1;
+    machineReqRef.current += 1;
+    setLocalBillingState(null);
+    setRedeemFeedbackState(null);
+    setMachineFeedbackState(null);
+    setLoading(false);
+    setRedeeming(false);
+    setUpdatingMachine(false);
+  }, [contextKey]);
+  React3.useEffect(() => {
     if (!state.signedIn || state.billingSummary?.loaded) return;
     void loadBilling();
-  }, [state.signedIn, state.activeSpaceId]);
+  }, [state.signedIn, contextKey]);
   const rawSummary = state.billingSummary || localBilling;
   const summary = rawSummary && rawSummary.loaded ? rawSummary : normalizeBillingSummary(rawSummary);
   const currency = summary?.currency || "USD";
   const quotaText = !summary ? "-" : `${formatBillingMoney(summary.usedThisPeriodCents, currency)} / ${summary.quotaLimitCents === null ? t("account.billingQuotaUnlimited") : formatBillingMoney(summary.quotaLimitCents, currency)}`;
+  const sub = summary?.subscription || null;
+  const activeSpaceName = String(activeSpace?.name || activeSpaceId || t("account.subMachineDefaultSpace"));
+  const spaceOwnerId = typeof activeSpace?.ownerUserId === "string" ? activeSpace.ownerUserId.trim() : "";
+  const isOwnedActiveSpace = Boolean(
+    activeSpaceId && spaceOwnerId && currentUserId && spaceOwnerId === currentUserId
+  );
+  const isNonOwnerSpace = Boolean(activeSpace && !isOwnedActiveSpace);
+  const redeemSpaceId = isOwnedActiveSpace ? activeSpaceId : void 0;
+  const currentMachineSize = activeSpace?.sandboxMachineSize === "m_2c4g" ? "m_2c4g" : activeSpace?.sandboxMachineSize === "s_1c2g" ? "s_1c2g" : sub?.defaultMachineSize || "s_1c2g";
+  const machineDisabledReason = sub ? resolveMachineDisabledReason(sub, activeSpace, activeSpaceId, t) : "";
+  const expiryDate = sub ? formatExpiryDate(sub.currentPeriodEndMs) : "";
+  const computeProgressPct = sub && sub.includedComputeMinutes > 0 ? Math.min(100, Math.max(0, Math.round(sub.remainingComputeMinutes / sub.includedComputeMinutes * 100))) : 0;
+  const subStatusLabel = sub ? sub.status === "expired" ? t("account.subStatusExpired") : sub.status === "active" ? t("account.subStatusActive") : sub.status : "";
+  const subStatusTone = sub?.status === "expired" ? "warning" : "outline";
+  const walletStatus = formatWalletStatusMeta(summary?.status, t);
+  const handleRedeem = async () => {
+    const trimmed = redeemCode.trim().toUpperCase();
+    if (!trimmed || redeeming || state.busy) return;
+    const reqId = ++redeemReqRef.current;
+    const capturedKey = contextKeyRef.current;
+    setRedeeming(true);
+    setRedeemFeedbackState(null);
+    try {
+      const payload = { code: trimmed, ...redeemSpaceId ? { spaceId: redeemSpaceId } : {} };
+      const res = typeof cloudStore?.redeemSubscriptionCode === "function" ? await cloudStore.redeemSubscriptionCode(payload) : await globalThis?.window?.shell?.cloud?.redeemSubscriptionCode?.(payload);
+      if (reqId !== redeemReqRef.current || contextKeyRef.current !== capturedKey || res?.stale) return;
+      if (res && res.ok === false) {
+        setRedeemFeedbackState({ key: capturedKey, tone: "error", text: res.error || t("account.subRedeemError") });
+        return;
+      }
+      setRedeemCode("");
+      const planLabel = res?.result?.subscription?.planName || res?.subscription?.planName || "";
+      setRedeemFeedbackState({
+        key: capturedKey,
+        tone: "ok",
+        text: planLabel ? t("account.subRedeemSuccessPlan", { plan: planLabel }) : t("account.subRedeemSuccess")
+      });
+    } catch (err) {
+      if (reqId === redeemReqRef.current && contextKeyRef.current === capturedKey) {
+        setRedeemFeedbackState({
+          key: capturedKey,
+          tone: "error",
+          text: err instanceof Error ? err.message : t("account.subRedeemError")
+        });
+      }
+    } finally {
+      if (reqId === redeemReqRef.current && contextKeyRef.current === capturedKey) setRedeeming(false);
+    }
+  };
+  const handleMachineSizeChange = async (machineSize) => {
+    if (!activeSpaceId || machineDisabledReason || updatingMachine || state.busy) return;
+    if (machineSize === currentMachineSize) return;
+    const reqId = ++machineReqRef.current;
+    const capturedKey = contextKeyRef.current;
+    setUpdatingMachine(true);
+    setMachineFeedbackState(null);
+    try {
+      const payload = { spaceId: activeSpaceId, machineSize };
+      const res = typeof cloudStore?.setSpaceSandboxConfig === "function" ? await cloudStore.setSpaceSandboxConfig(payload) : await globalThis?.window?.shell?.cloud?.setSpaceSandboxConfig?.(payload);
+      if (reqId !== machineReqRef.current || contextKeyRef.current !== capturedKey || res?.stale) return;
+      if (res && res.ok === false) {
+        setMachineFeedbackState({ key: capturedKey, tone: "error", text: res.error || t("account.subMachineError") });
+        return;
+      }
+      const sizeLabel = machineSize === "m_2c4g" ? t("account.subMachineM2c4g") : t("account.subMachineS1c2g");
+      setMachineFeedbackState({ key: capturedKey, tone: "ok", text: t("account.subMachineSaved", { size: sizeLabel }) });
+    } catch (err) {
+      if (reqId === machineReqRef.current && contextKeyRef.current === capturedKey) {
+        setMachineFeedbackState({
+          key: capturedKey,
+          tone: "error",
+          text: err instanceof Error ? err.message : t("account.subMachineError")
+        });
+      }
+    } finally {
+      if (reqId === machineReqRef.current && contextKeyRef.current === capturedKey) setUpdatingMachine(false);
+    }
+  };
   return h3(
     "div",
     { className: "dshc-col", "data-cloud-section": "billing" },
@@ -6389,7 +6852,8 @@ function BillingSummaryPanel({ state, cloudStore, t }) {
         "div",
         { className: "dshc-row" },
         h3("span", { className: "dshc-fieldLabel" }, t("account.billingTitle")),
-        summary?.status ? h3(import_dsh_client_ui_primitives3.Tag, { tone: "outline" }, summary.status) : null
+        sub ? h3("span", { "data-cloud-subscription": "plan-tag" }, h3(import_dsh_client_ui_primitives3.Tag, { tone: "outline" }, sub.planName)) : null,
+        walletStatus ? h3("span", { "data-cloud-billing": "wallet-status" }, h3(import_dsh_client_ui_primitives3.Tag, { tone: walletStatus.tone }, walletStatus.label)) : null
       ),
       h3(
         import_dsh_client_ui_primitives3.Button,
@@ -6408,6 +6872,125 @@ function BillingSummaryPanel({ state, cloudStore, t }) {
     !summary ? h3("div", { className: "dshc-caption", "data-cloud-billing": "unavailable" }, t("account.billingUnavailable")) : h3(
       "div",
       { className: "dshc-col" },
+      sub ? h3(
+        "div",
+        { className: "dshc-subBox", "data-cloud-subscription": "panel" },
+        h3(
+          "div",
+          { className: "dshc-rowBetween" },
+          h3(
+            "div",
+            { className: "dshc-row" },
+            h3("span", { className: "dshc-fieldLabel" }, t("account.subPlanLabel")),
+            h3("span", { "data-cloud-subscription": "plan-name" }, h3(import_dsh_client_ui_primitives3.Tag, { tone: "outline" }, sub.planName)),
+            h3("span", { "data-cloud-subscription": "status" }, h3(import_dsh_client_ui_primitives3.Tag, { tone: subStatusTone }, subStatusLabel))
+          ),
+          expiryDate ? h3("span", { className: "dshc-caption", "data-cloud-subscription": "expiry" }, t("account.subExpiresAt", { date: expiryDate })) : null
+        ),
+        sub.planId === "free" && sub.enforcementEnabled ? h3("div", { className: "dshc-infoBanner", "data-cloud-subscription": "free-notice" }, t("account.subFreeNotice")) : null,
+        h3(
+          "div",
+          { className: "dshc-statGrid" },
+          h3(
+            "div",
+            { className: "dshc-statBox", "data-cloud-subscription": "compute" },
+            h3("span", { className: "dshc-caption" }, t("account.subComputeMinutes")),
+            h3("strong", { className: "dshc-mono" }, t("account.subComputeValue", {
+              remaining: sub.remainingComputeMinutes,
+              included: sub.includedComputeMinutes
+            })),
+            h3("div", { className: "dshc-progressTrack" }, h3("div", {
+              className: "dshc-progressFill",
+              style: { width: `${computeProgressPct}%` }
+            })),
+            h3("span", { className: "dshc-caption" }, t("account.subHoursEquivalent", {
+              h1: formatComputeHours(sub.remainingComputeMinutes, 1),
+              h2: formatComputeHours(sub.remainingComputeMinutes, 2)
+            }))
+          ),
+          h3(
+            "div",
+            { className: "dshc-statBox", "data-cloud-subscription": "concurrency" },
+            h3("span", { className: "dshc-caption" }, t("account.subConcurrency")),
+            h3("strong", { className: "dshc-mono" }, `${sub.activeSandboxes} / ${sub.maxConcurrentSandboxes}`)
+          )
+        ),
+        h3(
+          "div",
+          { className: "dshc-col", "data-cloud-subscription": "redeem" },
+          h3("span", { className: "dshc-fieldLabel" }, t("account.subRedeemLabel")),
+          h3(
+            "div",
+            { className: "dshc-row" },
+            h3(import_dsh_client_ui_primitives3.Input, {
+              className: "dshc-grow",
+              value: redeemCode,
+              "data-cloud-input": "redeem-code",
+              "aria-label": t("account.subRedeemLabel"),
+              placeholder: t("account.subRedeemPlaceholder"),
+              onChange: (e) => setRedeemCode(e?.target ? e.target.value : String(e || ""))
+            }),
+            h3(
+              import_dsh_client_ui_primitives3.Button,
+              {
+                type: "button",
+                variant: "primary",
+                size: "sm",
+                "data-cloud-action": "redeem-code",
+                loading: redeeming,
+                disabled: Boolean(state.busy || redeeming || !redeemCode.trim()),
+                onClick: () => handleRedeem()
+              },
+              t("account.subRedeemButton")
+            )
+          ),
+          redeemFeedback ? h3(
+            "div",
+            {
+              className: redeemFeedback.tone === "error" ? "dshc-error" : "dshc-ok",
+              "data-cloud-redeem-feedback": redeemFeedback.tone
+            },
+            redeemFeedback.text
+          ) : null,
+          isNonOwnerSpace ? h3("div", { className: "dshc-caption", "data-cloud-subscription": "redeem-personal-hint" }, t("account.subRedeemPersonalHint")) : null
+        ),
+        h3(
+          "div",
+          { className: "dshc-col", "data-cloud-subscription": "machine-size" },
+          h3("span", { className: "dshc-fieldLabel" }, t("account.subMachineTitle", { space: activeSpaceName })),
+          h3(
+            "div",
+            { className: "dshc-row", role: "group", "aria-label": t("account.subMachineTitle", { space: activeSpaceName }) },
+            SANDBOX_MACHINE_OPTIONS.map((opt) => {
+              const disallowedByPlan = sub.enforcementEnabled && Array.isArray(sub.allowedMachineSizes) && sub.allowedMachineSizes.length > 0 && !sub.allowedMachineSizes.includes(opt.id);
+              const active = currentMachineSize === opt.id;
+              return h3(
+                import_dsh_client_ui_primitives3.Button,
+                {
+                  key: opt.id,
+                  type: "button",
+                  variant: active ? "primary" : "outline",
+                  size: "sm",
+                  "data-cloud-machine-size": opt.id,
+                  "aria-pressed": active,
+                  disabled: Boolean(state.busy || updatingMachine || machineDisabledReason || disallowedByPlan),
+                  onClick: () => handleMachineSizeChange(opt.id)
+                },
+                t(opt.labelKey)
+              );
+            })
+          ),
+          machineDisabledReason ? h3("div", { className: "dshc-caption", "data-cloud-machine-hint": "disabled" }, machineDisabledReason) : null,
+          machineFeedback ? h3(
+            "div",
+            {
+              className: machineFeedback.tone === "error" ? "dshc-error" : "dshc-ok",
+              "data-cloud-machine-feedback": machineFeedback.tone
+            },
+            machineFeedback.text
+          ) : null
+        )
+      ) : null,
       h3(
         "div",
         { className: "dshc-statGrid" },
@@ -6512,7 +7095,8 @@ function WisleAccountCard({ state, cloudStore, onOpenServerModal, t }) {
               import_dsh_client_ui_primitives3.Tag,
               { tone: "outline" },
               state.signedIn ? state.tunnelConnected ? t("account.tunnelConnected") : t("account.wisleBadgeOnline") : t("account.wisleBadgeOffline")
-            )
+            ),
+            state.signedIn && state.billingSummary?.subscription?.planName ? h3("span", { "data-cloud-subscription": "header-plan" }, h3(import_dsh_client_ui_primitives3.Tag, { tone: "outline" }, state.billingSummary.subscription.planName)) : null
           ),
           subtitle ? h3("div", { className: "dshc-cardSub" }, subtitle) : null
         )
@@ -6884,7 +7468,7 @@ function createCloudAccountSection({
   };
 }
 
-// vendor/dsh-cloud/client-src/ModelSyncExtras.js
+// client-src/ModelSyncExtras.js
 var React4 = __toESM(require("react"), 1);
 var import_dsh_client_ui_primitives4 = require("@deepseek-ai/dsh-client-ui-primitives");
 var h4 = React4.createElement;
@@ -7127,7 +7711,7 @@ function createModelSyncExtras({ cloudStore, useCloudState }) {
   };
 }
 
-// vendor/dsh-cloud/client-src/HybridExecutionUi.js
+// client-src/HybridExecutionUi.js
 var React5 = __toESM(require("react"), 1);
 var import_dsh_client_ui_primitives5 = require("@deepseek-ai/dsh-client-ui-primitives");
 var import_cloud_multiplexer2 = __toESM(require_cloud_multiplexer(), 1);
@@ -7586,7 +8170,7 @@ function createSessionHandoffActions({ cloudStore, useCloudState }) {
   };
 }
 
-// vendor/dsh-cloud/client-src/index.js
+// client-src/index.js
 var name = "dsh-cloud";
 var inject = ["slots", "locale"];
 function hasSlotSpec(slots, key) {

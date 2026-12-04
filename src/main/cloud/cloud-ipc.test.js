@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const EventEmitter = require('node:events');
 const { registerCloudIpc } = require('./cloud-ipc');
 
-test('registerCloudIpc mounts all 22 shell:cloud-* invoke channels and forwards state-changed events', async () => {
+test('registerCloudIpc mounts all 24 shell:cloud-* invoke channels and forwards state-changed events', async () => {
   /** @type {Map<string, Function>} */
   const handlers = new Map();
   const emitter = new EventEmitter();
@@ -35,6 +35,8 @@ test('registerCloudIpc mounts all 22 shell:cloud-* invoke channels and forwards 
     listAuthProviders: async (/** @type {any} */ arg) => { calls.push({ name: 'listAuthProviders', arg }); return { ok: 16 }; },
     signInExternalOAuth: async (/** @type {any} */ arg) => { calls.push({ name: 'signInExternalOAuth', arg }); return { ok: 17 }; },
     getBillingSummary: async (/** @type {any} */ arg) => { calls.push({ name: 'getBillingSummary', arg }); return { ok: 18 }; },
+    redeemSubscriptionCode: async (/** @type {any} */ arg) => { calls.push({ name: 'redeemSubscriptionCode', arg }); return { ok: 21 }; },
+    setSpaceSandboxConfig: async (/** @type {any} */ arg) => { calls.push({ name: 'setSpaceSandboxConfig', arg }); return { ok: 22 }; },
     exportSessionToCloud: async (/** @type {any} */ arg) => { calls.push({ name: 'exportSessionToCloud', arg }); return { ok: 19 }; },
     importSessionFromCloud: async (/** @type {any} */ arg) => { calls.push({ name: 'importSessionFromCloud', arg }); return { ok: 20 }; },
     onStateChanged: (/** @type {(s: any) => void} */ fn) => {
@@ -73,6 +75,8 @@ test('registerCloudIpc mounts all 22 shell:cloud-* invoke channels and forwards 
     'shell:cloud-auth-providers',
     'shell:cloud-sign-in-external',
     'shell:cloud-billing-summary',
+    'shell:cloud-subscription-redeem',
+    'shell:cloud-space-sandbox-config',
     'shell:cloud-session-export',
     'shell:cloud-session-import',
   ];
@@ -86,9 +90,11 @@ test('registerCloudIpc mounts all 22 shell:cloud-* invoke channels and forwards 
   await handlers.get('shell:cloud-auth-providers')?.({}, undefined);
   await handlers.get('shell:cloud-sign-in-external')?.({}, { provider: 'github', serverOrigin: 'https://cloud.example' });
   await handlers.get('shell:cloud-billing-summary')?.({}, { spaceId: 's' });
+  await handlers.get('shell:cloud-subscription-redeem')?.({}, { code: 'WISLE-PRO-1234', spaceId: 's' });
+  await handlers.get('shell:cloud-space-sandbox-config')?.({}, { spaceId: 's', machineSize: 'm_2c4g' });
   await handlers.get('shell:cloud-session-export')?.({}, { sessionId: 'ses_1' });
   await handlers.get('shell:cloud-session-import')?.({}, { sessionId: 'ses_cloud' });
-  assert.equal(calls.length, 9);
+  assert.equal(calls.length, 11);
 
   emitter.emit('state', { signedIn: false });
   assert.deepEqual(sentEvents, [{ channel: 'shell:cloud-state-changed', payload: { signedIn: false } }]);

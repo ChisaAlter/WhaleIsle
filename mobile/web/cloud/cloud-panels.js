@@ -1,4 +1,12 @@
 import { normalizeSafeExternalHttpUrl } from './cloud-api.js';
+import {
+  appendSubscriptionControls,
+  billingStatusSuffix,
+  buildSubscriptionCardRows,
+  extractSubscription,
+  formatComputeHours,
+  formatPlanTierLabel,
+} from './cloud-subscription-panel.js';
 
 /**
  * @typedef {{
@@ -12,6 +20,7 @@ import { normalizeSafeExternalHttpUrl } from './cloud-api.js';
  * }} CloudSettingsUi
  * @typedef {import('./cloud-api.js').CloudAuthProvider} CloudAuthProvider
  * @typedef {import('./cloud-api.js').CloudBillingSummary} CloudBillingSummary
+ * @typedef {import('./cloud-api.js').CloudSubscriptionSummary} CloudSubscriptionSummary
  */
 
 /**
@@ -42,8 +51,21 @@ export function formatBillingSummaryLine(billing) {
   const quota = billing.quotaLimitCents !== null && billing.quotaLimitCents !== undefined
     ? formatBillingCents(billing.quotaLimitCents, billing.currency)
     : '不限额';
-  const suffix = billing.status === 'quota_exceeded' ? ' · 配额已超限' : '';
-  return `余额 ${balance} · 本期已用 ${used} / 配额 ${quota}${suffix}`;
+  const sub = extractSubscription(billing);
+  const suffix = billingStatusSuffix(billing, sub);
+  if (!sub) {
+    return `余额 ${balance} · 本期已用 ${used} / 配额 ${quota}${suffix}`;
+  }
+  const plan = formatPlanTierLabel(sub);
+  if (sub.planId === 'free' && sub.enforcementEnabled) {
+    return `${plan} · 云沙箱 0 分钟（本地/自建免费） · 余额 ${balance}${suffix}`;
+  }
+  if (sub.includedComputeMinutes > 0 || sub.remainingComputeMinutes > 0) {
+    const h1 = formatComputeHours(sub.remainingComputeMinutes, 60);
+    const h2 = formatComputeHours(sub.remainingComputeMinutes, 120);
+    return `${plan} · 剩余 ${sub.remainingComputeMinutes} 分钟（1C/2G ${h1}h · 2C/4G ${h2}h） · 并发 ${sub.activeSandboxes}/${sub.maxConcurrentSandboxes} · 余额 ${balance}${suffix}`;
+  }
+  return `${plan} · 并发 ${sub.activeSandboxes}/${sub.maxConcurrentSandboxes} · 余额 ${balance} · 本期已用 ${used}${suffix}`;
 }
 
 /**
@@ -146,7 +168,65 @@ export function renderExternalAuthProvidersBlock({
 }
 
 /**
- * Render account balance, periodic quota, and recent ledger rows inside Settings -> 连接详情.
+ * @param {CloudBillingSummary} billing
+ * @param {CloudSubscriptionSummary | null} sub
+ * @param {CloudSettingsUi} ui
+ * @returns {HTMLElement}
+ */
+function buildBillingSummaryCard(billing, sub, ui) {
+  const { groupNode, hairRow, valueNode } = ui;
+  const quotaText = billing.quotaLimitCents !== null && billing.quotaLimitCents !== undefined
+    ? formatBillingCents(billing.quotaLimitCents, billing.currency)
+    : '不限额';
+  return groupNode(
+    ...(sub ? buildSubscriptionCardRows(sub, ui) : []),
+    hairRow('账户状态', '', valueNode(formatBillingStatusLabel(billing.status))),
+    hairRow('可用余额', '', valueNode(formatBillingCents(billing.balanceCents, billing.currency))),
+    hairRow('本期已用', '', valueNode(formatBillingCents(billing.usedThisPeriodCents, billing.currency))),
+    hairRow('周期配额上限', '', valueNode(quotaText)),
+  );
+}
+
+/**
+ * @param {HTMLElement} wrap
+ * @param {CloudBillingSummary} billing
+ * @param {CloudSettingsUi} ui
+ */
+function appendBillingLedgerRows(wrap, billing, ui) {
+  if (!Array.isArray(billing.items) || billing.items.length === 0) return;
+  const { hairRow, valueNode, descNode } = ui;
+  const ledgerTitle = descNode('近期账本流水：', 'row-desc');
+  const ledgerList = document.createElement('div');
+  ledgerList.className = 'group';
+  for (const item of billing.items.slice(0, 3)) {
+    const sign = item.amountCents > 0 ? '+' : '';
+    const text = `${sign}${formatBillingCents(item.amountCents, item.currency)}`;
+    ledgerList.append(hairRow(item.description || item.kind || '变动', '', valueNode(text)));
+  }
+  wrap.append(ledgerTitle, ledgerList);
+}
+
+/**
+ * @param {HTMLElement} options
+ * @param {CloudSettingsUi} ui
+ * @param {boolean} loading
+ * @param {string} error
+ * @param {HTMLButtonElement} refreshBtn
+ */
+function renderEmptyBillingSection(options, ui, loading, error, refreshBtn) {
+  const { sectionNode, descNode } = ui;
+  const fallbackWrap = document.createElement('div');
+  fallbackWrap.className = 'cloud-billing-wrap';
+  fallbackWrap.append(
+    descNode(loading ? '正在查询云端账户余额与周期配额…' : (error || '暂未加载到余额与配额信息。'), error ? 'cloud-error' : 'row-desc'),
+    refreshBtn,
+  );
+  options.append(sectionNode('账户余额与周期配额', null, fallbackWrap));
+}
+
+/**
+ * Render account balance, subscription quota, redemption input, space machine spec selector,
+ * and recent ledger rows inside Settings -> 连接详情.
  * @param {{
  *   options: HTMLElement,
  *   ui: CloudSettingsUi,
@@ -155,60 +235,61 @@ export function renderExternalAuthProvidersBlock({
  *   error?: string,
  *   busy?: boolean,
  *   onRefresh: () => void,
+ *   activeSpace?: CloudSpaceSummary | null,
+ *   currentUserId?: string,
+ *   redeemCode?: string,
+ *   redeemBusy?: boolean,
+ *   redeemMessage?: string,
+ *   redeemError?: string,
+ *   onRedeemCodeInput?: (code: string) => void,
+ *   onRedeemSubmit?: () => void,
+ *   machineSizeBusy?: boolean,
+ *   machineSizeMessage?: string,
+ *   machineSizeError?: string,
+ *   onMachineSizeChange?: (machineSize: string) => void,
  * }} params
  */
-export function renderBillingSummarySection({
-  options,
-  ui,
-  billing,
-  loading = false,
-  error = '',
-  busy = false,
-  onRefresh,
-}) {
-  const { sectionNode, groupNode, hairRow, valueNode, descNode, ghostButton } = ui;
+export function renderBillingSummarySection(params) {
+  const { options, ui, billing, loading = false, error = '', busy = false, onRefresh } = params;
+  const { sectionNode, descNode, ghostButton } = ui;
   const refreshBtn = ghostButton(loading ? '正在刷新余额…' : '刷新余额与配额', onRefresh);
   refreshBtn.disabled = busy || loading;
 
-  if (billing) {
-    const quotaText = billing.quotaLimitCents !== null && billing.quotaLimitCents !== undefined
-      ? formatBillingCents(billing.quotaLimitCents, billing.currency)
-      : '不限额';
-    const card = groupNode(
-      hairRow('账户状态', '', valueNode(formatBillingStatusLabel(billing.status))),
-      hairRow('可用余额', '', valueNode(formatBillingCents(billing.balanceCents, billing.currency))),
-      hairRow('本期已用', '', valueNode(formatBillingCents(billing.usedThisPeriodCents, billing.currency))),
-      hairRow('周期配额上限', '', valueNode(quotaText)),
-    );
-    const wrap = document.createElement('div');
-    wrap.className = 'cloud-billing-wrap';
-    wrap.append(card);
-
-    if (Array.isArray(billing.items) && billing.items.length > 0) {
-      const ledgerTitle = descNode('近期账本流水：', 'row-desc');
-      const ledgerList = document.createElement('div');
-      ledgerList.className = 'group';
-      for (const item of billing.items.slice(0, 3)) {
-        const sign = item.amountCents > 0 ? '+' : '';
-        const text = `${sign}${formatBillingCents(item.amountCents, item.currency)}`;
-        ledgerList.append(hairRow(item.description || item.kind || '变动', '', valueNode(text)));
-      }
-      wrap.append(ledgerTitle, ledgerList);
-    }
-
-    wrap.append(refreshBtn);
-    if (error) wrap.append(descNode(error, 'cloud-error'));
-    options.append(sectionNode('账户余额与周期配额', '由 Wisle-Cloud 账本实时结算，余额不足或超限时将拒绝新推理任务（HTTP 402）。', wrap));
+  if (!billing) {
+    renderEmptyBillingSection(options, ui, loading, error, refreshBtn);
     return;
   }
 
-  const fallbackWrap = document.createElement('div');
-  fallbackWrap.className = 'cloud-billing-wrap';
-  fallbackWrap.append(
-    descNode(loading ? '正在查询云端账户余额与周期配额…' : (error || '暂未加载到余额与配额信息。'), error ? 'cloud-error' : 'row-desc'),
-    refreshBtn,
-  );
-  options.append(sectionNode('账户余额与周期配额', null, fallbackWrap));
+  const sub = extractSubscription(billing);
+  const wrap = document.createElement('div');
+  wrap.className = 'cloud-billing-wrap';
+  wrap.append(buildBillingSummaryCard(billing, sub, ui));
+  appendBillingLedgerRows(wrap, billing, ui);
+  wrap.append(refreshBtn);
+  if (error) wrap.append(descNode(error, 'cloud-error'));
+
+  if (sub) {
+    appendSubscriptionControls({
+      wrap,
+      ui,
+      sub,
+      activeSpace: params.activeSpace ?? null,
+      currentUserId: params.currentUserId ?? '',
+      busy,
+      redeemCode: params.redeemCode ?? '',
+      redeemBusy: params.redeemBusy ?? false,
+      redeemMessage: params.redeemMessage ?? '',
+      redeemError: params.redeemError ?? '',
+      onRedeemCodeInput: params.onRedeemCodeInput,
+      onRedeemSubmit: params.onRedeemSubmit,
+      machineSizeBusy: params.machineSizeBusy ?? false,
+      machineSizeMessage: params.machineSizeMessage ?? '',
+      machineSizeError: params.machineSizeError ?? '',
+      onMachineSizeChange: params.onMachineSizeChange,
+    });
+  }
+
+  options.append(sectionNode('账户余额与周期配额', '由 Wisle-Cloud 账本实时结算，余额不足或超限时将拒绝新推理任务（HTTP 402）。', wrap));
 }
 
 /**
@@ -367,7 +448,8 @@ export function renderCloudSpaceSwitcherGroup({ spaces, activeSpaceId, onSwitchS
     title.textContent = space.name;
     const hint = document.createElement('span');
     hint.className = 'sheet-hint';
-    hint.textContent = `${space.kind === 'team' ? '团队空间' : '个人空间'} · ${space.role || 'member'}`;
+    const specTag = space.sandboxMachineSize === 'm_2c4g' ? '2C/4G (2x)' : '1C/2G (1x)';
+    hint.textContent = `${space.kind === 'team' ? '团队空间' : '个人空间'} · ${space.role || 'member'} · ${specTag}`;
     main.append(title, hint);
     btn.append(main);
     if (active) {

@@ -6,6 +6,7 @@
 
 import {
   TRUST_MODES,
+  authContextOf,
   buildRoutingPolicy,
   createEmptyCloudState,
   deviceStateNameOf,
@@ -17,9 +18,12 @@ import {
   normalizeBillingSummary,
   normalizeDeviceState,
   normalizeExecutionTarget,
+  normalizeSpaceEntry,
+  normalizeSubscriptionSummary,
   normalizeTrustMode,
   resolveCloudBridge,
   routingPresetOf,
+  sameAuthContext,
 } from './cloud-store-normalize.js';
 
 export {
@@ -72,6 +76,9 @@ export function createCloudStore(options = {}) {
   let started = false;
   let disposed = false;
   let refreshGen = 0;
+  let billingGen = 0;
+  let redeemGen = 0;
+  let sandboxConfigGen = 0;
   /** @type {'idle' | 'starting' | 'waiting' | 'cancelling'} */
   let oauthPhase = 'idle';
   let authOpGen = 0;
@@ -102,6 +109,12 @@ export function createCloudStore(options = {}) {
     return () => { listeners.delete(listener); };
   };
 
+  const bumpScopedEpochs = () => {
+    billingGen += 1;
+    redeemGen += 1;
+    sandboxConfigGen += 1;
+  };
+
   const applySignedInResponses = (base, devRes, credRes, billRes) => {
     let updated = base;
     if (devRes) {
@@ -119,8 +132,12 @@ export function createCloudStore(options = {}) {
 
   const syncExternalSnapshot = (raw) => {
     if (disposed) return state;
+    const prevCtx = authContextOf(state);
     const merged = mergeCloudState(state, raw);
     if (merged === state) return state;
+    if (!sameAuthContext(prevCtx, authContextOf(merged))) {
+      bumpScopedEpochs();
+    }
     if (oauthPhase === 'cancelling') {
       const held = {
         ...merged,
@@ -148,20 +165,23 @@ export function createCloudStore(options = {}) {
       const nextRaw = await bridge.getState();
       if (disposed || gen !== refreshGen) return state;
       const immediateState = syncExternalSnapshot(nextRaw);
+      const detailCtx = authContextOf(immediateState);
       if (immediateState.signedIn) {
         const arg = immediateState.activeSpaceId ? { spaceId: immediateState.activeSpaceId } : undefined;
         const call = (fn) => (typeof fn === 'function' ? fn(arg).catch(() => null) : null);
+        const bGen = ++billingGen;
         const [devRes, credRes, billRes] = await Promise.all([
           call(bridge.listDevices),
           call(bridge.listSyncedCredentials),
           call(bridge.getBillingSummary),
         ]);
-        if (disposed || gen !== refreshGen) return state;
-        setState((prev) => applySignedInResponses(prev, devRes, credRes, billRes));
+        if (disposed || gen !== refreshGen || !sameAuthContext(detailCtx, authContextOf(state))) return state;
+        const effectiveBillRes = bGen === billingGen ? billRes : null;
+        setState((prev) => applySignedInResponses(prev, devRes, credRes, effectiveBillRes));
       } else if (typeof bridge.listAuthProviders === 'function') {
         const opts = immediateState.serverOrigin ? { serverOrigin: immediateState.serverOrigin } : undefined;
         const provRes = await bridge.listAuthProviders(opts).catch(() => null);
-        if (disposed || gen !== refreshGen) return state;
+        if (disposed || gen !== refreshGen || !sameAuthContext(detailCtx, authContextOf(state), { checkSpace: false })) return state;
         if (provRes) {
           setState((prev) => ({ ...prev, authProviders: extractAuthProviders(provRes) }));
         }
@@ -177,15 +197,27 @@ export function createCloudStore(options = {}) {
 
   /**
    * Invoke a bridge method safely, always returning structured `{ ok, ... }` on failure.
+   * Guards against stale async completions across session/space switches and overlapping calls.
    * @param {string} method
    * @param {any[]} args
    * @param {(res: any) => void} [onSuccess]
    * @param {(message: string) => void} [onFailure]
+   * @param {{ requireSameSession?: boolean, requireSameSpace?: boolean, isCurrentEpoch?: () => boolean }} [callOpts]
    */
-  const runBridgeCall = async (method, args = [], onSuccess, onFailure) => {
+  const runBridgeCall = async (method, args = [], onSuccess, onFailure, callOpts = {}) => {
     if (disposed || !bridge || typeof bridge[method] !== 'function') {
       return { ok: false, error: `${method} unavailable` };
     }
+    const startCtx = authContextOf(state);
+    const requireSameSession = Boolean(callOpts.requireSameSession);
+    const requireSameSpace = Boolean(callOpts.requireSameSpace);
+    const isStaleCall = () => {
+      if (typeof callOpts.isCurrentEpoch === 'function' && !callOpts.isCurrentEpoch()) return true;
+      if (requireSameSession && !sameAuthContext(startCtx, authContextOf(state), { checkSpace: requireSameSpace })) {
+        return true;
+      }
+      return false;
+    };
     if (AUTH_OVERRIDE_METHODS.has(method)) {
       authOpGen += 1;
       if (oauthPhase !== 'cancelling') oauthPhase = 'idle';
@@ -196,24 +228,43 @@ export function createCloudStore(options = {}) {
     let outcome = { ok: false, error: `${method} failed` };
     /** @type {string | null} */
     let nextError = null;
+    let stale = false;
     try {
       const result = await bridge[method](...args);
       if (disposed) return { ok: false, error: 'store disposed' };
+      if (isStaleCall()) {
+        stale = true;
+        return { ok: false, stale: true, error: '' };
+      }
       if (isFailedBridgeResult(result)) {
         nextError = extractResultErrorMessage(method, result);
         outcome = { ok: false, error: nextError, raw: result };
       } else {
         if (onSuccess) onSuccess(result);
         await refreshDetails();
+        if (disposed) return { ok: false, error: 'store disposed' };
+        if (isStaleCall()) {
+          stale = true;
+          return { ok: false, stale: true, error: '' };
+        }
         outcome = result == null ? { ok: true } : { ok: true, result };
       }
     } catch (err) {
+      if (disposed) return { ok: false, error: 'store disposed' };
+      if (isStaleCall()) {
+        stale = true;
+        return { ok: false, stale: true, error: '' };
+      }
       nextError = formatCloudErrorMessage(err);
       outcome = { ok: false, error: nextError };
     } finally {
       pendingBridgeCalls = Math.max(0, pendingBridgeCalls - 1);
+      if (!disposed && stale) {
+        setState((prev) => ({ ...prev, busy: computeBusy() }));
+      }
     }
     if (disposed) return { ok: false, error: 'store disposed' };
+    if (stale) return { ok: false, stale: true, error: '' };
     if (nextError && onFailure) onFailure(nextError);
     setState((prev) => ({
       ...prev,
@@ -330,9 +381,23 @@ export function createCloudStore(options = {}) {
     if (disposed || !bridge || typeof bridge.getBillingSummary !== 'function') {
       return { ok: false, error: 'getBillingSummary unavailable' };
     }
+    const reqId = ++billingGen;
+    const startCtx = authContextOf(state);
+    const effectiveOpts = opts?.spaceId
+      ? opts
+      : (startCtx.activeSpaceId ? { ...(opts || {}), spaceId: startCtx.activeSpaceId } : opts);
+    const requestedSpaceId = typeof effectiveOpts?.spaceId === 'string' ? effectiveOpts.spaceId.trim() : '';
+    const isStaleBilling = () => {
+      if (reqId !== billingGen) return true;
+      const curCtx = authContextOf(state);
+      if (!sameAuthContext(startCtx, curCtx, { checkSpace: false })) return true;
+      if (requestedSpaceId && curCtx.activeSpaceId && requestedSpaceId !== curCtx.activeSpaceId) return true;
+      return false;
+    };
     try {
-      const res = await bridge.getBillingSummary(opts);
+      const res = await bridge.getBillingSummary(effectiveOpts);
       if (disposed) return { ok: false, error: 'store disposed' };
+      if (isStaleBilling()) return { ok: false, stale: true, error: '' };
       const summary = normalizeBillingSummary(res);
       if (!summary) {
         const message = typeof res?.error === 'string' ? res.error : (res?.error?.message || 'getBillingSummary failed');
@@ -341,6 +406,7 @@ export function createCloudStore(options = {}) {
       setState((prev) => ({ ...prev, billingSummary: summary }));
       return { ok: true, summary };
     } catch (err) {
+      if (isStaleBilling()) return { ok: false, stale: true, error: '' };
       return { ok: false, error: err instanceof Error ? err.message : String(err) };
     }
   };
@@ -362,6 +428,7 @@ export function createCloudStore(options = {}) {
   const dispose = () => {
     disposed = true;
     refreshGen += 1;
+    bumpScopedEpochs();
     authOpGen += 1;
     oauthPhase = 'idle';
     pendingBridgeCalls = 0;
@@ -446,6 +513,70 @@ export function createCloudStore(options = {}) {
       if (nextPolicy) setState((prev) => ({ ...prev, routingPolicy: nextPolicy }));
     }),
     getBillingSummary,
+    redeemSubscriptionCode: (payload) => {
+      const reqId = ++redeemGen;
+      const normalized = typeof payload === 'string'
+        ? { code: payload.trim().toUpperCase() }
+        : {
+          code: String(payload?.code || '').trim().toUpperCase(),
+          ...(typeof payload?.spaceId === 'string' && payload.spaceId.trim() ? { spaceId: payload.spaceId.trim() } : {}),
+        };
+      return runBridgeCall('redeemSubscriptionCode', [normalized], (res) => {
+        const sub = normalizeSubscriptionSummary(res?.subscription);
+        if (!sub) return;
+        billingGen += 1;
+        setState((prev) => {
+          const activeSpaceId = typeof prev.activeSpaceId === 'string' ? prev.activeSpaceId.trim() : '';
+          const currentUserId = String(prev?.user?.id || prev?.user?.userId || '').trim();
+          const activeSpace = (prev.spaces || []).find((sp) => (sp?.spaceId || sp?.id) === activeSpaceId) || null;
+          const ownerUserId = typeof activeSpace?.ownerUserId === 'string' ? activeSpace.ownerUserId.trim() : '';
+          const appliesToActiveSpace = !activeSpaceId
+            || (normalized.spaceId && normalized.spaceId === activeSpaceId)
+            || Boolean(ownerUserId && currentUserId && ownerUserId === currentUserId);
+          if (!appliesToActiveSpace) return prev;
+          return {
+            ...prev,
+            billingSummary: prev.billingSummary
+              ? { ...prev.billingSummary, subscription: sub }
+              : {
+                loaded: true,
+                balanceCents: 0,
+                currency: 'USD',
+                quotaLimitCents: null,
+                usedThisPeriodCents: 0,
+                status: 'active',
+                subscription: sub,
+                ledger: [],
+              },
+          };
+        });
+      }, undefined, {
+        requireSameSession: true,
+        requireSameSpace: Boolean(normalized.spaceId),
+        isCurrentEpoch: () => reqId === redeemGen,
+      });
+    },
+    setSpaceSandboxConfig: (payload) => {
+      const reqId = ++sandboxConfigGen;
+      return runBridgeCall('setSpaceSandboxConfig', [payload], (res) => {
+        const nextSpace = res?.space && typeof res.space === 'object' ? normalizeSpaceEntry(res.space) : null;
+        const targetId = res?.spaceId || nextSpace?.id || nextSpace?.spaceId || payload?.spaceId;
+        const nextSize = res?.sandboxMachineSize || nextSpace?.sandboxMachineSize || payload?.machineSize;
+        if (targetId && (nextSize === 's_1c2g' || nextSize === 'm_2c4g')) {
+          setState((prev) => ({
+            ...prev,
+            spaces: (prev.spaces || []).map((sp) => {
+              const id = sp?.spaceId || sp?.id;
+              return id === targetId ? normalizeSpaceEntry({ ...sp, ...(nextSpace || {}), sandboxMachineSize: nextSize }) : sp;
+            }),
+          }));
+        }
+      }, undefined, {
+        requireSameSession: true,
+        requireSameSpace: true,
+        isCurrentEpoch: () => reqId === sandboxConfigGen,
+      });
+    },
     handoffToLocal: (payload) => runBridgeCall('handoffToLocal', [payload], () => {
       setState((prev) => ({ ...prev, notice: 'handoff-local-ok' }));
     }),

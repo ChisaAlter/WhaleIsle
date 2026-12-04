@@ -805,6 +805,8 @@ test('window.shell.cloud exposes all frozen cloud API methods only on the harnes
     ['listAuthProviders', 'shell:cloud-auth-providers', [{ serverOrigin: 'https://cloud.example' }]],
     ['signInExternalOAuth', 'shell:cloud-sign-in-external', [{ provider: 'github', serverOrigin: 'https://cloud.example' }]],
     ['getBillingSummary', 'shell:cloud-billing-summary', [{ spaceId: 'sp1' }]],
+    ['redeemSubscriptionCode', 'shell:cloud-subscription-redeem', [{ code: 'WISLE-PRO-1234', spaceId: 'sp1' }]],
+    ['setSpaceSandboxConfig', 'shell:cloud-space-sandbox-config', [{ spaceId: 'sp1', machineSize: 'm_2c4g' }]],
     ['exportSessionToCloud', 'shell:cloud-session-export', [{ sessionId: 'ses1', spaceId: 'sp1' }]],
     ['importSessionFromCloud', 'shell:cloud-session-import', [{ sessionId: 'ses1', spaceId: 'sp1' }]],
   ];

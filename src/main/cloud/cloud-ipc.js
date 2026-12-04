@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Main-process IPC bridge mounting the frozen 16 `shell:cloud-*` invoke
+ * Main-process IPC bridge mounting the frozen 24 `shell:cloud-*` invoke
  * channels via `registerChannel` and pushing `shell:cloud-state-changed`
  * events to the primary Harness renderer.
  */
@@ -111,6 +111,14 @@ function registerCloudIpc(options) {
   registerChannel({
     channel: 'shell:cloud-billing-summary',
     handler: async (_event, opts) => requireRuntime(cloudRuntime).getBillingSummary(opts || {}),
+  });
+  registerChannel({
+    channel: 'shell:cloud-subscription-redeem',
+    handler: async (_event, payload) => requireRuntime(cloudRuntime).redeemSubscriptionCode(payload),
+  });
+  registerChannel({
+    channel: 'shell:cloud-space-sandbox-config',
+    handler: async (_event, payload) => requireRuntime(cloudRuntime).setSpaceSandboxConfig(payload),
   });
   registerChannel({
     channel: 'shell:cloud-session-export',

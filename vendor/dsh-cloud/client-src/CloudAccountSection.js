@@ -163,11 +163,19 @@ function SpacesPanel({ state, t }) {
         const id = typeof sp === 'string' ? sp : (sp?.spaceId || sp?.id || String(index));
         const title = (typeof sp === 'object' && sp?.name) ? sp.name : id;
         const active = id === state.activeSpaceId;
+        const machineSize = typeof sp === 'object' && sp?.sandboxMachineSize === 'm_2c4g'
+          ? t('account.subMachineM2c4g')
+          : t('account.subMachineS1c2g');
         return h(
           'div',
           { key: id, className: 'dshc-listItem' },
           h('span', null, title),
-          active ? h(Tag, { tone: 'outline' }, 'active') : null,
+          h(
+            'div',
+            { className: 'dshc-row' },
+            h('span', { 'data-cloud-space-machine': id }, h(Tag, { tone: 'outline' }, machineSize)),
+            active ? h(Tag, { tone: 'outline' }, 'active') : null,
+          ),
         );
       }),
     ),
@@ -469,33 +477,149 @@ function BillingLedgerList({ ledger, currency, t }) {
   );
 }
 
+/**
+ * Format compute minutes into equivalent hours for `1C/2G` (1x) or `2C/4G` (2x).
+ * @param {number | null | undefined} minutes
+ * @param {number} multiplier
+ * @returns {string}
+ */
+function formatComputeHours(minutes, multiplier) {
+  const numeric = Number(minutes);
+  if (!Number.isFinite(numeric) || numeric <= 0) return '0';
+  const hours = numeric / (60 * multiplier);
+  const rounded = Math.round(hours * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+
+/**
+ * Format millisecond timestamp as `YYYY-MM-DD`, or empty string when absent.
+ * @param {number | null | undefined} ms
+ * @returns {string}
+ */
+function formatExpiryDate(ms) {
+  if (ms === null || ms === undefined || !Number.isFinite(Number(ms)) || Number(ms) <= 0) return '';
+  return new Date(Number(ms)).toISOString().slice(0, 10);
+}
+
+/**
+ * Determine why the active Space sandbox machine spec selector should be disabled, if any.
+ * @param {Record<string, any>} sub
+ * @param {Record<string, any> | null} activeSpace
+ * @param {string} activeSpaceId
+ * @param {Function} t
+ * @returns {string}
+ */
+function resolveMachineDisabledReason(sub, activeSpace, activeSpaceId, t) {
+  if (!activeSpaceId) return t('account.subMachineDisabledNoSpace');
+  const role = typeof activeSpace?.role === 'string' ? activeSpace.role.trim().toLowerCase() : '';
+  if (typeof activeSpace?.sandboxConfigAllowed === 'boolean') {
+    if (activeSpace.sandboxConfigAllowed) return '';
+    return role && role !== 'owner' && role !== 'admin'
+      ? t('account.subMachineDisabledRole')
+      : t('account.subMachineDisabledFree');
+  }
+  const noAllowedSizes = Array.isArray(sub.allowedMachineSizes) && sub.allowedMachineSizes.length === 0;
+  if (sub.enforcementEnabled && (sub.planId === 'free' || !sub.allowCloudSandbox || noAllowedSizes)) {
+    return t('account.subMachineDisabledFree');
+  }
+  if (role && role !== 'owner' && role !== 'admin') {
+    return t('account.subMachineDisabledRole');
+  }
+  return '';
+}
+
+const SANDBOX_MACHINE_OPTIONS = Object.freeze([
+  Object.freeze({ id: 's_1c2g', labelKey: 'account.subMachineS1c2g' }),
+  Object.freeze({ id: 'm_2c4g', labelKey: 'account.subMachineM2c4g' }),
+]);
+
+const WALLET_STATUS_META = Object.freeze({
+  active: Object.freeze({ key: 'account.walletStatusActive', tone: 'outline' }),
+  frozen: Object.freeze({ key: 'account.walletStatusFrozen', tone: 'danger' }),
+  exhausted: Object.freeze({ key: 'account.walletStatusExhausted', tone: 'warning' }),
+  suspended: Object.freeze({ key: 'account.walletStatusSuspended', tone: 'danger' }),
+});
+
+/**
+ * Format wallet account status independently from subscription status.
+ * @param {unknown} rawStatus
+ * @param {Function} t
+ * @returns {{ label: string, tone: string } | null}
+ */
+function formatWalletStatusMeta(rawStatus, t) {
+  const status = typeof rawStatus === 'string' ? rawStatus.trim().toLowerCase() : '';
+  if (!status) return null;
+  const known = WALLET_STATUS_META[status];
+  if (known) return { label: t(known.key), tone: known.tone };
+  return { label: String(rawStatus).trim(), tone: 'outline' };
+}
+
 /** @param {{ state: Record<string, any>, cloudStore: any, t: Function }} props */
 function BillingSummaryPanel({ state, cloudStore, t }) {
-  const [localBilling, setLocalBilling] = React.useState(/** @type {Record<string, any> | null} */ (null));
+  const [localBillingState, setLocalBillingState] = React.useState(/** @type {{ key: string, summary: Record<string, any> } | null} */ (null));
   const [loading, setLoading] = React.useState(false);
+  const [redeemCode, setRedeemCode] = React.useState('');
+  const [redeeming, setRedeeming] = React.useState(false);
+  const [redeemFeedbackState, setRedeemFeedbackState] = React.useState(/** @type {{ key: string, tone: 'ok' | 'error', text: string } | null} */ (null));
+  const [updatingMachine, setUpdatingMachine] = React.useState(false);
+  const [machineFeedbackState, setMachineFeedbackState] = React.useState(/** @type {{ key: string, tone: 'ok' | 'error', text: string } | null} */ (null));
+
+  const spacesList = Array.isArray(state.spaces) ? state.spaces : [];
+  const activeSpace = spacesList.find((sp) => (sp?.spaceId || sp?.id) === state.activeSpaceId) || spacesList[0] || null;
+  const activeSpaceId = String(state.activeSpaceId || activeSpace?.spaceId || activeSpace?.id || '');
+  const currentUserId = String(state.user?.id || state.user?.userId || '').trim();
+  const contextKey = `${Boolean(state.signedIn)}|${state.serverOrigin || ''}|${currentUserId}|${activeSpaceId}`;
+  const contextKeyRef = React.useRef(contextKey);
+  const billingReqRef = React.useRef(0);
+  const redeemReqRef = React.useRef(0);
+  const machineReqRef = React.useRef(0);
+  contextKeyRef.current = contextKey;
+
+  const localBilling = localBillingState && localBillingState.key === contextKey ? localBillingState.summary : null;
+  const redeemFeedback = redeemFeedbackState && redeemFeedbackState.key === contextKey ? redeemFeedbackState : null;
+  const machineFeedback = machineFeedbackState && machineFeedbackState.key === contextKey ? machineFeedbackState : null;
 
   const loadBilling = async () => {
+    const reqId = ++billingReqRef.current;
+    const capturedKey = contextKeyRef.current;
+    const queryOpts = activeSpaceId ? { spaceId: activeSpaceId } : undefined;
     setLoading(true);
     try {
       if (typeof cloudStore?.getBillingSummary === 'function') {
-        const res = await cloudStore.getBillingSummary();
-        if (res?.summary) setLocalBilling(res.summary);
+        const res = await cloudStore.getBillingSummary(queryOpts);
+        if (reqId !== billingReqRef.current || contextKeyRef.current !== capturedKey) return;
+        if (res?.summary) setLocalBillingState({ key: capturedKey, summary: res.summary });
         return;
       }
-      const raw = await globalThis?.window?.shell?.cloud?.getBillingSummary?.();
+      const raw = await globalThis?.window?.shell?.cloud?.getBillingSummary?.(queryOpts);
+      if (reqId !== billingReqRef.current || contextKeyRef.current !== capturedKey) return;
       const normalized = normalizeBillingSummary(raw);
-      if (normalized) setLocalBilling(normalized);
+      if (normalized) setLocalBillingState({ key: capturedKey, summary: normalized });
     } catch {
-      setLocalBilling(null);
+      if (reqId === billingReqRef.current && contextKeyRef.current === capturedKey) {
+        setLocalBillingState(null);
+      }
     } finally {
-      setLoading(false);
+      if (reqId === billingReqRef.current && contextKeyRef.current === capturedKey) setLoading(false);
     }
   };
 
   React.useEffect(() => {
+    billingReqRef.current += 1;
+    redeemReqRef.current += 1;
+    machineReqRef.current += 1;
+    setLocalBillingState(null);
+    setRedeemFeedbackState(null);
+    setMachineFeedbackState(null);
+    setLoading(false);
+    setRedeeming(false);
+    setUpdatingMachine(false);
+  }, [contextKey]);
+
+  React.useEffect(() => {
     if (!state.signedIn || state.billingSummary?.loaded) return;
     void loadBilling();
-  }, [state.signedIn, state.activeSpaceId]);
+  }, [state.signedIn, contextKey]);
 
   const rawSummary = state.billingSummary || localBilling;
   const summary = rawSummary && rawSummary.loaded ? rawSummary : normalizeBillingSummary(rawSummary);
@@ -503,6 +627,98 @@ function BillingSummaryPanel({ state, cloudStore, t }) {
   const quotaText = !summary
     ? '-'
     : `${formatBillingMoney(summary.usedThisPeriodCents, currency)} / ${summary.quotaLimitCents === null ? t('account.billingQuotaUnlimited') : formatBillingMoney(summary.quotaLimitCents, currency)}`;
+  const sub = summary?.subscription || null;
+  const activeSpaceName = String(activeSpace?.name || activeSpaceId || t('account.subMachineDefaultSpace'));
+  const spaceOwnerId = typeof activeSpace?.ownerUserId === 'string' ? activeSpace.ownerUserId.trim() : '';
+  const isOwnedActiveSpace = Boolean(
+    activeSpaceId && spaceOwnerId && currentUserId && spaceOwnerId === currentUserId,
+  );
+  const isNonOwnerSpace = Boolean(activeSpace && !isOwnedActiveSpace);
+  const redeemSpaceId = isOwnedActiveSpace ? activeSpaceId : undefined;
+  const currentMachineSize = activeSpace?.sandboxMachineSize === 'm_2c4g'
+    ? 'm_2c4g'
+    : (activeSpace?.sandboxMachineSize === 's_1c2g' ? 's_1c2g' : (sub?.defaultMachineSize || 's_1c2g'));
+  const machineDisabledReason = sub ? resolveMachineDisabledReason(sub, activeSpace, activeSpaceId, t) : '';
+  const expiryDate = sub ? formatExpiryDate(sub.currentPeriodEndMs) : '';
+  const computeProgressPct = sub && sub.includedComputeMinutes > 0
+    ? Math.min(100, Math.max(0, Math.round((sub.remainingComputeMinutes / sub.includedComputeMinutes) * 100)))
+    : 0;
+  const subStatusLabel = sub
+    ? (sub.status === 'expired'
+      ? t('account.subStatusExpired')
+      : (sub.status === 'active' ? t('account.subStatusActive') : sub.status))
+    : '';
+  const subStatusTone = sub?.status === 'expired' ? 'warning' : 'outline';
+  const walletStatus = formatWalletStatusMeta(summary?.status, t);
+
+  const handleRedeem = async () => {
+    const trimmed = redeemCode.trim().toUpperCase();
+    if (!trimmed || redeeming || state.busy) return;
+    const reqId = ++redeemReqRef.current;
+    const capturedKey = contextKeyRef.current;
+    setRedeeming(true);
+    setRedeemFeedbackState(null);
+    try {
+      const payload = { code: trimmed, ...(redeemSpaceId ? { spaceId: redeemSpaceId } : {}) };
+      const res = typeof cloudStore?.redeemSubscriptionCode === 'function'
+        ? await cloudStore.redeemSubscriptionCode(payload)
+        : await globalThis?.window?.shell?.cloud?.redeemSubscriptionCode?.(payload);
+      if (reqId !== redeemReqRef.current || contextKeyRef.current !== capturedKey || res?.stale) return;
+      if (res && res.ok === false) {
+        setRedeemFeedbackState({ key: capturedKey, tone: 'error', text: res.error || t('account.subRedeemError') });
+        return;
+      }
+      setRedeemCode('');
+      const planLabel = res?.result?.subscription?.planName || res?.subscription?.planName || '';
+      setRedeemFeedbackState({
+        key: capturedKey,
+        tone: 'ok',
+        text: planLabel ? t('account.subRedeemSuccessPlan', { plan: planLabel }) : t('account.subRedeemSuccess'),
+      });
+    } catch (err) {
+      if (reqId === redeemReqRef.current && contextKeyRef.current === capturedKey) {
+        setRedeemFeedbackState({
+          key: capturedKey,
+          tone: 'error',
+          text: err instanceof Error ? err.message : t('account.subRedeemError'),
+        });
+      }
+    } finally {
+      if (reqId === redeemReqRef.current && contextKeyRef.current === capturedKey) setRedeeming(false);
+    }
+  };
+
+  const handleMachineSizeChange = async (machineSize) => {
+    if (!activeSpaceId || machineDisabledReason || updatingMachine || state.busy) return;
+    if (machineSize === currentMachineSize) return;
+    const reqId = ++machineReqRef.current;
+    const capturedKey = contextKeyRef.current;
+    setUpdatingMachine(true);
+    setMachineFeedbackState(null);
+    try {
+      const payload = { spaceId: activeSpaceId, machineSize };
+      const res = typeof cloudStore?.setSpaceSandboxConfig === 'function'
+        ? await cloudStore.setSpaceSandboxConfig(payload)
+        : await globalThis?.window?.shell?.cloud?.setSpaceSandboxConfig?.(payload);
+      if (reqId !== machineReqRef.current || contextKeyRef.current !== capturedKey || res?.stale) return;
+      if (res && res.ok === false) {
+        setMachineFeedbackState({ key: capturedKey, tone: 'error', text: res.error || t('account.subMachineError') });
+        return;
+      }
+      const sizeLabel = machineSize === 'm_2c4g' ? t('account.subMachineM2c4g') : t('account.subMachineS1c2g');
+      setMachineFeedbackState({ key: capturedKey, tone: 'ok', text: t('account.subMachineSaved', { size: sizeLabel }) });
+    } catch (err) {
+      if (reqId === machineReqRef.current && contextKeyRef.current === capturedKey) {
+        setMachineFeedbackState({
+          key: capturedKey,
+          tone: 'error',
+          text: err instanceof Error ? err.message : t('account.subMachineError'),
+        });
+      }
+    } finally {
+      if (reqId === machineReqRef.current && contextKeyRef.current === capturedKey) setUpdatingMachine(false);
+    }
+  };
 
   return h(
     'div',
@@ -514,7 +730,10 @@ function BillingSummaryPanel({ state, cloudStore, t }) {
         'div',
         { className: 'dshc-row' },
         h('span', { className: 'dshc-fieldLabel' }, t('account.billingTitle')),
-        summary?.status ? h(Tag, { tone: 'outline' }, summary.status) : null,
+        sub ? h('span', { 'data-cloud-subscription': 'plan-tag' }, h(Tag, { tone: 'outline' }, sub.planName)) : null,
+        walletStatus
+          ? h('span', { 'data-cloud-billing': 'wallet-status' }, h(Tag, { tone: walletStatus.tone }, walletStatus.label))
+          : null,
       ),
       h(
         Button,
@@ -535,6 +754,142 @@ function BillingSummaryPanel({ state, cloudStore, t }) {
       : h(
         'div',
         { className: 'dshc-col' },
+        sub
+          ? h(
+            'div',
+            { className: 'dshc-subBox', 'data-cloud-subscription': 'panel' },
+            h(
+              'div',
+              { className: 'dshc-rowBetween' },
+              h(
+                'div',
+                { className: 'dshc-row' },
+                h('span', { className: 'dshc-fieldLabel' }, t('account.subPlanLabel')),
+                h('span', { 'data-cloud-subscription': 'plan-name' }, h(Tag, { tone: 'outline' }, sub.planName)),
+                h('span', { 'data-cloud-subscription': 'status' }, h(Tag, { tone: subStatusTone }, subStatusLabel)),
+              ),
+              expiryDate
+                ? h('span', { className: 'dshc-caption', 'data-cloud-subscription': 'expiry' }, t('account.subExpiresAt', { date: expiryDate }))
+                : null,
+            ),
+            sub.planId === 'free' && sub.enforcementEnabled
+              ? h('div', { className: 'dshc-infoBanner', 'data-cloud-subscription': 'free-notice' }, t('account.subFreeNotice'))
+              : null,
+            h(
+              'div',
+              { className: 'dshc-statGrid' },
+              h(
+                'div',
+                { className: 'dshc-statBox', 'data-cloud-subscription': 'compute' },
+                h('span', { className: 'dshc-caption' }, t('account.subComputeMinutes')),
+                h('strong', { className: 'dshc-mono' }, t('account.subComputeValue', {
+                  remaining: sub.remainingComputeMinutes,
+                  included: sub.includedComputeMinutes,
+                })),
+                h('div', { className: 'dshc-progressTrack' }, h('div', {
+                  className: 'dshc-progressFill',
+                  style: { width: `${computeProgressPct}%` },
+                })),
+                h('span', { className: 'dshc-caption' }, t('account.subHoursEquivalent', {
+                  h1: formatComputeHours(sub.remainingComputeMinutes, 1),
+                  h2: formatComputeHours(sub.remainingComputeMinutes, 2),
+                })),
+              ),
+              h(
+                'div',
+                { className: 'dshc-statBox', 'data-cloud-subscription': 'concurrency' },
+                h('span', { className: 'dshc-caption' }, t('account.subConcurrency')),
+                h('strong', { className: 'dshc-mono' }, `${sub.activeSandboxes} / ${sub.maxConcurrentSandboxes}`),
+              ),
+            ),
+            h(
+              'div',
+              { className: 'dshc-col', 'data-cloud-subscription': 'redeem' },
+              h('span', { className: 'dshc-fieldLabel' }, t('account.subRedeemLabel')),
+              h(
+                'div',
+                { className: 'dshc-row' },
+                h(Input, {
+                  className: 'dshc-grow',
+                  value: redeemCode,
+                  'data-cloud-input': 'redeem-code',
+                  'aria-label': t('account.subRedeemLabel'),
+                  placeholder: t('account.subRedeemPlaceholder'),
+                  onChange: (e) => setRedeemCode(e?.target ? e.target.value : String(e || '')),
+                }),
+                h(
+                  Button,
+                  {
+                    type: 'button',
+                    variant: 'primary',
+                    size: 'sm',
+                    'data-cloud-action': 'redeem-code',
+                    loading: redeeming,
+                    disabled: Boolean(state.busy || redeeming || !redeemCode.trim()),
+                    onClick: () => handleRedeem(),
+                  },
+                  t('account.subRedeemButton'),
+                ),
+              ),
+              redeemFeedback
+                ? h(
+                  'div',
+                  {
+                    className: redeemFeedback.tone === 'error' ? 'dshc-error' : 'dshc-ok',
+                    'data-cloud-redeem-feedback': redeemFeedback.tone,
+                  },
+                  redeemFeedback.text,
+                )
+                : null,
+              isNonOwnerSpace
+                ? h('div', { className: 'dshc-caption', 'data-cloud-subscription': 'redeem-personal-hint' }, t('account.subRedeemPersonalHint'))
+                : null,
+            ),
+            h(
+              'div',
+              { className: 'dshc-col', 'data-cloud-subscription': 'machine-size' },
+              h('span', { className: 'dshc-fieldLabel' }, t('account.subMachineTitle', { space: activeSpaceName })),
+              h(
+                'div',
+                { className: 'dshc-row', role: 'group', 'aria-label': t('account.subMachineTitle', { space: activeSpaceName }) },
+                SANDBOX_MACHINE_OPTIONS.map((opt) => {
+                  const disallowedByPlan = sub.enforcementEnabled
+                    && Array.isArray(sub.allowedMachineSizes)
+                    && sub.allowedMachineSizes.length > 0
+                    && !sub.allowedMachineSizes.includes(opt.id);
+                  const active = currentMachineSize === opt.id;
+                  return h(
+                    Button,
+                    {
+                      key: opt.id,
+                      type: 'button',
+                      variant: active ? 'primary' : 'outline',
+                      size: 'sm',
+                      'data-cloud-machine-size': opt.id,
+                      'aria-pressed': active,
+                      disabled: Boolean(state.busy || updatingMachine || machineDisabledReason || disallowedByPlan),
+                      onClick: () => handleMachineSizeChange(opt.id),
+                    },
+                    t(opt.labelKey),
+                  );
+                }),
+              ),
+              machineDisabledReason
+                ? h('div', { className: 'dshc-caption', 'data-cloud-machine-hint': 'disabled' }, machineDisabledReason)
+                : null,
+              machineFeedback
+                ? h(
+                  'div',
+                  {
+                    className: machineFeedback.tone === 'error' ? 'dshc-error' : 'dshc-ok',
+                    'data-cloud-machine-feedback': machineFeedback.tone,
+                  },
+                  machineFeedback.text,
+                )
+                : null,
+            ),
+          )
+          : null,
         h(
           'div',
           { className: 'dshc-statGrid' },
@@ -659,6 +1014,9 @@ function WisleAccountCard({ state, cloudStore, onOpenServerModal, t }) {
                 ? (state.tunnelConnected ? t('account.tunnelConnected') : t('account.wisleBadgeOnline'))
                 : t('account.wisleBadgeOffline'),
             ),
+            state.signedIn && state.billingSummary?.subscription?.planName
+              ? h('span', { 'data-cloud-subscription': 'header-plan' }, h(Tag, { tone: 'outline' }, state.billingSummary.subscription.planName))
+              : null,
           ),
           subtitle ? h('div', { className: 'dshc-cardSub' }, subtitle) : null,
         ),

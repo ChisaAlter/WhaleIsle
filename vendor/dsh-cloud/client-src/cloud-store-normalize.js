@@ -8,6 +8,9 @@ const EXECUTION_TARGETS = Object.freeze([
   'cloud-local-target',
 ]);
 
+const VALID_PLAN_IDS = new Set(['free', 'pro', 'max']);
+const VALID_MACHINE_SIZES = new Set(['s_1c2g', 'm_2c4g']);
+
 export const TRUST_MODES = Object.freeze(['enforce', 'observe', 'off']);
 
 const DEFAULT_ROUTING_POLICY = Object.freeze({
@@ -192,6 +195,115 @@ function pickLedgerList(root) {
   return [];
 }
 
+function nullableFiniteNum(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const num = Number(value);
+  return Number.isFinite(num) ? num : null;
+}
+
+function nonNegNum(value, fallback = 0) {
+  if (value === null || value === undefined || value === '') return fallback;
+  const num = Number(value);
+  return Number.isFinite(num) ? Math.max(0, num) : fallback;
+}
+
+/**
+ * Normalize a SpaceSummary record while preserving `sandboxMachineSize` and `sandboxConfigAllowed`.
+ * @param {unknown} space
+ */
+export function normalizeSpaceEntry(space) {
+  if (!space || typeof space !== 'object') return space;
+  const rec = /** @type {Record<string, any>} */ (space);
+  const rawSize = typeof rec.sandboxMachineSize === 'string' ? rec.sandboxMachineSize.trim() : '';
+  const sandboxMachineSize = rawSize === 'm_2c4g' ? 'm_2c4g' : 's_1c2g';
+  return {
+    ...rec,
+    sandboxMachineSize,
+    sandboxConfigAllowed: typeof rec.sandboxConfigAllowed === 'boolean' ? rec.sandboxConfigAllowed : null,
+  };
+}
+
+/**
+ * Extract auth/space context fingerprint used to detect cross-session or cross-space transitions.
+ * @param {Record<string, any>} s
+ */
+export function authContextOf(s) {
+  const userId = s?.user?.id || s?.user?.userId || s?.user?.email || '';
+  return {
+    signedIn: Boolean(s?.signedIn),
+    serverOrigin: String(s?.serverOrigin || ''),
+    userId: String(userId),
+    activeSpaceId: String(s?.activeSpaceId || ''),
+  };
+}
+
+/**
+ * Compare two auth/space context fingerprints.
+ * @param {ReturnType<typeof authContextOf>} a
+ * @param {ReturnType<typeof authContextOf>} b
+ * @param {{ checkSpace?: boolean }} [opts]
+ */
+export function sameAuthContext(a, b, { checkSpace = true } = {}) {
+  if (a.signedIn !== b.signedIn) return false;
+  if (a.serverOrigin !== b.serverOrigin) return false;
+  if (a.userId !== b.userId) return false;
+  if (checkSpace && a.activeSpaceId !== b.activeSpaceId) return false;
+  return true;
+}
+
+/**
+ * Normalize optional subscription summary payload returned on billing account / redeem calls.
+ * Returns `null` when absent so older servers remain fully backward compatible.
+ * @param {unknown} raw
+ * @returns {Record<string, any> | null}
+ */
+export function normalizeSubscriptionSummary(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const rec = /** @type {Record<string, any>} */ (raw);
+  const rawPlan = typeof rec.planId === 'string' ? rec.planId.trim().toLowerCase() : 'free';
+  const planId = VALID_PLAN_IDS.has(rawPlan) ? rawPlan : 'free';
+  const defaultPlanName = planId === 'max' ? 'Max' : (planId === 'pro' ? 'Pro' : 'Free');
+  const includedComputeMinutes = nonNegNum(rec.includedComputeMinutes, 0);
+  const usedComputeMinutes = nonNegNum(rec.usedComputeMinutes, 0);
+  const remainingComputeMinutes = rec.remainingComputeMinutes !== undefined && rec.remainingComputeMinutes !== null
+    ? nonNegNum(rec.remainingComputeMinutes, 0)
+    : Math.max(0, includedComputeMinutes - usedComputeMinutes);
+  const allowedMachineSizes = Array.isArray(rec.allowedMachineSizes)
+    ? rec.allowedMachineSizes.filter((s) => typeof s === 'string' && VALID_MACHINE_SIZES.has(s))
+    : (planId === 'free' ? [] : ['s_1c2g', 'm_2c4g']);
+  const rawDefaultSize = typeof rec.defaultMachineSize === 'string' ? rec.defaultMachineSize.trim() : '';
+  const defaultMachineSize = VALID_MACHINE_SIZES.has(rawDefaultSize)
+    ? rawDefaultSize
+    : (allowedMachineSizes[0] || null);
+  const defaultMaxCreds = planId === 'max' ? 500 : (planId === 'pro' ? 100 : 10);
+
+  return {
+    subscriptionId: typeof rec.subscriptionId === 'string' ? rec.subscriptionId : null,
+    ownerUserId: typeof rec.ownerUserId === 'string' ? rec.ownerUserId : null,
+    planId,
+    planName: firstNonEmptyString([rec.planName], defaultPlanName),
+    status: firstNonEmptyString([rec.status], 'active'),
+    billingCycle: firstNonEmptyString([rec.billingCycle], 'monthly'),
+    source: firstNonEmptyString([rec.source], 'default'),
+    includedComputeMinutes,
+    usedComputeMinutes,
+    remainingComputeMinutes,
+    currentPeriodStartMs: nullableFiniteNum(rec.currentPeriodStartMs),
+    currentPeriodEndMs: nullableFiniteNum(rec.currentPeriodEndMs),
+    activeSandboxes: nonNegNum(rec.activeSandboxes, 0),
+    maxConcurrentSandboxes: nonNegNum(rec.maxConcurrentSandboxes, 0),
+    allowedMachineSizes,
+    defaultMachineSize,
+    sandboxDiskGb: nonNegNum(rec.sandboxDiskGb, 0),
+    bundleStorageGb: nonNegNum(rec.bundleStorageGb, 0),
+    allowCloudSandbox: typeof rec.allowCloudSandbox === 'boolean' ? rec.allowCloudSandbox : planId !== 'free',
+    allowHandoff: typeof rec.allowHandoff === 'boolean' ? rec.allowHandoff : planId !== 'free',
+    allowBundleSync: typeof rec.allowBundleSync === 'boolean' ? rec.allowBundleSync : planId !== 'free',
+    maxSyncedCredentials: nonNegNum(rec.maxSyncedCredentials, defaultMaxCreds),
+    enforcementEnabled: Boolean(rec.enforcementEnabled),
+  };
+}
+
 /**
  * Normalize billing summary returned by `window.shell.cloud.getBillingSummary`.
  * @param {unknown} raw
@@ -202,9 +314,10 @@ export function normalizeBillingSummary(raw) {
   const root = /** @type {Record<string, any>} */ ('data' in raw && raw.data && typeof raw.data === 'object' ? raw.data : raw);
   if (root.ok === false) return null;
   const account = root.account && typeof root.account === 'object' ? root.account : root;
-  const numOrNull = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
+  const numOrNull = (v) => nullableFiniteNum(v);
   const currency = firstNonEmptyString([account.currency], 'USD').toUpperCase();
   const status = firstNonEmptyString([account.status], 'active');
+  const subscription = normalizeSubscriptionSummary(root.subscription ?? account.subscription ?? null);
   return {
     loaded: true,
     balanceCents: numOrNull(account.balanceCents ?? account.balance),
@@ -212,6 +325,7 @@ export function normalizeBillingSummary(raw) {
     quotaLimitCents: account.quotaLimitCents === null ? null : numOrNull(account.quotaLimitCents ?? account.quotaCents),
     usedThisPeriodCents: numOrNull(account.usedThisPeriodCents ?? account.usedCents),
     status,
+    subscription,
     ledger: pickLedgerList(root).map(normalizeLedgerEntry),
   };
 }
@@ -266,6 +380,8 @@ const CLOUD_ERROR_PATTERNS = [
   [/AUTH_INVALID_CREDENTIALS|Invalid credentials/i, '账号或密码错误'],
   [/USER_ALREADY_EXISTS|already exists|already registered/i, '该邮箱或用户名已注册，请直接登录'],
   [/VALIDATION_ERROR.*(http|origin|url)/i, '服务器地址格式无效，请以 http:// 或 https:// 开头'],
+  [/^SUBSCRIPTION_REQUIRED(?::\s*)?$/i, '当前订阅方案不支持云端沙箱，请先兑换或升级至 Pro / Max 方案'],
+  [/^PLAN_LIMIT_EXCEEDED(?::\s*)?$/i, '已超出当前订阅方案限额，请调整配置或升级方案'],
 ];
 
 /**
@@ -402,7 +518,9 @@ function resolvePendingAuthPatch(prev, src, signedIn) {
 }
 
 function resolveIdentityPatch(prev, src, signedIn) {
-  const spaces = Array.isArray(src.spaces) ? src.spaces : (signedIn ? prev.spaces : []);
+  const spaces = Array.isArray(src.spaces)
+    ? src.spaces.map(normalizeSpaceEntry)
+    : (signedIn ? (prev.spaces || []).map(normalizeSpaceEntry) : []);
   const activeSpaceId = typeof src.activeSpaceId === 'string' ? src.activeSpaceId : (signedIn ? prev.activeSpaceId : '');
   const deviceState = src.deviceState !== undefined
     ? normalizeDeviceState(src.deviceState, prev.deviceState)
@@ -417,12 +535,16 @@ function resolveIdentityPatch(prev, src, signedIn) {
   };
 }
 
-function resetSignedOutFields(next) {
+function resetContextSwitchCaches(next) {
+  next.billingSummary = null;
   next.localDevices = [];
   next.serverDevices = [];
   next.devices = [];
   next.syncedCredentials = [];
-  next.billingSummary = null;
+}
+
+function resetSignedOutFields(next) {
+  resetContextSwitchCaches(next);
   next.executionTarget = 'local';
 }
 
@@ -453,6 +575,14 @@ export function mergeCloudState(prev, raw) {
     standingGrants: Array.isArray(src.standingGrants) ? src.standingGrants : prev.standingGrants,
     proxyBaseUrl: proxyRaw || null,
   };
-  if (!next.signedIn) resetSignedOutFields(next);
+  if (!next.signedIn) {
+    resetSignedOutFields(next);
+    return next;
+  }
+  const prevCtx = authContextOf(prev);
+  const nextCtx = authContextOf(next);
+  if (prevCtx.signedIn && !sameAuthContext(prevCtx, nextCtx)) {
+    resetContextSwitchCaches(next);
+  }
   return next;
 }

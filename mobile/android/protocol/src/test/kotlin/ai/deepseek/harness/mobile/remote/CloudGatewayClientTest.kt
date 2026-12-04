@@ -4,10 +4,14 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -101,8 +105,137 @@ class CloudGatewayClientTest {
             assertEquals(1250L, billing.account.balanceCents)
             assertEquals(5000L, billing.account.quotaLimitCents)
             assertEquals(3750L, billing.account.usedThisPeriodCents)
+            assertNull(billing.account.subscription)
             assertEquals(1, billing.items.size)
             assertEquals(-250L, billing.items[0].amountCents)
+            assertEquals("m_2c4g", session.spaces[0].sandboxMachineSize)
+            assertEquals(true, session.spaces[0].sandboxConfigAllowed)
+            assertEquals("s_1c2g", session.spaces[1].sandboxMachineSize)
+            assertEquals(false, session.spaces[1].sandboxConfigAllowed)
+        } finally {
+            server.close()
+            http.dispatcher.executorService.shutdown()
+            http.connectionPool.evictAll()
+        }
+    }
+
+    @Test
+    fun subscriptionAccountRedeemAndSandboxConfigDeserializeAndHandleErrorsCleanly() = runBlocking {
+        val server = MockCloudServer(expectedJwt = "jwt_valid_123")
+        server.includeSubscription = true
+        val http = OkHttpClient.Builder().readTimeout(5, TimeUnit.SECONDS).build()
+        try {
+            val api = OkHttpCloudGatewayApi(http)
+            // P1-1: Requesting spc_personal must NOT resolve spaceId from another space's ledger row.
+            val personalBilling = api.fetchBillingSummary(server.baseUrl, "jwt_valid_123", spaceId = "spc_personal")
+            assertEquals("spc_personal", personalBilling.spaceId)
+
+            val billing = api.fetchBillingSummary(server.baseUrl, "jwt_valid_123", spaceId = "spc_team")
+            val sub = billing.account.subscription
+            assertNotNull(sub)
+            assertEquals("free", sub!!.planId)
+            assertEquals("Free", sub.planName)
+            assertEquals(0L, sub.includedComputeMinutes)
+            assertEquals(true, sub.enforcementEnabled)
+
+            try {
+                api.redeemSubscriptionCode(server.baseUrl, "jwt_valid_123", "   ")
+                fail("Expected blank redeem code validation failure")
+            } catch (e: CloudApiException) {
+                assertEquals("VALIDATION_ERROR", e.code)
+            }
+
+            try {
+                api.redeemSubscriptionCode(server.baseUrl, "jwt_valid_123", "INVALID-EMPTY-200")
+                fail("Expected INVALID_RESPONSE for empty 200 redeem receipt")
+            } catch (e: CloudApiException) {
+                assertEquals("INVALID_RESPONSE", e.code)
+            }
+
+            listOf(
+                "INVALID-NONSTRING-SUB",
+                "INVALID-WS-SUB-ID",
+                "INVALID-WS-RED-ID",
+                "INVALID-ARRAY-RED-PLAN",
+                "INVALID-FREE-RED-PLAN",
+                "INVALID-MISMATCH-PLAN",
+                "INVALID-WHITESPACE-PLAN",
+                "INVALID-CASE-PLAN",
+                "INVALID-CASE-ACTION",
+                "INVALID-BAD-ACTION",
+                "INVALID-STR-BOOL",
+                "INVALID-MISSING-BOOL",
+                "INVALID-STR-MIN",
+                "INVALID-MISSING-MIN",
+                "INVALID-NEG-MIN",
+                "INVALID-MISSING-GRANTED",
+                "INVALID-ZERO-DAYS",
+            ).forEach { badCode ->
+                try {
+                    api.redeemSubscriptionCode(server.baseUrl, "jwt_valid_123", badCode)
+                    fail("Expected INVALID_RESPONSE for malformed redeem payload $badCode")
+                } catch (e: CloudApiException) {
+                    assertEquals("INVALID_RESPONSE", e.code)
+                }
+            }
+
+            try {
+                api.redeemSubscriptionCode(server.baseUrl, "jwt_valid_123", "USED-CODE", spaceId = "spc_team")
+                fail("Expected 409 already redeemed failure")
+            } catch (e: CloudApiException) {
+                assertEquals(409, e.status)
+                assertEquals("CODE_ALREADY_REDEEMED", e.code)
+            }
+
+            val redeemed = api.redeemSubscriptionCode(server.baseUrl, "jwt_valid_123", "WISLE-PRO-30D", spaceId = "spc_team")
+            assertEquals("pro", redeemed.subscription?.planId)
+            assertEquals(18000L, redeemed.subscription?.includedComputeMinutes)
+            assertEquals(18000L, redeemed.subscription?.remainingComputeMinutes)
+            assertEquals(1, redeemed.subscription?.maxConcurrentSandboxes)
+            assertEquals(listOf("s_1c2g", "m_2c4g"), redeemed.subscription?.allowedMachineSizes)
+
+            val billingAfter = api.fetchBillingSummary(server.baseUrl, "jwt_valid_123", spaceId = "spc_team")
+            assertEquals("pro", billingAfter.account.subscription?.planId)
+
+            val updatedSpace = api.updateSpaceSandboxConfig(server.baseUrl, "jwt_valid_123", "spc_personal", "m_2c4g")
+            assertEquals("spc_personal", updatedSpace.id)
+            assertEquals("m_2c4g", updatedSpace.sandboxMachineSize)
+
+            listOf(
+                "spc_invalid",
+                "spc_mismatch",
+                "spc_ws_size",
+                "spc_array_size",
+                "spc_bad_space_wrapper",
+                "spc_str_bool",
+                "spc_null_bool",
+                "spc_missing_bool",
+                "spc_str_explicit",
+                "spc_missing_explicit",
+                "spc_empty_owner",
+                "spc_ws_owner",
+                "spc_missing_owner_key",
+            ).forEach { badSpace ->
+                try {
+                    api.updateSpaceSandboxConfig(server.baseUrl, "jwt_valid_123", badSpace, "m_2c4g")
+                    fail("Expected INVALID_RESPONSE for malformed sandbox-config payload on $badSpace")
+                } catch (e: CloudApiException) {
+                    assertEquals("INVALID_RESPONSE", e.code)
+                }
+            }
+
+            val nullableOwner = api.updateSpaceSandboxConfig(server.baseUrl, "jwt_valid_123", "spc_null_owner", "m_2c4g")
+            assertEquals("spc_null_owner", nullableOwner.id)
+            assertEquals("", nullableOwner.ownerUserId)
+            assertEquals(true, nullableOwner.sandboxConfigAllowed)
+
+            try {
+                api.updateSpaceSandboxConfig(server.baseUrl, "jwt_valid_123", "spc_team", "m_2c4g")
+                fail("Expected 403 forbidden for member role")
+            } catch (e: CloudApiException) {
+                assertEquals(403, e.status)
+                assertEquals("AUTH_FORBIDDEN", e.code)
+            }
         } finally {
             server.close()
             http.dispatcher.executorService.shutdown()
@@ -245,17 +378,23 @@ class CloudGatewayClientTest {
         thread(isDaemon = true, name = "mock-403-ws") {
             while (keepRunning.get()) {
                 val sock = runCatching { forbiddenSocket.accept() }.getOrNull() ?: break
-                sock.use {
-                    val body = """{"ok":false,"error":{"code":"RBAC_SPACE_ACCESS_DENIED","message":"没有访问该云端空间的权限"}}"""
-                    val payload = body.toByteArray(StandardCharsets.UTF_8)
-                    val resp = (
-                        "HTTP/1.1 403 Forbidden\r\n" +
-                            "Content-Type: application/json\r\n" +
-                            "Content-Length: ${payload.size}\r\n" +
-                            "Connection: close\r\n\r\n"
-                        ).toByteArray(StandardCharsets.US_ASCII) + payload
-                    it.getOutputStream().write(resp)
-                    it.getOutputStream().flush()
+                thread(isDaemon = true, name = "mock-403-ws-conn") {
+                    sock.use {
+                        val input = BufferedInputStream(it.getInputStream())
+                        readHttpHeader(input)
+                        val body = """{"ok":false,"error":{"code":"RBAC_SPACE_ACCESS_DENIED","message":"没有访问该云端空间的权限"}}"""
+                        val payload = body.toByteArray(StandardCharsets.UTF_8)
+                        val resp = (
+                            "HTTP/1.1 403 Forbidden\r\n" +
+                                "Content-Type: application/json\r\n" +
+                                "Content-Length: ${payload.size}\r\n" +
+                                "Connection: close\r\n\r\n"
+                            ).toByteArray(StandardCharsets.US_ASCII) + payload
+                        val output = it.getOutputStream()
+                        output.write(resp)
+                        output.flush()
+                        runCatching { it.shutdownOutput() }
+                    }
                 }
             }
         }
@@ -300,6 +439,8 @@ class CloudGatewayClientTest {
         @Volatile var lastAuthHeader: String = ""
         @Volatile var lastClientVersionHeader: String = ""
         @Volatile var lastRpcSpaceId: String = ""
+        @Volatile var includeSubscription: Boolean = false
+        @Volatile var subscriptionPlan: String = "free"
 
         val baseUrl: String = "http://127.0.0.1:${serverSocket.localPort}"
 
@@ -394,10 +535,33 @@ class CloudGatewayClientTest {
                                 "ok" to true,
                                 "data" to obj(
                                     "user" to obj("id" to "usr_alice", "username" to "alice", "displayName" to "Alice"),
-                                    "activeSpace" to obj("id" to "spc_personal", "name" to "Alice Personal", "kind" to "personal", "role" to "owner"),
+                                    "activeSpace" to obj(
+                                        "id" to "spc_personal",
+                                        "name" to "Alice Personal",
+                                        "kind" to "personal",
+                                        "role" to "owner",
+                                        "ownerUserId" to "usr_alice",
+                                        "sandboxMachineSize" to "m_2c4g",
+                                        "sandboxConfigAllowed" to true,
+                                    ),
                                     "spaces" to listOf(
-                                        obj("id" to "spc_personal", "name" to "Alice Personal", "kind" to "personal", "role" to "owner"),
-                                        obj("id" to "spc_team", "name" to "Core Team", "kind" to "team", "role" to "member"),
+                                        obj(
+                                            "id" to "spc_personal",
+                                            "name" to "Alice Personal",
+                                            "kind" to "personal",
+                                            "role" to "owner",
+                                            "ownerUserId" to "usr_alice",
+                                            "sandboxMachineSize" to "m_2c4g",
+                                            "sandboxConfigAllowed" to true,
+                                        ),
+                                        obj(
+                                            "id" to "spc_team",
+                                            "name" to "Core Team",
+                                            "kind" to "team",
+                                            "role" to "member",
+                                            "ownerUserId" to "usr_bob",
+                                            "sandboxConfigAllowed" to false,
+                                        ),
                                     ),
                                 ),
                             ).toString()
@@ -438,9 +602,60 @@ class CloudGatewayClientTest {
                     ).toString()
 
                     method == "GET" && path == "/api/v1/billing/account" -> {
-                        if (headers["authorization"] != "Bearer $expectedJwt" || !target.contains("spaceId=spc_team")) {
+                        if (
+                            headers["authorization"] != "Bearer $expectedJwt" ||
+                            (!target.contains("spaceId=spc_team") && !target.contains("spaceId=spc_personal"))
+                        ) {
                             401 to obj("ok" to false, "error" to obj("code" to "UNAUTHORIZED", "message" to "Bad auth or space")).toString()
                         } else {
+                            val subJson = if (!includeSubscription) {
+                                null
+                            } else if (subscriptionPlan == "pro") {
+                                obj(
+                                    "subscriptionId" to "sub_1",
+                                    "ownerUserId" to "usr_alice",
+                                    "planId" to "pro",
+                                    "planName" to "Pro",
+                                    "status" to "active",
+                                    "billingCycle" to "monthly",
+                                    "source" to "redemption_code",
+                                    "includedComputeMinutes" to 18000L,
+                                    "usedComputeMinutes" to 0L,
+                                    "remainingComputeMinutes" to 18000L,
+                                    "currentPeriodStartMs" to 1_700_000_000_000L,
+                                    "currentPeriodEndMs" to 1_702_592_000_000L,
+                                    "activeSandboxes" to 0,
+                                    "maxConcurrentSandboxes" to 1,
+                                    "allowedMachineSizes" to listOf("s_1c2g", "m_2c4g"),
+                                    "defaultMachineSize" to "s_1c2g",
+                                    "sandboxDiskGb" to 20,
+                                    "bundleStorageGb" to 5,
+                                    "allowCloudSandbox" to true,
+                                    "allowHandoff" to true,
+                                    "allowBundleSync" to true,
+                                    "maxSyncedCredentials" to 100,
+                                    "enforcementEnabled" to true,
+                                    "futureUnknownField" to "ignored",
+                                )
+                            } else {
+                                obj(
+                                    "subscriptionId" to "sub_1",
+                                    "ownerUserId" to "usr_alice",
+                                    "planId" to "free",
+                                    "planName" to "Free",
+                                    "status" to "active",
+                                    "billingCycle" to "monthly",
+                                    "source" to "default",
+                                    "includedComputeMinutes" to 0L,
+                                    "usedComputeMinutes" to 0L,
+                                    "remainingComputeMinutes" to 0L,
+                                    "activeSandboxes" to 0,
+                                    "maxConcurrentSandboxes" to 0,
+                                    "allowedMachineSizes" to emptyList<String>(),
+                                    "defaultMachineSize" to null,
+                                    "enforcementEnabled" to true,
+                                )
+                            }
                             200 to obj(
                                 "ok" to true,
                                 "data" to obj(
@@ -451,9 +666,330 @@ class CloudGatewayClientTest {
                                     "quotaLimitCents" to 5000L,
                                     "usedThisPeriodCents" to 3750L,
                                     "status" to "active",
+                                    "subscription" to subJson,
                                 ),
                             ).toString()
                         }
+                    }
+
+                    method == "POST" && path == "/api/v1/billing/redeem" -> {
+                        if (headers["authorization"] != "Bearer $expectedJwt") {
+                            401 to obj("ok" to false, "error" to obj("code" to "UNAUTHORIZED", "message" to "Bad token")).toString()
+                        } else {
+                            val req = Json.parseToJsonElement(bodyText).objectValue()
+                            fun strictSubObj(vararg extra: Pair<String, Any?>): JsonObject {
+                                val base = linkedMapOf<String, JsonElement>(
+                                    "subscriptionId" to JsonPrimitive("sub_1"),
+                                    "ownerUserId" to JsonPrimitive("usr_alice"),
+                                    "planId" to JsonPrimitive("pro"),
+                                    "planName" to JsonPrimitive("Pro"),
+                                    "status" to JsonPrimitive("active"),
+                                    "billingCycle" to JsonPrimitive("monthly"),
+                                    "source" to JsonPrimitive("redemption_code"),
+                                    "includedComputeMinutes" to JsonPrimitive(18000L),
+                                    "usedComputeMinutes" to JsonPrimitive(0L),
+                                    "remainingComputeMinutes" to JsonPrimitive(18000L),
+                                    "currentPeriodStartMs" to JsonPrimitive(1_700_000_000_000L),
+                                    "currentPeriodEndMs" to JsonPrimitive(1_702_592_000_000L),
+                                    "activeSandboxes" to JsonPrimitive(0),
+                                    "maxConcurrentSandboxes" to JsonPrimitive(1),
+                                    "allowedMachineSizes" to jsonValue(listOf("s_1c2g", "m_2c4g")),
+                                    "defaultMachineSize" to JsonPrimitive("s_1c2g"),
+                                    "sandboxDiskGb" to JsonPrimitive(20),
+                                    "bundleStorageGb" to JsonPrimitive(5),
+                                    "allowCloudSandbox" to JsonPrimitive(true),
+                                    "allowHandoff" to JsonPrimitive(true),
+                                    "allowBundleSync" to JsonPrimitive(true),
+                                    "maxSyncedCredentials" to JsonPrimitive(100),
+                                    "enforcementEnabled" to JsonPrimitive(true),
+                                )
+                                extra.forEach { (k, v) ->
+                                    if (v == null) base.remove(k) else base[k] = jsonValue(v)
+                                }
+                                return JsonObject(base)
+                            }
+                            fun strictRedObj(vararg extra: Pair<String, Any?>): JsonObject {
+                                val base = linkedMapOf<String, JsonElement>(
+                                    "id" to JsonPrimitive("red_1"),
+                                    "planId" to JsonPrimitive("pro"),
+                                    "action" to JsonPrimitive("activate"),
+                                    "grantedMinutes" to JsonPrimitive(18000L),
+                                    "durationDays" to JsonPrimitive(30),
+                                )
+                                extra.forEach { (k, v) ->
+                                    if (v == null) base.remove(k) else base[k] = jsonValue(v)
+                                }
+                                return JsonObject(base)
+                            }
+                            when (req.string("code")) {
+                                "INVALID-EMPTY-200" -> {
+                                    200 to obj("ok" to true, "data" to obj()).toString()
+                                }
+                                "INVALID-NONSTRING-SUB" -> {
+                                    200 to obj("ok" to true, "data" to obj("subscription" to strictSubObj("subscriptionId" to 123), "redemption" to strictRedObj())).toString()
+                                }
+                                "INVALID-WS-SUB-ID" -> {
+                                    200 to obj("ok" to true, "data" to obj("subscription" to strictSubObj("subscriptionId" to " sub_1 "), "redemption" to strictRedObj())).toString()
+                                }
+                                "INVALID-WS-RED-ID" -> {
+                                    200 to obj("ok" to true, "data" to obj("subscription" to strictSubObj(), "redemption" to strictRedObj("id" to " red_1 "))).toString()
+                                }
+                                "INVALID-ARRAY-RED-PLAN" -> {
+                                    200 to obj("ok" to true, "data" to obj("subscription" to strictSubObj(), "redemption" to strictRedObj("planId" to listOf("pro")))).toString()
+                                }
+                                "INVALID-FREE-RED-PLAN" -> {
+                                    200 to obj("ok" to true, "data" to obj("subscription" to strictSubObj("planId" to "free"), "redemption" to strictRedObj("planId" to "free"))).toString()
+                                }
+                                "INVALID-MISMATCH-PLAN" -> {
+                                    200 to obj("ok" to true, "data" to obj("subscription" to strictSubObj("planId" to "pro"), "redemption" to strictRedObj("planId" to "max"))).toString()
+                                }
+                                "INVALID-WHITESPACE-PLAN" -> {
+                                    200 to obj("ok" to true, "data" to obj("subscription" to strictSubObj("planId" to " pro "), "redemption" to strictRedObj("planId" to " pro "))).toString()
+                                }
+                                "INVALID-CASE-PLAN" -> {
+                                    200 to obj("ok" to true, "data" to obj("subscription" to strictSubObj("planId" to "Pro"), "redemption" to strictRedObj("planId" to "Pro"))).toString()
+                                }
+                                "INVALID-CASE-ACTION" -> {
+                                    200 to obj("ok" to true, "data" to obj("subscription" to strictSubObj(), "redemption" to strictRedObj("action" to "Activate"))).toString()
+                                }
+                                "INVALID-BAD-ACTION" -> {
+                                    200 to obj("ok" to true, "data" to obj("subscription" to strictSubObj(), "redemption" to strictRedObj("action" to "revoke"))).toString()
+                                }
+                                "INVALID-STR-BOOL" -> {
+                                    200 to obj("ok" to true, "data" to obj("subscription" to strictSubObj("allowCloudSandbox" to "true"), "redemption" to strictRedObj())).toString()
+                                }
+                                "INVALID-MISSING-BOOL" -> {
+                                    200 to obj("ok" to true, "data" to obj("subscription" to strictSubObj("allowCloudSandbox" to null), "redemption" to strictRedObj())).toString()
+                                }
+                                "INVALID-STR-MIN" -> {
+                                    200 to obj("ok" to true, "data" to obj("subscription" to strictSubObj("includedComputeMinutes" to "18000"), "redemption" to strictRedObj())).toString()
+                                }
+                                "INVALID-MISSING-MIN" -> {
+                                    200 to obj("ok" to true, "data" to obj("subscription" to strictSubObj("includedComputeMinutes" to null), "redemption" to strictRedObj())).toString()
+                                }
+                                "INVALID-NEG-MIN" -> {
+                                    200 to obj("ok" to true, "data" to obj("subscription" to strictSubObj("remainingComputeMinutes" to -1L), "redemption" to strictRedObj())).toString()
+                                }
+                                "INVALID-MISSING-GRANTED" -> {
+                                    200 to obj("ok" to true, "data" to obj("subscription" to strictSubObj(), "redemption" to strictRedObj("grantedMinutes" to null))).toString()
+                                }
+                                "INVALID-ZERO-DAYS" -> {
+                                    200 to obj("ok" to true, "data" to obj("subscription" to strictSubObj(), "redemption" to strictRedObj("durationDays" to 0))).toString()
+                                }
+                                "USED-CODE" -> {
+                                    409 to obj("ok" to false, "error" to obj("code" to "CODE_ALREADY_REDEEMED", "message" to "该兑换码已使用")).toString()
+                                }
+                                else -> {
+                                subscriptionPlan = "pro"
+                                200 to obj(
+                                    "ok" to true,
+                                    "data" to obj(
+                                        "subscription" to strictSubObj(),
+                                        "redemption" to strictRedObj(),
+                                    ),
+                                ).toString()
+                                }
+                            }
+                        }
+                    }
+
+                    method == "PATCH" && path == "/api/v1/spaces/spc_personal/sandbox-config" -> {
+                        if (headers["authorization"] != "Bearer $expectedJwt") {
+                            401 to obj("ok" to false, "error" to obj("code" to "UNAUTHORIZED", "message" to "Bad token")).toString()
+                        } else {
+                            val req = Json.parseToJsonElement(bodyText).objectValue()
+                            val nextSize = req.string("machineSize")
+                            200 to obj(
+                                "ok" to true,
+                                "data" to obj(
+                                    "id" to "spc_personal",
+                                    "name" to "Alice Personal",
+                                    "kind" to "personal",
+                                    "role" to "owner",
+                                    "ownerUserId" to "usr_alice",
+                                    "blockServerFallback" to false,
+                                    "sandboxMachineSize" to nextSize,
+                                    "sandboxMachineSizeExplicit" to true,
+                                    "sandboxConfigAllowed" to true,
+                                ),
+                            ).toString()
+                        }
+                    }
+
+                    method == "PATCH" && path == "/api/v1/spaces/spc_invalid/sandbox-config" -> {
+                        200 to obj("ok" to true, "data" to obj()).toString()
+                    }
+
+                    method == "PATCH" && path == "/api/v1/spaces/spc_mismatch/sandbox-config" -> {
+                        200 to obj(
+                            "ok" to true,
+                            "data" to obj(
+                                "id" to "spc_other",
+                                "ownerUserId" to "usr_alice",
+                                "sandboxMachineSize" to "m_2c4g",
+                                "sandboxMachineSizeExplicit" to true,
+                                "sandboxConfigAllowed" to true,
+                            ),
+                        ).toString()
+                    }
+
+                    method == "PATCH" && path == "/api/v1/spaces/spc_ws_size/sandbox-config" -> {
+                        200 to obj(
+                            "ok" to true,
+                            "data" to obj(
+                                "id" to "spc_ws_size",
+                                "ownerUserId" to "usr_alice",
+                                "sandboxMachineSize" to " m_2c4g ",
+                                "sandboxMachineSizeExplicit" to true,
+                                "sandboxConfigAllowed" to true,
+                            ),
+                        ).toString()
+                    }
+
+                    method == "PATCH" && path == "/api/v1/spaces/spc_array_size/sandbox-config" -> {
+                        200 to obj(
+                            "ok" to true,
+                            "data" to obj(
+                                "id" to "spc_array_size",
+                                "ownerUserId" to "usr_alice",
+                                "sandboxMachineSize" to listOf("m_2c4g"),
+                                "sandboxMachineSizeExplicit" to true,
+                                "sandboxConfigAllowed" to true,
+                            ),
+                        ).toString()
+                    }
+
+                    method == "PATCH" && path == "/api/v1/spaces/spc_bad_space_wrapper/sandbox-config" -> {
+                        200 to obj(
+                            "ok" to true,
+                            "data" to obj(
+                                "id" to "spc_bad_space_wrapper",
+                                "space" to "bad",
+                                "ownerUserId" to "usr_alice",
+                                "sandboxMachineSize" to "m_2c4g",
+                                "sandboxMachineSizeExplicit" to true,
+                                "sandboxConfigAllowed" to true,
+                            ),
+                        ).toString()
+                    }
+
+                    method == "PATCH" && path == "/api/v1/spaces/spc_str_bool/sandbox-config" -> {
+                        200 to obj(
+                            "ok" to true,
+                            "data" to obj(
+                                "id" to "spc_str_bool",
+                                "ownerUserId" to "usr_alice",
+                                "sandboxMachineSize" to "m_2c4g",
+                                "sandboxMachineSizeExplicit" to true,
+                                "sandboxConfigAllowed" to "true",
+                            ),
+                        ).toString()
+                    }
+
+                    method == "PATCH" && path == "/api/v1/spaces/spc_null_bool/sandbox-config" -> {
+                        200 to obj(
+                            "ok" to true,
+                            "data" to obj(
+                                "id" to "spc_null_bool",
+                                "ownerUserId" to "usr_alice",
+                                "sandboxMachineSize" to "m_2c4g",
+                                "sandboxMachineSizeExplicit" to true,
+                                "sandboxConfigAllowed" to null,
+                            ),
+                        ).toString()
+                    }
+
+                    method == "PATCH" && path == "/api/v1/spaces/spc_missing_bool/sandbox-config" -> {
+                        200 to obj(
+                            "ok" to true,
+                            "data" to obj(
+                                "id" to "spc_missing_bool",
+                                "ownerUserId" to "usr_alice",
+                                "sandboxMachineSize" to "m_2c4g",
+                                "sandboxMachineSizeExplicit" to true,
+                            ),
+                        ).toString()
+                    }
+
+                    method == "PATCH" && path == "/api/v1/spaces/spc_str_explicit/sandbox-config" -> {
+                        200 to obj(
+                            "ok" to true,
+                            "data" to obj(
+                                "id" to "spc_str_explicit",
+                                "ownerUserId" to "usr_alice",
+                                "sandboxMachineSize" to "m_2c4g",
+                                "sandboxMachineSizeExplicit" to "true",
+                                "sandboxConfigAllowed" to true,
+                            ),
+                        ).toString()
+                    }
+
+                    method == "PATCH" && path == "/api/v1/spaces/spc_missing_explicit/sandbox-config" -> {
+                        200 to obj(
+                            "ok" to true,
+                            "data" to obj(
+                                "id" to "spc_missing_explicit",
+                                "ownerUserId" to "usr_alice",
+                                "sandboxMachineSize" to "m_2c4g",
+                                "sandboxConfigAllowed" to true,
+                            ),
+                        ).toString()
+                    }
+
+                    method == "PATCH" && path == "/api/v1/spaces/spc_empty_owner/sandbox-config" -> {
+                        200 to obj(
+                            "ok" to true,
+                            "data" to obj(
+                                "id" to "spc_empty_owner",
+                                "sandboxMachineSize" to "m_2c4g",
+                                "sandboxMachineSizeExplicit" to true,
+                                "sandboxConfigAllowed" to true,
+                                "ownerUserId" to "",
+                            ),
+                        ).toString()
+                    }
+
+                    method == "PATCH" && path == "/api/v1/spaces/spc_ws_owner/sandbox-config" -> {
+                        200 to obj(
+                            "ok" to true,
+                            "data" to obj(
+                                "id" to "spc_ws_owner",
+                                "sandboxMachineSize" to "m_2c4g",
+                                "sandboxMachineSizeExplicit" to true,
+                                "sandboxConfigAllowed" to true,
+                                "ownerUserId" to " usr_a ",
+                            ),
+                        ).toString()
+                    }
+
+                    method == "PATCH" && path == "/api/v1/spaces/spc_missing_owner_key/sandbox-config" -> {
+                        200 to obj(
+                            "ok" to true,
+                            "data" to obj(
+                                "id" to "spc_missing_owner_key",
+                                "sandboxMachineSize" to "m_2c4g",
+                                "sandboxMachineSizeExplicit" to true,
+                                "sandboxConfigAllowed" to true,
+                            ),
+                        ).toString()
+                    }
+
+                    method == "PATCH" && path == "/api/v1/spaces/spc_null_owner/sandbox-config" -> {
+                        200 to obj(
+                            "ok" to true,
+                            "data" to obj(
+                                "id" to "spc_null_owner",
+                                "name" to "Null Owner Space",
+                                "ownerUserId" to null,
+                                "sandboxMachineSize" to "m_2c4g",
+                                "sandboxMachineSizeExplicit" to true,
+                                "sandboxConfigAllowed" to true,
+                            ),
+                        ).toString()
+                    }
+
+                    method == "PATCH" && path == "/api/v1/spaces/spc_team/sandbox-config" -> {
+                        403 to obj("ok" to false, "error" to obj("code" to "AUTH_FORBIDDEN", "message" to "仅所有者或管理员可调整")).toString()
                     }
 
                     method == "GET" && path == "/api/v1/billing/ledger" -> {
@@ -658,24 +1194,6 @@ class CloudGatewayClientTest {
             }
         }
 
-        private fun readHttpHeader(input: InputStream): String? {
-            val out = ByteArrayOutputStream()
-            var state = 0
-            while (true) {
-                val b = input.read()
-                if (b < 0) return null
-                out.write(b)
-                state = when {
-                    state == 0 && b == '\r'.code -> 1
-                    state == 1 && b == '\n'.code -> 2
-                    state == 2 && b == '\r'.code -> 3
-                    state == 3 && b == '\n'.code -> return out.toString(StandardCharsets.US_ASCII)
-                    b == '\r'.code -> 1
-                    else -> 0
-                }
-            }
-        }
-
         private fun readExact(input: InputStream, count: Int): ByteArray {
             val buf = ByteArray(count)
             var off = 0
@@ -748,6 +1266,26 @@ class CloudGatewayClientTest {
                 }
                 output.write(payload)
                 output.flush()
+            }
+        }
+    }
+
+    companion object {
+        private fun readHttpHeader(input: InputStream): String? {
+            val out = ByteArrayOutputStream()
+            var state = 0
+            while (true) {
+                val b = input.read()
+                if (b < 0) return null
+                out.write(b)
+                state = when {
+                    state == 0 && b == '\r'.code -> 1
+                    state == 1 && b == '\n'.code -> 2
+                    state == 2 && b == '\r'.code -> 3
+                    state == 3 && b == '\n'.code -> return out.toString(StandardCharsets.US_ASCII)
+                    b == '\r'.code -> 1
+                    else -> 0
+                }
             }
         }
     }

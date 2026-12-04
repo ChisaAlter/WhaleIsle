@@ -85,13 +85,14 @@
 
 ### Wisle Cloud
 
-仅向 Harness 主 frame 暴露 `window.shell.cloud` 命名空间，用于账号登录、设备六态与 `.seal` 信任、模式 A 凭据同步、Handoff 编译接力、账单配额与 Portable Bundle 迁移：
+仅向 Harness 主 frame 暴露 `window.shell.cloud` 命名空间（24 个 invoke 通道 + 1 个事件通道），用于账号登录、设备六态与 `.seal` 信任、模式 A 凭据同步、Handoff 编译接力、账单订阅配额与 Portable Bundle 迁移：
 
 | API | Channel | 说明 |
 | --- | --- | --- |
-| `getState()` | `shell:cloud-get-state` | 获取云运行时状态（`signedIn`, `serverOrigin`, `serverMode`, `user`, `activeSpaceId`, `spaces`, `deviceState`, `trustMode`, `standingGrants`, `tunnelConnected`, `activeTunnelTasks`, `proxyBaseUrl`） |
+| `getState()` | `shell:cloud-get-state` | 获取云运行时状态（`signedIn`, `serverOrigin`, `serverMode`, `user`, `activeSpaceId`, `spaces` 含 `sandboxMachineSize`, `deviceState`, `trustMode`, `standingGrants`, `tunnelConnected`, `activeTunnelTasks`, `proxyBaseUrl`） |
 | `setServer(payload)` | `shell:cloud-set-server` | 切换官方云 / 自建服（`{ mode, serverOrigin? }`） |
 | `signInOAuth(opts?)` | `shell:cloud-sign-in-oauth` | 发起 OAuth2 PKCE 系统浏览器登录（`wisle://` / loopback） |
+| `cancelSignIn()` | `shell:cloud-cancel-sign-in` | 取消进行中的 OAuth2 浏览器登录流程并重置待授权状态 |
 | `signInPassword(payload)` | `shell:cloud-sign-in-password` | 自建服账密登录或注册 |
 | `signOut()` | `shell:cloud-sign-out` | 登出并删除 `cloud-session.json`（保留设备槽位为 `signed-out`） |
 | `confirmForeignDevice(payload)` | `shell:cloud-confirm-foreign-device` | 确认替换或取消 `foreign` 异号设备槽位 |
@@ -108,7 +109,9 @@
 | `onStateChanged(listener)` | `shell:cloud-state-changed` (event) | 订阅云运行时状态快照变更 |
 | `listAuthProviders(opts?)` | `shell:cloud-auth-providers` | 查询服务端启用的第三方 OAuth/OIDC 供应商 |
 | `signInExternalOAuth(payload)` | `shell:cloud-sign-in-external` | 发起第三方 OAuth（GitHub / Google / OIDC）PKCE 登录 |
-| `getBillingSummary(opts?)` | `shell:cloud-billing-summary` | 获取当前账户余额、周期配额与近期账本流水 |
+| `getBillingSummary(opts?)` | `shell:cloud-billing-summary` | 获取当前账户余额、周期配额、归一化 `subscription` 订阅摘要与近期账本流水 |
+| `redeemSubscriptionCode(payload)` | `shell:cloud-subscription-redeem` | 兑换 Wisle Cloud 订阅激活码（`{ code, spaceId? }`）并返回最新订阅摘要 |
+| `setSpaceSandboxConfig(payload)` | `shell:cloud-space-sandbox-config` | 配置指定 Space 云端沙箱规格（`{ spaceId?, machineSize: 's_1c2g' \| 'm_2c4g' }`）并同步状态 |
 | `exportSessionToCloud(payload)` | `shell:cloud-session-export` | 将本机 `dsh-home` 会话打包为 Bundle v1 导出至云端 Space |
 | `importSessionFromCloud(payload)` | `shell:cloud-session-import` | 从云端导入 Bundle v1 并安全校验还原为本机独立会话 |
 

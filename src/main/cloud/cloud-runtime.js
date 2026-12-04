@@ -12,20 +12,17 @@ const {
 const { createCloudProxyServer } = require('./cloud-proxy');
 const { createPhase2CloudOps } = require('./cloud-phase2-ops');
 const {
-  TUNNEL_CAPABILITIES,
-  resolveConfiguredOfficialOrigin,
-  resolveUserAvatarUrl,
-  loadServerPreference,
-  saveServerPreference,
-  formatCloudRuntimeState,
-  resolveSignInProfile,
-  resolveTokenExpiresAtMs,
-  pickInitialSpaceId,
-  computeNextUserProfile,
+  TUNNEL_CAPABILITIES, resolveConfiguredOfficialOrigin, resolveUserAvatarUrl,
+  loadServerPreference, saveServerPreference, formatCloudRuntimeState,
+  normalizeSpaceSummary, mergeUpdatedSpace, resolveSignInProfile,
+  resolveTokenExpiresAtMs, pickInitialSpaceId, computeNextUserProfile,
+  captureExpectedSession, matchesExpectedSession, computeNextSpacesSync,
   buildStandingGrantPayload,
   createAuthAttemptController,
   resolveServerTargetOrigin,
   probeServerInfoForAuth,
+  resolveTargetOriginAndPersist,
+  formatDesktopCloudStatus,
 } = require('./cloud-runtime-helpers');
 const { tryGetDesktopDshHome } = require('../../shared/dsh-home');
 const { CloudBackedCredentialProvider } = require('./credential-broker');
@@ -112,6 +109,7 @@ function createCloudRuntime(options) {
   let spaces = [];
   /** @type {string | null} */
   let activeSpaceId = null;
+  let profileSyncSeq = 0;
   serverConfig = loadServerPreference(userDataDir, officialOrigin);
 
   const oauthPkce = createOAuthPkceManager({ now, openExternal: options.openExternal, fetchImpl });
@@ -298,18 +296,22 @@ function createCloudRuntime(options) {
     }
   }
 
-  /** @param {Record<string, any> | null | undefined} me */
-  function syncActiveUserProfile(me) {
-    if (!activeSession) return false;
-    if (Array.isArray(me?.spaces)) spaces = me.spaces;
-    if (!activeSpaceId && isPlainObject(me?.activeSpace) && typeof me.activeSpace.id === 'string') {
-      activeSpaceId = me.activeSpace.id;
-    }
+  /**
+   * @param {Record<string, any> | null | undefined} me
+   * @param {{ serverOrigin: string, userId?: string | null, accessToken?: string } | null} [expectedSession]
+   * @param {number | null} [expectedProfileSeq]
+   */
+  function syncActiveUserProfile(me, expectedSession = null, expectedProfileSeq = null) {
+    if (expectedProfileSeq !== null && expectedProfileSeq !== profileSyncSeq) return false;
+    if (!matchesExpectedSession(activeSession, expectedSession) || !activeSession) return false;
+    const synced = computeNextSpacesSync(spaces, activeSpaceId, me);
+    spaces = synced.spaces;
+    activeSpaceId = synced.activeSpaceId;
     const profile = computeNextUserProfile(activeSession, me?.user, activeSpaceId);
     if (profile.changed) {
       activeSession = sessionStore.save(profile.nextSession);
     }
-    return profile.changed;
+    return profile.changed || synced.changed;
   }
 
   /** @param {string} serverOrigin @param {Record<string, any>} authPayload @param {string | null} [preferredSpaceId] @param {number | null} [expectedGen] */
@@ -337,8 +339,9 @@ function createCloudRuntime(options) {
       expiresAtMs: resolveTokenExpiresAtMs(authPayload, now),
       activeSpaceId: chosenSpaceId,
     });
-    spaces = resolvedSpaces;
+    spaces = resolvedSpaces.map(normalizeSpaceSummary);
     activeSpaceId = chosenSpaceId;
+    profileSyncSeq += 1;
 
     await cloudProxy.start();
     try {
@@ -375,9 +378,11 @@ function createCloudRuntime(options) {
       };
       activeSpaceId = activeSession.activeSpaceId || null;
       await cloudProxy.start();
+      const startupCaptured = captureExpectedSession(activeSession);
+      const startupProfileSeq = ++profileSyncSeq;
       try {
         const me = await apiClient.fetchCurrentUser(activeSession.serverOrigin, activeSession.accessToken);
-        syncActiveUserProfile(me);
+        syncActiveUserProfile(me, startupCaptured, startupProfileSeq);
       } catch (error) {
         log(`cloud startup session validation skipped: ${errorMessageOf(error)}`);
       }
@@ -414,24 +419,16 @@ function createCloudRuntime(options) {
     }
     serverConfig = saveServerPreference(userDataDir, mode, targetOrigin);
     serverInfo = probedInfo;
+    profileSyncSeq += 1;
     emitStateChanged();
     return getState();
   }
 
   /** @param {string | undefined} requestedOrigin */
   function resolveAuthTargetOrigin(requestedOrigin) {
-    const candidate = typeof requestedOrigin === 'string' && requestedOrigin.trim()
-      ? requestedOrigin.trim()
-      : serverConfig.serverOrigin;
-    if (!candidate) {
-      throw createCloudError('SERVER_ORIGIN_REQUIRED', '请先填写服务器地址');
-    }
-    const targetOrigin = normalizeServerOrigin(candidate);
-    if (targetOrigin !== serverConfig.serverOrigin) {
-      const nextMode = officialOrigin && targetOrigin === officialOrigin ? 'official' : 'self-hosted';
-      serverConfig = saveServerPreference(userDataDir, nextMode, targetOrigin);
-    }
-    return targetOrigin;
+    const resolved = resolveTargetOriginAndPersist(requestedOrigin, serverConfig, userDataDir, officialOrigin);
+    serverConfig = resolved.nextServerConfig;
+    return resolved.targetOrigin;
   }
 
   /**
@@ -522,6 +519,7 @@ function createCloudRuntime(options) {
     activeSession = null;
     spaces = [];
     activeSpaceId = null;
+    profileSyncSeq += 1;
     emitStateChanged();
     await Promise.all([
       cloudProxy.stop({ drainTimeoutMs: 300 }),
@@ -579,14 +577,20 @@ function createCloudRuntime(options) {
     });
     /** @type {any[]} */
     let serverDevices = [];
-    if (activeSession) {
-      const [res, me] = await Promise.all([
-        apiClient.listDevices(activeSession.serverOrigin, activeSession.accessToken, targetSpaceId),
-        apiClient.fetchCurrentUser(activeSession.serverOrigin, activeSession.accessToken).catch(() => null),
+    const captured = captureExpectedSession(activeSession);
+    if (captured) {
+      const reqProfileSeq = ++profileSyncSeq;
+      const [devOutcome, meOutcome] = await Promise.allSettled([
+        apiClient.listDevices(captured.serverOrigin, captured.accessToken, targetSpaceId),
+        apiClient.fetchCurrentUser(captured.serverOrigin, captured.accessToken),
       ]);
-      serverDevices = Array.isArray(res?.items) ? res.items : (Array.isArray(res) ? res : []);
-      if (me && syncActiveUserProfile(me)) {
+      if (meOutcome.status === 'fulfilled' && meOutcome.value && syncActiveUserProfile(meOutcome.value, captured, reqProfileSeq)) {
         emitStateChanged();
+      }
+      if (devOutcome.status === 'rejected') throw devOutcome.reason;
+      if (matchesExpectedSession(activeSession, captured)) {
+        const res = devOutcome.value;
+        serverDevices = Array.isArray(res?.items) ? res.items : (Array.isArray(res) ? res : []);
       }
     }
     return { localDevices, serverDevices };
@@ -702,21 +706,36 @@ function createCloudRuntime(options) {
     getServerOrigin: () => serverConfig.serverOrigin,
     getActiveSession: () => activeSession,
     getActiveSpaceId: () => activeSpaceId,
-    getDefaultDshHome: () => (typeof options.dshHome === 'string' && options.dshHome.trim()
-      ? options.dshHome.trim()
-      : tryGetDesktopDshHome()),
+    updateSpaceSummary: (space, expectedSession) => {
+      if (expectedSession && !matchesExpectedSession(activeSession, expectedSession)) return false;
+      profileSyncSeq += 1;
+      spaces = mergeUpdatedSpace(spaces, space);
+      emitStateChanged();
+      return true;
+    },
+    refreshActiveUserProfile: async (expectedSession) => {
+      if (!expectedSession || !matchesExpectedSession(activeSession, expectedSession)) return false;
+      const reqProfileSeq = ++profileSyncSeq;
+      const me = await apiClient.fetchCurrentUser(expectedSession.serverOrigin, expectedSession.accessToken);
+      if (me && syncActiveUserProfile(me, expectedSession, reqProfileSeq)) {
+        emitStateChanged();
+        return true;
+      }
+      return false;
+    },
+    getDefaultDshHome: () => (typeof options.dshHome === 'string' && options.dshHome.trim() ? options.dshHome.trim() : tryGetDesktopDshHome()),
     clientVersion,
     now,
   });
 
-  function getDesktopCloudStatus() {
-    const snapshot = getState();
+  const getDesktopCloudStatus = () => formatDesktopCloudStatus(getState());
+
+  function buildHandoffContext() {
     return {
-      ok: true,
-      signedIn: snapshot.signedIn,
-      serverOrigin: snapshot.serverOrigin || null,
-      activeSpaceId: snapshot.activeSpaceId || null,
-      deviceId: snapshot.deviceState?.deviceId || null,
+      session: activeSession ? { serverOrigin: activeSession.serverOrigin, accessToken: activeSession.accessToken } : null,
+      authority: authority(),
+      apiClient,
+      trackTask: trackHandoffTask,
     };
   }
 
@@ -727,13 +746,12 @@ function createCloudRuntime(options) {
     listAuthProviders: phase2Ops.listAuthProviders,
     signInExternalOAuth: phase2Ops.signInExternalOAuth,
     getBillingSummary: phase2Ops.getBillingSummary,
+    redeemSubscriptionCode: phase2Ops.redeemSubscriptionCode,
+    setSpaceSandboxConfig: phase2Ops.setSpaceSandboxConfig,
     exportSessionToCloud: phase2Ops.exportSessionToCloud,
     importSessionFromCloud: phase2Ops.importSessionFromCloud,
     getDesktopCloudStatus,
-    handleDesktopCredentialRequest: (/** @type {any} */ request) => credentialBroker.handleDesktopControlRequest(
-      request,
-      { spaceId: activeSpaceId },
-    ),
+    handleDesktopCredentialRequest: (/** @type {any} */ req) => credentialBroker.handleDesktopControlRequest(req, { spaceId: activeSpaceId }),
     setServer,
     signInOAuth,
     cancelSignIn,
@@ -752,18 +770,8 @@ function createCloudRuntime(options) {
       emitStateChanged();
       return updated;
     },
-    handoffToLocal: (/** @type {Record<string, any>} */ payload) => performHandoffToLocal({
-      session: activeSession ? { serverOrigin: activeSession.serverOrigin, accessToken: activeSession.accessToken } : null,
-      authority: authority(),
-      apiClient,
-      trackTask: trackHandoffTask,
-    }, payload),
-    handoffToCloud: (/** @type {Record<string, any>} */ payload) => performHandoffToCloud({
-      session: activeSession ? { serverOrigin: activeSession.serverOrigin, accessToken: activeSession.accessToken } : null,
-      authority: authority(),
-      apiClient,
-      trackTask: trackHandoffTask,
-    }, payload),
+    handoffToLocal: (/** @type {Record<string, any>} */ payload) => performHandoffToLocal(buildHandoffContext(), payload),
+    handoffToCloud: (/** @type {Record<string, any>} */ payload) => performHandoffToCloud(buildHandoffContext(), payload),
     onStateChanged,
     activeShellWork,
     deepLinkCoordinator,
