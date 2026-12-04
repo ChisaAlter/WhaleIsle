@@ -4,25 +4,16 @@ const os = require('node:os');
 const path = require('node:path');
 const { loadWorkspaceAuthority } = require('../workspace-authority');
 const { createCloudApiClient } = require('./cloud-api');
-const {
-  performHandoffToCloud,
-  performHandoffToLocal,
-  runNativeTrustDialog,
-} = require('./cloud-handoff');
+const { createLinkedServersOps } = require('./cloud-linked-servers');
+const { performHandoffToCloud, performHandoffToLocal, runNativeTrustDialog } = require('./cloud-handoff');
 const { createCloudProxyServer } = require('./cloud-proxy');
 const { createPhase2CloudOps } = require('./cloud-phase2-ops');
 const {
-  TUNNEL_CAPABILITIES, resolveConfiguredOfficialOrigin, resolveUserAvatarUrl,
-  loadServerPreference, saveServerPreference, formatCloudRuntimeState,
-  normalizeSpaceSummary, mergeUpdatedSpace, resolveSignInProfile,
-  resolveTokenExpiresAtMs, pickInitialSpaceId, computeNextUserProfile,
-  captureExpectedSession, matchesExpectedSession, computeNextSpacesSync,
-  buildStandingGrantPayload,
-  createAuthAttemptController,
-  resolveServerTargetOrigin,
-  probeServerInfoForAuth,
-  resolveTargetOriginAndPersist,
-  formatDesktopCloudStatus,
+  TUNNEL_CAPABILITIES, resolveConfiguredOfficialOrigin, resolveUserAvatarUrl, loadServerPreference,
+  saveServerPreference, formatCloudRuntimeState, normalizeSpaceSummary, mergeUpdatedSpace, resolveSignInProfile,
+  resolveTokenExpiresAtMs, pickInitialSpaceId, computeNextUserProfile, captureExpectedSession,
+  matchesExpectedSession, computeNextSpacesSync, buildStandingGrantPayload, createAuthAttemptController,
+  resolveServerTargetOrigin, probeServerInfoForAuth, resolveTargetOriginAndPersist, formatDesktopCloudStatus,
 } = require('./cloud-runtime-helpers');
 const { tryGetDesktopDshHome } = require('../../shared/dsh-home');
 const { CloudBackedCredentialProvider } = require('./credential-broker');
@@ -514,6 +505,7 @@ function createCloudRuntime(options) {
     await authAttempts.invalidate();
     const previousSession = activeSession;
     credentialBroker.clearCache();
+    linkedServersOps.clearCache();
     sessionStore.clear();
     deviceStore.markAllSignedOut();
     activeSession = null;
@@ -730,6 +722,17 @@ function createCloudRuntime(options) {
 
   const getDesktopCloudStatus = () => formatDesktopCloudStatus(getState());
 
+  const linkedServersOps = createLinkedServersOps({
+    userDataDir,
+    officialOrigin,
+    fetchImpl,
+    getActiveSession: () => activeSession,
+    setServer,
+    signInOAuth,
+    signInExternalOAuth: phase2Ops.signInExternalOAuth,
+    now,
+  });
+
   function buildHandoffContext() {
     return {
       session: activeSession ? { serverOrigin: activeSession.serverOrigin, accessToken: activeSession.accessToken } : null,
@@ -750,6 +753,12 @@ function createCloudRuntime(options) {
     setSpaceSandboxConfig: phase2Ops.setSpaceSandboxConfig,
     exportSessionToCloud: phase2Ops.exportSessionToCloud,
     importSessionFromCloud: phase2Ops.importSessionFromCloud,
+    listLinkedServers: linkedServersOps.listLinkedServers,
+    createLinkedServer: linkedServersOps.createLinkedServer,
+    updateLinkedServer: linkedServersOps.updateLinkedServer,
+    rotateLinkedServerSecret: linkedServersOps.rotateLinkedServerSecret,
+    deleteLinkedServer: linkedServersOps.deleteLinkedServer,
+    switchLinkedServer: linkedServersOps.switchLinkedServer,
     getDesktopCloudStatus,
     handleDesktopCredentialRequest: (/** @type {any} */ req) => credentialBroker.handleDesktopControlRequest(req, { spaceId: activeSpaceId }),
     setServer,

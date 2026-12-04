@@ -809,6 +809,12 @@ test('window.shell.cloud exposes all frozen cloud API methods only on the harnes
     ['setSpaceSandboxConfig', 'shell:cloud-space-sandbox-config', [{ spaceId: 'sp1', machineSize: 'm_2c4g' }]],
     ['exportSessionToCloud', 'shell:cloud-session-export', [{ sessionId: 'ses1', spaceId: 'sp1' }]],
     ['importSessionFromCloud', 'shell:cloud-session-import', [{ sessionId: 'ses1', spaceId: 'sp1' }]],
+    ['listLinkedServers', 'shell:cloud-linked-servers-list', [{}]],
+    ['createLinkedServer', 'shell:cloud-linked-server-create', [{ name: 'Home VPS', serverOrigin: 'https://vps.example' }]],
+    ['updateLinkedServer', 'shell:cloud-linked-server-update', [{ id: 'ls_1', allowAnyWisleUser: true }]],
+    ['rotateLinkedServerSecret', 'shell:cloud-linked-server-rotate-secret', [{ id: 'ls_1' }]],
+    ['deleteLinkedServer', 'shell:cloud-linked-server-delete', [{ id: 'ls_1' }]],
+    ['switchLinkedServer', 'shell:cloud-linked-server-switch', [{ serverOrigin: 'https://vps.example', oidcProviderId: 'wisle' }]],
   ];
   for (const [method, channel, args] of expected) {
     assert.equal(typeof harness.cloud[method], 'function');

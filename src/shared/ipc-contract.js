@@ -606,6 +606,12 @@ const IPC_CONTRACT = Object.freeze([
   { channel: 'shell:cloud-space-sandbox-config', kind: 'invoke', roles: HARNESS_ONLY, validate: objectArg },
   { channel: 'shell:cloud-session-export', kind: 'invoke', roles: HARNESS_ONLY, validate: objectArg },
   { channel: 'shell:cloud-session-import', kind: 'invoke', roles: HARNESS_ONLY, validate: objectArg },
+  { channel: 'shell:cloud-linked-servers-list', kind: 'invoke', roles: HARNESS_ONLY, validate: optionalObject },
+  { channel: 'shell:cloud-linked-server-create', kind: 'invoke', roles: HARNESS_ONLY, validate: objectArg },
+  { channel: 'shell:cloud-linked-server-update', kind: 'invoke', roles: HARNESS_ONLY, validate: objectArg },
+  { channel: 'shell:cloud-linked-server-rotate-secret', kind: 'invoke', roles: HARNESS_ONLY, validate: objectArg },
+  { channel: 'shell:cloud-linked-server-delete', kind: 'invoke', roles: HARNESS_ONLY, validate: objectArg },
+  { channel: 'shell:cloud-linked-server-switch', kind: 'invoke', roles: HARNESS_ONLY, validate: objectArg },
   { channel: 'shell:cloud-state-changed', kind: 'event', roles: HARNESS_ONLY },
 
   // --- Background desktop (Windows RDP Child Session) ---------------------------------------

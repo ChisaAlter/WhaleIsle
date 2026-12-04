@@ -159,6 +159,14 @@ const CSS = `
   background: var(--dsw-alias-bg-surface-secondary);
   color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px;
 }
+.dshc-snippetBox {
+  margin: 0; padding: 10px 12px; border-radius: var(--dsw-radius-md);
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-surface-secondary);
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px; line-height: 18px; white-space: pre-wrap; overflow-wrap: anywhere;
+}
 `;
 
 /**

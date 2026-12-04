@@ -4,13 +4,13 @@
 | --- | --- |
 | **id** | `wisle-cloud` |
 | **status** | `active` |
-| **last verified** | 2026-12-01 — 端云架构与三端接口收口（Wave 3 详测见对应门禁） |
+| **last verified** | 2026-12-04 — 联邦 2A 自建节点目录与桌面端一键直连切换（详测见对应门禁） |
 
 ## User paths
 
 1. **零登录纯本地可用**：未登录 Wisle 账号时，桌面端直接打开工作区，`dsh web`、本地工具、工作区与 Git、内置终端、BYOK 模型连接与本地插件保持 100% 完整可用，不设强制登录门禁。
-2. **双账号分离与第三方 OAuth 登录**：
-   - 主窗口侧栏底部 `settings.launcher`、`settings.notice` 与 `settings.section('account')`（`order: -10`）由内置 `dsh-cloud` 插件接管，支持在「Wisle 官方云 | 自建服务器」间切换，并提供 OAuth2 PKCE（含 `wisle://auth/callback` 深链与 `127.0.0.1` 回环回调）、自建服账密登录，以及基于 `/api/v1/auth/providers` 与 `/api/v1/auth/external/:provider/start|callback` 的第三方 OAuth/OIDC（GitHub / Google / 通用 OIDC）登录。
+2. **双账号分离、联邦自建节点目录与第三方 OAuth 登录**：
+   - 主窗口侧栏底部 `settings.launcher`、`settings.notice` 与 `settings.section('account')`（`order: -10`）由内置 `dsh-cloud` 插件接管，支持在「Wisle 官方云 | 自建服务器」间切换，并提供 OAuth2 PKCE（含 `wisle://auth/callback` 深链与 `127.0.0.1` 回环回调）、自建服账密登录，以及基于 `/api/v1/auth/providers` 与 `/api/v1/auth/external/:provider/start|callback` 的第三方 OAuth/OIDC（GitHub / Google / 通用 OIDC）登录；在官方云下可登记并管理最多 20 个联邦自建节点（一次性返回 `oidcClientSecret` 与 `.env` 配置片段且不落盘密钥），切换连接至自建节点后仍可在本地非敏感目录缓存（`cloud-linked-servers.json`，登出即清除）下查看节点目录并一键切回官方云或直连任意关联节点。
    - DeepSeek 模型账号从全球身份槽位剥离，收束至模型设置页顶部 `settings.models.header`（`ui-settings-account`），与 Wisle 主账号彻底解耦。
 3. **单侧栏混排与热切换**：登录后，`dsh-cloud` 引导 `src/shared/cloud-multiplexer` 接管 `window.__DSH_TRANSPORT__` 与 `window.__DSH_FILE_UPLOAD__` 并调用 `connection.reconnect()` 热切换，将本机 `local` 会话与 `cloud:<spaceId>:<id>` 云端会话混排在单侧栏内；云端图片/附件走本地受控代理 `/cloud-proxy/<spaceId>/*`，登出即还原纯本机传输。
 4. **Device Trust `.seal` 与 Capy 六态管理**：主进程将用户登录态（`cloud-session.json`）与设备长效凭据（`cloud-devices.json`，按 `(serverOrigin, spaceId)` 隔离）物理分离并以 OS 密钥库加密；本机出站连接 `WSS /api/v1/devices/tunnel` 维护 `unpaired | signed-out | foreign | online | offline | revoked(tombstone)` 六态，并由 `device-trust.json(.seal)` 守卫三级入站权限（`read-only` / `run` / `computer-use`）。

@@ -252,6 +252,12 @@ function harnessApi(renderer, remoteFeature) {
       setSpaceSandboxConfig: invoke(renderer, 'shell:cloud-space-sandbox-config'),
       exportSessionToCloud: invoke(renderer, 'shell:cloud-session-export'),
       importSessionFromCloud: invoke(renderer, 'shell:cloud-session-import'),
+      listLinkedServers: invoke(renderer, 'shell:cloud-linked-servers-list'),
+      createLinkedServer: invoke(renderer, 'shell:cloud-linked-server-create'),
+      updateLinkedServer: invoke(renderer, 'shell:cloud-linked-server-update'),
+      rotateLinkedServerSecret: invoke(renderer, 'shell:cloud-linked-server-rotate-secret'),
+      deleteLinkedServer: invoke(renderer, 'shell:cloud-linked-server-delete'),
+      switchLinkedServer: invoke(renderer, 'shell:cloud-linked-server-switch'),
       onStateChanged: subscribe(renderer, 'shell:cloud-state-changed'),
     },
     bgDesktop: {
