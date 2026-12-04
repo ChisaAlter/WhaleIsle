@@ -27,7 +27,7 @@
 - **`wisle://` 协议边界**：`wisle://` 深链注册仅限 Wisle 主包，严禁污染 `Wisle Launcher`（`src/launcher/` / `electron-builder.launcher.yml`）；非 `wisle://` 或含路径穿越/控制符 URL 一律丢弃。
 - **零静默密钥读取与零上游误吊销**：严禁静默扫描 `~/.claude` / `~/.codex` 等本机密钥；模式 A 响应与 `/desktop/cloud-credentials` 严格剥离 `refreshToken`；关闭云同步固定传 `revokeUpstream: false`。
 - **云端执行面与移动端安全边界**：`dsh-cloud` 远端工具仅在 `WISLE_RUNNER_ISOLATED=1` 且控制 URL/Space ID 完备时注册，纯本地 `dsh web` 零激活；移动端 Web/Android 绝不将 JWT 放入 WebSocket 查询串，Android 跳转外部第三方登录严格限制 `http://` / `https://` 协议。
-- **联邦节点目录并发与账号隔离**：`cloud-linked-servers` 的列表查询与增改轮换删除操作按入队时的会话快照（`serverOrigin + accessToken + userId`）串行执行；字段参数校验先于登录态与队列入队执行，排队期间或请求途中账号切换一律以 `CLOUD_SESSION_CHANGED` 中止，登出清缓存通过 epoch 防止在途响应回写。
+- **联邦节点目录并发与账号隔离**：`cloud-linked-servers` 的列表查询与增改轮换删除操作按入队时的会话快照（`serverOrigin + accessToken + userId`）串行执行；字段参数校验先于登录态与队列入队执行，在出队发送前与成功响应落缓存前复核同一会话快照（不主动中断已在途的 HTTP 请求，不一致时以 `CLOUD_SESSION_CHANGED` 拒绝），登出清缓存通过 epoch 防止在途响应回写。
 
 ## Allowed touch
 

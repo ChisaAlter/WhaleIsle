@@ -8,8 +8,9 @@ import {
   buildAndPersistMachine,
   createActivePoolSwitcher,
   deleteMachineSecrets,
-  loadMachines,
+  loadMachines as loadRegistryMachines,
   passphraseSecretId,
+  passwordSecretId,
   proxyPasswordSecretId,
   sanitizeMachine,
   saveMachines,
@@ -135,7 +136,7 @@ test('saveMachines cleans temp file and throws when atomic target is blocked', (
   try {
     const file = path.join(dir, 'machines.json')
     saveMachines(file, [{ id: 'm-1', host: 'one.example' }], 'm-1')
-    assert.equal(loadMachines(file).currentId, 'm-1')
+    assert.equal(loadRegistryMachines(file).currentId, 'm-1')
 
     const blockedTarget = path.join(dir, 'blocked.json')
     fs.mkdirSync(blockedTarget)
@@ -246,4 +247,61 @@ test('upsertConnectedMachine drops stale writes and cleans up newly stored secre
   assert.equal(await midPending, null)
   assert.equal(machines.length, 0)
   assert.equal(store.size, 0)
+
+  // Stale overwrite of an EXISTING machine deletes only the staged key and preserves prev secret + record
+  const existing = {
+    id: 'm-exist',
+    name: 'exist.example',
+    host: 'exist.example',
+    port: 22,
+    username: 'alice',
+    password: '',
+    passwordSet: true,
+    credentialBackend: 'windows',
+  }
+  const existList = [existing]
+  store.set('m-exist', 'pw-old')
+  let staleExist = false
+  let releaseExist = null
+  const existPending = upsertConnectedMachine({
+    machines: existList,
+    rec: { host: 'exist.example', port: 22, username: 'alice', password: 'pw-bad-stale' },
+    platformBackend: () => 'windows',
+    secretsDir: '.',
+    persistPassword: ({ machineId, password }) => new Promise((resolve) => {
+      releaseExist = () => {
+        store.set(machineId, password)
+        resolve({ stored: 'secret', credentialBackend: 'windows', password: '', warning: '', error: '' })
+      }
+    }),
+    deleteSecret: async (key) => { store.delete(key) },
+    isStale: () => staleExist,
+  })
+  await new Promise((r) => setTimeout(r, 10))
+  staleExist = true
+  releaseExist()
+  assert.equal(await existPending, null)
+  assert.equal(store.get('m-exist'), 'pw-old')
+  assert.equal(store.size, 1)
+  assert.equal(existList[0], existing)
+
+  // Non-stale overwrite commits the staged key and removes the superseded previous key
+  let committedId = ''
+  const okId = await upsertConnectedMachine({
+    machines: existList,
+    rec: { host: 'exist.example', port: 22, username: 'alice', password: 'pw-fresh' },
+    platformBackend: () => 'windows',
+    secretsDir: '.',
+    persistPassword: async ({ machineId, password }) => {
+      store.set(machineId, password)
+      return { stored: 'secret', credentialBackend: 'windows', password: '', warning: '', error: '' }
+    },
+    deleteSecret: async (key) => { store.delete(key) },
+    onCommit: (id) => { committedId = id },
+  })
+  assert.equal(okId, 'm-exist')
+  assert.equal(committedId, 'm-exist')
+  assert.equal(store.has('m-exist'), false)
+  assert.equal(store.get(passwordSecretId(existList[0])), 'pw-fresh')
+  assert.equal(sanitizeMachine(existList[0]).passwordSecretKey, undefined)
 })

@@ -54,6 +54,7 @@ export class SshPool {
     this._sftpPromise = null
     this._sftpRaw = null
     this._sftpEpoch = 0
+    this._sftpTargetEpoch = 0
     /** Optional hook called with the live client after a successful connect. */
     this.onReady = null
     /** Optional hook called when the pool closes. */
@@ -286,8 +287,11 @@ export class SshPool {
     if (this.targetEpoch !== targetEpoch) return
     const out = String(res.stdout || '') + '\n' + String(res.stderr || '')
     if (res.code === 0 && /microsoft windows/i.test(out)) {
+      const resolved = await this._resolveGitBash(targetEpoch)
+      if (this.targetEpoch !== targetEpoch || !resolved) return
+      this.gitBashPath = resolved.gitBashPath
+      this.shellMode = resolved.shellMode
       this.platform = 'windows'
-      await this._resolveGitBash(targetEpoch)
       return
     }
     // inconclusive — probe for a Git-Bash/MSYS remote (uname prints MINGW64_NT…)
@@ -295,8 +299,11 @@ export class SshPool {
       const u = await this._execRaw('uname -s', { timeoutMs: Math.min(this.config.commandTimeoutMs, 8000), expectedTargetEpoch: targetEpoch })
       if (this.targetEpoch !== targetEpoch) return
       if (/mingw|msys|cygwin/i.test(String(u.stdout || ''))) {
+        const resolved = await this._resolveGitBash(targetEpoch)
+        if (this.targetEpoch !== targetEpoch || !resolved) return
+        this.gitBashPath = resolved.gitBashPath
+        this.shellMode = resolved.shellMode
         this.platform = 'windows'
-        await this._resolveGitBash(targetEpoch)
         return
       }
     } catch { /* The existing platform probe falls through to POSIX when cmd is unavailable. */ }
@@ -313,31 +320,23 @@ export class SshPool {
     return !/["&|<>^%\r\n\0]/.test(check)
   }
 
-  /** On a Windows remote, locate Git Bash (config path → PATH → common installs). */
+  /** On a Windows remote, locate Git Bash (config path → PATH → common installs) without publishing partial state. */
   async _resolveGitBash(targetEpoch = this.targetEpoch) {
     const cfg = String(this.config.shell || '').trim()
     if (cfg && cfg !== 'git-bash' && cfg !== 'native') {
       if (this._isSafeWindowsShellPath(cfg) && await this._cmdExists(cfg, { expectedTargetEpoch: targetEpoch })) {
-        if (this.targetEpoch !== targetEpoch) return
-        this.gitBashPath = cfg
-        this.shellMode = 'git-bash'
-        return
+        return this.targetEpoch === targetEpoch ? { gitBashPath: cfg, shellMode: 'git-bash' } : null
       }
     }
     if (cfg === 'native') {
-      if (this.targetEpoch !== targetEpoch) return
-      this.shellMode = 'native'
-      this.gitBashPath = ''
-      return
+      return this.targetEpoch === targetEpoch ? { gitBashPath: '', shellMode: 'native' } : null
     }
     try {
       const r = await this._execRaw('cmd /c where bash', { timeoutMs: 8000, expectedTargetEpoch: targetEpoch })
-      if (this.targetEpoch !== targetEpoch) return
+      if (this.targetEpoch !== targetEpoch) return null
       const first = String(r.stdout || '').trim().split(/\r?\n/)[0].trim()
       if (first && this._isSafeWindowsShellPath(first)) {
-        this.gitBashPath = first
-        this.shellMode = 'git-bash'
-        return
+        return { gitBashPath: first, shellMode: 'git-bash' }
       }
     } catch { /* The explicit path probe falls through to the existing Git Bash candidates. */ }
     const candidates = [
@@ -347,15 +346,10 @@ export class SshPool {
     ]
     for (const c of candidates) {
       if (await this._cmdExists(c, { allowLocalAppData: true, expectedTargetEpoch: targetEpoch })) {
-        if (this.targetEpoch !== targetEpoch) return
-        this.gitBashPath = c
-        this.shellMode = 'git-bash'
-        return
+        return this.targetEpoch === targetEpoch ? { gitBashPath: c, shellMode: 'git-bash' } : null
       }
     }
-    if (this.targetEpoch !== targetEpoch) return
-    this.shellMode = 'git-bash' // wanted but not found — commands fall back to raw
-    this.gitBashPath = ''
+    return this.targetEpoch === targetEpoch ? { gitBashPath: '', shellMode: 'git-bash' } : null
   }
 
   async _cmdExists(p, opts = {}) {
@@ -425,7 +419,7 @@ export class SshPool {
                     return reject(new Error('ssh target changed during exec'))
                   }
                   retried = true
-                  this.invalidate()
+                  if (this.client === c) this.invalidate()
                   return this.connect().then(
                     (fresh) => {
                       if (this.targetEpoch !== expectedTargetEpoch) {
@@ -522,14 +516,15 @@ export class SshPool {
   sftp() {
     if (
       this._sftpPromise &&
+      this._sftpTargetEpoch === this.targetEpoch &&
       this._sftpEpoch === this.epoch &&
       (!this.client || this._sftpClient === null || this._sftpClient === this.client)
     ) {
       return this._sftpPromise
     }
-    let expectedEpoch = this.epoch
+    const expectedTargetEpoch = this.targetEpoch
     const pending = this.connect().then((client) => {
-      if (this.epoch !== expectedEpoch) {
+      if (this.targetEpoch !== expectedTargetEpoch) {
         throw new Error('ssh target changed during sftp open')
       }
       if (this._sftpPromise && this._sftpPromise !== pending && this._sftpClient === client) {
@@ -538,39 +533,61 @@ export class SshPool {
       this._sftpClient = client
       return new Promise((resolve, reject) => {
         let retried = false
+        const retryOnFresh = () => this.connect().then(
+          (fresh) => {
+            if (this.targetEpoch !== expectedTargetEpoch) {
+              return reject(new Error('ssh target changed during sftp open'))
+            }
+            this._sftpEpoch = this.epoch
+            this._sftpTargetEpoch = expectedTargetEpoch
+            this._sftpClient = fresh
+            this._sftpPromise = pending
+            runOn(fresh)
+          },
+          (e2) => reject(new Error('ssh sftp failed (reconnect): ' + ((e2 && e2.message) || e2))),
+        )
         const runOn = (c) => {
+          if (this.targetEpoch !== expectedTargetEpoch) {
+            return reject(new Error('ssh target changed during sftp open'))
+          }
           c.sftp((err, sftp) => {
             if (err) {
               // Same dead-connection recovery as exec(): a channel open
               // failure — or a session termination (remote closed the
               // SFTP subchannel, e.g. transient network blip / sshd idle
               // drop) — means the pooled connection is stale: drop it and
-              // retry ONCE on a fresh connection.
+              // retry ONCE on a fresh connection (or reuse one already replaced).
               if (!retried && /channel open failure|open failed|unexpected sftp session termination|session termination|disconnect/i.test(String((err && err.message) || err))) {
-                if (this.epoch !== expectedEpoch) {
+                if (this.targetEpoch !== expectedTargetEpoch) {
                   return reject(new Error('ssh target changed during sftp open'))
                 }
                 retried = true
-                this.invalidate()
-                expectedEpoch = this.epoch
-                this._sftpEpoch = expectedEpoch
+                if (this.client === c) this.invalidate()
+                this._sftpEpoch = this.epoch
+                this._sftpTargetEpoch = expectedTargetEpoch
                 this._sftpPromise = pending
-                return this.connect().then(
-                  (fresh) => {
-                    this._sftpClient = fresh
-                    runOn(fresh)
-                  },
-                  (e2) => reject(new Error('ssh sftp failed (reconnect): ' + ((e2 && e2.message) || e2))),
-                )
+                return retryOnFresh()
               }
               return reject(new Error('ssh sftp failed: ' + ((err && err.message) || err)))
             }
-            if (this.epoch !== expectedEpoch || this.client !== c) {
+            if (this.targetEpoch !== expectedTargetEpoch) {
               if (sftp && typeof sftp.end === 'function') {
-                try { sftp.end() } catch { /* Discard SFTP opened on a superseded connection. */ }
+                try { sftp.end() } catch { /* Discard SFTP opened after a target change. */ }
               }
               return reject(new Error('ssh target changed during sftp open'))
             }
+            if (this.client !== c) {
+              if (sftp && typeof sftp.end === 'function') {
+                try { sftp.end() } catch { /* Discard SFTP opened on a superseded connection for the same target. */ }
+              }
+              if (!retried) {
+                retried = true
+                return retryOnFresh()
+              }
+              return reject(new Error('ssh sftp failed: connection replaced during sftp open'))
+            }
+            this._sftpEpoch = this.epoch
+            this._sftpTargetEpoch = expectedTargetEpoch
             this._sftpClient = c
             this._sftpRaw = sftp
             const clearThis = () => this._clearSftp(sftp)
@@ -674,7 +691,8 @@ export class SshPool {
         runOn(client)
       })
     })
-    this._sftpEpoch = expectedEpoch
+    this._sftpEpoch = expectedTargetEpoch
+    this._sftpTargetEpoch = expectedTargetEpoch
     this._sftpClient = this.client || null
     this._sftpPromise = pending
     pending.catch(() => {

@@ -30,7 +30,7 @@
 - 与三个既有 remote 概念不混：`ui-settings-remote`/「远程」section = 手机配对（LAN/relay/QR），`dsh-api-remotes` = client↔host BFF，上游 `packages/ssh/*` = 部署级 POSIX 远程后端——本功能不复用其中任何一个，新 section id 不得撞 `remote`。
 - 全部新 UI 走 `ui-primitives` / `--dsw-alias-*` tokens / typed dictionaries（`verify-client-ui-i18n`）；原插件 client 半不搬，按设计语言重写。
 - 本机 / 远程页签位置稳定；远程内容与固定底栏分开，24px 水平留白、16px 内容/底栏间距与本机同源，窄窗操作可换行；加载、空机器、失败均可取消；错误走语义错误色并可重试，未选机器禁用目录操作，设为当前机器失败不继续读取旧机器目录。
-- 共享 active pool 切换（`setCurrent`、`/dsh-remote/connect`、`rw_connect`、启动 `setImmediate` 恢复与删除当前机器）通过切换 epoch、`SshPool.targetEpoch` 与串行队列（`createSerialQueue`）保护：被新切换取代的操作返回 HTTP `409 { ok: false, superseded: true }`，陈旧探测或慢速钥匙串写入不得覆盖或清除新目标状态。
+- 共享 active pool 切换（`setCurrent`、`/dsh-remote/connect`、`rw_connect`、启动 `setImmediate` 恢复与删除当前机器）通过切换 epoch + owner 跟踪、`SshPool.targetEpoch`、原子 Windows Git Bash 探测、暂存密码密钥及串行队列（`createSerialQueue`）保护：`/dsh-remote/current` 与 `/dsh-remote/connect` 在被新切换取代时返回 HTTP `409 { ok: false, superseded: true }`，`rw_connect` 返回 superseded 文本，启动恢复静默让路，删除当前机器仅在池仍归属该机器时清池（不误清期间切入的新临时/手动连接），且被取代的 `rw_connect` 绝不覆盖既有机器凭据。
 
 ## Allowed touch
 

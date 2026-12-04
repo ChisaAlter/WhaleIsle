@@ -156,3 +156,119 @@ test('SshPool.exec rejects stale probes across target switches while retrying sa
   assert.equal(executed.some((entry) => entry.host === 'host-b.example' && entry.cmd === 'echo fresh-b'), true)
   pool.close()
 })
+
+test('SshPool.sftp retries onto replacement client on same-target reconnect without misreporting target change', async () => {
+  let connIdx = 0
+  let releaseOldSftp = null
+  const endCalls = []
+  const pool = new SshPool(
+    { host: 'same.example', port: 22, username: 'alice', password: 'pw', hostKeyMode: 'off', commandTimeoutMs: 5000, maxOutputChars: 10000 },
+    {
+      Client: fakeClientFactory((client) => {
+        const idx = ++connIdx
+        client.end = () => { endCalls.push(idx) }
+        client.exec = (cmd, _execOpts, cb) => {
+          if (idx === 1 && cmd === 'echo trigger-reconnect') {
+            return queueMicrotask(() => cb(new Error('Channel open failure: open failed')))
+          }
+          const stream = new EventEmitter()
+          stream.stderr = new EventEmitter()
+          queueMicrotask(() => {
+            stream.emit('data', Buffer.from(`ok:${idx}\n`))
+            stream.emit('close', 0, null)
+          })
+          cb(null, stream)
+        }
+        client.sftp = (cb) => {
+          if (idx === 1) {
+            releaseOldSftp = () => cb(new Error('Channel open failure: open failed'))
+            return
+          }
+          const inst = new EventEmitter()
+          inst.end = () => {}
+          inst.readdir = (dir, done) => done(null, [{ filename: `${dir}:${idx}` }])
+          queueMicrotask(() => cb(null, inst))
+        }
+        client.emit('ready')
+      }),
+    },
+  )
+
+  await pool.connect()
+  const pSftp = pool.sftp()
+  await new Promise((r) => setTimeout(r, 10))
+  const execRes = await pool.exec('echo trigger-reconnect')
+  assert.equal(execRes.code, 0)
+  assert.equal(connIdx, 2)
+
+  // Now the stalled client #1 SFTP fails after client #2 is already live on the same target.
+  releaseOldSftp()
+  const sftp = await pSftp
+  const entries = await sftp.readdir('/work')
+  assert.equal(entries[0].filename, '/work:2')
+  // Client #2 must NOT have been invalidated by client #1's delayed error.
+  assert.equal(connIdx, 2)
+  assert.equal(endCalls.includes(2), false)
+  pool.close()
+})
+
+test('concurrent exec on Windows waits for Git Bash detection before running raw commands', async () => {
+  const ran = []
+  let releaseWhereBash = null
+  const pool = new SshPool(
+    { host: 'win.example', port: 22, username: 'alice', password: 'pw', hostKeyMode: 'off', commandTimeoutMs: 5000, maxOutputChars: 10000 },
+    {
+      Client: fakeClientFactory((client) => {
+        client.exec = (cmd, _execOpts, cb) => {
+          const stream = new EventEmitter()
+          stream.stderr = new EventEmitter()
+          let stdinText = ''
+          stream.end = (chunk) => {
+            stdinText = String(chunk || '')
+            ran.push({ cmd, stdinText })
+            stream.emit('data', Buffer.from(`ran:${stdinText}\n`))
+            stream.emit('close', 0, null)
+          }
+          stream.destroy = () => {}
+          if (cmd === 'cmd /c ver') {
+            ran.push({ cmd })
+            queueMicrotask(() => {
+              stream.emit('data', Buffer.from('Microsoft Windows [Version 10.0.22631]\r\n'))
+              stream.emit('close', 0, null)
+            })
+            return cb(null, stream)
+          }
+          if (cmd === 'cmd /c where bash') {
+            ran.push({ cmd })
+            releaseWhereBash = () => {
+              stream.emit('data', Buffer.from('C:\\Program Files\\Git\\bin\\bash.exe\r\n'))
+              stream.emit('close', 0, null)
+            }
+            return cb(null, stream)
+          }
+          cb(null, stream)
+        }
+        client.emit('ready')
+      }),
+    },
+  )
+
+  const p1 = pool.exec('ls -la')
+  await new Promise((r) => setTimeout(r, 15))
+  const p2 = pool.exec('pwd')
+  await new Promise((r) => setTimeout(r, 15))
+  assert.equal(ran.some((item) => item.cmd === 'pwd'), false)
+
+  releaseWhereBash()
+  const [r1, r2] = await Promise.all([p1, p2])
+  assert.match(r1.stdout, /ran:ls -la/)
+  assert.match(r2.stdout, /ran:pwd/)
+  assert.deepEqual(
+    ran.filter((item) => item.stdinText).map((item) => ({ cmd: item.cmd, stdinText: item.stdinText })),
+    [
+      { cmd: '"C:\\Program Files\\Git\\bin\\bash.exe" -s', stdinText: 'ls -la' },
+      { cmd: '"C:\\Program Files\\Git\\bin\\bash.exe" -s', stdinText: 'pwd' },
+    ],
+  )
+  pool.close()
+})

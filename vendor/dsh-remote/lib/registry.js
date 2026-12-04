@@ -66,13 +66,14 @@ export function saveMachines(file, list, currentId, keepCurrentKey = true) {
   }
 }
 
+export const passwordSecretId = (m) => (m && m.passwordSecretKey) || (m && m.id) || ''
 export const passphraseSecretId = (id) => `${id}.passphrase`
 export const proxyPasswordSecretId = (id) => `${id}.proxy-password`
 
 /** Strip secrets before sending a machine to the client. */
 export function sanitizeMachine(m) {
   if (!m) return m
-  const { password, passphrase, proxy, ...rest } = m
+  const { password, passphrase, proxy, passwordSecretKey: _passwordSecretKey, ...rest } = m
   const out = {
     ...rest,
     passwordSet: !!(m.passwordSet || (password && password.length)),
@@ -184,7 +185,7 @@ async function persistProxyConfig({ id, proxyBody, prev, requestedBackend, state
   }
 }
 
-function formatMachineRecord({ id, host, body, prev, pwRes, ppRes, proxy, credentialBackend }) {
+function formatMachineRecord({ id, host, body, prev, pwRes, ppRes, proxy, credentialBackend, passwordSecretKey }) {
   return {
     id,
     name: String(body.name || '').trim() || host,
@@ -193,6 +194,9 @@ function formatMachineRecord({ id, host, body, prev, pwRes, ppRes, proxy, creden
     username: String(body.username || '').trim() || 'root',
     password: pwRes.value,
     passwordSet: pwRes.isSet,
+    ...(credentialBackend !== 'plain' && pwRes.isSet && !pwRes.value && passwordSecretKey && passwordSecretKey !== id
+      ? { passwordSecretKey }
+      : {}),
     privateKeyPath: String(body.privateKeyPath || '').trim(),
     passphrase: ppRes.value,
     passphraseSet: ppRes.isSet,
@@ -217,6 +221,7 @@ export async function buildAndPersistMachine({
   secretsDir,
   persistPassword,
   deleteSecret,
+  passwordSecretKey,
 }) {
   const host = String(body.host || '').trim()
   const proxyBody = body.proxy && body.proxy.host ? body.proxy : null
@@ -226,12 +231,13 @@ export async function buildAndPersistMachine({
     warning: '',
     warningDetail: '',
   }
+  const effectivePwKey = passwordSecretKey || prev?.passwordSecretKey || id
 
   const pwRes = await persistSecretField({
     rawValue: body.password ? String(body.password) : '',
     prevValue: prev?.password || '',
     prevSet: !!prev?.passwordSet,
-    secretKey: id,
+    secretKey: effectivePwKey,
     requestedBackend,
     state,
     secretsDir,
@@ -266,6 +272,7 @@ export async function buildAndPersistMachine({
     ppRes,
     proxy,
     credentialBackend: state.credentialBackend,
+    passwordSecretKey: effectivePwKey,
   })
   return { rec, warning: state.warning, warningDetail: state.warningDetail }
 }
@@ -273,11 +280,13 @@ export async function buildAndPersistMachine({
 /** Delete all OS-keychain secrets owned by a machine record. */
 export async function deleteMachineSecrets(m, secretsDir, deleteSecret) {
   if (!m || !m.credentialBackend || m.credentialBackend === 'plain') return
-  await Promise.all([
-    deleteSecret(m.id, secretsDir),
-    deleteSecret(passphraseSecretId(m.id), secretsDir),
-    deleteSecret(proxyPasswordSecretId(m.id), secretsDir),
-  ])
+  const keys = Array.from(new Set([
+    m.id,
+    passwordSecretId(m),
+    passphraseSecretId(m.id),
+    proxyPasswordSecretId(m.id),
+  ].filter(Boolean)))
+  await Promise.all(keys.map((key) => deleteSecret(key, secretsDir)))
 }
 
 /** Return a FIFO async serializer so competing callers cannot interleave registry writes. */
@@ -290,43 +299,54 @@ export function createSerialQueue() {
   }
 }
 
-/** Upsert a machine from `rw_connect` while honoring OS credential storage. */
+async function deleteSecretQuietly(secretKey, secretsDir, deleteSecret) {
+  if (!secretKey) return
+  try {
+    await deleteSecret(secretKey, secretsDir)
+  } catch { /* Best-effort secret cleanup must not fail machine operations. */ }
+}
+
+function buildConnectedMachinePlan({ prev, rec, id, platformBackend }) {
+  const requestedBackend = prev?.credentialBackend || (rec.password ? platformBackend() : 'plain')
+  const prevPwKey = prev ? passwordSecretId(prev) : ''
+  const stagedPwKey = rec.password && requestedBackend !== 'plain'
+    ? `${id}.pw-${randomBytes(4).toString('hex')}`
+    : (prev?.passwordSecretKey || id)
+  const body = {
+    ...(prev || {}),
+    name: prev?.name || rec.host,
+    host: rec.host,
+    port: rec.port,
+    username: rec.username,
+    password: rec.password,
+    privateKeyPath: rec.privateKeyPath || prev?.privateKeyPath || '',
+  }
+  return { requestedBackend, prevPwKey, stagedPwKey, body }
+}
+
+/** Upsert a machine from `rw_connect` with staged secret keys so stale writes never overwrite live credentials. */
 export async function upsertConnectedMachine({
-  machines, rec, platformBackend, secretsDir, persistPassword, deleteSecret, isStale,
+  machines, rec, platformBackend, secretsDir, persistPassword, deleteSecret, isStale, onCommit,
 }) {
   if (isStale && isStale()) return null
-  const i = machines.findIndex((m) => m.host === rec.host && m.username === rec.username && Number(m.port) === rec.port)
-  const prev = i >= 0 ? machines[i] : null
+  const prev = machines.find((m) => m.host === rec.host && m.username === rec.username && Number(m.port) === rec.port) || null
   const id = prev ? prev.id : machineId()
-  const requestedBackend = prev?.credentialBackend || (rec.password ? platformBackend() : 'plain')
+  const { requestedBackend, prevPwKey, stagedPwKey, body } = buildConnectedMachinePlan({ prev, rec, id, platformBackend })
   const saved = await buildAndPersistMachine({
-    id,
-    body: {
-      ...(prev || {}),
-      name: prev?.name || rec.host,
-      host: rec.host,
-      port: rec.port,
-      username: rec.username,
-      password: rec.password,
-      privateKeyPath: rec.privateKeyPath || prev?.privateKeyPath || '',
-    },
-    prev,
-    requestedBackend,
-    secretsDir,
-    persistPassword,
-    deleteSecret,
+    id, body, prev, requestedBackend, secretsDir, persistPassword, deleteSecret, passwordSecretKey: stagedPwKey,
   })
+  const hasStoredKey = saved.rec.credentialBackend !== 'plain' && saved.rec.passwordSet && !saved.rec.password
   if (isStale && isStale()) {
-    if (!prev) {
-      try {
-        await deleteMachineSecrets(saved.rec, secretsDir, deleteSecret)
-      } catch { /* Best-effort cleanup of a newly written orphaned secret. */ }
-    }
+    if (stagedPwKey !== prevPwKey && hasStoredKey) await deleteSecretQuietly(stagedPwKey, secretsDir, deleteSecret)
     return null
   }
   const idx = machines.findIndex((m) => m.id === id)
   if (idx >= 0) machines[idx] = saved.rec
   else machines.push(saved.rec)
+  if (onCommit) onCommit(id)
+  if (prev && prevPwKey && prevPwKey !== stagedPwKey && prev.credentialBackend && prev.credentialBackend !== 'plain' && saved.rec.passwordSecretKey === stagedPwKey) {
+    await deleteSecretQuietly(prevPwKey, secretsDir, deleteSecret)
+  }
   return id
 }
 
@@ -340,13 +360,10 @@ export async function deleteMachineEntry({
   setCurrentId,
   saveMachines,
   activeSwitcher,
-  clearActiveMachine,
 }) {
   const initialIdx = machines.findIndex((m) => m.id === id)
   if (initialIdx < 0) return { found: false }
   const m = machines[initialIdx]
-  const wasCurrentAtStart = getCurrentId() === m.id
-  const clearEpoch = wasCurrentAtStart ? activeSwitcher.claimEpoch() : 0
   await deleteMachineSecrets(m, secretsDir, deleteSecret)
   const idx = machines.findIndex((item) => item.id === m.id)
   if (idx >= 0) machines.splice(idx, 1)
@@ -354,12 +371,10 @@ export async function deleteMachineEntry({
   if (wasCurrent) {
     setCurrentId(null)
     saveMachines(machines, null)
-    if (clearEpoch && activeSwitcher.isCurrent(clearEpoch)) {
-      await clearActiveMachine(clearEpoch)
-    }
   } else {
     saveMachines(machines, getCurrentId())
   }
+  await activeSwitcher.clearIfMachine(m.id)
   return { found: true, wasCurrent, currentId: getCurrentId() }
 }
 
@@ -452,22 +467,39 @@ export function createActivePoolSwitcher({
   clearActive,
 }) {
   let epoch = 0
+  let owner = { kind: 'none', machineId: null }
+  const applyOwner = (nextOwner) => {
+    owner = {
+      kind: nextOwner?.kind || 'direct',
+      machineId: nextOwner?.machineId ?? null,
+    }
+  }
   return {
-    claimEpoch() {
+    claimEpoch(nextOwner) {
       epoch += 1
+      applyOwner(nextOwner)
       return epoch
+    },
+    setOwner(expectedEpoch, nextOwner) {
+      if (expectedEpoch !== epoch) return false
+      applyOwner(nextOwner)
+      return true
     },
     isCurrent(expectedEpoch) {
       return expectedEpoch === epoch
     },
     invalidate() {
       epoch += 1
+      owner = { kind: 'none', machineId: null }
     },
     async applyActive(expectedEpoch) {
       const myEpoch = expectedEpoch ?? ++epoch
       if (myEpoch !== epoch) return false
       const m = resolveMachine()
       if (!m || !m.host) return false
+      if (owner.kind === 'none' || owner.kind === 'pending') {
+        applyOwner({ kind: 'machine', machineId: m.id || null })
+      }
       const secrets = await resolveSecrets(m)
       if (myEpoch !== epoch) return false
       commitActive(m, secrets)
@@ -476,6 +508,14 @@ export function createActivePoolSwitcher({
     async clearActive(expectedEpoch) {
       const myEpoch = expectedEpoch ?? ++epoch
       if (myEpoch !== epoch) return false
+      owner = { kind: 'none', machineId: null }
+      await clearActive()
+      return myEpoch === epoch
+    },
+    async clearIfMachine(machineId) {
+      if (!machineId || owner.kind !== 'machine' || owner.machineId !== machineId) return false
+      const myEpoch = ++epoch
+      owner = { kind: 'none', machineId: null }
       await clearActive()
       return myEpoch === epoch
     },

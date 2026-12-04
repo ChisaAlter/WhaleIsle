@@ -74,12 +74,23 @@ function makeFakeContext() {
     await route.handler(req, res);
     return { status: res.statusCode, json: res.json };
   };
+  const getJson = async (routePath) => {
+    const route = routes.get(routePath);
+    assert.ok(route, `missing route ${routePath}`);
+    const req = Readable.from([]);
+    req.method = 'GET';
+    req.url = routePath;
+    req.headers = {};
+    const res = makeRes();
+    await route.handler(req, res);
+    return { status: res.statusCode, json: res.json };
+  };
   const dispose = () => {
     for (const cleanup of cleanups) {
       try { cleanup(); } catch { /* Best-effort cleanup */ }
     }
   };
-  return { ctx, tools, postJson, dispose };
+  return { ctx, tools, getJson, postJson, dispose };
 }
 
 function baseConfig(overrides = {}) {
@@ -185,8 +196,10 @@ test('rw_connect drops slow superseded keychain writes and keeps newer password 
     const regFile = path.join(homeDir, 'remote-workspaces', 'machines.json');
     const savedReg = JSON.parse(fs.readFileSync(regFile, 'utf8'));
     assert.equal(savedReg.list.length, 1);
-    const machineId = savedReg.list[0].id;
-    assert.equal(keyStore.get(machineId), 'pw-fast-b');
+    const savedRec = savedReg.list[0];
+    const machineId = savedRec.id;
+    assert.equal(keyStore.get(savedRec.passwordSecretKey || machineId), 'pw-fast-b');
+    assert.equal(keyStore.size, 1);
 
     const status = await postJson('/dsh-remote/current', { id: machineId });
     assert.equal(status.status, 200);
@@ -326,5 +339,183 @@ test('/dsh-remote/machines delete removes current machine cleanly without wiping
     const resReprobe = await postJson('/dsh-remote/home', {});
     assert.equal(resReprobe.status, 200);
     assert.equal(resReprobe.json.home, 'ok:new.example');
+  });
+});
+
+test('superseded rw_connect never overwrites existing machine keychain password', async () => {
+  await withHarnessEnv(async ({ apply, homeDir, ctx, tools, postJson }) => {
+    const regDir = path.join(homeDir, 'remote-workspaces');
+    fs.mkdirSync(regDir, { recursive: true });
+    fs.writeFileSync(path.join(regDir, 'machines.json'), JSON.stringify({
+      list: [
+        { id: 'm-1', name: 'Host 1', host: 'h1.example', port: 22, username: 'alice', credentialBackend: 'windows', password: '', passwordSet: true },
+        { id: 'm-2', name: 'Host 2', host: 'h2.example', port: 22, username: 'bob', credentialBackend: 'plain', password: 'pw-2' },
+      ],
+      currentId: null,
+    }), 'utf8');
+
+    const keyStore = new Map([['m-1', 'pw-original']]);
+    const executed = [];
+    let releasePersist = null;
+    await apply(ctx, baseConfig(), {
+      Client: makeFakeSshClient({ executed }),
+      platformBackend: () => 'windows',
+      getSecret: async (key) => keyStore.get(key) || '',
+      deleteSecret: async (key) => { keyStore.delete(key); },
+      persistPassword: ({ machineId, password }) => new Promise((resolve) => {
+        releasePersist = () => {
+          keyStore.set(machineId, password);
+          resolve({ stored: 'secret', credentialBackend: 'windows', password: '', warning: '', error: '' });
+        };
+      }),
+    });
+
+    const rwConnect = tools.get('rw_connect');
+    const pStale = rwConnect.execute({ host: 'h1.example', username: 'alice', port: 22, password: 'pw-stale-bad' });
+    await new Promise((r) => setTimeout(r, 15));
+    const pM2 = postJson('/dsh-remote/current', { id: 'm-2' });
+    await new Promise((r) => setTimeout(r, 15));
+
+    releasePersist();
+    const [resStale, resM2] = await Promise.all([pStale, pM2]);
+    assert.equal(resM2.status, 200);
+    assert.match(resStale.text, /superseded/i);
+    assert.equal(keyStore.size, 1);
+    assert.equal(keyStore.get('m-1'), 'pw-original');
+
+    const resM1 = await postJson('/dsh-remote/current', { id: 'm-1' });
+    assert.equal(resM1.status, 200);
+    const resHome = await postJson('/dsh-remote/home', {});
+    assert.equal(resHome.status, 200);
+    assert.equal(executed.some((e) => e.host === 'h1.example' && e.password === 'pw-original'), true);
+    assert.equal(executed.some((e) => e.password === 'pw-stale-bad'), false);
+  });
+});
+
+test('404 /dsh-remote/current neither blocks delete pool clear nor disrupts an in-flight switch', async () => {
+  await withHarnessEnv(async ({ apply, homeDir, ctx, postJson }) => {
+    const regDir = path.join(homeDir, 'remote-workspaces');
+    fs.mkdirSync(regDir, { recursive: true });
+    fs.writeFileSync(path.join(regDir, 'machines.json'), JSON.stringify({
+      list: [
+        { id: 'm-del', name: 'Del', host: 'old.example', port: 22, username: 'alice', credentialBackend: 'windows', password: '' },
+        { id: 'm-a', name: 'Host A', host: 'a.example', port: 22, username: 'alice', credentialBackend: 'windows', password: '' },
+      ],
+      currentId: null,
+    }), 'utf8');
+
+    const executed = [];
+    let releaseSecretA = null;
+    const pendingDeletes = [];
+    await apply(ctx, baseConfig(), {
+      Client: makeFakeSshClient({ executed }),
+      getSecret: (key) => {
+        if (key === 'm-del') return Promise.resolve('pw-del');
+        if (key === 'm-a') return new Promise((resolve) => { releaseSecretA = () => resolve('pw-a'); });
+        return Promise.resolve('');
+      },
+      deleteSecret: () => new Promise((resolve) => { pendingDeletes.push(resolve); }),
+    });
+
+    // Sub-case A: 404 selection during delete must NOT block clearing m-del's active pool.
+    assert.equal((await postJson('/dsh-remote/current', { id: 'm-del' })).status, 200);
+    const pDelete = postJson('/dsh-remote/machines', { action: 'delete', id: 'm-del' });
+    await new Promise((r) => setTimeout(r, 15));
+    const pMissing = postJson('/dsh-remote/current', { id: 'does-not-exist' });
+    await new Promise((r) => setTimeout(r, 15));
+    for (const resolve of pendingDeletes) resolve();
+    const [resDel, resMissing] = await Promise.all([pDelete, pMissing]);
+    assert.equal(resMissing.status, 404);
+    assert.equal(resDel.status, 200);
+    assert.equal(resDel.json.currentId, null);
+    const homeAfterDel = await postJson('/dsh-remote/home', {});
+    assert.equal(homeAfterDel.json.home, null);
+
+    // Sub-case B: 404 selection during slow secret lookup must NOT interrupt valid switch to m-a.
+    const pSwitchA = postJson('/dsh-remote/current', { id: 'm-a' });
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal((await postJson('/dsh-remote/current', { id: 'does-not-exist' })).status, 404);
+    releaseSecretA();
+    const resSwitchA = await pSwitchA;
+    assert.equal(resSwitchA.status, 200);
+    assert.equal(resSwitchA.json.host, 'a.example');
+  });
+});
+
+test('queued delete cannot supersede a newer rw_connect and deleting old current preserves newer ephemeral session', async () => {
+  await withHarnessEnv(async ({ apply, homeDir, ctx, tools, getJson, postJson }) => {
+    const regDir = path.join(homeDir, 'remote-workspaces');
+    fs.mkdirSync(regDir, { recursive: true });
+    fs.writeFileSync(path.join(regDir, 'machines.json'), JSON.stringify({
+      list: [
+        { id: 'm-del', name: 'Del', host: 'del.example', port: 22, username: 'alice', credentialBackend: 'windows', password: '' },
+        { id: 'm-cur', name: 'Cur', host: 'cur.example', port: 22, username: 'alice', credentialBackend: 'windows', password: '' },
+      ],
+      currentId: null,
+    }), 'utf8');
+
+    const keyStore = new Map([['m-del', 'pw-del'], ['m-cur', 'pw-cur']]);
+    let releaseSlowAdd = null;
+    const pendingDeletes = [];
+    let holdDeletes = false;
+    await apply(ctx, baseConfig(), {
+      Client: makeFakeSshClient({ executed: [] }),
+      platformBackend: () => 'windows',
+      getSecret: async (key) => keyStore.get(key) || '',
+      deleteSecret: (key) => {
+        keyStore.delete(key);
+        if (holdDeletes) return new Promise((resolve) => { pendingDeletes.push(resolve); });
+        return Promise.resolve();
+      },
+      persistPassword: ({ machineId, password }) => {
+        if (password === 'pw-queue-blocker') {
+          return new Promise((resolve) => {
+            releaseSlowAdd = () => {
+              keyStore.set(machineId, password);
+              resolve({ stored: 'secret', credentialBackend: 'windows', password: '', warning: '', error: '' });
+            };
+          });
+        }
+        keyStore.set(machineId, password);
+        return Promise.resolve({ stored: 'secret', credentialBackend: 'windows', password: '', warning: '', error: '' });
+      },
+    });
+
+    // Sub-case A: blocked queue with delete(m-del) ahead of rw_connect(b.example) must let rw_connect succeed.
+    const rwConnect = tools.get('rw_connect');
+    const pAddBlocker = postJson('/dsh-remote/machines', {
+      action: 'add',
+      host: 'blocker.example',
+      username: 'alice',
+      password: 'pw-queue-blocker',
+      encryptPassword: true,
+    });
+    await new Promise((r) => setTimeout(r, 15));
+    const pQueuedDel = postJson('/dsh-remote/machines', { action: 'delete', id: 'm-del' });
+    await new Promise((r) => setTimeout(r, 15));
+    const pNewConnect = rwConnect.execute({ host: 'b.example', username: 'bob', port: 22, password: 'pw-b' });
+    await new Promise((r) => setTimeout(r, 15));
+    releaseSlowAdd();
+
+    const [resAdd, resDel, resConnectB] = await Promise.all([pAddBlocker, pQueuedDel, pNewConnect]);
+    assert.equal(resAdd.status, 200);
+    assert.equal(resDel.status, 200);
+    assert.match(resConnectB.text, /Connected to b\.example/);
+
+    // Sub-case B: deleting current machine m-cur while rw_connect(save:false) switches to ephemeral keeps ephemeral alive.
+    assert.equal((await postJson('/dsh-remote/current', { id: 'm-cur' })).status, 200);
+    holdDeletes = true;
+    const pDelCur = postJson('/dsh-remote/machines', { action: 'delete', id: 'm-cur' });
+    await new Promise((r) => setTimeout(r, 15));
+    const resEph = await rwConnect.execute({ host: 'eph.example', username: 'eve', port: 22, password: 'pw-eph', save: false });
+    assert.match(resEph.text, /Connected to eph\.example/);
+    for (const resolve of pendingDeletes) resolve();
+    assert.equal((await pDelCur).status, 200);
+
+    const statusRes = await getJson('/dsh-remote/status');
+    assert.equal(statusRes.status, 200);
+    assert.equal(statusRes.json.host, 'eph.example');
+    assert.equal(statusRes.json.activeSource, 'ephemeral');
+    assert.equal(statusRes.json.currentId, null);
   });
 });
