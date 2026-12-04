@@ -2000,3 +2000,64 @@ test('Machine Switcher aborts SSH switch and renders error toast without opening
     store.dispose();
   }
 });
+
+test('Machine Switcher ignores stale SSH switch completion after user chooses another target', async () => {
+  const h = createUiHarness({
+    signedIn: true,
+    serverMode: 'official',
+    user: { id: 'u-ssh-race' },
+    activeSpaceId: 'sp-ssh-race',
+    spaces: [{ spaceId: 'sp-ssh-race', name: 'SSH Race Space' }],
+    executionTarget: 'local',
+  });
+  h.reactMock.useEffect = (fn) => { fn(); };
+  let workspacePickCount = 0;
+  let resolveCurrentReq;
+  const loaded = await loadClientWithMocks(h, {
+    shell: { hostname: 'TEST-HOST' },
+    fetch: async (url) => {
+      if (url === '/api/dsh-remote/machines') {
+        return {
+          ok: true,
+          json: async () => ({
+            currentId: '',
+            machines: [{ id: 'ssh-slow', name: 'Slow Box', host: '10.0.0.10', port: 22, username: 'dev' }],
+          }),
+        };
+      }
+      if (url === '/api/dsh-remote/status') {
+        return { ok: true, json: async () => ({ connected: false }) };
+      }
+      if (url === '/api/dsh-remote/current') {
+        return await new Promise((resolve) => { resolveCurrentReq = resolve; });
+      }
+      return { ok: false, status: 500, json: async () => ({}) };
+    },
+  });
+  const store = loaded.createCloudStore({ cloudApi: h.cloudApi });
+  await store.start();
+  const useCloudState = () => store.getSnapshot();
+  const HeroTarget = loaded.createHeroTargetSelector({ cloudStore: store, useCloudState });
+  const t = (k, v) => translateCloud('zh', k, v);
+
+  let tree = h.renderTree(HeroTarget, { t, onOpenWorkspacePicker: () => { workspacePickCount += 1; } });
+  findAll(tree, (n) => n.props['data-cloud-target-selector'] === 'true')[0].props.onClick();
+  await new Promise((r) => setTimeout(r, 15));
+  tree = h.renderTree(HeroTarget, { t, onOpenWorkspacePicker: () => { workspacePickCount += 1; } });
+  const sshClickPromise = findAll(tree, (n) => n.props['data-menu-id'] === 'ssh:ssh-slow')[0].props.onClick();
+
+  // While POST /api/dsh-remote/current is pending, user selects Cloud Sandbox
+  tree = h.renderTree(HeroTarget, { t, onOpenWorkspacePicker: () => { workspacePickCount += 1; } });
+  findAll(tree, (n) => n.props['data-cloud-target-selector'] === 'true')[0].props.onClick();
+  tree = h.renderTree(HeroTarget, { t, onOpenWorkspacePicker: () => { workspacePickCount += 1; } });
+  findAll(tree, (n) => n.props['data-menu-id'] === 'cloud-sandbox')[0].props.onClick();
+  assert.equal(store.getSnapshot().executionTarget, 'cloud-sandbox');
+
+  resolveCurrentReq({ ok: true, json: async () => ({ ok: true }) });
+  await sshClickPromise;
+  await new Promise((r) => setTimeout(r, 15));
+
+  assert.equal(store.getSnapshot().executionTarget, 'cloud-sandbox');
+  assert.equal(workspacePickCount, 0);
+  store.dispose();
+});

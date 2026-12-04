@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import test from 'node:test'
 import { persistPassword } from './credential.js'
 import {
   buildAndPersistMachine,
   deleteMachineSecrets,
+  loadMachines,
   passphraseSecretId,
   proxyPasswordSecretId,
   sanitizeMachine,
+  saveMachines,
 } from './registry.js'
 
 test('sanitizeMachine strips password, passphrase, and proxy.password while preserving set flags', () => {
@@ -121,4 +126,22 @@ test('buildAndPersistMachine encrypts password, passphrase, and proxy.password a
 
   await deleteMachineSecrets(updated, '.', del)
   assert.equal(store.size, 0)
+})
+
+test('saveMachines cleans temp file and throws when atomic target is blocked', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-remote-reg-'))
+  try {
+    const file = path.join(dir, 'machines.json')
+    saveMachines(file, [{ id: 'm-1', host: 'one.example' }], 'm-1')
+    assert.equal(loadMachines(file).currentId, 'm-1')
+
+    const blockedTarget = path.join(dir, 'blocked.json')
+    fs.mkdirSync(blockedTarget)
+    assert.throws(() => {
+      saveMachines(blockedTarget, [{ id: 'm-2', host: 'two.example' }], 'm-2')
+    })
+    assert.deepEqual(fs.readdirSync(dir).filter((name) => name.includes('.tmp')), [])
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
 })

@@ -4126,6 +4126,23 @@ function mergeDevicesResponse(devRes) {
   const merged = byId.size > 0 ? Array.from(byId.values()) : [...serverDevices, ...localDevices];
   return { localDevices, serverDevices, merged };
 }
+function getRoutableRemoteDevices(state) {
+  if (!state || !state.signedIn) return [];
+  const currentDeviceId = String(state.deviceState?.deviceId || "").trim();
+  const serverDevices = Array.isArray(state.serverDevices) ? state.serverDevices : [];
+  return serverDevices.filter((dev) => {
+    if (!dev || dev.isCurrent || dev.current) return false;
+    const devId = deviceKeyOf(dev);
+    if (!devId) return false;
+    if (currentDeviceId && devId === currentDeviceId) return false;
+    return true;
+  });
+}
+function isRoutableRemoteDevice(state, targetDeviceId) {
+  const targetId = typeof targetDeviceId === "string" ? targetDeviceId.trim() : "";
+  if (!targetId) return false;
+  return getRoutableRemoteDevices(state).some((dev) => deviceKeyOf(dev) === targetId);
+}
 function resolvePendingAuthPatch(prev, src, signedIn) {
   const signInPending = typeof src.signInPending === "boolean" ? src.signInPending : signedIn ? false : prev.signInPending;
   let authorizeUrl = null;
@@ -4279,14 +4296,7 @@ function createCloudStore(options = {}) {
       const { localDevices, serverDevices, merged } = mergeDevicesResponse(devRes);
       updated = { ...updated, localDevices, serverDevices, devices: merged };
       if (updated.executionTarget === "cloud-local-target" && updated.targetDeviceId) {
-        const currentDeviceId = String(updated.deviceState?.deviceId || "").trim();
-        const targetId = String(updated.targetDeviceId).trim();
-        const hasTarget = merged.some((d) => {
-          if (!d || d.isCurrent || d.current) return false;
-          const devId = String(d.deviceId || d.id || "").trim();
-          return Boolean(devId) && devId === targetId && (!currentDeviceId || devId !== currentDeviceId);
-        });
-        if (!hasTarget) {
+        if (!isRoutableRemoteDevice(updated, updated.targetDeviceId)) {
           updated = { ...updated, executionTarget: "local", targetDeviceId: "" };
         }
       }
@@ -4644,6 +4654,13 @@ function createCloudStore(options = {}) {
     setState((prev) => {
       const hasDevice = opts && Object.prototype.hasOwnProperty.call(opts, "targetDeviceId");
       const nextDeviceId = hasDevice ? String(opts.targetDeviceId || "").trim() : normalized === "cloud-local-target" ? prev.targetDeviceId || "" : "";
+      if (normalized === "cloud-local-target" && nextDeviceId && !isRoutableRemoteDevice(prev, nextDeviceId)) {
+        return {
+          ...prev,
+          executionTarget: "local",
+          targetDeviceId: ""
+        };
+      }
       return {
         ...prev,
         executionTarget: normalized,
@@ -5778,16 +5795,8 @@ function createTargetResolver(getState) {
     }
     if (target === "cloud-local-target") {
       const targetId = typeof state.targetDeviceId === "string" ? state.targetDeviceId.trim() : "";
-      if (targetId && Array.isArray(state.devices) && state.devices.length > 0) {
-        const currentDeviceId = String(state.deviceState?.deviceId || "").trim();
-        const matched = state.devices.some((d) => {
-          if (!d || d.isCurrent || d.current) return false;
-          const devId = String(d.deviceId || d.id || "").trim();
-          return Boolean(devId) && devId === targetId && (!currentDeviceId || devId !== currentDeviceId);
-        });
-        if (!matched) {
-          return { backend: "local", mode: "local" };
-        }
+      if (targetId && !isRoutableRemoteDevice(state, targetId)) {
+        return { backend: "local", mode: "local" };
       }
       return {
         backend: "cloud",
@@ -8863,6 +8872,7 @@ function createHeroTargetSelector({ cloudStore, useCloudState }) {
     );
     const [sshError, setSshError] = React7.useState("");
     const hostProbeStarted = React7.useRef(false);
+    const selectionSeqRef = React7.useRef(0);
     const canFetch = typeof fetch === "function" && Boolean(getWindowRef());
     React7.useEffect(() => {
       if (!canFetch || readDesktopHostname() || hostProbeStarted.current) return;
@@ -8895,16 +8905,7 @@ function createHeroTargetSelector({ cloudStore, useCloudState }) {
     }, [canFetch, open, refreshRemoteMachines]);
     if (!cloudStore.isAvailable() && !hasDesktopShell) return null;
     const localHostname = readDesktopHostname() || presentHostName || t("target.local");
-    const currentDeviceId = String(state.deviceState?.deviceId || "");
-    const allDevices = Array.isArray(state.devices) ? state.devices : [];
-    const otherCloudDevices = allDevices.filter((dev) => {
-      if (!dev) return false;
-      if (dev.isCurrent || dev.current) return false;
-      const devId = String(dev.deviceId || dev.id || "");
-      if (!devId) return false;
-      if (currentDeviceId && devId === currentDeviceId) return false;
-      return true;
-    });
+    const otherCloudDevices = getRoutableRemoteDevices(state);
     const activeTarget = state.signedIn ? state.executionTarget || "local" : "local";
     const selectedCloudDev = activeTarget === "cloud-local-target" && state.targetDeviceId ? otherCloudDevices.find((dev) => String(dev.deviceId || dev.id || "") === String(state.targetDeviceId)) : null;
     const sshConnectedId = remoteStatus?.connected ? String(remoteStatus.machineId || remoteCurrentId || "") : "";
@@ -8933,6 +8934,7 @@ function createHeroTargetSelector({ cloudStore, useCloudState }) {
     const handleOpenFolder = (event) => {
       event?.preventDefault?.();
       event?.stopPropagation?.();
+      selectionSeqRef.current += 1;
       setOpen(false);
       if (state.signedIn && activeTarget !== "local") {
         cloudStore.setExecutionTarget("local");
@@ -9064,6 +9066,7 @@ function createHeroTargetSelector({ cloudStore, useCloudState }) {
       }
     ];
     const handleSelect = async (itemId) => {
+      const seq = ++selectionSeqRef.current;
       setOpen(false);
       if (itemId === "cloud-sandbox") {
         if (!state.signedIn) {
@@ -9084,6 +9087,11 @@ function createHeroTargetSelector({ cloudStore, useCloudState }) {
       }
       if (typeof itemId === "string" && itemId.startsWith("ssh:")) {
         const machineId = itemId.slice("ssh:".length);
+        const snapshotCtx = (s) => {
+          const target = s?.signedIn ? s.executionTarget || "local" : "local";
+          return `${s?.signedIn ? "1" : "0"}|${s?.serverOrigin || ""}|${s?.user?.id || ""}|${s?.activeSpaceId || ""}|${target}|${String(s?.targetDeviceId || "")}`;
+        };
+        const startCtx = snapshotCtx(state);
         if (canFetch) {
           let errMsg = "";
           try {
@@ -9102,8 +9110,9 @@ function createHeroTargetSelector({ cloudStore, useCloudState }) {
               errMsg = typeof body?.error === "string" && body.error.trim() ? body.error.trim() : t("machine.sshSelectFailed");
             }
           } catch (err) {
-            errMsg = err instanceof Error && err.message.trim() ? err.message.trim() : t("machine.sshSelectFailed");
+            errMsg = err && typeof err === "object" && typeof err.message === "string" && err.message.trim() ? err.message.trim() : t("machine.sshSelectFailed");
           }
+          if (seq !== selectionSeqRef.current) return;
           if (errMsg) {
             setSshError(errMsg);
             void refreshRemoteMachines();
@@ -9112,7 +9121,10 @@ function createHeroTargetSelector({ cloudStore, useCloudState }) {
           setSshError("");
           setRemoteCurrentId(machineId);
         }
-        if (state.signedIn && activeTarget !== "local") {
+        const latestState = cloudStore.getSnapshot();
+        if (seq !== selectionSeqRef.current || snapshotCtx(latestState) !== startCtx) return;
+        const latestTarget = latestState.signedIn ? latestState.executionTarget || "local" : "local";
+        if (latestState.signedIn && latestTarget !== "local") {
           cloudStore.setExecutionTarget("local");
         }
         openWorkspacePickerFlow(onOpenWorkspacePicker);

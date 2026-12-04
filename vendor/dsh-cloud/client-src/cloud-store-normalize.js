@@ -558,6 +558,37 @@ export function mergeDevicesResponse(devRes) {
   return { localDevices, serverDevices, merged };
 }
 
+/**
+ * List remote devices routable for the active signed-in Space (`serverDevices` only,
+ * excluding current device and historical `localDevices` pairings).
+ * @param {Record<string, any> | null | undefined} state
+ * @returns {any[]}
+ */
+export function getRoutableRemoteDevices(state) {
+  if (!state || !state.signedIn) return [];
+  const currentDeviceId = String(state.deviceState?.deviceId || '').trim();
+  const serverDevices = Array.isArray(state.serverDevices) ? state.serverDevices : [];
+  return serverDevices.filter((dev) => {
+    if (!dev || dev.isCurrent || dev.current) return false;
+    const devId = deviceKeyOf(dev);
+    if (!devId) return false;
+    if (currentDeviceId && devId === currentDeviceId) return false;
+    return true;
+  });
+}
+
+/**
+ * Check whether an explicit `targetDeviceId` belongs to the active Space's routable devices.
+ * @param {Record<string, any> | null | undefined} state
+ * @param {unknown} targetDeviceId
+ * @returns {boolean}
+ */
+export function isRoutableRemoteDevice(state, targetDeviceId) {
+  const targetId = typeof targetDeviceId === 'string' ? targetDeviceId.trim() : '';
+  if (!targetId) return false;
+  return getRoutableRemoteDevices(state).some((dev) => deviceKeyOf(dev) === targetId);
+}
+
 function resolvePendingAuthPatch(prev, src, signedIn) {
   const signInPending = typeof src.signInPending === 'boolean'
     ? src.signInPending

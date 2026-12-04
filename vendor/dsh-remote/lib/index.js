@@ -403,17 +403,17 @@ export async function apply(ctx, config) {
     if (!id) {
       // Explicit "active remote = none": saved machines stay in the registry
       // (issue #13) but nothing is bound to the pool anymore.
+      saveMachines(machines, null)
       store.currentId = null
       ephemeral = null
-      saveMachines(machines, null)
       await clearActiveMachine()
       return true
     }
     const i = machineIndex(id)
     if (i < 0) return false
+    saveMachines(machines, id)
     store.currentId = id
     ephemeral = null
-    saveMachines(machines, id)
     await applyActiveMachine()
     return true
   }

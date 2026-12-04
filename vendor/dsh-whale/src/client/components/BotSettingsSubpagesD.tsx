@@ -386,6 +386,13 @@ export function BotBudgetSubpage({ bot }: SubpageProps) {
     }
   }, [bot.id]);
 
+  const loadUsage = useCallback(async () => {
+    const usageVal = await getBotBudgetUsage(bot.id).catch(() => null);
+    if (usageVal) {
+      setUsage(usageVal);
+    }
+  }, [bot.id]);
+
   useEffect(() => {
     void load();
   }, [load]);
@@ -414,7 +421,7 @@ export function BotBudgetSubpage({ bot }: SubpageProps) {
       const saved = await setBotBudget(bot.id, patch);
       if (saved) applyBudgetToForm(saved);
       botsStore.pushToast({ message: zh ? '已保存预算与峰谷策略' : 'Budget policy saved', tone: 'success' });
-      void load();
+      void loadUsage();
     } catch (err) {
       botsStore.pushToast({ message: err instanceof Error ? err.message : String(err), tone: 'error' });
     } finally {
@@ -448,7 +455,7 @@ export function BotBudgetSubpage({ bot }: SubpageProps) {
               shape="pill"
               aria-label={zh ? '刷新用量' : 'Refresh usage'}
               title={zh ? '刷新用量' : 'Refresh usage'}
-              onClick={() => void load()}
+              onClick={() => void loadUsage()}
             >
               <IconRefresh size={11} />
             </Button>

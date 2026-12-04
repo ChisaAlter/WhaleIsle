@@ -1012,7 +1012,7 @@ export class ThemeRuntime {
       id: family.id,
       colorScheme: mode,
       skin: family.skin ?? DEFAULT_THEME_SKIN,
-      tokens: family.id === DEFAULT_FAMILY_ID ? {} : deriveThemeTokens(family[mode]),
+      tokens: family.id === DEFAULT_FAMILY_ID ? {} : deriveThemeTokens(family[mode], mode),
     }
     const skinWallpaperImage = family.wallpaper ?? ''
     const effectiveWallpaperImage = this.settings.wallpaperImage !== ''

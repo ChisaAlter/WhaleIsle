@@ -12,7 +12,9 @@ import {
   deviceStateNameOf,
   extractAuthProviders,
   formatCloudErrorMessage,
+  getRoutableRemoteDevices,
   isDeviceBlocked,
+  isRoutableRemoteDevice,
   mergeCloudState,
   mergeDevicesResponse,
   normalizeBillingSummary,
@@ -33,7 +35,9 @@ export {
   buildRoutingPolicy,
   deviceStateNameOf,
   extractAuthProviders,
+  getRoutableRemoteDevices,
   isDeviceBlocked,
+  isRoutableRemoteDevice,
   normalizeBillingSummary,
   normalizeDeviceState,
   resolveCloudBridge,
@@ -127,14 +131,7 @@ export function createCloudStore(options = {}) {
       const { localDevices, serverDevices, merged } = mergeDevicesResponse(devRes);
       updated = { ...updated, localDevices, serverDevices, devices: merged };
       if (updated.executionTarget === 'cloud-local-target' && updated.targetDeviceId) {
-        const currentDeviceId = String(updated.deviceState?.deviceId || '').trim();
-        const targetId = String(updated.targetDeviceId).trim();
-        const hasTarget = merged.some((d) => {
-          if (!d || d.isCurrent || d.current) return false;
-          const devId = String(d.deviceId || d.id || '').trim();
-          return Boolean(devId) && devId === targetId && (!currentDeviceId || devId !== currentDeviceId);
-        });
-        if (!hasTarget) {
+        if (!isRoutableRemoteDevice(updated, updated.targetDeviceId)) {
           updated = { ...updated, executionTarget: 'local', targetDeviceId: '' };
         }
       }
@@ -529,6 +526,13 @@ export function createCloudStore(options = {}) {
       const nextDeviceId = hasDevice
         ? String(opts.targetDeviceId || '').trim()
         : (normalized === 'cloud-local-target' ? (prev.targetDeviceId || '') : '');
+      if (normalized === 'cloud-local-target' && nextDeviceId && !isRoutableRemoteDevice(prev, nextDeviceId)) {
+        return {
+          ...prev,
+          executionTarget: 'local',
+          targetDeviceId: '',
+        };
+      }
       return {
         ...prev,
         executionTarget: normalized,

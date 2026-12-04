@@ -315,11 +315,30 @@ const WAVE5_FORK_FILE_MARKERS = [
       "'--dsw-alias-button-primary-hover': primaryHover",
       "'--dsw-alias-switch-track-checked': neutralControlFill",
       "'--dsw-alias-switch-thumb-checked': neutralControlFg",
+      "tokens['--dsw-alias-button-primary-fill'] = neutralControlFill",
+      "tokens['--dsw-alias-switch-track-checked'] = neutralControlFill",
     ],
     excludes: [
       "'--dsw-alias-button-primary-fill': seeds.accent",
       "'--dsw-alias-button-primary-hover': accentHover",
     ],
+  },
+  {
+    file: 'packages/client/ui-theme/src/styles/design-platform.css',
+    includes: [
+      '--dsw-alias-switch-thumb-checked: var(--dsw-static-neutral-00);',
+      '--dsw-alias-switch-track-checked: var(--dsw-static-neutral-bluish-1000);',
+      '--dsw-alias-switch-thumb-checked: var(--dsw-static-neutral-bluish-1000);',
+      '--dsw-alias-switch-track-checked: var(--dsw-static-neutral-100);',
+    ],
+  },
+  {
+    file: 'packages/client/ui-theme/src/boot-theme.ts',
+    includes: ['deriveThemeTokens(family[mode], mode)'],
+  },
+  {
+    file: 'packages/client/ui-theme/src/client/index.ts',
+    includes: ['deriveThemeTokens(family[mode], mode)'],
   },
   {
     file: 'packages/client/ui-theme/src/client/ThemeLibrary.tsx',
@@ -537,6 +556,18 @@ const WAVE5_FORK_FILE_MARKERS = [
   {
     file: 'packages/client/ui-settings-general/src/client/SettingsRoot.tsx',
     includes: ['data-dsh-modal-header=""'],
+  },
+  {
+    file: 'packages/client/ui-settings-general/src/client/SettingsRoot.module.css',
+    includes: [
+      '[data-dsh-motion="overlay"]:not([aria-hidden="true"]):not([data-state="closed"]):not([hidden])',
+      'visibility: hidden !important;',
+    ],
+  },
+  {
+    file: 'packages/client/ui-conversation/src/client/settings/BeamSettingsModal.module.css',
+    includes: ['box-shadow: var(--dsw-shadow-lv1);'],
+    excludes: ['box-shadow: 0 1px 4px rgb(0 0 0 / 20%);'],
   },
   {
     file: 'packages/client/ui-settings-general/src/client/AboutSection.tsx',

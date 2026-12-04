@@ -1274,6 +1274,17 @@ domTest('Wave 2-E UI upgrades: 4-tab contract, ketchup digest, TSV audit, 9 chan
     'Toggling switch alone must surface SettingsDirtyBar',
   );
   await setReactInputValue(dailyLimitInput, '8');
+  const refreshUsageBtn = dom.window.document.querySelector('[data-dsh-bots-subpage="budget"] button[aria-label="刷新用量"]');
+  assert.ok(refreshUsageBtn, 'Refresh usage button must render');
+  const usageCallsBefore = rpcCalls.filter((c) => c.method === 'bots.budget.usage').length;
+  await act(async () => { refreshUsageBtn.click(); });
+  await flush();
+  assert.ok(
+    rpcCalls.filter((c) => c.method === 'bots.budget.usage').length > usageCallsBefore,
+    'Refresh usage button must query bots.budget.usage',
+  );
+  assert.equal(dailyLimitInput.value, '8', 'Refreshing usage must not overwrite unsaved numeric draft');
+  assert.equal(pauseSwitch.getAttribute('aria-checked'), 'false', 'Refreshing usage must not revert unsaved switch state');
   const saveBudgetBtn = [...dom.window.document.querySelectorAll('button')].find((b) => b.textContent?.includes('保存预算策略'));
   assert.ok(saveBudgetBtn, 'Dirty bar save button must appear after editing budget');
   await act(async () => { saveBudgetBtn.click(); });

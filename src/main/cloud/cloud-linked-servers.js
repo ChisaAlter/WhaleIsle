@@ -281,10 +281,49 @@ function createLinkedServersOps(deps) {
     );
   }
 
-  let directoryEpoch = 0;
+  let opSeq = 0;
+  let clearSeq = 0;
+  let lastListSeq = 0;
+  let mutationEpoch = 0;
+  /** @type {Map<string, number>} */
+  const updatedAtSeq = new Map();
+  /** @type {Map<string, number>} */
+  const deletedAtSeq = new Map();
 
-  function bumpDirectoryEpoch() {
-    directoryEpoch += 1;
+  function resetCacheTracking() {
+    const seq = ++opSeq;
+    clearSeq = seq;
+    lastListSeq = seq;
+    mutationEpoch += 1;
+    updatedAtSeq.clear();
+    deletedAtSeq.clear();
+  }
+
+  /**
+   * Merge a live GET response against concurrent local mutations committed after `reqSeq`.
+   * @param {ReturnType<typeof normalizeLinkedServerItem>[]} servers
+   * @param {ReturnType<typeof normalizeLinkedServerItem>[]} latestServers
+   * @param {number} reqSeq
+   */
+  function mergeConcurrentMutations(servers, latestServers, reqSeq) {
+    const latestById = new Map(latestServers.map((s) => [s.id, s]));
+    const seen = new Set();
+    /** @type {ReturnType<typeof normalizeLinkedServerItem>[]} */
+    const merged = [];
+    for (const srv of servers) {
+      if ((deletedAtSeq.get(srv.id) || 0) > reqSeq) continue;
+      seen.add(srv.id);
+      const item = (updatedAtSeq.get(srv.id) || 0) > reqSeq && latestById.has(srv.id)
+        ? /** @type {ReturnType<typeof normalizeLinkedServerItem>} */ (latestById.get(srv.id))
+        : srv;
+      merged.push(item);
+    }
+    for (const srv of latestServers) {
+      if (!seen.has(srv.id) && (updatedAtSeq.get(srv.id) || 0) > reqSeq) {
+        merged.push(srv);
+      }
+    }
+    return merged;
   }
 
   /** @param {{ serverOrigin?: string, userId?: string | null }} [nextSession] */
@@ -294,7 +333,7 @@ function createLinkedServersOps(deps) {
     const officialMatch = (defaultIssuer && nextSession.serverOrigin === defaultIssuer)
       || (cached.officialOrigin && nextSession.serverOrigin === cached.officialOrigin);
     if (officialMatch && cached.officialUserId && cached.officialUserId !== nextSession.userId) {
-      bumpDirectoryEpoch();
+      resetCacheTracking();
       safeRemoveSync(cachePath);
     }
   }
@@ -349,6 +388,60 @@ function createLinkedServersOps(deps) {
     return { ok: true, enabled: false, oidcIssuer, servers: cached.servers, cached: true };
   }
 
+  /** @param {{ userId: string | null }} captured @param {string} oidcIssuer @param {ReturnType<typeof normalizeLinkedServerItem>[]} servers @param {number} reqSeq @param {number} startMutationEpoch */
+  function commitLiveList(captured, oidcIssuer, servers, reqSeq, startMutationEpoch) {
+    if (reqSeq < clearSeq || reqSeq < lastListSeq) {
+      const latest = readCache(captured.userId);
+      return {
+        ok: true,
+        enabled: true,
+        oidcIssuer: latest.officialOrigin || oidcIssuer,
+        servers: latest.servers,
+        cached: false,
+      };
+    }
+    lastListSeq = reqSeq;
+    if (startMutationEpoch === mutationEpoch) {
+      writeCache(oidcIssuer, captured.userId, servers);
+      return { ok: true, enabled: true, oidcIssuer, servers, cached: false };
+    }
+    const latest = readCache(captured.userId);
+    const merged = mergeConcurrentMutations(servers, latest.servers, reqSeq);
+    const resolvedIssuer = latest.officialOrigin || oidcIssuer;
+    writeCache(resolvedIssuer, captured.userId, merged);
+    return { ok: true, enabled: true, oidcIssuer: resolvedIssuer, servers: merged, cached: false };
+  }
+
+  /** @param {{ serverOrigin: string, userId: string | null }} captured @param {string | undefined} oidcIssuer @param {ReturnType<typeof normalizeLinkedServerItem>} server @param {number} reqSeq */
+  function commitUpsert(captured, oidcIssuer, server, reqSeq) {
+    const barrier = Math.max(clearSeq, lastListSeq, deletedAtSeq.get(server.id) || 0, updatedAtSeq.get(server.id) || 0);
+    if (reqSeq < barrier) return;
+    deletedAtSeq.delete(server.id);
+    updatedAtSeq.set(server.id, reqSeq);
+    mutationEpoch += 1;
+    const cached = readCache(captured.userId);
+    const exists = cached.servers.some((s) => s.id === server.id);
+    const nextServers = exists
+      ? cached.servers.map((s) => (s.id === server.id ? server : s))
+      : cached.servers.concat(server);
+    writeCache(oidcIssuer || cached.officialOrigin || captured.serverOrigin, captured.userId, nextServers);
+  }
+
+  /** @param {{ serverOrigin: string, userId: string | null }} captured @param {string} id @param {number} reqSeq */
+  function commitDelete(captured, id, reqSeq) {
+    const barrier = Math.max(clearSeq, lastListSeq, updatedAtSeq.get(id) || 0);
+    if (reqSeq < barrier) return;
+    deletedAtSeq.set(id, reqSeq);
+    updatedAtSeq.delete(id);
+    mutationEpoch += 1;
+    const cached = readCache(captured.userId);
+    writeCache(
+      cached.officialOrigin || captured.serverOrigin,
+      captured.userId,
+      cached.servers.filter((s) => s.id !== id),
+    );
+  }
+
   async function listLinkedServers() {
     const captured = captureSession();
     if (!captured) {
@@ -361,7 +454,8 @@ function createLinkedServersOps(deps) {
         cached: true,
       };
     }
-    const startEpoch = directoryEpoch;
+    const reqSeq = ++opSeq;
+    const startMutationEpoch = mutationEpoch;
     const { notFound, data } = await requestLinkedApi(
       captured.serverOrigin,
       captured.accessToken,
@@ -374,18 +468,7 @@ function createLinkedServersOps(deps) {
         ? validateLinkedServerOrigin(data.oidcIssuer)
         : captured.serverOrigin;
       const servers = data.servers.map(normalizeLinkedServerItem);
-      if (startEpoch !== directoryEpoch) {
-        const latest = readCache(captured.userId);
-        return {
-          ok: true,
-          enabled: true,
-          oidcIssuer: latest.officialOrigin || oidcIssuer,
-          servers: latest.servers,
-          cached: false,
-        };
-      }
-      writeCache(oidcIssuer, captured.userId, servers);
-      return { ok: true, enabled: true, oidcIssuer, servers, cached: false };
+      return commitLiveList(captured, oidcIssuer, servers, reqSeq, startMutationEpoch);
     }
     return readFallbackListResult(captured, notFound, data);
   }
@@ -402,6 +485,7 @@ function createLinkedServersOps(deps) {
     const serverId = typeof payload.serverId === 'string' && payload.serverId.trim()
       ? normalizeNonEmptyId(payload.serverId, 'serverId', 128)
       : (payload.serverId === null ? null : undefined);
+    const reqSeq = ++opSeq;
     const { data } = await requestLinkedApi(
       captured.serverOrigin,
       captured.accessToken,
@@ -420,10 +504,7 @@ function createLinkedServersOps(deps) {
     );
     assertSameSession(captured);
     const receipt = parseLinkedServerSecretReceipt(data, captured.serverOrigin);
-    const cached = readCache(captured.userId);
-    const nextServers = cached.servers.filter((s) => s.id !== receipt.server.id).concat(receipt.server);
-    bumpDirectoryEpoch();
-    writeCache(receipt.oidcIssuer, captured.userId, nextServers);
+    commitUpsert(captured, receipt.oidcIssuer, receipt.server, reqSeq);
     return { ok: true, ...receipt };
   }
 
@@ -435,6 +516,7 @@ function createLinkedServersOps(deps) {
     const captured = requireSession();
     const id = normalizeNonEmptyId(payload.id, 'id', 128);
     const body = buildUpdatePayload(payload);
+    const reqSeq = ++opSeq;
     const { data } = await requestLinkedApi(
       captured.serverOrigin,
       captured.accessToken,
@@ -446,13 +528,7 @@ function createLinkedServersOps(deps) {
       throw createCloudError('INVALID_RESPONSE', 'Linked server update response is missing server');
     }
     const server = normalizeLinkedServerItem(data.server);
-    const cached = readCache(captured.userId);
-    const exists = cached.servers.some((s) => s.id === server.id);
-    const nextServers = exists
-      ? cached.servers.map((s) => (s.id === server.id ? server : s))
-      : cached.servers.concat(server);
-    bumpDirectoryEpoch();
-    writeCache(cached.officialOrigin || captured.serverOrigin, captured.userId, nextServers);
+    commitUpsert(captured, undefined, server, reqSeq);
     return { ok: true, server };
   }
 
@@ -463,6 +539,7 @@ function createLinkedServersOps(deps) {
     }
     const captured = requireSession();
     const id = normalizeNonEmptyId(payload.id, 'id', 128);
+    const reqSeq = ++opSeq;
     const { data } = await requestLinkedApi(
       captured.serverOrigin,
       captured.accessToken,
@@ -471,13 +548,7 @@ function createLinkedServersOps(deps) {
     );
     assertSameSession(captured);
     const receipt = parseLinkedServerSecretReceipt(data, captured.serverOrigin);
-    const cached = readCache(captured.userId);
-    const exists = cached.servers.some((s) => s.id === receipt.server.id);
-    const nextServers = exists
-      ? cached.servers.map((s) => (s.id === receipt.server.id ? receipt.server : s))
-      : cached.servers.concat(receipt.server);
-    bumpDirectoryEpoch();
-    writeCache(receipt.oidcIssuer, captured.userId, nextServers);
+    commitUpsert(captured, receipt.oidcIssuer, receipt.server, reqSeq);
     return { ok: true, ...receipt };
   }
 
@@ -488,6 +559,7 @@ function createLinkedServersOps(deps) {
     }
     const captured = requireSession();
     const id = normalizeNonEmptyId(payload.id, 'id', 128);
+    const reqSeq = ++opSeq;
     await requestLinkedApi(
       captured.serverOrigin,
       captured.accessToken,
@@ -495,13 +567,7 @@ function createLinkedServersOps(deps) {
       { method: 'DELETE', fallbackCode: 'LINKED_SERVER_DELETE_FAILED' },
     );
     assertSameSession(captured);
-    const cached = readCache(captured.userId);
-    bumpDirectoryEpoch();
-    writeCache(
-      cached.officialOrigin || captured.serverOrigin,
-      captured.userId,
-      cached.servers.filter((s) => s.id !== id),
-    );
+    commitDelete(captured, id, reqSeq);
     return { ok: true, deleted: true, id };
   }
 
@@ -526,7 +592,7 @@ function createLinkedServersOps(deps) {
   }
 
   function clearCache() {
-    bumpDirectoryEpoch();
+    resetCacheTracking();
     safeRemoveSync(cachePath);
   }
 

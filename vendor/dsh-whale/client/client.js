@@ -21419,6 +21419,12 @@ function BotBudgetSubpage({ bot }) {
       applyBudgetToForm(cfgVal ?? usageVal?.budget);
     }
   }, [bot.id]);
+  const loadUsage = (0, import_react30.useCallback)(async () => {
+    const usageVal = await getBotBudgetUsage(bot.id).catch(() => null);
+    if (usageVal) {
+      setUsage(usageVal);
+    }
+  }, [bot.id]);
   (0, import_react30.useEffect)(() => {
     void load();
   }, [load]);
@@ -21439,7 +21445,7 @@ function BotBudgetSubpage({ bot }) {
       const saved = await setBotBudget(bot.id, patch);
       if (saved) applyBudgetToForm(saved);
       botsStore.pushToast({ message: zh ? "\u5DF2\u4FDD\u5B58\u9884\u7B97\u4E0E\u5CF0\u8C37\u7B56\u7565" : "Budget policy saved", tone: "success" });
-      void load();
+      void loadUsage();
     } catch (err) {
       botsStore.pushToast({ message: err instanceof Error ? err.message : String(err), tone: "error" });
     } finally {
@@ -21465,7 +21471,7 @@ function BotBudgetSubpage({ bot }) {
               shape: "pill",
               "aria-label": zh ? "\u5237\u65B0\u7528\u91CF" : "Refresh usage",
               title: zh ? "\u5237\u65B0\u7528\u91CF" : "Refresh usage",
-              onClick: () => void load(),
+              onClick: () => void loadUsage(),
               children: /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(IconRefresh, { size: 11 })
             }
           )

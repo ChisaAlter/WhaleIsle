@@ -46,7 +46,15 @@ function createMockCloudApi(initialState) {
         return { ok: true };
       },
       async confirmForeignDevice(payload) { calls.push(['confirmForeignDevice', payload]); return { ok: true }; },
-      async listDevices(opts) { calls.push(['listDevices', opts]); return { localDevices: [], serverDevices: [] }; },
+      async listDevices(opts) {
+        calls.push(['listDevices', opts]);
+        return {
+          localDevices: Array.isArray(state.localDevices) ? state.localDevices : [],
+          serverDevices: Array.isArray(state.serverDevices)
+            ? state.serverDevices
+            : (Array.isArray(state.devices) ? state.devices : []),
+        };
+      },
       async revokeDevice(payload) { calls.push(['revokeDevice', payload]); return { ok: true }; },
       async setTrustMode(payload) { calls.push(['setTrustMode', payload]); return { ok: true }; },
       async grantStanding(payload) { calls.push(['grantStanding', payload]); return { ok: true }; },
@@ -581,12 +589,14 @@ test('multiplexer-boot clears stale targetDeviceId and reverts to local across n
 
   // Switch Space -> must clear previous Space's targetDeviceId as well
   mock.emit({
-    devices: [
+    serverDevices: [
       { deviceId: 'dev-local-1', isCurrent: true, online: true },
       { deviceId: 'dev-node2-peer', isCurrent: false, online: true },
     ],
   });
+  await store.refreshDetails();
   store.setExecutionTarget('cloud-local-target', { targetDeviceId: 'dev-node2-peer' });
+  assert.equal(store.getSnapshot().targetDeviceId, 'dev-node2-peer');
   mock.emit({
     activeSpaceId: 'sp-node2-other',
     proxyBaseUrl: 'http://127.0.0.1:41902/spaces/sp-node2-other',
@@ -594,8 +604,32 @@ test('multiplexer-boot clears stale targetDeviceId and reverts to local across n
   assert.equal(store.getSnapshot().executionTarget, 'local');
   assert.equal(store.getSnapshot().targetDeviceId, '');
 
+  // Empty serverDevices with historical localDevices must NEVER allow cloud-local-target to Space A device
+  mock.emit({
+    localDevices: [{ deviceId: 'dev-from-official', isCurrent: false, online: true }],
+    serverDevices: [],
+  });
+  await store.refreshDetails();
+  store.setExecutionTarget('cloud-local-target', { targetDeviceId: 'dev-from-official' });
+  assert.equal(store.getSnapshot().executionTarget, 'local');
+  assert.equal(store.getSnapshot().targetDeviceId, '');
+  await fakeWin.__DSH_TRANSPORT__.rpc.call('/api', 'session/create', { args: {} });
+  assert.equal(sentPayloads[sentPayloads.length - 1].backend, 'local');
+
   // Refreshing device list without previously selected remote clears stale targetDeviceId
+  mock.emit({
+    serverDevices: [
+      { deviceId: 'dev-local-1', isCurrent: true, online: true },
+      { deviceId: 'dev-ghost', isCurrent: false, online: true },
+    ],
+  });
+  await store.refreshDetails();
   store.setExecutionTarget('cloud-local-target', { targetDeviceId: 'dev-ghost' });
+  assert.equal(store.getSnapshot().executionTarget, 'cloud-local-target');
+  assert.equal(store.getSnapshot().targetDeviceId, 'dev-ghost');
+  mock.emit({
+    serverDevices: [{ deviceId: 'dev-local-1', isCurrent: true, online: true }],
+  });
   await store.refreshDetails();
   assert.equal(store.getSnapshot().executionTarget, 'local');
   assert.equal(store.getSnapshot().targetDeviceId, '');

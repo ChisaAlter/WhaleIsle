@@ -36,9 +36,9 @@ export const NAV_ITEM_ACTIVE_ACCENT_MIN_CONTRAST = 1.4
  * @param seeds - accent / background / foreground plus optional overrides.
  * @returns `--dsw-*` variable map for the active half.
  */
-export function deriveThemeTokens(seeds: ThemeSeeds): ThemeTokens {
+export function deriveThemeTokens(seeds: ThemeSeeds, colorScheme?: 'light' | 'dark'): ThemeTokens {
   const contrastFactor = clamp(seeds.contrast / 100, 0, 1)
-  const isDark = getRelativeLuminance(seeds.background) < getRelativeLuminance(seeds.foreground)
+  const isDark = colorScheme ? colorScheme === 'dark' : getRelativeLuminance(seeds.background) < 0.25
   const wash = isDark ? 0.14 + contrastFactor * 0.10 : 0.10 + contrastFactor * 0.08
   const washStrong = isDark ? 0.26 + contrastFactor * 0.12 : 0.18 + contrastFactor * 0.10
   const accentWash = mixColors(seeds.background, seeds.accent, wash)
@@ -90,9 +90,9 @@ export function deriveThemeTokens(seeds: ThemeSeeds): ThemeTokens {
   )
   const neutralControlFill = isDark ? '#f5f5f5' : '#0f1115'
   const neutralControlFg = isDark ? '#0f1115' : '#ffffff'
-  const primaryHover = mixColors(neutralControlFill, seeds.background, isDark ? 0.14 : 0.22)
+  const primaryHover = mixColors(neutralControlFill, neutralControlFg, isDark ? 0.14 : 0.16)
   const accentHover = mixColors(seeds.accent, isDark ? '#ffffff' : '#000000', 0.18)
-  const onPrimary = pickReadableText(neutralControlFill, [seeds.background, '#ffffff', '#0f1115'])
+  const onPrimary = neutralControlFg
   const onAccent = pickReadableText(seeds.accent, [seeds.foreground, seeds.background, '#ffffff', '#0f1115'])
   const status = isDark ? STATUS_PALETTE.dark : STATUS_PALETTE.light
   const tokens: ThemeTokens = {
@@ -132,6 +132,11 @@ export function deriveThemeTokens(seeds: ThemeSeeds): ThemeTokens {
       if (value) tokens[name] = value
     }
   }
+  tokens['--dsw-alias-button-primary-fill'] = neutralControlFill
+  tokens['--dsw-alias-button-primary-hover'] = primaryHover
+  tokens['--dsw-alias-label-primary-foreground'] = onPrimary
+  tokens['--dsw-alias-switch-track-checked'] = neutralControlFill
+  tokens['--dsw-alias-switch-thumb-checked'] = neutralControlFg
   return tokens
 }
 

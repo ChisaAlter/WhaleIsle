@@ -122,6 +122,39 @@ describe('deriveThemeTokens', () => {
     expect(customDark['--dsw-alias-switch-thumb-checked']).toBe('#0f1115')
     expect(customDark['--dsw-alias-button-primary-fill']).toBe('#f5f5f5')
   })
+
+  it('locks achromatic controls against theme overrides and honors explicit light/dark mode', () => {
+    const overriddenLight = deriveThemeTokens({
+      ...LIGHT,
+      foreground: '#eef1f8',
+      overrides: {
+        '--dsw-alias-button-primary-fill': '#c96442',
+        '--dsw-alias-button-primary-hover': '#b45436',
+        '--dsw-alias-label-primary-foreground': '#fffdf8',
+        '--dsw-alias-switch-track-checked': '#2563eb',
+        '--dsw-alias-switch-thumb-checked': '#dbeafe',
+      },
+    }, 'light')
+    expect(overriddenLight['--dsw-alias-button-primary-fill']).toBe('#0f1115')
+    expect(overriddenLight['--dsw-alias-label-primary-foreground']).toBe('#ffffff')
+    expect(overriddenLight['--dsw-alias-switch-track-checked']).toBe('#0f1115')
+    expect(overriddenLight['--dsw-alias-switch-thumb-checked']).toBe('#ffffff')
+    expect(contrastRatio(overriddenLight['--dsw-alias-label-primary-foreground']!, overriddenLight['--dsw-alias-button-primary-fill']!)).toBeGreaterThanOrEqual(7)
+
+    const overriddenDark = deriveThemeTokens({
+      ...DARK,
+      foreground: '#1a1b1f',
+      overrides: {
+        '--dsw-alias-button-primary-fill': '#d97757',
+        '--dsw-alias-switch-track-checked': '#3b82f6',
+      },
+    }, 'dark')
+    expect(overriddenDark['--dsw-alias-button-primary-fill']).toBe('#f5f5f5')
+    expect(overriddenDark['--dsw-alias-label-primary-foreground']).toBe('#0f1115')
+    expect(overriddenDark['--dsw-alias-switch-track-checked']).toBe('#f5f5f5')
+    expect(overriddenDark['--dsw-alias-switch-thumb-checked']).toBe('#0f1115')
+    expect(contrastRatio(overriddenDark['--dsw-alias-label-primary-foreground']!, overriddenDark['--dsw-alias-button-primary-fill']!)).toBeGreaterThanOrEqual(7)
+  })
 })
 
 describe('pickReadableText', () => {

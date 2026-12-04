@@ -342,6 +342,9 @@ test('createLinkedServersOps prevents late listLinkedServers responses from over
       updatedAtMs: 2,
     };
     let releaseSlowGet;
+    let releaseSlowPatch;
+    let getMode = 'slow-initial';
+    let patchName = 'Patched First';
     const ops = createLinkedServersOps({
       userDataDir,
       officialOrigin: 'https://cloud.wisle.ai',
@@ -350,7 +353,8 @@ test('createLinkedServersOps prevents late listLinkedServers responses from over
       signInOAuth: async () => ({}),
       signInExternalOAuth: async () => ({}),
       fetchImpl: async (url, init) => {
-        if ((init?.method || 'GET') === 'POST') {
+        const method = init?.method || 'GET';
+        if (method === 'POST') {
           return jsonRes(201, {
             server: secondSrv,
             oidcClientSecret: 'wos_second',
@@ -358,8 +362,22 @@ test('createLinkedServersOps prevents late listLinkedServers responses from over
             oidcEnvSnippet: 'OIDC_CLIENT_SECRET=wos_second',
           });
         }
+        if (method === 'PATCH') {
+          await new Promise((resolve) => { releaseSlowPatch = resolve; });
+          return jsonRes(200, { server: { ...firstSrv, name: patchName } });
+        }
+        if (method === 'DELETE') {
+          return jsonRes(200, { deleted: true });
+        }
         if (String(url).startsWith('https://second.example.com')) {
           return jsonRes(404, { ok: false, error: 'not linked' });
+        }
+        if (getMode === 'fast-both') {
+          return jsonRes(200, {
+            enabled: true,
+            oidcIssuer: 'https://cloud.wisle.ai',
+            servers: [firstSrv, secondSrv],
+          });
         }
         await new Promise((resolve) => { releaseSlowGet = resolve; });
         return jsonRes(200, {
@@ -370,14 +388,33 @@ test('createLinkedServersOps prevents late listLinkedServers responses from over
       },
     });
 
+    // 1) Slow GET ([first]) + concurrent POST (second) merges cleanly into ['first', 'second']
     const slowListPromise = ops.listLinkedServers();
     await new Promise((resolve) => setTimeout(resolve, 10));
     await ops.createLinkedServer({ name: 'Second', serverOrigin: 'https://second.example.com' });
     releaseSlowGet();
     const slowRes = await slowListPromise;
-    assert.deepEqual(slowRes.servers.map((s) => s.id), ['second']);
+    assert.deepEqual(slowRes.servers.map((s) => s.id), ['first', 'second']);
 
-    // Switching to self-hosted (reads local cache) must still include `second`
+    // 2) Slow GET-1 ([first]) finishing AFTER fast GET-2 ([first, second]) must not roll back cache
+    getMode = 'slow-stale';
+    const staleGetPromise = ops.listLinkedServers();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    getMode = 'fast-both';
+    const freshGetRes = await ops.listLinkedServers();
+    assert.deepEqual(freshGetRes.servers.map((s) => s.id), ['first', 'second']);
+    releaseSlowGet();
+    const staleGetRes = await staleGetPromise;
+    assert.deepEqual(staleGetRes.servers.map((s) => s.id), ['first', 'second']);
+
+    // 3) Slow PATCH (first) finishing AFTER DELETE (first) must not resurrect first
+    const slowPatchPromise = ops.updateLinkedServer({ id: 'first', name: 'Patched First' });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await ops.deleteLinkedServer({ id: 'first' });
+    releaseSlowPatch();
+    await slowPatchPromise;
+
+    // Switching to self-hosted (reads local cache) must see ['second'] without resurrected 'first'
     session = {
       serverOrigin: 'https://second.example.com',
       accessToken: 'tok_self',

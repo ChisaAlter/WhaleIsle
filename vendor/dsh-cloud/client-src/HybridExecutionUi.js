@@ -9,6 +9,7 @@ import * as React from 'react';
 import * as Primitives from '@deepseek-ai/dsh-client-ui-primitives';
 import { Button, Input, Menu, Modal } from '@deepseek-ai/dsh-client-ui-primitives';
 import { SafeToast } from './SafeToast.js';
+import { getRoutableRemoteDevices } from './cloud-store.js';
 import muxPkg from '../../../src/shared/cloud-multiplexer/index.js';
 
 const { decodeCloudId } = muxPkg;
@@ -206,6 +207,7 @@ export function createHeroTargetSelector({ cloudStore, useCloudState }) {
     const [remoteStatus, setRemoteStatus] = React.useState(/** @type {Record<string, any> | null} */ (null));
     const [sshError, setSshError] = React.useState('');
     const hostProbeStarted = React.useRef(false);
+    const selectionSeqRef = React.useRef(0);
 
     const canFetch = typeof fetch === 'function' && Boolean(getWindowRef());
 
@@ -246,16 +248,7 @@ export function createHeroTargetSelector({ cloudStore, useCloudState }) {
     if (!cloudStore.isAvailable() && !hasDesktopShell) return null;
 
     const localHostname = readDesktopHostname() || presentHostName || t('target.local');
-    const currentDeviceId = String(state.deviceState?.deviceId || '');
-    const allDevices = Array.isArray(state.devices) ? state.devices : [];
-    const otherCloudDevices = allDevices.filter((dev) => {
-      if (!dev) return false;
-      if (dev.isCurrent || dev.current) return false;
-      const devId = String(dev.deviceId || dev.id || '');
-      if (!devId) return false;
-      if (currentDeviceId && devId === currentDeviceId) return false;
-      return true;
-    });
+    const otherCloudDevices = getRoutableRemoteDevices(state);
 
     const activeTarget = state.signedIn ? (state.executionTarget || 'local') : 'local';
     const selectedCloudDev = activeTarget === 'cloud-local-target' && state.targetDeviceId
@@ -294,6 +287,7 @@ export function createHeroTargetSelector({ cloudStore, useCloudState }) {
     const handleOpenFolder = (event) => {
       event?.preventDefault?.();
       event?.stopPropagation?.();
+      selectionSeqRef.current += 1;
       setOpen(false);
       if (state.signedIn && activeTarget !== 'local') {
         cloudStore.setExecutionTarget('local');
@@ -428,6 +422,7 @@ export function createHeroTargetSelector({ cloudStore, useCloudState }) {
     ];
 
     const handleSelect = async (itemId) => {
+      const seq = ++selectionSeqRef.current;
       setOpen(false);
       if (itemId === 'cloud-sandbox') {
         if (!state.signedIn) {
@@ -448,6 +443,11 @@ export function createHeroTargetSelector({ cloudStore, useCloudState }) {
       }
       if (typeof itemId === 'string' && itemId.startsWith('ssh:')) {
         const machineId = itemId.slice('ssh:'.length);
+        const snapshotCtx = (s) => {
+          const target = s?.signedIn ? (s.executionTarget || 'local') : 'local';
+          return `${s?.signedIn ? '1' : '0'}|${s?.serverOrigin || ''}|${s?.user?.id || ''}|${s?.activeSpaceId || ''}|${target}|${String(s?.targetDeviceId || '')}`;
+        };
+        const startCtx = snapshotCtx(state);
         if (canFetch) {
           let errMsg = '';
           try {
@@ -468,10 +468,11 @@ export function createHeroTargetSelector({ cloudStore, useCloudState }) {
                 : t('machine.sshSelectFailed');
             }
           } catch (err) {
-            errMsg = err instanceof Error && err.message.trim()
+            errMsg = err && typeof err === 'object' && typeof err.message === 'string' && err.message.trim()
               ? err.message.trim()
               : t('machine.sshSelectFailed');
           }
+          if (seq !== selectionSeqRef.current) return;
           if (errMsg) {
             setSshError(errMsg);
             void refreshRemoteMachines();
@@ -480,7 +481,10 @@ export function createHeroTargetSelector({ cloudStore, useCloudState }) {
           setSshError('');
           setRemoteCurrentId(machineId);
         }
-        if (state.signedIn && activeTarget !== 'local') {
+        const latestState = cloudStore.getSnapshot();
+        if (seq !== selectionSeqRef.current || snapshotCtx(latestState) !== startCtx) return;
+        const latestTarget = latestState.signedIn ? (latestState.executionTarget || 'local') : 'local';
+        if (latestState.signedIn && latestTarget !== 'local') {
           cloudStore.setExecutionTarget('local');
         }
         openWorkspacePickerFlow(onOpenWorkspacePicker);
