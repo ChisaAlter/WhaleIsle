@@ -467,3 +467,45 @@ test('saveMachineEntry stages all three secrets and rolls back cleanly without d
   assert.equal(syncKeys.get(passwordSecretId(diskSnapshot.list[0])), 'pw-v2')
   assert.equal(syncKeys.get(passwordSecretId(syncedList[0])), 'pw-v2')
 })
+
+test('saveMachineEntry preserves old jump-host proxy password when jump host changes with a new password and saveMachines fails', async () => {
+  const { saveMachineEntry } = await import('./registry.js')
+  const store = new Map([['m-1.proxy-password', 'pw-jump-old']])
+  const orig = {
+    id: 'm-1',
+    name: 'Box',
+    host: 'box.example',
+    port: 22,
+    username: 'alice',
+    password: 'pw',
+    credentialBackend: 'windows',
+    proxy: { host: 'jump-old', port: 22, username: 'bastion', password: '', passwordSet: true },
+  }
+  const machines = [orig]
+
+  await assert.rejects(() => saveMachineEntry({
+    machines,
+    body: {
+      id: 'm-1',
+      host: 'box.example',
+      port: 22,
+      username: 'alice',
+      encryptPassword: true,
+      proxy: { host: 'jump-new', port: 22, username: 'bastion2', password: 'pw-jump-new' },
+    },
+    secretsDir: '.',
+    platformBackend: () => 'windows',
+    persistPassword: async ({ machineId, password }) => {
+      store.set(machineId, password)
+      return { stored: 'secret', credentialBackend: 'windows', password: '', warning: '', error: '' }
+    },
+    deleteSecret: async (key) => { store.delete(key) },
+    getCurrentId: () => 'm-1',
+    saveMachines: () => { throw new Error('disk full') },
+  }), /disk full/)
+
+  assert.equal(machines.length, 1)
+  assert.equal(machines[0], orig)
+  assert.equal(store.size, 1)
+  assert.equal(store.get('m-1.proxy-password'), 'pw-jump-old')
+})

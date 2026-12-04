@@ -8533,7 +8533,11 @@ function createModelSyncExtras({ cloudStore, useCloudState }) {
       /** @type {'personal' | 'space' | null} */
       null
     );
-    const [secretPromptOpen, setSecretPromptOpen] = React6.useState(false);
+    const [uploadTarget, setUploadTarget] = React6.useState(
+      /** @type {{ scope: 'personal' | 'space', spaceId: string } | null} */
+      null
+    );
+    const secretPromptOpen = uploadTarget !== null;
     const [feedback, setFeedback] = React6.useState(
       /** @type {{ seq: number, kind: 'ok' | 'error', text: string } | null} */
       null
@@ -8551,7 +8555,7 @@ function createModelSyncExtras({ cloudStore, useCloudState }) {
     const personalSynced = providerCreds.some((item) => (item.scope || "personal") === "personal");
     const spaceSynced = providerCreds.some((item) => item.scope === "space");
     const hasAnySynced = personalSynced || spaceSynced;
-    const scope = selectedScope ?? (personalSynced ? "personal" : spaceSynced ? "space" : "personal");
+    const scope = uploadTarget?.scope ?? selectedScope ?? (personalSynced ? "personal" : spaceSynced ? "space" : "personal");
     const matching = providerCreds.find((item) => (item.scope || "personal") === scope) || null;
     const enabled = Boolean(matching);
     const disableSync = async () => {
@@ -8565,7 +8569,7 @@ function createModelSyncExtras({ cloudStore, useCloudState }) {
         ...scope === "space" && state.activeSpaceId ? { spaceId: state.activeSpaceId } : {}
       });
       if (res && res.ok !== false) {
-        setSecretPromptOpen(false);
+        setUploadTarget(null);
         pushFeedback("ok", t("modelSync.offNotice"));
       } else {
         pushFeedback("error", res?.error || "Credential unsync failed");
@@ -8574,23 +8578,26 @@ function createModelSyncExtras({ cloudStore, useCloudState }) {
     const handleToggle = (nextEnabled) => {
       setFeedback(null);
       if (nextEnabled) {
-        setSecretPromptOpen(true);
+        setSelectedScope(scope);
+        setUploadTarget({ scope, spaceId: scope === "space" ? String(state.activeSpaceId || "") : "" });
         return;
       }
       void disableSync();
     };
     const submitSecretUpload = async (secret) => {
       setFeedback(null);
+      const targetScope = uploadTarget?.scope || scope;
+      const targetSpaceId = uploadTarget ? uploadTarget.spaceId : targetScope === "space" ? String(state.activeSpaceId || "") : "";
       const res = await cloudStore.setCredentialSync({
         provider: providerId,
-        scope,
+        scope: targetScope,
         enabled: true,
-        ...scope === "space" && state.activeSpaceId ? { spaceId: state.activeSpaceId } : {},
+        ...targetScope === "space" && targetSpaceId ? { spaceId: targetSpaceId } : {},
         secret,
         revokeUpstream: false
       });
       if (res && res.ok !== false) {
-        setSecretPromptOpen(false);
+        setUploadTarget(null);
         pushFeedback("ok", t("modelSync.onNotice"));
       } else {
         pushFeedback("error", res?.error || "Credential sync failed");
@@ -8624,6 +8631,9 @@ function createModelSyncExtras({ cloudStore, useCloudState }) {
             ],
             onChange: (next) => {
               setSelectedScope(next);
+              if (uploadTarget !== null) {
+                setUploadTarget({ scope: next, spaceId: next === "space" ? String(state.activeSpaceId || "") : "" });
+              }
               setFeedback(null);
             },
             "aria-label": t("modelSync.scopeLabel")
@@ -8649,7 +8659,7 @@ function createModelSyncExtras({ cloudStore, useCloudState }) {
         onSubmit: (secret) => {
           void submitSecretUpload(secret);
         },
-        onCancel: () => setSecretPromptOpen(false),
+        onCancel: () => setUploadTarget(null),
         t
       }) : null
     );
@@ -8900,38 +8910,64 @@ function needsTargetSessionRebind({ nextTarget, nextDeviceId, prevTarget, prevDe
   }
   return Boolean(sessionId && decodeCloudId2(sessionId)) || prevTarget !== "local" && Boolean(sessionId);
 }
+function extractCreatedSessionId(res) {
+  if (typeof res === "string") return res.trim();
+  if (res && typeof res === "object") {
+    if (res.ok === false) return "";
+    if (typeof res.value?.sessionId === "string") return res.value.sessionId.trim();
+    if (typeof res.sessionId === "string") return res.sessionId.trim();
+  }
+  return "";
+}
+function extractCreateError(res) {
+  return res && typeof res === "object" && res.ok === false ? res.error?.message || "" : "";
+}
+function matchesTargetSession(nextTarget, createdId) {
+  if (!createdId) return nextTarget === "local";
+  const isCloud = Boolean(decodeCloudId2(createdId));
+  return nextTarget === "local" ? !isCloud : isCloud;
+}
 async function createBoundBlankSession({ nextTarget, sessionsSvc, uiWorkspaceSvc, workspacesSvc, connectionSvc }) {
   if (nextTarget === "local") {
     const localWsId = resolveLocalWorkspaceId(workspacesSvc);
     if (localWsId && typeof sessionsSvc?.create === "function") {
       const res = await sessionsSvc.create({ workspaceId: localWsId });
-      return res?.ok && res?.value?.sessionId ? { attempted: true, ok: true, sessionId: res.value.sessionId } : { attempted: true, ok: false, error: res?.error?.message || "" };
+      const createdId = extractCreatedSessionId(res);
+      return createdId ? { attempted: true, ok: true, sessionId: createdId } : { attempted: true, ok: false, error: extractCreateError(res) };
     }
     if (typeof uiWorkspaceSvc?.openNoDirectory === "function") {
       await uiWorkspaceSvc.openNoDirectory();
       return { attempted: true, ok: true, sessionId: "" };
     }
+    return { attempted: false, ok: true, sessionId: "" };
   }
   if (typeof sessionsSvc?.create === "function") {
     const res = await sessionsSvc.create({});
-    return res?.ok && res?.value?.sessionId ? { attempted: true, ok: true, sessionId: res.value.sessionId } : { attempted: true, ok: false, error: res?.error?.message || "" };
+    const createdId = extractCreatedSessionId(res);
+    return createdId ? { attempted: true, ok: true, sessionId: createdId } : { attempted: true, ok: false, error: extractCreateError(res) };
   }
   if (typeof connectionSvc?.rpc?.call === "function") {
     const res = await connectionSvc.rpc.call("/api", "session/create", { args: {} });
-    return res?.ok && res?.value?.sessionId ? { attempted: true, ok: true, sessionId: res.value.sessionId } : { attempted: true, ok: false, error: res?.error?.message || "" };
+    const createdId = extractCreatedSessionId(res);
+    return createdId ? { attempted: true, ok: true, sessionId: createdId } : { attempted: true, ok: false, error: extractCreateError(res) };
   }
   return { attempted: false, ok: true, sessionId: "" };
 }
-async function openPickedFolderDirectly({ uiWorkspaceSvc, workspacesSvc }) {
+async function pickDirectoryPath(uiWorkspaceSvc) {
   const picker = typeof uiWorkspaceSvc?.selectDirectory === "function" ? () => uiWorkspaceSvc.selectDirectory() : typeof uiWorkspaceSvc?.pickDirectory === "function" ? () => uiWorkspaceSvc.pickDirectory() : null;
-  if (!picker || typeof workspacesSvc?.create !== "function") return { handled: false };
+  if (!picker) return "";
   const chosenPath = await picker();
-  if (!chosenPath || typeof chosenPath !== "string") return { handled: true, cancelled: true };
+  return typeof chosenPath === "string" && chosenPath.trim() ? chosenPath : "";
+}
+async function createAndOpenLocalWorkspace({ chosenPath, uiWorkspaceSvc, workspacesSvc }) {
   const created = await workspacesSvc.create({ path: chosenPath });
-  if (created?.workspaceId && typeof uiWorkspaceSvc?.openWorkspace === "function") {
+  if (!created?.workspaceId || decodeCloudId2(created.workspaceId)) {
+    throw new Error("Failed to create local workspace");
+  }
+  if (typeof uiWorkspaceSvc?.openWorkspace === "function") {
     await uiWorkspaceSvc.openWorkspace(created.workspaceId);
   }
-  return { handled: true, cancelled: false };
+  return created.workspaceId;
 }
 function createHeroTargetSelector({
   cloudStore,
@@ -9055,7 +9091,7 @@ function createHeroTargetSelector({
       }
       if (seq !== selectionSeqRef.current) return;
       if (!outcome.attempted) return;
-      if (!outcome.ok) {
+      if (!outcome.ok || !matchesTargetSession(nextTarget, outcome.sessionId)) {
         cloudStore.setExecutionTarget(prevTarget, { targetDeviceId: prevDeviceId });
         setSshError(outcome.error || t("machine.switchFailed"));
         return;
@@ -9071,10 +9107,9 @@ function createHeroTargetSelector({
       event?.preventDefault?.();
       event?.stopPropagation?.();
       const seq = ++selectionSeqRef.current;
+      const prevTarget = activeTarget;
+      const prevDeviceId = String(state.targetDeviceId || "");
       setOpen(false);
-      if (state.signedIn && activeTarget !== "local") {
-        cloudStore.setExecutionTarget("local");
-      }
       const uiWorkspaceSvc = getUiWorkspace?.();
       const workspacesSvc = getWorkspaces?.();
       const canDirectPick = Boolean(
@@ -9082,15 +9117,34 @@ function createHeroTargetSelector({
       );
       if (!canDirectPick) {
         openWorkspacePickerFlow(onOpenWorkspacePicker);
-        void clearActiveSsh(seq);
         return;
       }
-      if (!await clearActiveSsh(seq) || seq !== selectionSeqRef.current) return;
+      let chosenPath = "";
       try {
-        await openPickedFolderDirectly({ uiWorkspaceSvc, workspacesSvc });
+        chosenPath = await pickDirectoryPath(uiWorkspaceSvc);
       } catch (err) {
-        setSshError(err && typeof err === "object" && typeof err.message === "string" && err.message.trim() ? err.message.trim() : t("machine.switchFailed"));
+        if (seq === selectionSeqRef.current) {
+          setSshError(err && typeof err === "object" && typeof err.message === "string" && err.message.trim() ? err.message.trim() : t("machine.switchFailed"));
+        }
+        return;
       }
+      if (!chosenPath || seq !== selectionSeqRef.current) return;
+      if (state.signedIn && prevTarget !== "local") {
+        cloudStore.setExecutionTarget("local");
+      }
+      try {
+        await createAndOpenLocalWorkspace({ chosenPath, uiWorkspaceSvc, workspacesSvc });
+      } catch (err) {
+        if (seq === selectionSeqRef.current) {
+          if (state.signedIn && prevTarget !== "local") {
+            cloudStore.setExecutionTarget(prevTarget, { targetDeviceId: prevDeviceId });
+          }
+          setSshError(err && typeof err === "object" && typeof err.message === "string" && err.message.trim() ? err.message.trim() : t("machine.switchFailed"));
+        }
+        return;
+      }
+      if (seq !== selectionSeqRef.current) return;
+      await clearActiveSsh(seq);
     };
     const otherSubItems = [];
     for (const dev of otherCloudDevices) {

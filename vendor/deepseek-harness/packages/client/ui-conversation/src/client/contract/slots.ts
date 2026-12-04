@@ -853,8 +853,6 @@ export type ComposerAttachmentsProps =
 /** Owner share common to blank-session Workspace pickers. */
 /** Owner share of the New Session row's compact options. */
 export interface HeroOptionsOwnerProps {
-  /** Currently active Session when a blank Session exists; undefined on cold start. */
-  sessionId?: SessionId | undefined
   /** Open another Session in place of this blank one, carrying its typed draft and staged images. */
   openWithDraft: (sessionId: SessionId) => void
   /** Open the workspace directory picker anchored to the workspace chip. */

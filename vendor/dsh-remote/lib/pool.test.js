@@ -406,3 +406,50 @@ test('SshPool.sftp discards late c1 success after replacement without resolving 
   assert.equal(c2SftpCalls, 1)
   pool.close()
 })
+
+test('SshPool.sftp settles the outer promise cleanly without unhandledRejection when replacement client.sftp throws synchronously', async () => {
+  let connectCount = 0
+  let cb1 = null
+  const unhandled = []
+  const onUnhandled = (reason) => unhandled.push(reason)
+  process.on('unhandledRejection', onUnhandled)
+
+  try {
+    const pool = new SshPool(
+      { host: 'remote.example', port: 22, username: 'alice', password: 'pw', hostKeyMode: 'off', commandTimeoutMs: 5000 },
+      {
+        Client: fakeClientFactory((client) => {
+          connectCount++
+          const idx = connectCount
+          client.sftp = (cb) => {
+            if (idx === 1) {
+              cb1 = cb
+              return
+            }
+            throw new Error('Not connected')
+          }
+          client.emit('ready')
+        }),
+      },
+    )
+
+    await pool.connect()
+    const pFromC1 = pool.sftp()
+    await new Promise((r) => setTimeout(r, 10))
+    assert.equal(typeof cb1, 'function')
+
+    pool.invalidate()
+    await pool.connect()
+
+    const sftp1 = new EventEmitter()
+    sftp1.end = () => {}
+    cb1(null, sftp1)
+
+    await assert.rejects(pFromC1, /Not connected/)
+    await new Promise((r) => setTimeout(r, 15))
+    assert.equal(unhandled.length, 0)
+    pool.close()
+  } finally {
+    process.off('unhandledRejection', onUnhandled)
+  }
+})

@@ -162,7 +162,7 @@ function chooseTargetSecretKey({
   const willWrite = Boolean(rawValue || (requestedBackend !== 'plain' && prevValue))
   if (!willWrite || requestedBackend === 'plain') return prevKey || defaultKey
   if (explicitKey) return explicitKey
-  if (stageSecrets && prevWasKeychain) return `${id}.${suffix}-${randomBytes(4).toString('hex')}`
+  if (stageSecrets && prevWasKeychain && prevKey) return `${id}.${suffix}-${randomBytes(4).toString('hex')}`
   return defaultKey
 }
 
@@ -207,12 +207,12 @@ function isSameProxyTarget(prev, proxyBody, proxyUser) {
   return Boolean(prev?.proxy && prev.proxy.host === String(proxyBody.host) && prev.proxy.username === proxyUser)
 }
 
-function prevProxySecretInputs(prev, samePrev, defaultKey) {
-  if (!samePrev) return { prevValue: '', prevSet: false, prevKey: '' }
+function prevProxySecretInputs(prev, samePrev, prevProxyKey, defaultKey) {
+  if (!samePrev) return { prevValue: '', prevSet: false, prevKey: prevProxyKey }
   return {
     prevValue: prev.proxy.password,
     prevSet: prev.proxy.passwordSet,
-    prevKey: proxyPasswordSecretId(prev) || defaultKey,
+    prevKey: prevProxyKey || defaultKey,
   }
 }
 
@@ -230,9 +230,10 @@ async function persistProxyConfig({
   stageSecrets, prevWasKeychain, stagedKeys, retiredKeys,
 }) {
   const prevProxyKey = prev?.proxy ? proxyPasswordSecretId(prev) : ''
+  const hasPrevProxyKey = Boolean(prevWasKeychain && prevProxyKey)
   const cleanupOpts = { stageSecrets, retiredKeys, deleteSecret, secretsDir }
   if (!proxyBody) {
-    if (prevWasKeychain) await retireOrDeleteKey(prevProxyKey, cleanupOpts)
+    if (hasPrevProxyKey) await retireOrDeleteKey(prevProxyKey, cleanupOpts)
     return undefined
   }
   const proxyUser = String(proxyBody.username || '').trim()
@@ -242,11 +243,11 @@ async function persistProxyConfig({
   const proxyRes = await persistStagedSecretField({
     id, suffix: 'px', defaultKey,
     rawValue: rawProxyPw,
-    ...prevProxySecretInputs(prev, samePrev, defaultKey),
+    ...prevProxySecretInputs(prev, samePrev, prevProxyKey, defaultKey),
     requestedBackend, state, secretsDir, persistPassword,
-    stageSecrets, prevWasKeychain: prevWasKeychain && samePrev, stagedKeys, retiredKeys,
+    stageSecrets, prevWasKeychain: hasPrevProxyKey, stagedKeys, retiredKeys,
   })
-  if (!rawProxyPw && !samePrev && prevWasKeychain) {
+  if (!rawProxyPw && !samePrev && hasPrevProxyKey) {
     await retireOrDeleteKey(prevProxyKey, cleanupOpts)
   }
   return {
@@ -608,6 +609,33 @@ function normalizeOwner(nextOwner) {
   }
 }
 
+/** Resolve the machine record currently committed to the active pool owner. */
+export function resolveCommittedMachine({ committedOwner, machines, committedEphemeral, config }) {
+  if (!committedOwner || committedOwner.kind === 'none') return null
+  if (committedOwner.kind === 'machine') {
+    return machines.find((m) => m.id === committedOwner.machineId) || null
+  }
+  if (committedOwner.kind === 'ephemeral') {
+    if (!committedEphemeral) return null
+    if (committedOwner.machineId && committedEphemeral.id !== committedOwner.machineId) return null
+    return committedEphemeral
+  }
+  if (committedOwner.kind === 'direct' && config?.host) {
+    return {
+      id: '',
+      name: config.host,
+      host: config.host,
+      port: config.port,
+      username: config.username,
+      password: config.password,
+      privateKeyPath: config.privateKeyPath,
+      passphrase: config.passphrase,
+      proxy: config.proxy,
+    }
+  }
+  return null
+}
+
 /**
  * Coordinate async secret lookup and active connection-pool updates so
  * slow out-of-order credential resolution cannot overwrite a newer selection.
@@ -647,7 +675,7 @@ export function createActivePoolSwitcher({
     async applyActive(expectedEpoch) {
       const myEpoch = expectedEpoch ?? ++epoch
       if (myEpoch !== epoch) return false
-      const m = resolveMachine()
+      const m = resolveMachine(intentOwner)
       if (!m || !m.host) return false
       if (intentOwner.kind === 'none' || intentOwner.kind === 'pending') {
         intentOwner = { kind: 'machine', machineId: m.id || null }

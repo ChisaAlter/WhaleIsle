@@ -41,7 +41,7 @@ import { searchRemote } from './search.js'
 import { resolveMirror, poolKey, lookupSessionCwd, encodeSegmentSafe, readSessionHeaderCwd, requestSessionHint } from './binding.js'
 import { TaskManager } from './tasks.js'
 import { ForwardManager } from './forwards.js'
-import { loadMachines as _loadMachines, saveMachines as _saveMachines, sanitizeMachine as _sanitizeMachine, applyMachine as _applyMachine, machineId as _machineId, passwordSecretId, passphraseSecretId, proxyPasswordSecretId, upsertConnectedMachine, createActivePoolSwitcher, applyMachineWithSecrets, clearSharedPoolState, createSerialQueue, deleteMachineEntry, saveMachineEntry, updateMachineWorkspace, updateProbeMetadata } from './registry.js'
+import { loadMachines as _loadMachines, saveMachines as _saveMachines, sanitizeMachine as _sanitizeMachine, applyMachine as _applyMachine, machineId as _machineId, passwordSecretId, passphraseSecretId, proxyPasswordSecretId, upsertConnectedMachine, createActivePoolSwitcher, applyMachineWithSecrets, clearSharedPoolState, createSerialQueue, deleteMachineEntry, saveMachineEntry, updateMachineWorkspace, updateProbeMetadata, resolveCommittedMachine } from './registry.js'
 import { registerHttpTransports } from './http-transport.js'
 import { SshPool } from './pool.js'
 import { createFsRoutes } from './routes-fs.js'
@@ -249,6 +249,7 @@ export async function apply(ctx, config, deps) {
   /** The machine the pool is currently bound to: an ephemeral tool connection
    * (rw_connect save:false) wins, then the stored current, then config default. */
   let ephemeral = null
+  let committedEphemeral = null
   const activeMachine = () => {
     if (ephemeral) return ephemeral
     if (store.currentId) {
@@ -273,13 +274,15 @@ export async function apply(ctx, config, deps) {
   const machinePassphrase = (m) => machineSecret(m, m && m.passphrase, m && passphraseSecretId(m))
   const machineProxyPassword = (m) => machineSecret(m, m && m.proxy && m.proxy.password, m && proxyPasswordSecretId(m))
 
-  // The pool resolves keychain-stored secrets lazily at connect time.
-  pool.passwordResolver = async () => machinePassword(activeMachine())
-  pool.passphraseResolver = async () => machinePassphrase(activeMachine())
-  pool.proxyPasswordResolver = async () => machineProxyPassword(activeMachine())
+  // The pool resolves keychain-stored secrets lazily from its committed host.
+  let activeSwitcher
+  const committedMachine = () => resolveCommittedMachine({ committedOwner: activeSwitcher.getCommittedOwner(), machines, committedEphemeral, config })
+  pool.passwordResolver = async () => machinePassword(committedMachine())
+  pool.passphraseResolver = async () => machinePassphrase(committedMachine())
+  pool.proxyPasswordResolver = async () => machineProxyPassword(committedMachine())
 
-  const activeSwitcher = createActivePoolSwitcher({
-    resolveMachine: activeMachine,
+  activeSwitcher = createActivePoolSwitcher({
+    resolveMachine: (owner) => (owner?.kind === 'machine' && owner.machineId ? machines.find((m) => m.id === owner.machineId) || null : activeMachine()),
     resolveSecrets: async (m) => {
       const [pw, passphrase, proxyPassword] = await Promise.all([
         machinePassword(m),
@@ -289,9 +292,11 @@ export async function apply(ctx, config, deps) {
       return { pw, passphrase, proxyPassword }
     },
     commitActive: (m, secrets) => {
+      committedEphemeral = null
       applyMachineWithSecrets(config, pool, m, secrets)
     },
     clearActive: () => {
+      committedEphemeral = null
       clearSharedPoolState({
         config,
         pool,
@@ -440,7 +445,10 @@ export async function apply(ctx, config, deps) {
   {
     const cur = currentMachine()
     const registryExplicitNone = store.explicitNone
-    if (cur && cur.host && !store.currentId && !registryExplicitNone) applyMachine(config, cur)
+    if (cur && cur.host && !store.currentId && !registryExplicitNone) {
+      applyMachine(config, cur)
+      activeSwitcher.claimEpoch({ kind: 'direct', machineId: null }, { committed: true })
+    }
   }
 
   // ── auto-restore the last active machine (best-effort) ───────────────────
@@ -472,8 +480,9 @@ export async function apply(ctx, config, deps) {
   const persistWorkspace = (p, expectedTargetEpoch = undefined, committed = activeSwitcher.getCommittedOwner()) =>
     serializeRegistryOp(() => {
       if (expectedTargetEpoch !== undefined && pool.targetEpoch !== expectedTargetEpoch) return false
+      if (!updateMachineWorkspace({ machines, committedOwner: committed, workspacePath: p, getCurrentId: () => store.currentId, saveMachines, ephemeral: committedEphemeral || ephemeral })) return false
       config.workspace = p
-      return updateMachineWorkspace({ machines, committedOwner: committed, workspacePath: p, getCurrentId: () => store.currentId, saveMachines, ephemeral })
+      return true
     })
 
   // ── audit log ─────────────────────────────────────────────────────────────
@@ -503,7 +512,7 @@ export async function apply(ctx, config, deps) {
   // ── task + forward managers ───────────────────────────────────────────────
   const tasks = new TaskManager()
   const forwards = new ForwardManager(pool, { file: forwardsFile() })
-  pool.onReady = (client) => forwards.attach(client, activeMachine()?.id || null)
+  pool.onReady = (client) => forwards.attach(client, committedMachine()?.id || null)
   pool.onCloseHook = () => forwards.detach()
 
   // ── auto-push watcher (config.autoPush, default off) ──────────────────────
@@ -930,6 +939,7 @@ export async function apply(ctx, config, deps) {
           }
         } else {
           ephemeral = { id: machineId(), name: host, ...rec }
+          committedEphemeral = ephemeral
           myEpoch = activeSwitcher.claimEpoch({ kind: 'ephemeral', machineId: ephemeral.id }, { committed: true })
           pool.setTarget({
             host, port: port || 22, username: user,
@@ -1779,6 +1789,26 @@ export async function apply(ctx, config, deps) {
   }
 
   // ── route helpers ─────────────────────────────────────────────────────────
+  const applyWorkspaceRoute = async (req, res, { requireHost, notDirSuffix, field }) => {
+    if (req.method !== 'POST') return sendJson(res, 405, { error: 'method not allowed' })
+    try {
+      const payload = JSON.parse((await readBody(req, res)) || '{}')
+      const p = normalizeRemotePath(String(payload.path || ''))
+      if (!p || p === '/') return sendJson(res, 400, { ok: false, error: 'path must be an absolute directory' })
+      const snap = captureActiveSnap()
+      if (requireHost && !snap.host) return sendJson(res, 400, { ok: false, error: 'no remote host configured/connected — connect first' })
+      const okDir = await isRemoteDir(p, pool, snap.epoch)
+      if (pool.targetEpoch !== snap.epoch) return sendJson(res, 409, { ok: false, superseded: true, error: 'active machine switched during workspace update' })
+      if (!okDir) return sendJson(res, 400, { ok: false, error: `not a directory${notDirSuffix}: ${p}` })
+      if (!(await persistWorkspace(p, snap.epoch, snap.committed))) return sendJson(res, 409, { ok: false, superseded: true, error: 'active machine switched during workspace update' })
+      const local = ensureMirror(p, snap.host, snap.username, snap.port)
+      startAutoPush(local)
+      return sendJson(res, 200, { ok: true, [field]: p, localMirror: local, ...status() })
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: String((err && err.message) || err) })
+    }
+  }
+
   const routes = [
     {
       kind: 'exact',
@@ -1925,6 +1955,7 @@ export async function apply(ctx, config, deps) {
         try {
           payload = parseJsonObject(await readBody(req, res))
           ephemeral = null
+          committedEphemeral = null
           myEpoch = activeSwitcher.claimEpoch({ kind: 'direct', machineId: null }, { committed: true })
           pool.setTarget({
             host: payload.host,
@@ -1951,51 +1982,8 @@ export async function apply(ctx, config, deps) {
       sendJson, readBody, resolveRequestBinding, decodeBuf, encodeText, audit, config, mirrorDirFor,
     }),
 
-    {
-      kind: 'exact',
-      path: '/dsh-remote/workspace',
-      handler: async (req, res) => {
-        if (req.method !== 'POST') return sendJson(res, 405, { error: 'method not allowed' })
-        try {
-          const payload = JSON.parse((await readBody(req, res)) || '{}')
-          const p = normalizeRemotePath(String(payload.path || ''))
-          if (!p || p === '/') return sendJson(res, 400, { error: 'path must be an absolute directory' })
-          const snap = captureActiveSnap()
-          const okDir = await isRemoteDir(p, pool, snap.epoch)
-          if (pool.targetEpoch !== snap.epoch) return sendJson(res, 409, { ok: false, superseded: true, error: 'active machine switched during workspace update' })
-          if (!okDir) return sendJson(res, 400, { ok: false, error: `not a directory: ${p}` })
-          if (!(await persistWorkspace(p, snap.epoch, snap.committed))) return sendJson(res, 409, { ok: false, superseded: true, error: 'active machine switched during workspace update' })
-          const local = ensureMirror(p, snap.host, snap.username, snap.port)
-          startAutoPush(local)
-          return sendJson(res, 200, { ok: true, workspace: p, localMirror: local, ...status() })
-        } catch (err) {
-          return sendJson(res, 500, { ok: false, error: String((err && err.message) || err) })
-        }
-      },
-    },
-    {
-      kind: 'exact',
-      path: '/dsh-remote/mirror',
-      handler: async (req, res) => {
-        if (req.method !== 'POST') return sendJson(res, 405, { error: 'method not allowed' })
-        try {
-          const payload = JSON.parse((await readBody(req, res)) || '{}')
-          const p = normalizeRemotePath(String(payload.path || ''))
-          if (!p || p === '/') return sendJson(res, 400, { ok: false, error: 'path must be an absolute directory' })
-          const snap = captureActiveSnap()
-          if (!snap.host) return sendJson(res, 400, { ok: false, error: 'no remote host configured/connected — connect first' })
-          const okDir = await isRemoteDir(p, pool, snap.epoch)
-          if (pool.targetEpoch !== snap.epoch) return sendJson(res, 409, { ok: false, superseded: true, error: 'active machine switched during workspace update' })
-          if (!okDir) return sendJson(res, 400, { ok: false, error: `not a directory (or unreachable): ${p}` })
-          if (!(await persistWorkspace(p, snap.epoch, snap.committed))) return sendJson(res, 409, { ok: false, superseded: true, error: 'active machine switched during workspace update' })
-          const local = ensureMirror(p, snap.host, snap.username, snap.port)
-          startAutoPush(local)
-          return sendJson(res, 200, { ok: true, path: p, localMirror: local, ...status() })
-        } catch (err) {
-          return sendJson(res, 500, { ok: false, error: String((err && err.message) || err) })
-        }
-      },
-    },
+    { kind: 'exact', path: '/dsh-remote/workspace', handler: (req, res) => applyWorkspaceRoute(req, res, { requireHost: false, notDirSuffix: '', field: 'workspace' }) },
+    { kind: 'exact', path: '/dsh-remote/mirror', handler: (req, res) => applyWorkspaceRoute(req, res, { requireHost: true, notDirSuffix: ' (or unreachable)', field: 'path' }) },
     {
       kind: 'exact',
       path: '/dsh-remote/local-pick',

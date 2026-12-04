@@ -688,3 +688,89 @@ test('/dsh-remote/workspace and /dsh-remote/mirror anchor validation and persist
     assert.equal(mirrorRes.json.superseded, true);
   });
 });
+
+test('lazy pool resolvers stay bound to committed machine during pending setCurrent and failed workspace persist keeps status unchanged', async () => {
+  await withHarnessEnv(async ({ apply, homeDir, ctx, getJson, postJson }) => {
+    const regDir = path.join(homeDir, 'remote-workspaces');
+    const regFile = path.join(regDir, 'machines.json');
+    fs.mkdirSync(regDir, { recursive: true });
+    fs.writeFileSync(regFile, JSON.stringify({
+      list: [
+        { id: 'm-a', name: 'Host A', host: 'a.example', port: 22, username: 'alice', credentialBackend: 'windows', password: '', workspace: '/initial-a' },
+        { id: 'm-b', name: 'Host B', host: 'b.example', port: 22, username: 'bob', credentialBackend: 'windows', password: '', workspace: '/initial-b' },
+      ],
+      currentId: null,
+    }), 'utf8');
+
+    const connectRecords = [];
+    const sockets = [];
+    let secretACalls = 0;
+    let releaseSecretB = null;
+    class ResolverCheckClient extends EventEmitter {
+      connect(opts) {
+        this._opts = opts;
+        connectRecords.push({ host: opts.host, password: opts.password });
+        sockets.push(this);
+        this.exec = (cmd, execOpts, cb) => {
+          if (typeof execOpts === 'function') cb = execOpts;
+          const stream = new EventEmitter();
+          stream.stderr = new EventEmitter();
+          queueMicrotask(() => {
+            stream.emit('data', Buffer.from(`ok:${opts.host}\n`));
+            stream.emit('close', 0, null);
+          });
+          cb(null, stream);
+        };
+        this.sftp = (cb) => {
+          cb(null, {
+            on() {},
+            end() {},
+            stat(_p, done) { done(null, { isDirectory: () => true }); },
+          });
+        };
+        queueMicrotask(() => this.emit('ready'));
+      }
+      end() {}
+    }
+
+    await apply(ctx, baseConfig(), {
+      Client: ResolverCheckClient,
+      getSecret: (key) => {
+        if (key === 'm-a') {
+          secretACalls += 1;
+          return Promise.resolve(secretACalls === 1 ? '' : 'pw-a');
+        }
+        if (key === 'm-b') return new Promise((resolve) => { releaseSecretB = () => resolve('pw-b'); });
+        return Promise.resolve('');
+      },
+    });
+
+    assert.equal((await postJson('/dsh-remote/current', { id: 'm-a' })).status, 200);
+    assert.equal((await postJson('/dsh-remote/home', {})).status, 200);
+    // Drop m-a's cached socket while leaving config.password empty so next connect uses pool.passwordResolver.
+    sockets.at(-1).emit('close');
+    // Reset in-flight secret transition by switching into pending setCurrent(m-b), which sets store.currentId='m-b' before blocking.
+    const pSwitchB = postJson('/dsh-remote/current', { id: 'm-b' });
+    await new Promise((r) => setTimeout(r, 15));
+
+    // Reconnecting m-a's still-committed pool while m-b's secret lookup is pending must resolve pw-a, NOT pw-b.
+    const execDuringPending = await postJson('/dsh-remote/home', {});
+    assert.equal(execDuringPending.status, 200);
+    assert.equal(connectRecords.some((c) => c.host === 'a.example' && c.password === 'pw-a'), true);
+    assert.equal(connectRecords.some((c) => c.host === 'a.example' && c.password === 'pw-b'), false);
+    assert.ok(secretACalls >= 2, `expected lazy pool.passwordResolver to read m-a after reconnect, got ${secretACalls}`);
+
+    releaseSecretB();
+    assert.equal((await pSwitchB).status, 200);
+
+    // Block saveMachines on disk during /dsh-remote/workspace -> must return 500 and leave status().workspace unchanged.
+    fs.rmSync(regFile, { force: true });
+    fs.mkdirSync(regFile);
+    const badWs = await postJson('/dsh-remote/workspace', { path: '/bad-new' });
+    assert.equal(badWs.status, 500);
+    assert.equal(badWs.json.ok, false);
+    const st = await getJson('/dsh-remote/status');
+    assert.equal(st.status, 200);
+    assert.equal(st.json.workspace, '/initial-b');
+  });
+});

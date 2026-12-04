@@ -282,8 +282,8 @@ describe('Toast', () => {
       expect(bottomEdge - limit).toBeGreaterThanOrEqual(headerTop + 62 + 8)
       expect(screen.getByRole('button', { name: 'Close connection' })).toHaveProperty('disabled', false)
       expect(screen.getByRole('button', { name: 'Cancel connection' })).toHaveProperty('disabled', false)
-      headerTop = 360
-      footerTop = 480
+      headerTop = 640
+      footerTop = 716
       fireEvent(window, new Event('resize'))
       await settle()
       const resizedBottom = window.innerHeight - Number.parseFloat(stack.style.bottom)

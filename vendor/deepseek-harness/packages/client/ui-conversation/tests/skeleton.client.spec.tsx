@@ -1356,8 +1356,7 @@ describe('ConversationRoot resident composer', () => {
     expect(options.parentElement?.previousElementSibling).toBe(chip)
     expect(options.parentElement?.nextElementSibling).toBe(preset)
 
-    const optionsCall = b.heroOptionsOwner() as { sessionId?: SessionId; onOpenWorkspacePicker?: () => void } | undefined
-    expect(optionsCall?.sessionId).toBe(SID)
+    const optionsCall = b.heroOptionsOwner() as { onOpenWorkspacePicker?: () => void } | undefined
     expect(typeof optionsCall?.onOpenWorkspacePicker).toBe('function')
     expect((b.pickerOwner() as { open?: boolean }).open).toBe(false)
     act(() => { optionsCall?.onOpenWorkspacePicker?.() })
@@ -1366,8 +1365,7 @@ describe('ConversationRoot resident composer', () => {
     const cold = mount(sessionSnapshotOf(), [], undefined, { sessionId: undefined })
     expect(cold.slotCalls).toContain('conversation.hero.agentPreset')
     expect(cold.slotCalls).toContain('conversation.hero.options')
-    const coldCall = cold.heroOptionsOwner() as { sessionId?: SessionId; onOpenWorkspacePicker?: () => void } | undefined
-    expect(coldCall?.sessionId).toBeUndefined()
+    const coldCall = cold.heroOptionsOwner() as { onOpenWorkspacePicker?: () => void } | undefined
     expect(typeof coldCall?.onOpenWorkspacePicker).toBe('function')
 
     const cloudSession = mount(

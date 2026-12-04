@@ -198,7 +198,8 @@ export function createModelSyncExtras({ cloudStore, useCloudState }) {
     const state = useCloudState();
     const providerId = providerKeyOf(provider);
     const [selectedScope, setSelectedScope] = React.useState(/** @type {'personal' | 'space' | null} */ (null));
-    const [secretPromptOpen, setSecretPromptOpen] = React.useState(false);
+    const [uploadTarget, setUploadTarget] = React.useState(/** @type {{ scope: 'personal' | 'space', spaceId: string } | null} */ (null));
+    const secretPromptOpen = uploadTarget !== null;
     const [feedback, setFeedback] = React.useState(/** @type {{ seq: number, kind: 'ok' | 'error', text: string } | null} */ (null));
     const feedbackSeqRef = React.useRef(0);
     const pushFeedback = (kind, text) => {
@@ -215,7 +216,7 @@ export function createModelSyncExtras({ cloudStore, useCloudState }) {
     const personalSynced = providerCreds.some((item) => (item.scope || 'personal') === 'personal');
     const spaceSynced = providerCreds.some((item) => item.scope === 'space');
     const hasAnySynced = personalSynced || spaceSynced;
-    const scope = selectedScope ?? (personalSynced ? 'personal' : (spaceSynced ? 'space' : 'personal'));
+    const scope = uploadTarget?.scope ?? selectedScope ?? (personalSynced ? 'personal' : (spaceSynced ? 'space' : 'personal'));
     const matching = providerCreds.find((item) => (item.scope || 'personal') === scope) || null;
     const enabled = Boolean(matching);
 
@@ -230,7 +231,7 @@ export function createModelSyncExtras({ cloudStore, useCloudState }) {
         ...(scope === 'space' && state.activeSpaceId ? { spaceId: state.activeSpaceId } : {}),
       });
       if (res && res.ok !== false) {
-        setSecretPromptOpen(false);
+        setUploadTarget(null);
         pushFeedback('ok', t('modelSync.offNotice'));
       } else {
         pushFeedback('error', res?.error || 'Credential unsync failed');
@@ -240,7 +241,8 @@ export function createModelSyncExtras({ cloudStore, useCloudState }) {
     const handleToggle = (nextEnabled) => {
       setFeedback(null);
       if (nextEnabled) {
-        setSecretPromptOpen(true);
+        setSelectedScope(scope);
+        setUploadTarget({ scope, spaceId: scope === 'space' ? String(state.activeSpaceId || '') : '' });
         return;
       }
       void disableSync();
@@ -248,16 +250,20 @@ export function createModelSyncExtras({ cloudStore, useCloudState }) {
 
     const submitSecretUpload = async (secret) => {
       setFeedback(null);
+      const targetScope = uploadTarget?.scope || scope;
+      const targetSpaceId = uploadTarget
+        ? uploadTarget.spaceId
+        : (targetScope === 'space' ? String(state.activeSpaceId || '') : '');
       const res = await cloudStore.setCredentialSync({
         provider: providerId,
-        scope,
+        scope: targetScope,
         enabled: true,
-        ...(scope === 'space' && state.activeSpaceId ? { spaceId: state.activeSpaceId } : {}),
+        ...(targetScope === 'space' && targetSpaceId ? { spaceId: targetSpaceId } : {}),
         secret,
         revokeUpstream: false,
       });
       if (res && res.ok !== false) {
-        setSecretPromptOpen(false);
+        setUploadTarget(null);
         pushFeedback('ok', t('modelSync.onNotice'));
       } else {
         pushFeedback('error', res?.error || 'Credential sync failed');
@@ -295,6 +301,9 @@ export function createModelSyncExtras({ cloudStore, useCloudState }) {
               ],
               onChange: (next) => {
                 setSelectedScope(next);
+                if (uploadTarget !== null) {
+                  setUploadTarget({ scope: next, spaceId: next === 'space' ? String(state.activeSpaceId || '') : '' });
+                }
                 setFeedback(null);
               },
               'aria-label': t('modelSync.scopeLabel'),
@@ -322,7 +331,7 @@ export function createModelSyncExtras({ cloudStore, useCloudState }) {
           providerId,
           busy: state.busy,
           onSubmit: (secret) => { void submitSecretUpload(secret); },
-          onCancel: () => setSecretPromptOpen(false),
+          onCancel: () => setUploadTarget(null),
           t,
         })
         : null,

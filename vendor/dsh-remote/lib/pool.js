@@ -24,6 +24,16 @@ function endSftpQuietly(sftp) {
   }
 }
 
+function isRetryableSftpError(err) {
+  return /channel open failure|open failed|unexpected sftp session termination|session termination|disconnect|not connected/i.test(String((err && err.message) || err))
+}
+
+function openRawSftp(client) {
+  return new Promise((resolve, reject) => {
+    try { client.sftp((err, sftp) => (err ? reject(err) : resolve(sftp))) } catch (err) { reject(err) }
+  })
+}
+
 export class SshPool {
   constructor(config, opts = {}) {
     this.config = config
@@ -638,6 +648,78 @@ export class SshPool {
     }
   }
 
+  _handleSftpAttemptError(err, c, expectedTargetEpoch, pending, retried) {
+    if (retried || !isRetryableSftpError(err)) {
+      throw new Error('ssh sftp failed: ' + ((err && err.message) || err))
+    }
+    if (this.targetEpoch !== expectedTargetEpoch) {
+      throw new Error('ssh target changed during sftp open')
+    }
+    if (this.client === c) this.invalidate()
+    const live = this._reusableSftp(expectedTargetEpoch, pending)
+    if (live) return live
+    this._adoptSftpPending(pending, expectedTargetEpoch, this.client)
+    return null
+  }
+
+  _handleSftpStaleClient(sftp, c, expectedTargetEpoch, pending, retried) {
+    if (this.targetEpoch !== expectedTargetEpoch) {
+      endSftpQuietly(sftp)
+      throw new Error('ssh target changed during sftp open')
+    }
+    if (this.client === c) return null
+    endSftpQuietly(sftp)
+    if (retried) throw new Error('ssh sftp failed: connection replaced during sftp open')
+    const live = this._reusableSftp(expectedTargetEpoch, pending)
+    if (live) return live
+    this._adoptSftpPending(pending, expectedTargetEpoch, this.client)
+    return true
+  }
+
+  async _openSftpLoop(expectedTargetEpoch, getPending) {
+    let retried = false
+    while (true) {
+      let c
+      try {
+        c = await this.connect()
+      } catch (err) {
+        if (retried) throw new Error('ssh sftp failed (reconnect): ' + ((err && err.message) || err))
+        throw err
+      }
+      if (this.targetEpoch !== expectedTargetEpoch) throw new Error('ssh target changed during sftp open')
+      const pending = getPending()
+      const live = this._reusableSftp(expectedTargetEpoch, pending, c)
+      if (live) return live
+      this._adoptSftpPending(pending, expectedTargetEpoch, c)
+      let sftp
+      try {
+        sftp = await openRawSftp(c)
+      } catch (err) {
+        const recovered = this._handleSftpAttemptError(err, c, expectedTargetEpoch, pending, retried)
+        if (recovered) return recovered
+        retried = true
+        continue
+      }
+      const staleOutcome = this._handleSftpStaleClient(sftp, c, expectedTargetEpoch, pending, retried)
+      if (staleOutcome === true) {
+        retried = true
+        continue
+      }
+      if (staleOutcome) return staleOutcome
+      const existingOnClient = this._reusableSftp(expectedTargetEpoch, pending, c)
+      if (existingOnClient) {
+        endSftpQuietly(sftp)
+        return existingOnClient
+      }
+      this._sftpEpoch = this.epoch
+      this._sftpTargetEpoch = expectedTargetEpoch
+      this._sftpClient = c
+      if (!this._sftpPromise) this._sftpPromise = pending
+      this._sftpRaw = sftp
+      return this._wrapSftpClient(sftp, () => this._clearSftp(sftp))
+    }
+  }
+
   /** Resolve a promisified SFTP client. Reuses a single healthy SFTP subsystem
    *  per live SSH connection so repeated calls do not exhaust sshd MaxSessions.
    *  All paths normalized via toSftpPath(). */
@@ -645,73 +727,7 @@ export class SshPool {
     const cached = this._reusableSftp(this.targetEpoch)
     if (cached) return cached
     const expectedTargetEpoch = this.targetEpoch
-    const pending = this.connect().then((client) => {
-      if (this.targetEpoch !== expectedTargetEpoch) {
-        throw new Error('ssh target changed during sftp open')
-      }
-      const existing = this._reusableSftp(expectedTargetEpoch, pending)
-      if (existing) return existing
-      this._adoptSftpPending(pending, expectedTargetEpoch, client)
-      return new Promise((resolve, reject) => {
-        let retried = false
-        const retryOnFresh = () => this.connect().then(
-          (fresh) => {
-            if (this.targetEpoch !== expectedTargetEpoch) {
-              return reject(new Error('ssh target changed during sftp open'))
-            }
-            const live = this._reusableSftp(expectedTargetEpoch, pending, fresh)
-            if (live) return resolve(live)
-            this._adoptSftpPending(pending, expectedTargetEpoch, fresh)
-            runOn(fresh)
-          },
-          (e2) => reject(new Error('ssh sftp failed (reconnect): ' + ((e2 && e2.message) || e2))),
-        )
-        const handleSftpErr = (c, err) => {
-          const retryable = /channel open failure|open failed|unexpected sftp session termination|session termination|disconnect/i.test(String((err && err.message) || err))
-          if (retried || !retryable) return reject(new Error('ssh sftp failed: ' + ((err && err.message) || err)))
-          if (this.targetEpoch !== expectedTargetEpoch) return reject(new Error('ssh target changed during sftp open'))
-          retried = true
-          if (this.client === c) this.invalidate()
-          const live = this._reusableSftp(expectedTargetEpoch, pending)
-          if (live) return resolve(live)
-          this._adoptSftpPending(pending, expectedTargetEpoch, this.client)
-          return retryOnFresh()
-        }
-        const runOn = (c) => {
-          if (this.targetEpoch !== expectedTargetEpoch) {
-            return reject(new Error('ssh target changed during sftp open'))
-          }
-          c.sftp((err, sftp) => {
-            if (err) return handleSftpErr(c, err)
-            if (this.targetEpoch !== expectedTargetEpoch) {
-              endSftpQuietly(sftp)
-              return reject(new Error('ssh target changed during sftp open'))
-            }
-            if (this.client !== c) {
-              endSftpQuietly(sftp)
-              if (retried) return reject(new Error('ssh sftp failed: connection replaced during sftp open'))
-              retried = true
-              const live = this._reusableSftp(expectedTargetEpoch, pending)
-              if (live) return resolve(live)
-              this._adoptSftpPending(pending, expectedTargetEpoch, this.client)
-              return retryOnFresh()
-            }
-            const existingOnClient = this._reusableSftp(expectedTargetEpoch, pending, c)
-            if (existingOnClient) {
-              endSftpQuietly(sftp)
-              return resolve(existingOnClient)
-            }
-            this._sftpEpoch = this.epoch
-            this._sftpTargetEpoch = expectedTargetEpoch
-            this._sftpClient = c
-            if (!this._sftpPromise) this._sftpPromise = pending
-            this._sftpRaw = sftp
-            resolve(this._wrapSftpClient(sftp, () => this._clearSftp(sftp)))
-          })
-        }
-        runOn(client)
-      })
-    })
+    const pending = this._openSftpLoop(expectedTargetEpoch, () => pending)
     this._sftpEpoch = this.epoch
     this._sftpTargetEpoch = expectedTargetEpoch
     this._sftpClient = this.client || null

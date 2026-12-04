@@ -2064,7 +2064,8 @@ test('Machine Switcher ignores stale SSH switch completion after user chooses an
 
 test('Machine Switcher rebinds blank session on cloud switch with rollback on failure, clears SSH on This PC, and triggers direct folder pick', async () => {
   const fetchCalls = [];
-  let createOutcome = { ok: true, value: { sessionId: 'cloud:sp-rebind:ses-cloud-1' } };
+  let createOutcome = { ok: true, value: 'cloud:sp-rebind:ses-cloud-1' };
+  let createWorkspaceError = null;
   const openedSessions = [];
   const createdWorkspaces = [];
   const openedWorkspaces = [];
@@ -2114,12 +2115,16 @@ test('Machine Switcher rebinds blank session on cloud switch with rollback on fa
     getSessions: () => ({
       create: async (payload) => {
         createdWorkspaces.push(payload);
-        return createOutcome;
+        if (!createOutcome.ok) throw new Error(createOutcome.error);
+        return createOutcome.value;
       },
     }),
     getWorkspaces: () => ({
       list: { getSnapshot: () => ({ items: [{ workspaceId: 'lw-1', path: 'D:\\repo' }] }) },
-      create: async ({ path: dir }) => ({ workspaceId: `ws-${dir}` }),
+      create: async ({ path: dir }) => {
+        if (createWorkspaceError) throw createWorkspaceError;
+        return { workspaceId: `ws-${dir}` };
+      },
     }),
     getUiWorkspace: () => ({
       selectDirectory: async () => selectedDir,
@@ -2129,8 +2134,8 @@ test('Machine Switcher rebinds blank session on cloud switch with rollback on fa
   });
   const t = (k, v) => translateCloud('zh', k, v);
 
-  // 1) Switching from active blank local session to Cloud Sandbox when create fails -> rolls back executionTarget & shows toast.
-  createOutcome = { ok: false, error: { code: 'CARRIER_LOST', message: 'cloud unreachable' } };
+  // 1) Switching from active blank local session to Cloud Sandbox when ClientSessions.create throws -> rolls back & shows toast.
+  createOutcome = { ok: false, error: 'cloud unreachable' };
   let tree = h.renderTree(HeroTarget, { t, sessionId: 'loc-blank-1', openWithDraft: (id) => openedSessions.push(id) });
   findAll(tree, (n) => n.props['data-cloud-target-selector'] === 'true')[0].props.onClick();
   await new Promise((r) => setTimeout(r, 15));
@@ -2141,8 +2146,8 @@ test('Machine Switcher rebinds blank session on cloud switch with rollback on fa
   tree = h.renderTree(HeroTarget, { t, sessionId: 'loc-blank-1', openWithDraft: (id) => openedSessions.push(id) });
   assert.match(textOf(findAll(tree, (n) => n.props['data-toast-tone'] === 'error')[0]), /cloud unreachable/);
 
-  // 2) Switching to Cloud Sandbox when create succeeds -> creates cloud session and hands to openWithDraft.
-  createOutcome = { ok: true, value: { sessionId: 'cloud:sp-rebind:ses-cloud-1' } };
+  // 2) Switching to Cloud Sandbox when ClientSessions.create resolves SessionId string -> opens cloud session & sets cloud-sandbox.
+  createOutcome = { ok: true, value: 'cloud:sp-rebind:ses-cloud-1' };
   findAll(tree, (n) => n.props['data-cloud-target-selector'] === 'true')[0].props.onClick();
   tree = h.renderTree(HeroTarget, { t, sessionId: 'loc-blank-1', openWithDraft: (id) => openedSessions.push(id) });
   await findAll(tree, (n) => n.props['data-menu-id'] === 'cloud-sandbox')[0].props.onClick();
@@ -2151,8 +2156,31 @@ test('Machine Switcher rebinds blank session on cloud switch with rollback on fa
   assert.deepEqual(openedSessions, ['cloud:sp-rebind:ses-cloud-1']);
   assert.equal(store.getSnapshot().sessionTargets['cloud:sp-rebind:ses-cloud-1'], 'cloud-sandbox');
 
-  // 3) Selecting "This PC" clears active SSH via POST /api/dsh-remote/current { id: '' } and rebinds away from cloud session.
-  createOutcome = { ok: true, value: { sessionId: 'loc-fresh-2' } };
+  // 3) Cancelling "Open folder..." while on cloud-sandbox leaves executionTarget and SSH completely untouched.
+  selectedDir = null;
+  findAll(tree, (n) => n.props['data-cloud-target-selector'] === 'true')[0].props.onClick();
+  tree = h.renderTree(HeroTarget, { t, sessionId: 'cloud:sp-rebind:ses-cloud-1' });
+  await findAll(tree, (n) => n.props['data-cloud-open-folder'] === 'true')[0].props.onClick({ preventDefault() {}, stopPropagation() {} });
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(store.getSnapshot().executionTarget, 'cloud-sandbox');
+  assert.equal(fetchCalls.some((c) => c[0] === '/api/dsh-remote/current'), false);
+  assert.equal(openedWorkspaces.length, 0);
+
+  // 4) Workspace creation failure after picking a folder rolls back executionTarget to cloud-sandbox and leaves SSH untouched.
+  selectedDir = 'D:\\repos\\fail-app';
+  createWorkspaceError = new Error('workspace create failed');
+  findAll(tree, (n) => n.props['data-cloud-target-selector'] === 'true')[0].props.onClick();
+  tree = h.renderTree(HeroTarget, { t, sessionId: 'cloud:sp-rebind:ses-cloud-1' });
+  await findAll(tree, (n) => n.props['data-cloud-open-folder'] === 'true')[0].props.onClick({ preventDefault() {}, stopPropagation() {} });
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(store.getSnapshot().executionTarget, 'cloud-sandbox');
+  assert.equal(fetchCalls.some((c) => c[0] === '/api/dsh-remote/current'), false);
+  tree = h.renderTree(HeroTarget, { t, sessionId: 'cloud:sp-rebind:ses-cloud-1' });
+  assert.match(textOf(findAll(tree, (n) => n.props['data-toast-tone'] === 'error')[0]), /workspace create failed/);
+
+  // 5) Selecting "This PC" clears active SSH via POST /api/dsh-remote/current { id: '' } and rebinds away from cloud session.
+  createWorkspaceError = null;
+  createOutcome = { ok: true, value: 'loc-fresh-2' };
   findAll(tree, (n) => n.props['data-cloud-target-selector'] === 'true')[0].props.onClick();
   tree = h.renderTree(HeroTarget, { t, sessionId: 'cloud:sp-rebind:ses-cloud-1', openWithDraft: (id) => openedSessions.push(id) });
   await findAll(tree, (n) => n.props['data-menu-id'] === 'local')[0].props.onClick();
@@ -2161,7 +2189,8 @@ test('Machine Switcher rebinds blank session on cloud switch with rollback on fa
   assert.equal(store.getSnapshot().executionTarget, 'local');
   assert.equal(openedSessions.at(-1), 'loc-fresh-2');
 
-  // 4) Clicking "Open folder..." launches direct selectDirectory -> create -> openWorkspace.
+  // 6) Clicking "Open folder..." with valid pick opens local workspace and clears SSH.
+  selectedDir = 'D:\\repos\\fresh-app';
   findAll(tree, (n) => n.props['data-cloud-target-selector'] === 'true')[0].props.onClick();
   tree = h.renderTree(HeroTarget, { t, sessionId: 'loc-fresh-2' });
   await findAll(tree, (n) => n.props['data-cloud-open-folder'] === 'true')[0].props.onClick({ preventDefault() {}, stopPropagation() {} });
@@ -2212,5 +2241,46 @@ test('ModelSyncExtras surfaces space-only synced credential automatically and ke
   assert.equal(syncCall[1].scope, 'space');
   assert.equal(syncCall[1].enabled, false);
   assert.equal(syncCall[1].credentialId, 'cred-openai-space');
+  store.dispose();
+});
+
+test('ModelSyncExtras locks upload scope when opening form before async space credential arrives', async () => {
+  const h = createUiHarness({
+    signedIn: true,
+    serverMode: 'official',
+    user: { id: 'u-lock-scope' },
+    activeSpaceId: 'sp-locked',
+    spaces: [{ spaceId: 'sp-locked', name: 'Locked Space' }],
+    syncedCredentials: [],
+  });
+  const loaded = await loadClientWithMocks(h);
+  const store = loaded.createCloudStore({ cloudApi: h.cloudApi });
+  await store.start();
+  const useCloudState = () => store.getSnapshot();
+  const Extras = loaded.createModelSyncExtras({ cloudStore: store, useCloudState });
+  const t = (k, v) => translateCloud('zh', k, v);
+
+  // Open secret upload form when personal is selected and no credentials are synced yet.
+  let tree = h.renderTree(Extras, { provider: { id: 'openai' }, t });
+  findAll(tree, (n) => n.type === 'button' && n.props.role === 'switch')[0].props.onClick();
+  tree = h.renderTree(Extras, { provider: { id: 'openai' }, t });
+
+  // Simulate background fetch delivering a space credential while the personal upload form stays open.
+  await h.cloudApi.setCredentialSync({ provider: 'openai', scope: 'space', spaceId: 'sp-locked', enabled: true, secret: { apiKey: 'sp-existing' } });
+  await store.refreshDetails();
+  h.apiCalls.length = 0;
+
+  tree = h.renderTree(Extras, { provider: { id: 'openai' }, t });
+  const pwInput = findAll(tree, (n) => n.type === 'input' && n.props.type === 'password')[0];
+  pwInput.props.onChange('sk-personal-only');
+  tree = h.renderTree(Extras, { provider: { id: 'openai' }, t });
+  const submitBtn = findAll(tree, (n) => n.type === 'button' && textOf(n).includes(t('modelSync.confirmUpload')))[0];
+  submitBtn.props.onClick();
+  await new Promise((r) => setTimeout(r, 15));
+
+  const uploadCall = h.apiCalls.find((c) => c[0] === 'setCredentialSync');
+  assert.ok(uploadCall);
+  assert.equal(uploadCall[1].scope, 'personal');
+  assert.equal('spaceId' in uploadCall[1], false);
   store.dispose();
 });

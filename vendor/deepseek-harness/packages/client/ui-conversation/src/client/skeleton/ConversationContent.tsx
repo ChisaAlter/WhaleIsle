@@ -486,7 +486,6 @@ export function ConversationContent(props: ConversationContentProps) {
       })}
       <div className={css.heroOptions}>
         {renderSlot('conversation.hero.options', {
-          sessionId,
           openWithDraft,
           onOpenWorkspacePicker: () => { setPickerOpen(true) },
         })}
