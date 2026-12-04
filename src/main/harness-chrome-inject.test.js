@@ -72,14 +72,16 @@ test('injected chrome seeds the maximized flag from getWindowState on first run'
 });
 
 test('injected chrome regrows dropped nodes through a scoped self-heal observer', () => {
-  // The observer is self-healing only: it watches the document for removal of
-  // the injected ids and must not scrape app layout or attributes.
+  // The observer is self-healing only: it watches direct children of the
+  // document containers for removal of the injected ids without subtree or
+  // attribute observation.
   assert.match(injectSource, /typeof MutationObserver === 'function'/);
-  assert.match(injectSource, /healer\.observe\(document\.documentElement, \{ childList: true, subtree: true \}\)/);
+  assert.match(injectSource, /healer\.observe\([^,]+,\s*\{\s*childList:\s*true\s*\}\)/);
   assert.match(injectSource, /getElementById\(STYLE_ID\)/);
   assert.match(injectSource, /getElementById\(CONTROLS_ID\)/);
   assert.match(injectSource, /getElementById\(FRAME_CANVAS_ID\)/);
   assert.match(injectSource, /getElementById\(FRAME_RING_ID\)/);
+  assert.doesNotMatch(injectSource, /healer\.observe\([^)]*subtree/);
   assert.doesNotMatch(injectSource, /healer\.observe\([^)]*attributes/);
 });
 
@@ -155,11 +157,108 @@ test('injected window controls dispatch windowAction on pointerdown', () => {
   assert.deepEqual(actions, ['close']);
 });
 
+test('healer observes shallow container childList, heals all 4 nodes, ignores deep mutations, and rebinds on body replacement', () => {
+  const sandbox = createInjectSandbox();
+  const context = vm.createContext(sandbox);
+  vm.runInContext(domSource, context);
+  vm.runInContext(injectSource, context);
+
+  const { observers, flushMutations, runTimers } = sandbox.__test;
+  assert.equal(observers.length, 1);
+  const observer = observers[0];
+  assert.deepEqual(
+    observer.observed.map((entry) => entry.target),
+    [context.document.documentElement, context.document.head, context.document.body],
+  );
+  for (const entry of observer.observed) {
+    assert.deepEqual({ ...entry.opts }, { childList: true });
+    assert.equal('subtree' in entry.opts, false);
+    assert.equal('attributes' in entry.opts, false);
+  }
+
+  flushMutations();
+  const appRoot = context.document.createElement('div');
+  appRoot.id = 'app-root';
+  context.document.body.appendChild(appRoot);
+  flushMutations();
+  const callsBeforeDeepMutations = observer.callbackCalls;
+  for (let i = 0; i < 20; i += 1) {
+    const chunk = context.document.createElement('span');
+    appRoot.appendChild(chunk);
+    chunk.appendChild(context.document.createElement('em'));
+  }
+  flushMutations();
+  assert.equal(observer.callbackCalls, callsBeforeDeepMutations, 'deep app mutations must not wake the healer');
+
+  const injectedIds = [
+    'dshd-shell-integrated-chrome',
+    'dshd-shell-controls',
+    'dshd-frame-canvas',
+    'dshd-frame-ring',
+  ];
+  for (const id of injectedIds) {
+    const existing = context.document.getElementById(id);
+    assert.ok(existing, `expected ${id} before removal`);
+    const callsBeforeRemoval = observer.callbackCalls;
+    existing.remove();
+    assert.equal(context.document.getElementById(id), null);
+    flushMutations();
+    assert.equal(observer.callbackCalls, callsBeforeRemoval + 1, `removing ${id} must wake the healer`);
+    runTimers();
+    assert.ok(context.document.getElementById(id), `expected ${id} to regrow`);
+    flushMutations();
+  }
+
+  const oldBody = context.document.body;
+  const newBody = context.document.createElement('body');
+  const disconnectsBeforeSwap = observer.disconnectCalls;
+  oldBody.remove();
+  context.document.documentElement.appendChild(newBody);
+  context.document.body = newBody;
+  flushMutations();
+
+  assert.equal(observer.disconnectCalls, disconnectsBeforeSwap + 1, 'body swap must disconnect and rebind');
+  assert.deepEqual(
+    observer.observed.map((entry) => entry.target),
+    [context.document.documentElement, context.document.head, newBody],
+  );
+  for (const entry of observer.observed) {
+    assert.deepEqual({ ...entry.opts }, { childList: true });
+    assert.equal('subtree' in entry.opts, false);
+    assert.equal('attributes' in entry.opts, false);
+  }
+
+  runTimers();
+  flushMutations();
+  for (const id of ['dshd-shell-controls', 'dshd-frame-canvas', 'dshd-frame-ring']) {
+    const regrown = context.document.getElementById(id);
+    assert.ok(regrown, `expected ${id} after body swap`);
+    assert.equal(regrown.parentElement, newBody);
+  }
+
+  const callsBeforePostSwapRemoval = observer.callbackCalls;
+  context.document.getElementById('dshd-frame-ring').remove();
+  flushMutations();
+  assert.equal(observer.callbackCalls, callsBeforePostSwapRemoval + 1, 'new body must be actively observed');
+  runTimers();
+  assert.equal(context.document.getElementById('dshd-frame-ring')?.parentElement, newBody);
+  flushMutations();
+
+  const newAppRoot = context.document.createElement('div');
+  newBody.appendChild(newAppRoot);
+  flushMutations();
+  const callsBeforePostSwapDeep = observer.callbackCalls;
+  newAppRoot.appendChild(context.document.createElement('span'));
+  flushMutations();
+  assert.equal(observer.callbackCalls, callsBeforePostSwapDeep, 'deep mutations in swapped body must stay silent');
+});
+
 function createInjectSandbox(options = {}) {
   const cssVars = options.cssVars ?? {};
   class HTMLElement {}
-  const store = new Map();
-  const nodes = [];
+  const observers = [];
+  const timers = new Map();
+  let nextTimerId = 1;
 
   function matches(node, selector) {
     const trimmed = String(selector || '').trim();
@@ -195,6 +294,67 @@ function createInjectSandbox(options = {}) {
     return out;
   }
 
+  function containsNode(ancestor, target) {
+    let cursor = target;
+    while (cursor) {
+      if (cursor === ancestor) {
+        return true;
+      }
+      cursor = cursor.parentElement;
+    }
+    return false;
+  }
+
+  function notifyChildList(parent) {
+    for (const observer of observers) {
+      for (const entry of observer.observed) {
+        if (!entry.opts?.childList) {
+          continue;
+        }
+        if (entry.target === parent || (entry.opts.subtree && containsNode(entry.target, parent))) {
+          observer.pending = true;
+          break;
+        }
+      }
+    }
+  }
+
+  class FakeMutationObserver {
+    constructor(callback) {
+      this.callback = callback;
+      this.observed = [];
+      this.disconnectCalls = 0;
+      this.callbackCalls = 0;
+      this.pending = false;
+      observers.push(this);
+    }
+    observe(target, opts) {
+      this.observed.push({ target, opts });
+    }
+    disconnect() {
+      this.observed = [];
+      this.pending = false;
+      this.disconnectCalls += 1;
+    }
+  }
+
+  function flushMutations() {
+    for (const observer of observers) {
+      if (observer.pending) {
+        observer.pending = false;
+        observer.callbackCalls += 1;
+        observer.callback([], observer);
+      }
+    }
+  }
+
+  function runTimers() {
+    for (const [id, fn] of [...timers.entries()]) {
+      timers.delete(id);
+      fn();
+    }
+  }
+
   function makeElement(tag) {
     const attrs = new Map();
     const listeners = new Map();
@@ -220,11 +380,34 @@ function createInjectSandbox(options = {}) {
         width: '',
       },
       appendChild(child) {
+        if (child.parentElement && child.parentElement !== node && typeof child.parentElement.removeChild === 'function') {
+          child.parentElement.removeChild(child);
+        }
         child.parentElement = node;
-        node.children.push(child);
+        if (!node.children.includes(child)) {
+          node.children.push(child);
+        }
+        notifyChildList(node);
         return child;
       },
+      removeChild(child) {
+        const idx = node.children.indexOf(child);
+        if (idx !== -1) {
+          node.children.splice(idx, 1);
+          child.parentElement = null;
+          notifyChildList(node);
+        }
+        return child;
+      },
+      remove() {
+        if (node.parentElement && typeof node.parentElement.removeChild === 'function') {
+          node.parentElement.removeChild(node);
+        }
+      },
       replaceChildren(...kids) {
+        for (const child of node.children) {
+          child.parentElement = null;
+        }
         node.children = [];
         for (const child of kids) {
           node.appendChild(child);
@@ -290,13 +473,7 @@ function createInjectSandbox(options = {}) {
         return node._id;
       },
       set(value) {
-        if (node._id) {
-          store.delete(node._id);
-        }
         node._id = String(value || '');
-        if (node._id) {
-          store.set(node._id, node);
-        }
       },
     });
     Object.defineProperty(node, 'innerHTML', {
@@ -317,20 +494,26 @@ function createInjectSandbox(options = {}) {
         }
       },
     });
-    nodes.push(node);
     return node;
   }
 
   const html = makeElement('html');
   html.dataset.platform = options.platform || 'win32';
-  const body = makeElement('body');
-  html.appendChild(body);
+  const head = options.head === null ? null : makeElement('head');
+  if (head) {
+    html.appendChild(head);
+  }
+  const body = options.body === null ? null : makeElement('body');
+  if (body) {
+    html.appendChild(body);
+  }
 
   const document = {
     documentElement: html,
+    head,
     body,
     getElementById(id) {
-      return store.get(id) || null;
+      return [html, ...descendants(html)].find((node) => node.id === id) || null;
     },
     createElement(tag) {
       return makeElement(tag);
@@ -349,10 +532,10 @@ function createInjectSandbox(options = {}) {
       };
     },
     querySelector(selector) {
-      return nodes.find((node) => matches(node, selector)) || null;
+      return [html, ...descendants(html)].find((node) => matches(node, selector)) || null;
     },
     querySelectorAll(selector) {
-      return nodes.filter((node) => matches(node, selector));
+      return [html, ...descendants(html)].filter((node) => matches(node, selector));
     },
   };
 
@@ -362,9 +545,13 @@ function createInjectSandbox(options = {}) {
     innerWidth: 1280,
     shell: options.shell || null,
     addEventListener() {},
-    clearTimeout() {},
-    setTimeout() {
-      return 0;
+    clearTimeout(id) {
+      timers.delete(id);
+    },
+    setTimeout(fn) {
+      const id = nextTimerId++;
+      timers.set(id, fn);
+      return id;
     },
   };
 
@@ -372,8 +559,14 @@ function createInjectSandbox(options = {}) {
     document,
     window,
     HTMLElement,
+    MutationObserver: FakeMutationObserver,
     getComputedStyle() {
       return { backgroundColor: 'rgb(255, 255, 255)' };
+    },
+    __test: {
+      observers,
+      flushMutations,
+      runTimers,
     },
   };
 }

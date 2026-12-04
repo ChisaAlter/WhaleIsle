@@ -676,12 +676,34 @@
   }
 
   if (typeof MutationObserver === 'function') {
+    /** @type {Element | null} */
+    let observedHead = null;
+    /** @type {Element | null} */
+    let observedBody = null;
     const healer = new MutationObserver(() => {
-      if (!document.getElementById(STYLE_ID) || (currentView.visible && !document.getElementById(CARD_ID))) {
+      if ((document.head || null) !== observedHead || (document.body || null) !== observedBody) {
+        rebindHealer();
+      }
+      const existingCard = currentView.visible ? document.getElementById(CARD_ID) : null;
+      const cardContainer = document.body || document.documentElement;
+      if (
+        !document.getElementById(STYLE_ID)
+        || (currentView.visible && (!existingCard || existingCard.parentNode !== cardContainer))
+      ) {
         ensureActive();
       }
     });
-    healer.observe(document.documentElement, { childList: true, subtree: true });
+    const rebindHealer = () => {
+      healer.disconnect();
+      observedHead = document.head || null;
+      observedBody = document.body || null;
+      for (const target of new Set([document.documentElement, observedHead, observedBody])) {
+        if (target) {
+          healer.observe(target, { childList: true });
+        }
+      }
+    };
+    rebindHealer();
   }
 
   if (win.shell && typeof win.shell.onStarPromptChanged === 'function') {

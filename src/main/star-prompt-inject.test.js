@@ -99,6 +99,7 @@ function createDomEnv(options = {}) {
         this.childNodes.push(child);
       }
       child.parentNode = this;
+      notifyChildList(this);
       return child;
     }
     removeChild(child) {
@@ -106,6 +107,7 @@ function createDomEnv(options = {}) {
       if (idx !== -1) {
         this.childNodes.splice(idx, 1);
         child.parentNode = null;
+        notifyChildList(this);
       }
       return child;
     }
@@ -196,15 +198,47 @@ function createDomEnv(options = {}) {
     }
   }
 
+  function containsNode(ancestor, target) {
+    let cur = target;
+    while (cur) {
+      if (cur === ancestor) {
+        return true;
+      }
+      cur = cur.parentNode;
+    }
+    return false;
+  }
+
+  function notifyChildList(parent) {
+    for (const observer of observers) {
+      for (const entry of observer.observed) {
+        if (!entry.opts?.childList) {
+          continue;
+        }
+        if (entry.target === parent || (entry.opts.subtree && containsNode(entry.target, parent))) {
+          observer.pending = true;
+          break;
+        }
+      }
+    }
+  }
+
   const documentElement = new FakeElement('html');
-  const body = new FakeElement('body');
-  documentElement.appendChild(body);
+  const head = options.head === null ? null : new FakeElement('head');
+  if (head) {
+    documentElement.appendChild(head);
+  }
+  const body = options.body === null ? null : new FakeElement('body');
+  if (body) {
+    documentElement.appendChild(body);
+  }
   if (options.minimal) {
     documentElement.setAttribute('data-dsh-minimal', '');
   }
 
   const document = {
     documentElement,
+    head,
     body,
     createElement(tag) {
       return new FakeElement(tag);
@@ -230,14 +264,31 @@ function createDomEnv(options = {}) {
     constructor(callback) {
       this.callback = callback;
       this.observed = [];
+      this.disconnectCalls = 0;
+      this.callbackCalls = 0;
+      this.pending = false;
       observers.push(this);
     }
     observe(target, opts) {
       this.observed.push({ target, opts });
     }
-    disconnect() {}
+    disconnect() {
+      this.observed = [];
+      this.pending = false;
+      this.disconnectCalls += 1;
+    }
     trigger() {
+      this.pending = false;
+      this.callbackCalls += 1;
       this.callback([], this);
+    }
+  }
+
+  function flushMutations() {
+    for (const observer of observers) {
+      if (observer.pending) {
+        observer.trigger();
+      }
     }
   }
 
@@ -355,6 +406,7 @@ function createDomEnv(options = {}) {
     getGetStateCalls: () => getStateCalls,
     runInject,
     flushMicrotasks,
+    flushMutations,
     advanceTime,
     pushView,
     setNow(t) {
@@ -568,6 +620,15 @@ test('MutationObserver heals dropped style or card while visible', async () => {
   env.runInject();
   await env.flushMicrotasks();
   assert.equal(env.observers.length, 1);
+  assert.deepEqual(
+    env.observers[0].observed.map((entry) => entry.target),
+    [env.document.documentElement, env.document.head, env.document.body],
+  );
+  for (const entry of env.observers[0].observed) {
+    assert.deepEqual({ ...entry.opts }, { childList: true });
+    assert.equal('subtree' in entry.opts, false);
+    assert.equal('attributes' in entry.opts, false);
+  }
 
   env.document.getElementById('dshd-star-prompt-style').remove();
   env.document.getElementById('dshd-star-prompt-card').remove();
@@ -577,6 +638,94 @@ test('MutationObserver heals dropped style or card while visible', async () => {
   env.observers[0].trigger();
   assert.ok(env.document.getElementById('dshd-star-prompt-style'));
   assert.ok(env.document.getElementById('dshd-star-prompt-card'));
+});
+
+test('MutationObserver ignores deep body mutations and rebinds when body is swapped or added', async () => {
+  const env = createDomEnv({
+    initialView: { visible: true, phase: 'visible', mode: 'direct', locale: 'zh', errorCode: '' },
+  });
+  env.runInject();
+  await env.flushMicrotasks();
+  assert.equal(env.observers.length, 1);
+  const observer = env.observers[0];
+  env.flushMutations();
+
+  const appRoot = env.document.createElement('div');
+  env.document.body.appendChild(appRoot);
+  env.flushMutations();
+  const callsBeforeDeep = observer.callbackCalls;
+  for (let i = 0; i < 20; i += 1) {
+    const token = env.document.createElement('span');
+    appRoot.appendChild(token);
+    token.appendChild(env.document.createElement('b'));
+  }
+  env.flushMutations();
+  assert.equal(observer.callbackCalls, callsBeforeDeep, 'deep body mutations must not wake the healer');
+
+  const callsBeforeStyleRemoval = observer.callbackCalls;
+  env.document.getElementById('dshd-star-prompt-style').remove();
+  env.flushMutations();
+  assert.equal(observer.callbackCalls, callsBeforeStyleRemoval + 1);
+  assert.ok(env.document.getElementById('dshd-star-prompt-style'));
+  env.flushMutations();
+
+  const callsBeforeCardRemoval = observer.callbackCalls;
+  env.document.getElementById('dshd-star-prompt-card').remove();
+  env.flushMutations();
+  assert.equal(observer.callbackCalls, callsBeforeCardRemoval + 1);
+  assert.ok(env.document.getElementById('dshd-star-prompt-card'));
+  env.flushMutations();
+
+  const oldBody = env.document.body;
+  const newBody = env.document.createElement('body');
+  const disconnectsBeforeSwap = observer.disconnectCalls;
+  oldBody.remove();
+  env.document.documentElement.appendChild(newBody);
+  env.document.body = newBody;
+  env.flushMutations();
+
+  assert.equal(observer.disconnectCalls, disconnectsBeforeSwap + 1);
+  assert.deepEqual(
+    observer.observed.map((entry) => entry.target),
+    [env.document.documentElement, env.document.head, newBody],
+  );
+  for (const entry of observer.observed) {
+    assert.deepEqual({ ...entry.opts }, { childList: true });
+    assert.equal('subtree' in entry.opts, false);
+    assert.equal('attributes' in entry.opts, false);
+  }
+  assert.equal(env.document.getElementById('dshd-star-prompt-card')?.parentNode, newBody);
+  env.flushMutations();
+
+  const callsBeforePostSwapRemoval = observer.callbackCalls;
+  env.document.getElementById('dshd-star-prompt-card').remove();
+  env.flushMutations();
+  assert.equal(observer.callbackCalls, callsBeforePostSwapRemoval + 1);
+  assert.equal(env.document.getElementById('dshd-star-prompt-card')?.parentNode, newBody);
+
+  const lateBodyEnv = createDomEnv({
+    body: null,
+    initialView: { visible: true, phase: 'visible', mode: 'direct', locale: 'zh', errorCode: '' },
+  });
+  lateBodyEnv.runInject();
+  await lateBodyEnv.flushMicrotasks();
+  assert.equal(lateBodyEnv.observers.length, 1);
+  assert.deepEqual(
+    lateBodyEnv.observers[0].observed.map((entry) => entry.target),
+    [lateBodyEnv.document.documentElement, lateBodyEnv.document.head],
+  );
+  assert.equal(lateBodyEnv.document.getElementById('dshd-star-prompt-card')?.parentNode, lateBodyEnv.document.documentElement);
+  lateBodyEnv.flushMutations();
+
+  const attachedBody = lateBodyEnv.document.createElement('body');
+  lateBodyEnv.document.body = attachedBody;
+  lateBodyEnv.document.documentElement.appendChild(attachedBody);
+  lateBodyEnv.flushMutations();
+  assert.deepEqual(
+    lateBodyEnv.observers[0].observed.map((entry) => entry.target),
+    [lateBodyEnv.document.documentElement, lateBodyEnv.document.head, attachedBody],
+  );
+  assert.equal(lateBodyEnv.document.getElementById('dshd-star-prompt-card')?.parentNode, attachedBody);
 });
 
 test('late getStarPromptState resolution does not overwrite newer onStarPromptChanged push', async () => {
