@@ -5,7 +5,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { resolveHarnessPeerDirectories } = require('./desktop-plugin-runtime');
+const {
+  resolveHarnessPeerDirectories,
+  stageDesktopPluginRuntimeAsync,
+} = require('./desktop-plugin-runtime');
 
 function makeHarnessFixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dshd-peer-cache-'));
@@ -58,13 +61,11 @@ test('resolveHarnessPeerDirectories invalidates cache on deleted entry, edited p
   const fullManifest = { peerDependencies: { '@deepseek-ai/dsh-storage-domain': '*', zod: '*' } };
   resolveHarnessPeerDirectories(f.root, fullManifest, { label: 'Project' });
 
-  // zod lives strictly under dsh-storage-domain/node_modules and is unreachable without that peer.
   assert.throws(
     () => resolveHarnessPeerDirectories(f.root, { peerDependencies: { zod: '*' } }, { label: 'Project' }),
     /Project peers unavailable: zod/,
   );
 
-  // Removing a declared runtime entry must invalidate the cache and report the exact missing entry.
   const entry = path.join(f.storageDir, 'lib', 'index.js');
   fs.unlinkSync(entry);
   assert.throws(
@@ -72,7 +73,6 @@ test('resolveHarnessPeerDirectories invalidates cache on deleted entry, edited p
     /Project peer @deepseek-ai\/dsh-storage-domain has missing runtime entries: lib\/index\.js/,
   );
 
-  // Restoring the entry allows resolution again; mutating package.json to a missing entry invalidates again.
   fs.writeFileSync(entry, 'export const ok = true;\n', 'utf8');
   const recovered = resolveHarnessPeerDirectories(f.root, fullManifest, { label: 'Project' });
   assert.equal(recovered.get('zod'), fs.realpathSync.native(f.zodDir));
@@ -91,4 +91,95 @@ test('resolveHarnessPeerDirectories invalidates cache on deleted entry, edited p
     () => resolveHarnessPeerDirectories(path.join(f.root, 'missing-root'), fullManifest, { label: 'Project' }),
     /Project peers unavailable: missing Harness root\./,
   );
+});
+
+test('stageDesktopPluginRuntimeAsync serializes concurrent calls targeting the same runtimeDir and releases lock on error', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dshd-stage-lock-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const makePluginSource = (name, libFile) => {
+    const dir = path.join(root, name);
+    fs.mkdirSync(path.join(dir, 'lib'), { recursive: true });
+    const manifest = { name: 'demo-plugin', version: '1.0.0', main: `lib/${libFile}` };
+    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify(manifest), 'utf8');
+    fs.writeFileSync(path.join(dir, 'lib', libFile), `export const id = ${JSON.stringify(name)};\n`, 'utf8');
+    return { dir, manifest };
+  };
+
+  const srcA = makePluginSource('src-a', 'a.js');
+  const srcB = makePluginSource('src-b', 'b.js');
+  const profileDir = path.join(root, 'profile');
+
+  let markFirstCopyStarted;
+  let releaseFirstCopy;
+  const firstCopyStarted = new Promise((resolve) => { markFirstCopyStarted = resolve; });
+  const firstCopyGate = new Promise((resolve) => { releaseFirstCopy = resolve; });
+  const copyLog = [];
+  let failNextA = false;
+
+  const originalCopyFile = fs.promises.copyFile;
+  t.mock.method(fs.promises, 'copyFile', async (src, dst, ...rest) => {
+    const tag = src.startsWith(srcA.dir) ? `A:${path.basename(src)}` : `B:${path.basename(src)}`;
+    copyLog.push(tag);
+    if (tag === 'A:package.json') {
+      markFirstCopyStarted();
+      await firstCopyGate;
+      if (failNextA) throw new Error('simulated copy failure');
+    }
+    return originalCopyFile.call(fs.promises, src, dst, ...rest);
+  });
+
+  const stageA = stageDesktopPluginRuntimeAsync({
+    packageName: 'demo-plugin',
+    sourceDir: srcA.dir,
+    profileDir,
+    manifest: srcA.manifest,
+    entries: ['package.json', 'lib'],
+    linkPeers: false,
+  });
+  await firstCopyStarted;
+
+  const stageB = stageDesktopPluginRuntimeAsync({
+    packageName: 'demo-plugin',
+    sourceDir: srcB.dir,
+    profileDir,
+    manifest: srcB.manifest,
+    entries: ['package.json', 'lib'],
+    linkPeers: false,
+  });
+
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  assert.equal(copyLog.some((tag) => tag.startsWith('B:')), false, 'second concurrent stage must wait for the first to finish');
+
+  releaseFirstCopy();
+  const [resA, resB] = await Promise.all([stageA, stageB]);
+  assert.equal(resA.runtimeDir, resB.runtimeDir);
+  const lastA = copyLog.findLastIndex((tag) => tag.startsWith('A:'));
+  const firstB = copyLog.findIndex((tag) => tag.startsWith('B:'));
+  assert.ok(lastA >= 0 && firstB > lastA, `expected serialized copy order, got ${JSON.stringify(copyLog)}`);
+  assert.equal(fs.existsSync(path.join(resB.runtimeDir, 'lib', 'b.js')), true);
+  assert.equal(fs.existsSync(path.join(resB.runtimeDir, 'lib', 'a.js')), false);
+
+  failNextA = true;
+  await assert.rejects(
+    stageDesktopPluginRuntimeAsync({
+      packageName: 'demo-plugin',
+      sourceDir: srcA.dir,
+      profileDir,
+      manifest: srcA.manifest,
+      entries: ['package.json', 'lib'],
+      linkPeers: false,
+    }),
+    /simulated copy failure/,
+  );
+  failNextA = false;
+  const recovered = await stageDesktopPluginRuntimeAsync({
+    packageName: 'demo-plugin',
+    sourceDir: srcB.dir,
+    profileDir,
+    manifest: srcB.manifest,
+    entries: ['package.json', 'lib'],
+    linkPeers: false,
+  });
+  assert.equal(fs.existsSync(path.join(recovered.runtimeDir, 'lib', 'b.js')), true);
 });

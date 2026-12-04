@@ -353,8 +353,6 @@
     watchDpr();
     // A page rebuild between navigations can drop the injected nodes; grow
     // them back instead of staying chromeless until the next re-assert.
-    // Watch only direct children of documentElement/head/body so deep app
-    // subtree mutations do not wake this observer.
     if (typeof MutationObserver === 'function') {
       /** @type {Element | null} */
       let observedHead = null;

@@ -545,3 +545,166 @@ test('listDir in a real git repo filters ignored entries and sorts consistently,
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('parity: nested .git repo inside cwd falls back so listing matches git -C cwd check-ignore', async () => {
+  const root = makeTempDir();
+  const subrepo = path.join(root, 'subrepo');
+  const env = isolatedGitEnv(root);
+  try {
+    initRepo(root, env);
+    fs.mkdirSync(subrepo, { recursive: true });
+    initRepo(subrepo, env);
+    writeFiles(root, {
+      '.gitignore': '*.outer\n',
+      'top.outer': '',
+      'top.txt': '',
+      'subrepo/.gitignore': '*.inner\n',
+      'subrepo/a.outer': '',
+      'subrepo/b.inner': '',
+      'subrepo/c.txt': '',
+      'subrepo/deep/d.outer': '',
+      'subrepo/deep/e.inner': '',
+    });
+
+    const realSub = fs.realpathSync(subrepo);
+    const subDirents = fs.readdirSync(realSub, { withFileTypes: true }).filter((e) => e.name !== '.git');
+    const subRelPaths = subDirents.map((e) => entryRelPath('subrepo', e.name));
+    const subRes = await matchGitIgnoredInProcess({
+      cwd: root,
+      relativePath: 'subrepo',
+      target: realSub,
+      realTarget: realSub,
+      candidates: subDirents,
+      relPaths: subRelPaths,
+      env,
+    });
+    assert.equal(subRes.handled, false, 'nested .git boundary inside cwd must fall back to git');
+
+    const realDeep = fs.realpathSync(path.join(subrepo, 'deep'));
+    const deepDirents = fs.readdirSync(realDeep, { withFileTypes: true }).filter((e) => e.name !== '.git');
+    const deepRelPaths = deepDirents.map((e) => entryRelPath('subrepo/deep', e.name));
+    const deepRes = await matchGitIgnoredInProcess({
+      cwd: root,
+      relativePath: 'subrepo/deep',
+      target: realDeep,
+      realTarget: realDeep,
+      candidates: deepDirents,
+      relPaths: deepRelPaths,
+      env,
+    });
+    assert.equal(deepRes.handled, false, 'descendant of nested .git boundary must fall back to git');
+
+    setWorkspaceAuthority(createWorkspaceAuthority({ workspace: root }));
+    const listed = await listDir(root, 'subrepo');
+    assert.equal(listed.ok, true);
+    const expectedIgnored = realGitCheckIgnore(root, subRelPaths, env);
+    const expectedVisible = subDirents
+      .filter((e, i) => !expectedIgnored.has(subRelPaths[i]))
+      .map((e) => e.name)
+      .sort();
+    assert.deepEqual(listed.entries.map((e) => e.name).sort(), expectedVisible);
+
+    await assertParityWithGit(subrepo, '', env, 'nested-repo-as-cwd');
+  } finally {
+    setWorkspaceAuthority(null);
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('parity: main worktree config.worktree overrides core.excludesfile and core.ignorecase when extensions.worktreeConfig is true', async () => {
+  const base = makeTempDir();
+  const repo = path.join(base, 'repo');
+  const wtExclude = path.join(base, 'wt-ignore');
+  fs.mkdirSync(repo, { recursive: true });
+  fs.writeFileSync(wtExclude, '*.wtexc\n', 'utf8');
+  const env = isolatedGitEnv(base);
+  try {
+    initRepo(repo, env);
+    runGit(repo, ['config', 'core.ignorecase', 'false'], env);
+    runGit(repo, ['config', 'extensions.worktreeConfig', 'true'], env);
+    fs.writeFileSync(
+      path.join(repo, '.git', 'config.worktree'),
+      `[core]\n\tignorecase = true\n\texcludesfile = "${wtExclude.replace(/\\/g, '\\\\')}"\n`,
+      'utf8',
+    );
+    writeFiles(repo, {
+      '.gitignore': 'UPPER.txt\n',
+      'upper.txt': '',
+      'drop.wtexc': '',
+      'keep.txt': '',
+    });
+    const ignored = await assertParityWithGit(repo, '', env, 'main-worktree-config-worktree');
+    assert.equal(ignored.has('upper.txt'), true);
+    assert.equal(ignored.has('drop.wtexc'), true);
+    assert.equal(ignored.has('keep.txt'), false);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('system-level gitconfig discovery parses system excludesfile and falls back on [include]', async () => {
+  const base = makeTempDir();
+  const repo = path.join(base, 'repo');
+  const sysExclude = path.join(base, 'sys-ignore');
+  fs.mkdirSync(repo, { recursive: true });
+  fs.writeFileSync(sysExclude, '*.sysexc\n', 'utf8');
+  const initEnv = isolatedGitEnv(base);
+  try {
+    initRepo(repo, initEnv);
+    writeFiles(repo, { 'a.sysexc': '', 'b.txt': '' });
+    const realTarget = fs.realpathSync(repo);
+    const dirents = fs.readdirSync(realTarget, { withFileTypes: true }).filter((e) => e.name !== '.git');
+    const relPaths = dirents.map((e) => e.name);
+
+    if (process.platform === 'win32') {
+      const fakeProgramData = path.join(base, 'ProgramData');
+      const fakeGitRoot = path.join(base, 'FakeGit');
+      const fakeCmd = path.join(fakeGitRoot, 'cmd');
+      fs.mkdirSync(path.join(fakeProgramData, 'Git'), { recursive: true });
+      fs.mkdirSync(fakeCmd, { recursive: true });
+      fs.mkdirSync(path.join(fakeGitRoot, 'etc'), { recursive: true });
+      fs.writeFileSync(path.join(fakeCmd, 'git.exe'), '', 'utf8');
+      fs.writeFileSync(
+        path.join(fakeGitRoot, 'etc', 'gitconfig'),
+        `[core]\n\texcludesfile = "${sysExclude.replace(/\\/g, '\\\\')}"\n`,
+        'utf8',
+      );
+      const sysEnv = {
+        ...process.env,
+        PROGRAMDATA: fakeProgramData,
+        ProgramData: fakeProgramData,
+        PATH: fakeCmd,
+        Path: fakeCmd,
+        GIT_CONFIG_GLOBAL: path.join(base, '__nonexistent_global'),
+      };
+      delete sysEnv.GIT_CONFIG_NOSYSTEM;
+      delete sysEnv.GIT_CONFIG_SYSTEM;
+
+      const matched = await matchGitIgnoredInProcess({
+        cwd: repo, relativePath: '', target: realTarget, realTarget, candidates: dirents, relPaths, env: sysEnv,
+      });
+      assert.equal(matched.handled, true);
+      assert.equal(matched.ignored.has('a.sysexc'), true);
+      assert.equal(matched.ignored.has('b.txt'), false);
+
+      fs.writeFileSync(path.join(fakeProgramData, 'Git', 'config'), '[include]\n\tpath = extra\n', 'utf8');
+      const withInclude = await matchGitIgnoredInProcess({
+        cwd: repo, relativePath: '', target: realTarget, realTarget, candidates: dirents, relPaths, env: sysEnv,
+      });
+      assert.equal(withInclude.handled, false, '[include] in system gitconfig must trigger fallback');
+    } else {
+      const sysCfg = path.join(base, 'sys-gitconfig');
+      fs.writeFileSync(sysCfg, `[core]\n\texcludesfile = "${sysExclude}"\n`, 'utf8');
+      const sysEnv = {
+        ...initEnv,
+        GIT_CONFIG_SYSTEM: sysCfg,
+      };
+      delete sysEnv.GIT_CONFIG_NOSYSTEM;
+      const ignored = await assertParityWithGit(repo, '', sysEnv, 'posix-system-gitconfig');
+      assert.equal(ignored.has('a.sysexc'), true);
+      assert.equal(ignored.has('b.txt'), false);
+    }
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});

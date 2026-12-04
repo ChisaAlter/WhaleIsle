@@ -72,9 +72,6 @@ test('injected chrome seeds the maximized flag from getWindowState on first run'
 });
 
 test('injected chrome regrows dropped nodes through a scoped self-heal observer', () => {
-  // The observer is self-healing only: it watches direct children of the
-  // document containers for removal of the injected ids without subtree or
-  // attribute observation.
   assert.match(injectSource, /typeof MutationObserver === 'function'/);
   assert.match(injectSource, /healer\.observe\([^,]+,\s*\{\s*childList:\s*true\s*\}\)/);
   assert.match(injectSource, /getElementById\(STYLE_ID\)/);

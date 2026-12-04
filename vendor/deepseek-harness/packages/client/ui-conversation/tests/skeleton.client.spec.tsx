@@ -1811,8 +1811,6 @@ describe('ConversationRoot resident composer', () => {
     expect(querySpy).not.toHaveBeenCalled()
     expect(seat.hasAttribute('data-composer-collapsed')).toBe(true)
 
-    // Dynamically mounted sibling wrapper outside [data-chat-flow] gets observed
-    // so a subsequent overlay mount inside it still expands the collapsed bar.
     const siblingWrapper = document.createElement('div')
     viewHost.appendChild(siblingWrapper)
     await act(async () => { await Promise.resolve() })

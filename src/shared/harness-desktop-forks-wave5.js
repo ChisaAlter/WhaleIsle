@@ -235,7 +235,6 @@ const WAVE5_FORK_FILE_MARKERS = [
       'restarts workspace/follow and applies the replacement baseline on new Connection generation',
     ],
   },
-  // Cold-startup profile resolution fast paths: native realpath, memoized traversal, zero-cost relocate bypass.
   {
     file: 'packages/boot/app-boot/src/profile-resolution/resolver.ts',
     includes: [
@@ -255,8 +254,6 @@ const WAVE5_FORK_FILE_MARKERS = [
       'function searchPathsForAnchor(',
     ],
   },
-  // UI hot-path performance: narrow ConversationContent input subscriptions, skip chat-flow MutationObserver wakes,
-  // cache latest user/steering row per ChatSnapshot, and cache trail canvas geometry across pointer moves.
   {
     file: 'packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx',
     includes: [

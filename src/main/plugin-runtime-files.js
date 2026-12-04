@@ -92,7 +92,6 @@ function declaredEntryRelatives(pkg) {
 }
 
 /**
- * Resolve rel as-is or with a Node-style resolution extension, or null when missing.
  * @param {string} depDir
  * @param {string} rel
  */
@@ -109,7 +108,6 @@ function resolveEntryPath(depDir, rel) {
   return null;
 }
 
-/** True when rel exists as-is or with a Node-style resolution extension. */
 function entryExists(depDir, rel) {
   return resolveEntryPath(depDir, rel) !== null;
 }

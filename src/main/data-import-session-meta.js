@@ -23,6 +23,10 @@ const YIELD_BUDGET_MS = 4;
 const SESSION_NEEDLE = Buffer.from('"session');
 const TYPE_KEY = Buffer.from('"type"');
 const SESSION_PREFIX = Buffer.from('session');
+const JSON_OPEN_BRACE = 0x7b;
+const JSON_COLON = 0x3a;
+const JSON_QUOTE = 0x22;
+const JSON_BACKSLASH = 0x5c;
 const LOCALE_COLLATOR = new Intl.Collator();
 
 /** @type {((buf: Buffer) => Promise<Buffer>) | null} */
@@ -227,30 +231,26 @@ function skipJsonSpaces(buf, i, limit) {
   return i;
 }
 
-/**
- * True only when `buf` starts with `{"type":"<val>` whose leading literal bytes
- * cannot decode to a `session*` type, so remaining chunks can drop without copy.
- * @param {Buffer} buf
- */
+/** @param {Buffer} buf */
 function isSkippableNonSessionPrefix(buf) {
   const limit = Math.min(buf.length, 128);
   let i = skipJsonSpaces(buf, 0, limit);
-  if (i >= limit || buf[i] !== 0x7b) return false;
+  if (i >= limit || buf[i] !== JSON_OPEN_BRACE) return false;
   i = skipJsonSpaces(buf, i + 1, limit);
   if (i + TYPE_KEY.length > limit || buf.compare(TYPE_KEY, 0, TYPE_KEY.length, i, i + TYPE_KEY.length) !== 0) return false;
   i = skipJsonSpaces(buf, i + TYPE_KEY.length, limit);
-  if (i >= limit || buf[i] !== 0x3a) return false;
+  if (i >= limit || buf[i] !== JSON_COLON) return false;
   i = skipJsonSpaces(buf, i + 1, limit);
-  if (i >= limit || buf[i] !== 0x22) return false;
+  if (i >= limit || buf[i] !== JSON_QUOTE) return false;
   i++;
   for (let j = 0; j < SESSION_PREFIX.length; j++) {
-    if (i + j >= buf.length || buf[i + j] === 0x5c) return false;
+    if (i + j >= buf.length || buf[i + j] === JSON_BACKSLASH) return false;
     if (buf[i + j] !== SESSION_PREFIX[j]) return true;
   }
   return false;
 }
 
-/** @param {any} meta @param {Buffer} slice @param {{ pending: Buffer[], skipUntilNewline: boolean }} state */
+/** @param {any} meta @param {Buffer} slice @param {{ pending: Buffer[], pendingBytes: number, skipUntilNewline: boolean }} state */
 function consumeJsonlSlice(meta, slice, state) {
   let start = 0;
   if (state.skipUntilNewline) {
@@ -267,6 +267,7 @@ function consumeJsonlSlice(meta, slice, state) {
       state.pending.push(tail);
       applySessionLineBuffer(meta, Buffer.concat(state.pending));
       state.pending = [];
+      state.pendingBytes = 0;
     } else if (tail.length) {
       applySessionLineBuffer(meta, tail);
     }
@@ -274,14 +275,18 @@ function consumeJsonlSlice(meta, slice, state) {
   }
   if (start < slice.length) {
     const rest = slice.subarray(start);
-    if (!state.pending.length && isSkippableNonSessionPrefix(rest)) {
-      state.skipUntilNewline = true;
-    } else if (state.pending.length === 1 && state.pending[0].length < 64
-      && isSkippableNonSessionPrefix(Buffer.concat([state.pending[0], rest.subarray(0, 64)]))) {
+    const prefix = !state.pending.length
+      ? rest
+      : (state.pendingBytes < 128
+        ? Buffer.concat([...state.pending, rest.subarray(0, 128 + SESSION_PREFIX.length - state.pendingBytes)])
+        : null);
+    if (prefix && isSkippableNonSessionPrefix(prefix)) {
       state.pending = [];
+      state.pendingBytes = 0;
       state.skipUntilNewline = true;
     } else {
       state.pending.push(Buffer.from(rest));
+      state.pendingBytes += rest.length;
     }
   }
   return state;
@@ -291,8 +296,8 @@ function consumeJsonlSlice(meta, slice, state) {
 async function readPlainSessionMetaAsync(file, meta, chunk) {
   let fh;
   const buf = chunk || Buffer.allocUnsafe(CHUNK_SIZE);
-  /** @type {{ pending: Buffer[], skipUntilNewline: boolean }} */
-  const state = { pending: [], skipUntilNewline: false };
+  /** @type {{ pending: Buffer[], pendingBytes: number, skipUntilNewline: boolean }} */
+  const state = { pending: [], pendingBytes: 0, skipUntilNewline: false };
   let sliceStart = Date.now();
   try {
     fh = await fs.promises.open(file, 'r');
@@ -328,7 +333,7 @@ async function readZstdSessionMetaAsync(file, meta) {
     sliceStart = await maybeYield(sliceStart);
     try {
       const raw = await zstdDecompressAsync(buffer.subarray(frame.start, frame.end));
-      const state = consumeJsonlSlice(meta, raw, { pending: [], skipUntilNewline: false });
+      const state = consumeJsonlSlice(meta, raw, { pending: [], pendingBytes: 0, skipUntilNewline: false });
       if (state.pending.length) applySessionLineBuffer(meta, state.pending[0]);
     } catch {
       // skip one bad frame; keep prior meta
@@ -688,9 +693,9 @@ async function readDestTopLevelAsync(destSessions) {
   /** @type {Set<string>} */
   const names = new Set();
   try {
-    const isWin = process.platform === 'win32';
+    const foldCase = process.platform === 'win32' || process.platform === 'darwin';
     for (const name of await fs.promises.readdir(destSessions)) {
-      names.add(isWin ? name.toLowerCase() : name);
+      names.add(foldCase ? name.toLowerCase() : name);
     }
   } catch {
     // A missing destination sessions root has no top-level directories to conflict with.
@@ -706,7 +711,7 @@ async function scanSessionsAsync(sourceSessions, destSessions, isHarnessPresetSe
   ]);
   const rows = walked.filter((row) => !isHarnessPresetSessionRel(row.rel));
   const sessions = new Array(rows.length);
-  const isWin = process.platform === 'win32';
+  const foldCase = process.platform === 'win32' || process.platform === 'darwin';
   let nextRow = 0;
   const workerCount = Math.min(16, rows.length);
   await Promise.all(Array.from({ length: workerCount }, async () => {
@@ -721,7 +726,7 @@ async function scanSessionsAsync(sourceSessions, destSessions, isHarnessPresetSe
       if (!row.unsupported && destTopLevel.size > 0) {
         const slash = row.rel.indexOf('/');
         const firstSeg = slash === -1 ? row.rel : row.rel.slice(0, slash);
-        if (!firstSeg || destTopLevel.has(isWin ? firstSeg.toLowerCase() : firstSeg)) {
+        if (!firstSeg || destTopLevel.has(foldCase ? firstSeg.toLowerCase() : firstSeg)) {
           try {
             const entries = await fs.promises.readdir(path.join(destSessions, ...row.rel.split('/')));
             conflict = entries.some((name) => SESSION_LOG.test(name));
@@ -786,4 +791,4 @@ async function scanImportPipelineAsync(params) {
   };
 }
 
-module.exports = { readSessionDisplayMeta, scanImportPipelineAsync };
+module.exports = { consumeJsonlSlice, readSessionDisplayMeta, scanImportPipelineAsync };

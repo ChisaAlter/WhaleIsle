@@ -23,6 +23,8 @@ const CONFIG_ESCAPES = /** @type {Record<string, string>} */ ({ n: '\n', t: '\t'
 const configFileCache = new Map();
 /** @type {Map<string, { sig: StatSig, value: CompiledIgnoreFile }>} */
 const ignoreFileCache = new Map();
+/** @type {{ key: string, paths: string[] } | null} */
+let systemConfigCache = null;
 
 /** @param {string} p */
 const pathForCompare = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
@@ -112,8 +114,23 @@ async function resolveGitDirEntry(dotGitPath, env, parentCanonical) {
   return (await hasGitStore(commonDir, env)) ? { gitDir, commonDir } : null;
 }
 
+/** @param {string} realCwd @param {string} realTarget */
+async function hasNestedDotGit(realCwd, realTarget) {
+  const stopKey = pathForCompare(realCwd);
+  for (let dir = realTarget; pathForCompare(dir) !== stopKey; ) {
+    try { await fs.promises.lstat(path.join(dir, '.git')); return true; } catch { /* absent */ }
+    const parent = path.dirname(dir);
+    if (parent === dir) return true;
+    dir = parent;
+  }
+  return false;
+}
 /** @param {string} cwd @param {string} realTarget @param {NodeJS.ProcessEnv} env @returns {Promise<GitContext>} */
 async function resolveGitContext(cwd, realTarget, env) {
+  const realCwd = canonicalizeExisting(cwd);
+  if (!realCwd) return { kind: 'fallback' };
+  const insideCwd = isSameOrInside(realCwd, realTarget);
+  if (insideCwd && await hasNestedDotGit(realCwd, realTarget)) return { kind: 'fallback' };
   if (typeof env.GIT_DIR === 'string' && env.GIT_DIR) {
     const info = await resolveGitDirEntry(path.resolve(cwd, env.GIT_DIR), env, false);
     if (!info) return { kind: 'none' };
@@ -124,7 +141,8 @@ async function resolveGitContext(cwd, realTarget, env) {
       ? { kind: 'repo', gitDir: info.gitDir, commonDir: info.commonDir, workTreeRoot, hasExplicitWorkTree: Boolean(envWt) }
       : { kind: 'fallback' };
   }
-  for (let dir = realTarget; ; dir = path.dirname(dir)) {
+  if (!insideCwd) return { kind: 'fallback' };
+  for (let dir = realCwd; ; dir = path.dirname(dir)) {
     const info = await resolveGitDirEntry(path.join(dir, '.git'), env, true);
     if (info) return { kind: 'repo', gitDir: info.gitDir, commonDir: info.commonDir, workTreeRoot: dir, hasExplicitWorkTree: false };
     if (path.dirname(dir) === dir) return { kind: 'none' };
@@ -217,15 +235,44 @@ function resolveExcludesFilePath(raw, env) {
   } else if (raw.startsWith('~')) return { fallback: true };
   return path.isAbsolute(expanded) ? { fallback: false, path: expanded } : { fallback: true };
 }
+/** @param {NodeJS.ProcessEnv} env */
+function discoverWindowsGitSystemConfigs(env) {
+  const pathEnv = env.PATH || env.Path || '';
+  const programData = env.PROGRAMDATA || env.ProgramData || 'C:\\ProgramData';
+  const key = `${programData}\0${pathEnv}`;
+  if (systemConfigCache && systemConfigCache.key === key) return systemConfigCache.paths;
+  const seen = new Set();
+  /** @type {string[]} */
+  const found = [];
+  /** @param {string} p */
+  const add = (p) => { const k = pathForCompare(p); if (!seen.has(k)) { seen.add(k); found.push(p); } };
+  add(path.join(programData, 'Git', 'config'));
+  for (const rawEntry of pathEnv.split(path.delimiter)) {
+    const dir = rawEntry.trim().replace(/^"|"$/g, '');
+    if (!dir) continue;
+    const exe = path.join(dir, 'git.exe');
+    if (!fs.existsSync(exe)) continue;
+    const realDir = path.dirname(canonicalizeExisting(exe) || exe);
+    for (const rel of [['..', 'etc', 'gitconfig'], ['..', '..', 'etc', 'gitconfig']]) {
+      const cfg = path.resolve(realDir, ...rel);
+      if (fs.existsSync(cfg)) add(cfg);
+    }
+    break;
+  }
+  return (systemConfigCache = { key, paths: found }).paths;
+}
+/** @param {NodeJS.ProcessEnv} env */
+function systemGitConfigPaths(env) {
+  if (env.GIT_CONFIG_NOSYSTEM === '1') return [];
+  if (env.GIT_CONFIG_SYSTEM !== undefined) return env.GIT_CONFIG_SYSTEM ? [env.GIT_CONFIG_SYSTEM] : [];
+  return process.platform === 'win32' ? discoverWindowsGitSystemConfigs(env) : ['/etc/gitconfig'];
+}
 /** @param {string} gitDir @param {string} commonDir @param {boolean} hasExplicitWorkTree @param {NodeJS.ProcessEnv} env */
 async function loadGitIgnoreConfig(gitDir, commonDir, hasExplicitWorkTree, env) {
-  const paths = [
-    ...(env.GIT_CONFIG_NOSYSTEM !== '1' && env.GIT_CONFIG_SYSTEM ? [env.GIT_CONFIG_SYSTEM] : []),
-    ...(env.GIT_CONFIG_GLOBAL !== undefined
-      ? (env.GIT_CONFIG_GLOBAL ? [env.GIT_CONFIG_GLOBAL] : [])
-      : [xdgGitPath(env, 'config'), os.homedir() ? path.join(os.homedir(), '.gitconfig') : ''].filter(Boolean)),
-    path.join(commonDir, 'config'),
-  ];
+  const globalPaths = env.GIT_CONFIG_GLOBAL !== undefined
+    ? (env.GIT_CONFIG_GLOBAL ? [env.GIT_CONFIG_GLOBAL] : [])
+    : [xdgGitPath(env, 'config'), os.homedir() ? path.join(os.homedir(), '.gitconfig') : ''].filter(Boolean);
+  const paths = [...systemGitConfigPaths(env), ...globalPaths, path.join(commonDir, 'config')];
   const loaded = await Promise.all(paths.map((p) => readParsedCached(configFileCache, p, p, parseGitConfigText)));
   // Git defaults ignore_case to false when unset; `git init` writes `ignorecase = true` into `.git/config`.
   /** @type {ConfigState} */
@@ -233,7 +280,7 @@ async function loadGitIgnoreConfig(gitDir, commonDir, hasExplicitWorkTree, env) 
   /** @param {{ value: ParsedGitConfig | null, error: boolean }} item */
   const merge = (item) => item.error || Boolean(item.value && (item.value.hasInclude || item.value.invalid || item.value.entries.some(([k, v]) => applyConfigKey(state, k, v))));
   if (loaded.some(merge)) return { fallback: /** @type {const} */ (true) };
-  if (state.worktreeConfig && gitDir !== commonDir) {
+  if (state.worktreeConfig) {
     const wtFile = path.join(gitDir, 'config.worktree');
     if (merge(await readParsedCached(configFileCache, wtFile, wtFile, parseGitConfigText))) return { fallback: /** @type {const} */ (true) };
   }

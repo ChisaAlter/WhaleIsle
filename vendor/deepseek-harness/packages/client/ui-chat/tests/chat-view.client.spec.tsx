@@ -5408,8 +5408,6 @@ describe('ChatView', () => {
     })
     expect(reveals()).toEqual(['hover', 'hover', 'hover', 'always'])
 
-    // Verify per-snapshot WeakMap caching directly across multiple mounted user/steering rows:
-    // one backward scan per snapshot rather than O(mountedRows * tailLength).
     const firstSnap = chatSnapshotFixture({
       nodes: [
         userInTurn(1, 'u1', 1),

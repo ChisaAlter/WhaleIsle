@@ -101,7 +101,6 @@ interface ParentRoutes {
 
 type ResolutionRoutes = Map<string, ParentRoutes | false>
 
-/** A published entry with the real directory its modules load from when eagerly needed. */
 type CompiledEntry =
   | (RuntimeResolutionEntry & { readonly scope: 'profile'; readonly realDir: string })
   | (RuntimeResolutionEntry & { readonly scope: 'installation'; readonly realDir: string | undefined })
@@ -222,7 +221,6 @@ function compileResolution(resolution: RuntimeResolution): CompiledResolution {
       entries.set(entry.name, { ...entry, scope: 'profile', realDir: cachedCanonical(entry.packageDir) })
       continue
     }
-    // Installation paths are consulted only when linked roots exist, so skip realpathing hundreds of installation dirs otherwise.
     const realDir = hasLinkedRoots ? cachedCanonical(entry.packageDir) : undefined
     entries.set(entry.name, { ...entry, scope: 'installation', realDir })
     if (realDir !== undefined) {
@@ -441,7 +439,6 @@ class MovedDirectories {
   /** Previous directory to current directory, both with a trailing separator. */
   private readonly targets = new Map<string, string>()
 
-  /** Whether any moved directory redirect is active. */
   hasMoves(): boolean {
     return this.targets.size > 0
   }
@@ -560,7 +557,6 @@ class ResolutionRouter {
     this.current = next
   }
 
-  /** Whether any previously linked directory has moved to a new target. */
   hasMovedDirectories(): boolean {
     return this.moved.hasMoves()
   }
@@ -584,7 +580,6 @@ class ResolutionRouter {
     return parentRoutes
   }
 
-  /** Whether a module path has an interception layer; the answer is memoized with the importer's routes. */
   hasInterceptionLayerForPath(path: string): boolean {
     return this.getOrCreateParentRoutesForPath(path) !== false
   }

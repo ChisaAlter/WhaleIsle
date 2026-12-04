@@ -29,6 +29,48 @@ const PEER_CACHE_LIMIT = 16;
 
 /** @type {Map<string, HarnessPeerCacheEntry>} */
 const harnessPeerCache = new Map();
+/** @type {Map<string, Promise<void>>} */
+const stagingLocks = new Map();
+
+/** @param {string | undefined | null} root */
+function canonicalHarnessRoot(root) {
+  if (!root) return null;
+  try { return fs.realpathSync.native(path.resolve(root)); }
+  catch { return path.resolve(root); }
+}
+
+/** @param {string | undefined | null} root */
+function isHarnessRootReady(root) {
+  return Boolean(
+    root
+    && (fs.existsSync(path.join(root, 'apps', 'cli', 'package.json'))
+      || fs.existsSync(path.join(root, 'package.json'))),
+  );
+}
+
+/**
+ * Serialize async staging calls targeting the same plugin runtime directory.
+ * @template T
+ * @param {string} key
+ * @param {() => Promise<T>} task
+ * @returns {Promise<T>}
+ */
+async function withStagingLock(key, task) {
+  const previous = stagingLocks.get(key) || Promise.resolve();
+  /** @type {() => void} */
+  let release = () => {};
+  /** @type {Promise<void>} */
+  const gate = new Promise((resolve) => { release = () => resolve(); });
+  const tail = previous.then(() => gate);
+  stagingLocks.set(key, tail);
+  await previous;
+  try {
+    return await task();
+  } finally {
+    release();
+    if (stagingLocks.get(key) === tail) stagingLocks.delete(key);
+  }
+}
 
 function yieldMacrotask() {
   return new Promise((resolve) => setTimeout(resolve, 0));
@@ -589,42 +631,47 @@ async function stageDesktopPluginRuntimeAsync({
   await yieldMacrotask();
   await fs.promises.mkdir(profileDir, { recursive: true });
   const realProfileDir = fs.realpathSync.native(profileDir);
-  const pluginsDir = ownedDirectory(realProfileDir, 'desktop-plugins', label);
-  const owned = ownedDirectory(pluginsDir, packageName, label);
-  const runtimeDir = ownedDirectory(owned, 'runtime', label);
+  const lockKey = process.platform === 'win32'
+    ? `${realProfileDir.toLowerCase()}|${packageName.toLowerCase()}`
+    : `${realProfileDir}|${packageName}`;
+  return withStagingLock(lockKey, async () => {
+    const pluginsDir = ownedDirectory(realProfileDir, 'desktop-plugins', label);
+    const owned = ownedDirectory(pluginsDir, packageName, label);
+    const runtimeDir = ownedDirectory(owned, 'runtime', label);
 
-  for (const name of entries) {
-    const src = path.join(sourceDir, name);
-    const dst = path.join(runtimeDir, name);
-    if (fs.existsSync(src)) {
-      const segments = name.split(/[\\/]+/).filter(Boolean);
-      let cursor = runtimeDir;
-      for (const parent of segments.slice(0, -1)) {
-        cursor = ownedDirectory(cursor, parent, label);
+    for (const name of entries) {
+      const src = path.join(sourceDir, name);
+      const dst = path.join(runtimeDir, name);
+      if (fs.existsSync(src)) {
+        const segments = name.split(/[\\/]+/).filter(Boolean);
+        let cursor = runtimeDir;
+        for (const parent of segments.slice(0, -1)) {
+          cursor = ownedDirectory(cursor, parent, label);
+        }
+        await copyRuntimeAsync(src, dst, label);
+      } else if (fs.existsSync(dst)) {
+        await fs.promises.rm(dst, { recursive: true, force: true });
       }
-      await copyRuntimeAsync(src, dst, label);
-    } else if (fs.existsSync(dst)) {
-      await fs.promises.rm(dst, { recursive: true, force: true });
     }
-  }
-  await yieldMacrotask();
-  linkRuntimeEntries(sourceDir, runtimeDir, linkedEntries, label);
+    await yieldMacrotask();
+    linkRuntimeEntries(sourceDir, runtimeDir, linkedEntries, label);
 
-  const modules = ownedDirectory(runtimeDir, 'node_modules', label);
-  const sharedSrc = path.join(path.dirname(path.resolve(sourceDir)), 'dsh-shared');
-  if (fs.existsSync(path.join(sharedSrc, 'lib'))) {
-    ensureDirectoryLink(sharedSrc, path.join(owned, 'dsh-shared'));
-    ensureDirectoryLink(sharedSrc, path.join(modules, 'dsh-shared'));
-  }
+    const modules = ownedDirectory(runtimeDir, 'node_modules', label);
+    const sharedSrc = path.join(path.dirname(path.resolve(sourceDir)), 'dsh-shared');
+    if (fs.existsSync(path.join(sharedSrc, 'lib'))) {
+      ensureDirectoryLink(sharedSrc, path.join(owned, 'dsh-shared'));
+      ensureDirectoryLink(sharedSrc, path.join(modules, 'dsh-shared'));
+    }
 
-  for (const [name, dir] of peers) {
-    const parts = name.split('/');
-    const parent = parts.length === 2 ? ownedDirectory(modules, parts[0], label) : modules;
-    ensureDirectoryLink(dir, path.join(parent, parts.at(-1)));
-  }
+    for (const [name, dir] of peers) {
+      const parts = name.split('/');
+      const parent = parts.length === 2 ? ownedDirectory(modules, parts[0], label) : modules;
+      ensureDirectoryLink(dir, path.join(parent, parts.at(-1)));
+    }
 
-  ensureDirectoryLink(runtimeDir, path.join(profileDir, 'node_modules', packageName));
-  return { owned, runtimeDir, peers };
+    ensureDirectoryLink(runtimeDir, path.join(profileDir, 'node_modules', packageName));
+    return { owned, runtimeDir, peers };
+  });
 }
 
 /**
@@ -651,6 +698,8 @@ async function applyPreparedPluginOverlays(options, { harnessRoot, isCurrent, ca
 }
 
 module.exports = {
+  canonicalHarnessRoot,
+  isHarnessRootReady,
   createPackageDirFinder,
   resolveHarnessPeerDirectories,
   stageDesktopPluginRuntime,

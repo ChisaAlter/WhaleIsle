@@ -91,21 +91,6 @@ function createWorkspaceAuthority({
   }
 
   /**
-   * Resolve a relative path inside an authorized cwd, refusing traversal and
-   * symlink escapes: the deepest existing node on the target chain must stay
-   * inside the base after realpath normalization. Symlinks that stay inside
-   * the workspace (pnpm store links) keep working.
-   *
-   * Paths that spell or *land in* a `.git` directory are refused here so every
-   * caller (files, git, editors, preview) shares one rule. The spelled form is
-   * not enough: a link with an innocent name (`notes` -> `.git`) resolves into
-   * the repository metadata, and a save there escalates to code execution
-   * through hooks. See `hasGitDirSegment`.
-   * @param {unknown} cwd - the renderer-supplied cwd (authorized first).
-   * @param {unknown} relativePath - path relative to the cwd.
-   * @returns {string | null} the canonical target, or null.
-   */
-  /**
    * @param {unknown} cwd
    * @param {unknown} relativePath
    * @returns {{ base: string, target: string } | null}
@@ -142,6 +127,16 @@ function createWorkspaceAuthority({
   }
 
   /**
+   * Resolve a relative path inside an authorized cwd, refusing traversal and
+   * symlink escapes: the deepest existing node on the target chain must stay
+   * inside the base after realpath normalization. Symlinks that stay inside
+   * the workspace (pnpm store links) keep working.
+   *
+   * Paths that spell or *land in* a `.git` directory are refused here so every
+   * caller (files, git, editors, preview) shares one rule. The spelled form is
+   * not enough: a link with an innocent name (`notes` -> `.git`) resolves into
+   * the repository metadata, and a save there escalates to code execution
+   * through hooks. See `hasGitDirSegment`.
    * @param {unknown} cwd - the renderer-supplied cwd (authorized first).
    * @param {unknown} relativePath - path relative to the cwd.
    * @returns {string | null} the canonical target, or null.
@@ -562,7 +557,7 @@ function isFilesystemRoot(dir) {
   return path.parse(resolved).root === resolved;
 }
 
-/** @type {{ key: string, realpath: typeof fs.realpathSync.native, anchors: string[] } | null} */
+/** @type {{ key: string, realpath: typeof fs.realpathSync.native, anchors: string[], missingCandidates: string[] } | null} */
 let highRiskAnchorCache = null;
 
 /**
@@ -584,7 +579,12 @@ function highRiskAnchorPaths() {
     process.env.XDG_DATA_HOME || '',
     desktopHome || '',
   ].join('\0');
-  if (highRiskAnchorCache && highRiskAnchorCache.key === key && highRiskAnchorCache.realpath === fs.realpathSync.native) {
+  if (
+    highRiskAnchorCache
+    && highRiskAnchorCache.key === key
+    && highRiskAnchorCache.realpath === fs.realpathSync.native
+    && !highRiskAnchorCache.missingCandidates.some((candidate) => fs.existsSync(candidate))
+  ) {
     return highRiskAnchorCache.anchors.slice();
   }
   const candidates = [];
@@ -603,12 +603,16 @@ function highRiskAnchorPaths() {
     candidates.push(desktopHome, path.dirname(desktopHome));
   }
   const anchors = [];
+  const missingCandidates = [];
   for (const candidate of candidates) {
+    const resolved = path.resolve(candidate);
     try {
-      anchors.push(fs.realpathSync.native(path.resolve(candidate)));
-    } catch { /* Missing anchors cannot expose stored data. */ }
+      anchors.push(fs.realpathSync.native(resolved));
+    } catch {
+      missingCandidates.push(resolved);
+    }
   }
-  highRiskAnchorCache = { key, realpath: fs.realpathSync.native, anchors };
+  highRiskAnchorCache = { key, realpath: fs.realpathSync.native, anchors, missingCandidates };
   return anchors.slice();
 }
 

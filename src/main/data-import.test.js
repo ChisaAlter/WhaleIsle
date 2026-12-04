@@ -1496,3 +1496,36 @@ test('scanImport preserves conflict flags across empty, unrelated, and case-diff
   assert.equal(matchingByRel.legacy.conflict, false);
   fs.rmSync(tree.root, { recursive: true, force: true });
 });
+
+test('consumeJsonlSlice skips giant non-session lines split across multiple 4-byte leading chunks', () => {
+  const { consumeJsonlSlice } = require('./data-import-session-meta');
+  const meta = { id: '', cwd: '', title: '', createdAt: '', compressedLog: false };
+  const state = { pending: [], pendingBytes: 0, skipUntilNewline: false };
+
+  const header = Buffer.from(`${JSON.stringify({ type: 'session', version: 3, id: 'tiny-chunk-id', cwd: 'C:\\tiny', createdAt: 1705 })}\n`);
+  consumeJsonlSlice(meta, header, state);
+
+  const giantLine = Buffer.from(`${JSON.stringify({ type: 'message', content: 'x'.repeat(400_000) })}\n`);
+  for (let offset = 0; offset < 32; offset += 4) {
+    consumeJsonlSlice(meta, giantLine.subarray(offset, offset + 4), state);
+  }
+  assert.equal(state.skipUntilNewline, true, 'non-session prefix split across multiple 4-byte chunks must trigger zero-copy skip');
+  assert.equal(state.pending.length, 0);
+  assert.equal(state.pendingBytes, 0);
+
+  consumeJsonlSlice(meta, giantLine.subarray(32, 200_000), state);
+  assert.equal(state.skipUntilNewline, true);
+  assert.equal(state.pending.length, 0);
+  consumeJsonlSlice(meta, giantLine.subarray(200_000), state);
+  assert.equal(state.skipUntilNewline, false);
+
+  const trailing = Buffer.from(`${JSON.stringify({ type: 'session/title', data: { title: 'After 4-Byte Split' } })}\n`);
+  for (let offset = 0; offset < trailing.length; offset += 4) {
+    consumeJsonlSlice(meta, trailing.subarray(offset, Math.min(offset + 4, trailing.length)), state);
+  }
+  assert.equal(meta.id, 'tiny-chunk-id');
+  assert.equal(meta.cwd, 'C:\\tiny');
+  assert.equal(meta.title, 'After 4-Byte Split');
+  assert.equal(state.pending.length, 0);
+  assert.equal(state.pendingBytes, 0);
+});

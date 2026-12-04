@@ -218,7 +218,6 @@ class DshdRemote extends EventEmitter {
     const relayReady = Boolean(relayEndpoint);
     const lanCandidates = listLanCandidates();
     const addresses = lanCandidates.map((row) => row.address);
-    // Ranked by adapter as well as address from one os.networkInterfaces() read.
     let snapshotAddress = preferredLanIp(lanCandidates) || 'pair';
     if (pairingUrl) {
       try {

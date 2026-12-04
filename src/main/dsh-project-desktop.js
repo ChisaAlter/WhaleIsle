@@ -4,6 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const {
+  canonicalHarnessRoot,
+  isHarnessRootReady,
   resolveHarnessPeerDirectories,
   stageDesktopPluginRuntimeAsync,
 } = require('./desktop-plugin-runtime');
@@ -32,13 +34,6 @@ function projectAvailable(env = process.env, config = {}) {
 function defaultHarnessRoot() {
   try { return require('./paths').harnessRoot(); }
   catch { return path.join(__dirname, '..', '..', 'vendor', 'deepseek-harness'); }
-}
-
-/** @param {string | undefined | null} root */
-function canonicalHarnessRoot(root) {
-  if (!root) return null;
-  try { return fs.realpathSync.native(path.resolve(root)); }
-  catch { return path.resolve(root); }
 }
 
 /** @param {unknown} error */
@@ -75,12 +70,7 @@ async function ensureDesktopDshProject(options = {}) {
   if (missing.length) return { ok: false, sourceDir, error: `missing-source:${missing.join(',')}` };
   const explicitHarness = options.harnessRoot;
   const resolvedHarness = explicitHarness || defaultHarnessRoot();
-  const harnessReady = Boolean(
-    explicitHarness
-    || (resolvedHarness
-      && (fs.existsSync(path.join(resolvedHarness, 'apps', 'cli', 'package.json'))
-        || fs.existsSync(path.join(resolvedHarness, 'package.json')))),
-  );
+  const harnessReady = Boolean(explicitHarness || isHarnessRootReady(resolvedHarness));
   const { runtimeDir } = await stageDesktopPluginRuntimeAsync({
     packageName: DSH_PROJECT_PACKAGE,
     sourceDir,

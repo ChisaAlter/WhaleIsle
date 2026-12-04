@@ -314,7 +314,6 @@ function profileDependencyNames(manifest: ProfileManifest): string[] {
     ...Object.keys(manifest.optionalDependencies ?? {})]
 }
 
-/** Per-traversal filesystem memoization for dependency graph discovery. */
 interface ResolutionTraversalCache {
   readonly realDirCache: Map<string, string>
   readonly searchPathsCache: Map<string, readonly string[]>

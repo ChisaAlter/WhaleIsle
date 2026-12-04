@@ -1641,3 +1641,67 @@ test('clearPluginRecovery skips redundant saveConfig when recovery is already em
   assert.equal(saves, 2);
   await f.controller.shutdown();
 });
+
+test('cancellation during runYieldedPrepBatch drains in-flight project and whale staging before rejecting', async () => {
+  let releaseProject;
+  let releaseWhale;
+  let markProjectStarted;
+  let markWhaleStarted;
+  let markMarketEntered;
+  const projectGate = new Promise((resolve) => { releaseProject = resolve; });
+  const whaleGate = new Promise((resolve) => { releaseWhale = resolve; });
+  const projectStarted = new Promise((resolve) => { markProjectStarted = resolve; });
+  const whaleStarted = new Promise((resolve) => { markWhaleStarted = resolve; });
+  const marketEntered = new Promise((resolve) => { markMarketEntered = resolve; });
+
+  let projectDone = false;
+  let whaleDone = false;
+  let cancelPromise = null;
+
+  const f = fixture({
+    ensureDshProjectPlugin: async () => {
+      markProjectStarted();
+      await projectGate;
+      projectDone = true;
+      return { ok: true, overlayFile: 'C:/project.yml' };
+    },
+    ensureDshWhalePlugin: async () => {
+      markWhaleStarted();
+      await whaleGate;
+      whaleDone = true;
+      return { ok: true, overlayFile: 'C:/whale.yml' };
+    },
+    ensureDesktopMarket: async () => {
+      await Promise.all([projectStarted, whaleStarted]);
+      markMarketEntered();
+      cancelPromise = f.controller.stopDesktop();
+      return { ok: true };
+    },
+  });
+
+  let startSettled = false;
+  let startError = null;
+  const starting = f.controller.start().then(
+    () => { startSettled = true; },
+    (error) => { startError = error; startSettled = true; },
+  );
+
+  await marketEntered;
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  assert.equal(startSettled, false, 'cancelled start must not reject while project and whale staging are still in flight');
+  assert.equal(projectDone, false);
+  assert.equal(whaleDone, false);
+
+  releaseProject();
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  assert.equal(projectDone, true);
+  assert.equal(startSettled, false, 'cancelled start must still wait for whale staging to settle');
+
+  releaseWhale();
+  await starting;
+  await cancelPromise;
+  assert.equal(whaleDone, true);
+  assert.equal(startSettled, true);
+  assert.equal(startError?.code, 'HARNESS_OPERATION_CANCELLED');
+  await f.controller.shutdown();
+});
