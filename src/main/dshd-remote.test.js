@@ -1546,3 +1546,18 @@ test('remote-patch validates remoteIceServers and DshdRemote tracks active clien
   assert.equal(remote.snapshot().activeTransportMode, '');
   assert.deepEqual(remote.snapshot().activeTransportModes, []);
 });
+
+test('DshdRemote snapshot reads os.networkInterfaces only once per call', (t) => {
+  let calls = 0;
+  t.mock.method(os, 'networkInterfaces', () => {
+    calls += 1;
+    return {
+      WLAN: [{ address: '192.168.1.42', family: 'IPv4', internal: false }],
+      'vEthernet (WSL)': [{ address: '172.22.0.1', family: 'IPv4', internal: false }],
+    };
+  });
+  const remote = new DshdRemote({ getConfig: () => ({ remoteEnabled: true, remoteMode: 'lan' }) });
+  const snap = remote.snapshot();
+  assert.equal(calls, 1);
+  assert.deepEqual(snap.addresses, ['192.168.1.42', '172.22.0.1']);
+});

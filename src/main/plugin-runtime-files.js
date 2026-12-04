@@ -91,18 +91,48 @@ function declaredEntryRelatives(pkg) {
   return [...files];
 }
 
-/** True when rel exists as-is or with a Node-style resolution extension. */
-function entryExists(depDir, rel) {
+/**
+ * Resolve rel as-is or with a Node-style resolution extension, or null when missing.
+ * @param {string} depDir
+ * @param {string} rel
+ */
+function resolveEntryPath(depDir, rel) {
   const base = path.join(depDir, rel);
   if (fs.existsSync(base)) {
-    return true;
+    return base;
   }
   for (const ext of ['.js', '.mjs', '.cjs', '.json', '.node']) {
     if (fs.existsSync(base + ext)) {
-      return true;
+      return base + ext;
     }
   }
-  return false;
+  return null;
+}
+
+/** True when rel exists as-is or with a Node-style resolution extension. */
+function entryExists(depDir, rel) {
+  return resolveEntryPath(depDir, rel) !== null;
+}
+
+/**
+ * Inspect declared runtime entries and return both missing relative paths and
+ * concrete existing entry paths on disk for cache revalidation.
+ * @param {string} dir - the installed package directory.
+ * @param {object} pkg - the parsed package.json of that directory.
+ * @returns {{ missing: string[], resolvedPaths: string[] }}
+ */
+function inspectDeclaredEntries(dir, pkg) {
+  const missing = [];
+  const resolvedPaths = [];
+  for (const rel of declaredEntryRelatives(pkg)) {
+    if (rel.endsWith('.ts') || rel === 'package.json') {
+      continue;
+    }
+    const resolved = resolveEntryPath(dir, rel);
+    if (resolved) resolvedPaths.push(resolved);
+    else missing.push(rel);
+  }
+  return { missing, resolvedPaths };
 }
 
 /**
@@ -117,16 +147,7 @@ function entryExists(depDir, rel) {
  * @returns {string[]} missing entry paths relative to dir.
  */
 function missingDeclaredEntries(dir, pkg) {
-  const missing = [];
-  for (const rel of declaredEntryRelatives(pkg)) {
-    if (rel.endsWith('.ts') || rel === 'package.json') {
-      continue;
-    }
-    if (!entryExists(dir, rel)) {
-      missing.push(rel);
-    }
-  }
-  return missing;
+  return inspectDeclaredEntries(dir, pkg).missing;
 }
 
 function readPackageJson(file) {
@@ -291,6 +312,7 @@ function auditRuntimeClosure(packageDir, options = {}) {
 }
 
 module.exports = {
+  inspectDeclaredEntries,
   missingDeclaredEntries,
   missingRuntimeFiles,
   auditRuntimeClosure,

@@ -80,6 +80,12 @@ function sameArtifact(a, b) {
   return Boolean(a && b && a.version === b.version && a.assetName === b.assetName);
 }
 
+/** @param {any} loaded */
+function isClearedState(loaded) {
+  return Boolean(loaded && loaded.version === 1
+    && loaded.target === null && loaded.plan === null && loaded.job === null);
+}
+
 function createUpdateCenter(deps) {
   const {
     userDataDir,
@@ -540,7 +546,7 @@ function createUpdateCenter(deps) {
       }
     } else {
       saved = { version: 1, target: null, plan: null, job: null };
-      persist();
+      if (loaded !== null && !isClearedState(loaded)) persist();
     }
     cleanup();
   }

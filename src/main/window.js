@@ -597,6 +597,82 @@ function scheduleHarnessPrewarm(win) {
   prewarmTimer.unref?.();
 }
 
+/** @param {any} win */
+function bindHarnessWindowLifecycle(win) {
+  if (win._dshHarnessResizeBound) return;
+  win._dshHarnessResizeBound = true;
+  const relayout = () => layoutHarnessView(win);
+  win.on('resize', relayout);
+  win.on('maximize', relayout);
+  win.on('unmaximize', relayout);
+  // A cross-monitor drag finishes its DIP/DPI transition only when the move
+  // completes; the last 'resize' can still read stale bounds, and a pure
+  // scale-factor swap reports no size delta at all.
+  win.on('moved', relayout);
+  win.on('restore', relayout);
+  // The reveal/nav inject can still be lost to a frame swap mid-eval or a
+  // page DOM rebuild between navigations; re-assert it (throttled) when the
+  // user returns to the window instead of staying chromeless.
+  let lastChromeAssert = 0;
+  const reassertChrome = () => {
+    if (!harnessRevealed || !harnessView || harnessView.webContents.isDestroyed()) return;
+    const now = Date.now();
+    if (now - lastChromeAssert < 800) return;
+    lastChromeAssert = now;
+    syncHarnessChrome(win, harnessView.webContents);
+  };
+  win.on('focus', reassertChrome);
+  win.on('show', reassertChrome);
+  /** @type {any} */
+  let throttleTimer = null;
+  const setThrottle = (/** @type {boolean} */ on) => {
+    try { if (harnessView && !harnessView.webContents.isDestroyed()) harnessView.webContents.setBackgroundThrottling?.(on); } catch { /* ignore */ }
+  };
+  const scheduleThrottle = () => {
+    if (throttleTimer) clearTimeout(throttleTimer);
+    throttleTimer = setTimeout(() => { throttleTimer = null; if (!win.isDestroyed() && (win.isMinimized?.() || !win.isVisible?.())) setThrottle(true); }, 2000);
+    throttleTimer.unref?.();
+  };
+  const clearThrottle = () => {
+    if (throttleTimer) { clearTimeout(throttleTimer); throttleTimer = null; }
+    setThrottle(false);
+  };
+  win.on('minimize', scheduleThrottle);
+  win.on('hide', scheduleThrottle);
+  win.on('restore', clearThrottle);
+  win.on('show', clearThrottle);
+  win.on('focus', clearThrottle);
+  const relayoutOnMetricsChange = () => {
+    if (!win.isDestroyed()) {
+      relayout();
+      // A display/session reconfiguration can leave a transparent
+      // window's layered surface compositing opaque-black; invalidate
+      // forces a repaint so an alive renderer's content returns.
+      try { win.webContents.invalidate(); } catch { /* A display change can race a closed main renderer. */ }
+      try { harnessView?.webContents.invalidate(); } catch { /* A display change can race a closed Harness renderer. */ }
+    }
+  };
+  const hasDisplayMetrics = Boolean(screen && typeof screen.on === 'function');
+  if (hasDisplayMetrics) screen.on('display-metrics-changed', relayoutOnMetricsChange);
+  const { powerMonitor } = require('electron');
+  const resumeRendering = powerMonitor && typeof powerMonitor.on === 'function' ? () => {
+    if (harnessView && !harnessView.webContents.isDestroyed()) {
+      harnessView.webContents.send('shell:render-resume');
+    }
+    relayoutOnMetricsChange();
+  } : null;
+  if (resumeRendering) {
+    for (const eventName of ['resume', 'unlock-screen']) powerMonitor.on(eventName, resumeRendering);
+  }
+  win.once('closed', () => {
+    if (throttleTimer) { clearTimeout(throttleTimer); throttleTimer = null; }
+    if (hasDisplayMetrics) screen.removeListener('display-metrics-changed', relayoutOnMetricsChange);
+    if (resumeRendering) {
+      for (const eventName of ['resume', 'unlock-screen']) powerMonitor.removeListener(eventName, resumeRendering);
+    }
+  });
+}
+
 function ensureHarnessView(win) {
   if (harnessView && !harnessView.webContents.isDestroyed()) return harnessView;
   hideHarnessView(win, { keepPrewarmed: true, keepTransitionSeq: true });
@@ -647,86 +723,7 @@ function ensureHarnessView(win) {
   harnessView.webContents.on('dom-ready', applyChrome);
   harnessView.webContents.on('did-navigate', applyChrome);
   harnessView.webContents.on('did-navigate-in-page', applyChrome);
-  if (!win._dshHarnessResizeBound) {
-    win._dshHarnessResizeBound = true;
-    const relayout = () => layoutHarnessView(win);
-    win.on('resize', relayout);
-    win.on('maximize', relayout);
-    win.on('unmaximize', relayout);
-    // A cross-monitor drag finishes its DIP/DPI transition only when the move
-    // completes; the last 'resize' can still read stale bounds, and a pure
-    // scale-factor swap reports no size delta at all.
-    win.on('moved', relayout);
-    win.on('restore', relayout);
-    // The reveal/nav inject can still be lost to a frame swap mid-eval or a
-    // page DOM rebuild between navigations; re-assert it (throttled) when the
-    // user returns to the window instead of staying chromeless.
-    let lastChromeAssert = 0;
-    const reassertChrome = () => {
-      if (!harnessRevealed || !harnessView || harnessView.webContents.isDestroyed()) {
-        return;
-      }
-      const now = Date.now();
-      if (now - lastChromeAssert < 800) {
-        return;
-      }
-      lastChromeAssert = now;
-      syncHarnessChrome(win, harnessView.webContents);
-    };
-    win.on('focus', reassertChrome);
-    win.on('show', reassertChrome);
-    /** @type {any} */
-    let throttleTimer = null;
-    const setThrottle = (/** @type {boolean} */ on) => {
-      try { if (harnessView && !harnessView.webContents.isDestroyed()) harnessView.webContents.setBackgroundThrottling?.(on); } catch { /* ignore */ }
-    };
-    const scheduleThrottle = () => {
-      if (throttleTimer) clearTimeout(throttleTimer);
-      throttleTimer = setTimeout(() => { throttleTimer = null; if (!win.isDestroyed() && (win.isMinimized?.() || !win.isVisible?.())) setThrottle(true); }, 2000);
-      throttleTimer.unref?.();
-    };
-    const clearThrottle = () => {
-      if (throttleTimer) { clearTimeout(throttleTimer); throttleTimer = null; }
-      setThrottle(false);
-    };
-    win.on('minimize', scheduleThrottle);
-    win.on('hide', scheduleThrottle);
-    win.on('restore', clearThrottle);
-    win.on('show', clearThrottle);
-    win.on('focus', clearThrottle);
-    win.once('closed', () => { if (throttleTimer) { clearTimeout(throttleTimer); throttleTimer = null; } });
-    const relayoutOnMetricsChange = () => {
-      if (!win.isDestroyed()) {
-        relayout();
-        // A display/session reconfiguration can leave a transparent
-        // window's layered surface compositing opaque-black; invalidate
-        // forces a repaint so an alive renderer's content returns.
-        try { win.webContents.invalidate(); } catch { /* A display change can race a closed main renderer. */ }
-        try { harnessView?.webContents.invalidate(); } catch { /* A display change can race a closed Harness renderer. */ }
-      }
-    };
-    if (screen && typeof screen.on === 'function') {
-      screen.on('display-metrics-changed', relayoutOnMetricsChange);
-      win.once('closed', () => {
-        screen.removeListener('display-metrics-changed', relayoutOnMetricsChange);
-      });
-    }
-    const { powerMonitor } = require('electron');
-    if (powerMonitor && typeof powerMonitor.on === 'function') {
-      const resumeRendering = () => {
-        if (harnessView && !harnessView.webContents.isDestroyed()) {
-          harnessView.webContents.send('shell:render-resume');
-        }
-        relayoutOnMetricsChange();
-      };
-      for (const eventName of ['resume', 'unlock-screen']) {
-        powerMonitor.on(eventName, resumeRendering);
-        win.once('closed', () => {
-          powerMonitor.removeListener(eventName, resumeRendering);
-        });
-      }
-    }
-  }
+  bindHarnessWindowLifecycle(win);
   return harnessView;
 }
 

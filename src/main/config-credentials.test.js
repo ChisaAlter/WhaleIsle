@@ -25,7 +25,10 @@ require.cache[electronPath] = {
 const {
   loadConfig,
   saveConfig,
+  configPath,
   credentialsPath,
+  credentialStorageMode,
+  hasStoredWorkspace,
   setSafeStorageForTests,
 } = require('./config');
 
@@ -226,4 +229,44 @@ test('credentials.json is owner-only on POSIX, encrypted or plaintext', { skip: 
     saveConfig({ apiKey: `mode-check-${available}`, workspace: userData });
     assert.equal(fs.statSync(credentialsPath()).mode & 0o777, 0o600, `keychain available=${available}`);
   }
+});
+
+test('canEncryptCredentials caches positive checks per safeStorage impl, rechecks false, and resets in tests', () => {
+  resetDisk();
+  let available = false;
+  let availabilityChecks = 0;
+  const storage = {
+    isEncryptionAvailable: () => { availabilityChecks += 1; return available; },
+    encryptString: (text) => Buffer.from(`enc:${text}`, 'utf8'),
+    decryptString: (buf) => buf.toString('utf8').slice(4),
+  };
+  setSafeStorageForTests(storage);
+  assert.equal(credentialStorageMode(), 'plaintext');
+  assert.equal(credentialStorageMode(), 'plaintext');
+  assert.equal(availabilityChecks, 2, 'false must keep rechecking');
+
+  available = true;
+  assert.equal(credentialStorageMode(), 'encrypted');
+  assert.equal(credentialStorageMode(), 'encrypted');
+  assert.equal(credentialStorageMode(), 'encrypted');
+  assert.equal(availabilityChecks, 3, 'positive result must be cached for the same safeStorage impl');
+
+  setSafeStorageForTests(storage);
+  assert.equal(credentialStorageMode(), 'encrypted');
+  assert.equal(availabilityChecks, 4, 'setSafeStorageForTests must clear cached availability');
+});
+
+test('hasStoredWorkspace reflects whether config.json already persists the active workspace', () => {
+  resetDisk();
+  const initial = loadConfig();
+  assert.equal(hasStoredWorkspace(initial.workspace), false);
+
+  saveConfig({ workspace: userData });
+  const loaded = loadConfig();
+  assert.equal(hasStoredWorkspace(loaded.workspace), true);
+  assert.equal(hasStoredWorkspace(path.join(userData, 'other')), false);
+
+  const raw = JSON.parse(fs.readFileSync(configPath(), 'utf8'));
+  fs.writeFileSync(configPath(), JSON.stringify({ ...raw, workspace: path.join(userData, 'changed') }), 'utf8');
+  assert.equal(hasStoredWorkspace(loaded.workspace), false);
 });

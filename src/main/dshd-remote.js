@@ -10,7 +10,7 @@ const { spawn, execFile } = require('child_process');
 const { randomUUID } = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { listLanAddresses, preferredLanIp } = require('../shared/lan');
+const { listLanCandidates, preferredLanIp } = require('../shared/lan');
 const { createMobileWebServer, listenMobileWebServer, MOBILE_WEB_PORT } = require('./mobile-web-server');
 const { startGitTunnelServer } = require('./dshd-git-tunnel');
 const { spawnTreeOptions, killProcessTree } = require('../shared/process-tree');
@@ -216,10 +216,10 @@ class DshdRemote extends EventEmitter {
     const pairingUrl = this.pairing.url || '';
     const relayEndpoint = (config.remoteRelayEndpoint || config.remoteRelayUrl || defaults.relayEndpoint || '').trim();
     const relayReady = Boolean(relayEndpoint);
-    const addresses = listLanAddresses();
-    // Ranked by adapter as well as address: a plain address list cannot tell
-    // the Wi-Fi NIC from a WSL / TUN adapter in the same private range.
-    let snapshotAddress = preferredLanIp() || 'pair';
+    const lanCandidates = listLanCandidates();
+    const addresses = lanCandidates.map((row) => row.address);
+    // Ranked by adapter as well as address from one os.networkInterfaces() read.
+    let snapshotAddress = preferredLanIp(lanCandidates) || 'pair';
     if (pairingUrl) {
       try {
         snapshotAddress = new URL(pairingUrl).hostname;

@@ -5,6 +5,7 @@ const { isPluginTreeFailure } = require('./plugin-tree-failure');
 const { stickySkipActive, kernelLogTail } = require('./launcher-gate');
 const { prepareDshImForStart } = require('./dsh-im-desktop');
 const { prepareDshCloudForStart, resolveDshCloudEnsure } = require('./dsh-cloud-desktop');
+const { startDshProjectForStart } = require('./dsh-project-desktop');
 const { prepareAcpAgentsStep, recordAcpAgentsResult } = require('./dsh-acp-agents-desktop');
 const importGuard = require('./import-guard');
 const { invalidateWorkspaceAuthorities } = require('./workspace-authority');
@@ -30,6 +31,12 @@ function isCancellation(error) {
 
 function emptyPluginRecovery() {
   return { skipUserPlugins: false, reason: '', at: '', appVersion: '' };
+}
+
+/** @param {any} recovery */
+function isPluginRecoveryEmpty(recovery) {
+  return !recovery?.skipUserPlugins && !recovery?.reason && !recovery?.at
+    && !recovery?.appVersion && (!recovery?.logTail || recovery.logTail.length === 0);
 }
 
 class HarnessController extends EventEmitter {
@@ -293,8 +300,9 @@ class HarnessController extends EventEmitter {
   }
 
   clearPluginRecovery() {
+    const alreadyEmpty = isPluginRecoveryEmpty(this.pluginRecovery);
     this.pluginRecovery = emptyPluginRecovery();
-    this.saveConfig({ pluginRecovery: this.pluginRecovery });
+    if (!alreadyEmpty) this.saveConfig({ pluginRecovery: this.pluginRecovery });
     return this.sendState();
   }
 
@@ -700,25 +708,11 @@ class HarnessController extends EventEmitter {
     }
     await prepareDshImForStart(this, startConfig, skipUserPlugins, checkCurrent, patchFiles);
     await prepareDshCloudForStart(this, startConfig, skipUserPlugins, checkCurrent, patchFiles);
-    // Project shares the actual Harness peer instances. A fresh packaged
-    // runtime must be extracted before those instances can be linked.
-    const prepareProjectPlugin = async ({ harnessRoot } = {}) => {
-      try {
-        const project = await this.ensureDshProjectPlugin({ skipUserPlugins,
-          enabled: this.projectAvailable(process.env, startConfig) && !(startConfig.disabledPlugins || []).includes('dsh-project'),
-          ...(harnessRoot ? { harnessRoot } : {}) });
-        checkCurrent();
-        if (project?.ok === false) this.dsh.log(`Project 不可用：${project.error || 'missing runtime'}`, 'app');
-        if (project?.ok && !project.disabled) this.dsh.log('桌面 Project 已就绪', 'app');
-        return project?.ok !== false ? project : null;
-      } catch (error) {
-        checkCurrent();
-        if (isCancellation(error)) throw error;
-        this.dsh.log(`Project 不可用：${errorMessage(error)}`, 'app');
-        return null;
-      }
-    };
-    // Start async dsh-whale staging concurrently while yielding between sync built-in preparers.
+    await this.yieldPrep(checkCurrent);
+    // Start async dsh-project and dsh-whale staging concurrently while yielding between sync built-in preparers.
+    const projectStart = startDshProjectForStart(this, startConfig, skipUserPlugins, checkCurrent);
+    projectStart.promise.catch(() => { /* Awaited after the batch; prevent unhandled rejection if the batch throws first. */ });
+    await this.yieldPrep(checkCurrent);
     const whalePromise = this.prepareOptionalBuiltin('鲸鱼娘助理（dsh-whale）', () => this.ensureDshWhalePlugin({
       enabled: startConfig.whaleAssistantEnabled !== false,
     }), checkCurrent);
@@ -738,8 +732,9 @@ class HarnessController extends EventEmitter {
       () => this.prepareOptionalBuiltin('悬浮面板（dsh-pad）',
         () => this.ensureDshPadPlugin({ skipUserPlugins, disabledPlugins: startConfig.disabledPlugins }), checkCurrent),
     ], checkCurrent);
-    const whale = await whalePromise;
+    const [whale, preStagedProject] = await Promise.all([whalePromise, projectStart.promise]);
     checkCurrent();
+    const prepareProjectPlugin = projectStart.makePrepare(preStagedProject);
     if (market?.overlayFile) patchFiles.push(market.overlayFile);
     if (market?.ok) this.dsh.log('桌面内置插件市场已就绪：设置 → 市场', 'app');
     if (removedDshbot?.ok !== false && removedDshbot?.changed) this.dsh.log('已清理 dshbot 旧版预置残留', 'app');
