@@ -1,7 +1,0 @@
----
-description: Native window behavior and implementation references
-globs: src/main/*window*,src/main/native-window-motion*,src/main/chrome-theme*
-alwaysApply: false
----
-
-Read [native window behavior](../../docs/features/window-motion.md) when changing these files. [Maintenance](../../docs/maintenance/README.md) owns check selection; this rule adds no workflow.

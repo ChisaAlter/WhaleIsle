@@ -187,6 +187,9 @@ test('renderVersionsHead exposes route selector in both Full and Slim when route
   context.renderVersionsHead({ launcherPackage: false, downloadRoute: 'cnb', routes });
   assert.equal(el('versions-route-wrap').hidden, false);
   assert.equal(el('versions-route').textContent, '国内镜像');
+  context.renderVersionsHead({ launcherPackage: false, downloadRoute: 'sk-unknown-route', routes });
+  assert.equal(el('versions-route').textContent, '');
+  assert.equal(el('versions-route-wrap').hidden, true);
   context.renderVersionsHead({ launcherPackage: false, downloadRoute: '', routes: [] });
   assert.equal(el('versions-route-wrap').hidden, true);
 });

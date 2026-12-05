@@ -73,7 +73,7 @@
     </td>
     <td width="50%" valign="top">
       <strong>Wisle Launcher and mobile remote</strong><br />
-      A dedicated launcher manages desktop builds, resumable delta updates, CNB / GitHub routes, official config imports, and upstream <a href="docs/features/launcher-components.md">Magpie</a>. Mobile remote pairs via WebRTC P2P and serverless LAN E2EE.
+      A dedicated launcher manages desktop builds, resumable delta updates, CNB / GitHub routes, official config imports, and upstream Magpie. Mobile remote pairs via WebRTC P2P and serverless LAN E2EE.
     </td>
   </tr>
 </table>
@@ -198,7 +198,7 @@ npm start
 | `dsh-acp` | Bundled ACP 0.4.9 and Agent Teams integration |
 | `mobile/` | Native Android client and mobile web SPA |
 | `scripts/` | Build, verification, packaging, and release scripts |
-| `docs/` | Product handbook, feature cards, design language, and maintenance docs |
+| `docs/` | Screenshots and historical QA / research archives |
 
 </details>
 
@@ -206,8 +206,7 @@ npm start
 
 ## Documentation and community
 
-- [Product handbook](docs/handbook/README.md) · [Feature index](docs/features/README.md) · [Design language](docs/design-language.md)
-- [Development guide](docs/maintenance/README.md) · [Release process](docs/handbook/modules/release-process.md) · [Contributing](CONTRIBUTING.en.md)
+- [Contributing](CONTRIBUTING.en.md)
 
 <div align="center">
   <img src="assets/wechat-group.png" width="168" alt="Wisle WeChat community QR code" /><br />

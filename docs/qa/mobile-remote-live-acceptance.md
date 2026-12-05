@@ -1,8 +1,8 @@
 # 手机远程 · 生产交付实机全量用例
 
-> **2026-09-06 新轮次提示：** 下文「本轮」及 Android/T3 Deferred 保留为旧轮次范围，不豁免[已批准的 Web/Android 交互改造](../superpowers/ARCHIVE.md#2026-09-06-mobile-web-android-interaction)：本轮 T1、适用 T2 与 T3 分轨验收，新增门槛以设计语言和批准计划为准。60/60 六尺寸受控 DOM 检查仅属早期候选；最新源复测因 T3 Code preview evaluate/snapshot/navigate 超时未完成，不继承为最新修订 Pass。snap 状态不是动效/真机证据；当前 debug 候选已构建，公网/物理设备未验收。历史结果不改写。
+> **2026-09-06 新轮次提示：** 下文「本轮」及 Android/T3 Deferred 保留为旧轮次范围，不豁免已批准的 Web/Android 交互改造：本轮 T1、适用 T2 与 T3 分轨验收，新增门槛以 [mobile/README.md](../../mobile/README.md)、[src/shared/dsh-webui-tokens.css](../../src/shared/dsh-webui-tokens.css) 与 [scripts/check-regression-guards.mjs](../../scripts/check-regression-guards.mjs) 守卫规则为准。60/60 六尺寸受控 DOM 检查仅属早期候选；最新源复测因 T3 Code preview evaluate/snapshot/navigate 超时未完成，不继承为最新修订 Pass。snap 状态不是动效/真机证据；当前 debug 候选已构建，公网/物理设备未验收。历史结果不改写。
 
-对照源：[docs/features/mobile-remote.md](../features/mobile-remote.md) MUST 矩阵。桌面真相是正在跑的 `dsh web` 项目侧栏 + 同一进程 `session.list` / `workspace.list`，不是 ACP `fetchAgents`，不是本机另起的 SPA。
+历史对照源：原 [mobile-remote MUST 矩阵快照 (cdabbf2d0a0)](https://github.com/ChisaAlter/WhaleIsle/blob/cdabbf2d0a0/docs/features/mobile-remote.md)（现行行为以源码与自动化测试为准）。桌面真相是正在跑的 `dsh web` 项目侧栏 + 同一进程 `session.list` / `workspace.list`，不是 ACP `fetchAgents`，不是本机另起的 SPA。
 
 本表是 **即将生产交付** 的第二客户端门禁（公约与步骤细则）。**执行关门清单**见 [mobile-remote-full-web-cases.md](mobile-remote-full-web-cases.md)（每功能多条：主路径 / 反向桌面先操作 / 空态 / 失败 / 边界；每条必须答与桌面是否一样）。缺一行 P0 未填就不算测过全功能；附录 A 五轮只覆盖 CHAT-S04 / CHAT-S09。发版表 [production-acceptance-test-cases.md](production-acceptance-test-cases.md) 的 `TC-REM-002` / `TC-REM-003` **以本表为细则**；本表任一条 **P0 Fail** ⇒ 发版表对应格不得 Pass，卡片 `last verified` 不得写「实机全量通过」。
 
@@ -93,7 +93,7 @@ Puppeteer **可以对着真实 origin 做 rehearsal**（例如打开公网 `/dsh
 
 ### 0.6 布局走查（WebUI 自身，不是「有按钮就算」）
 
-对照 [design-language.md](../design-language.md) 手机例外：抄 `--dsw-alias-*` 与官方几何，**不是**把桌面四栏缩小。间距须为 4 的倍数。下列任一出现 ⇒ 该表面布局 **Fail**，不得用「功能还能点」过关。
+对照 [src/shared/dsh-webui-tokens.css](../../src/shared/dsh-webui-tokens.css)、[mobile/web/tokens.css](../../mobile/web/tokens.css) 与 [mobile/README.md](../../mobile/README.md) 手机令牌和官方几何：复用 `--dsw-alias-*` 等设计令牌，**不是**把桌面四栏缩小。间距须为 4 的倍数。下列任一出现 ⇒ 该表面布局 **Fail**，不得用「功能还能点」过关。
 
 **视口（每条布局用例都要拍）：**
 
@@ -579,7 +579,7 @@ S05 的 M2：若列表里另有可选模型可切走再切回 `grok-4.6`；若�
 
 ## 6. 顶栏 Git
 
-对照 [git-titlebar.md](../features/git-titlebar.md) 与 SPA `resolveGitQuick` 英文主按钮。全部在 **临时仓** 上测。
+对照 [live-git-titlebar.js](../../scripts/live-git-titlebar.js)、[dshd-git-dispatch.js](../../src/main/dshd-git-dispatch.js) 与 SPA [quick.js](../../mobile/web/git/quick.js) `resolveGitQuick` 英文主按钮（及 [quick.test.js](../../mobile/web/git/quick.test.js)）。全部在 **临时仓** 上测。
 
 ### TC-MREM-601 · 非仓库 Initialize Git · P0
 

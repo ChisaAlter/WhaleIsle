@@ -1,6 +1,6 @@
 # 历史 QA 场景库
 
-这里保留可复用的场景步骤和历史结果。按[维护说明](../maintenance/README.md)选择本次实际受影响的检查；开发 CI 与自动分发见[发布说明](../handbook/modules/release-process.md)。旧候选、固定核心集、全表、签署和停止规则已退役，本文件不规定发布门槛。
+这里保留可复用的场景步骤和历史结果。按[维护说明](../maintenance/README.md)选择本次实际受影响的检查；开发 CI 与自动分发见 [test.yml](../../.github/workflows/test.yml) 与 [publish-release.mjs](../../scripts/publish-release.mjs)。旧候选、固定核心集、全表、签署和停止规则已退役，本文件不规定发布门槛。
 
 ## 0. 使用场景库
 
@@ -8,7 +8,7 @@
 
 源码行为使用源码应用；分发树行为使用打包应用；安装、升级、快捷方式与用户数据迁移使用对应安装版本。下文保留的旧场景可能指定已安装 CI 包，应按本次问题选择真实环境并说明差异。
 
-Windows 安装包由 [Development CI](../../.github/workflows/test.yml) 的 windows job 生成，artifact 名为 `Whale-Isle-windows-x64`。`release.yml` 分发同次成功 main CI 的原始资产，不构建安装包。源码、本机包与 CI 包的结果各自绑定实际执行的版本，不互相替代。
+Windows 安装包由 [Development CI](../../.github/workflows/test.yml) 的 windows job 生成，artifact 名为 `Wisle-windows-x64`。`release.yml` 分发同次成功 main CI 的原始资产，不构建安装包。源码、本机包与 CI 包的结果各自绑定实际执行的版本，不互相替代。
 
 ### 0.2 记录实际观察
 
@@ -16,7 +16,7 @@ Windows 安装包由 [Development CI](../../.github/workflows/test.yml) 的 wind
 
 ### 0.3 失败与数据边界
 
-区分产品故障、测试工具错误和环境缺失；未执行不记为通过。保护用户数据、权限和密钥，造障使用获准的隔离环境。源码检查通过不能否定安装版真实故障。Bots/dshbot 已移除；功能缺席、旧受管挂载清理和用户数据保留见 [移除说明](../features/dshbot.md)。
+区分产品故障、测试工具错误和环境缺失；未执行不记为通过。保护用户数据、权限和密钥，造障使用获准的隔离环境。源码检查通过不能否定安装版真实故障。Bots/dshbot 已移除；功能缺席、旧受管挂载清理和用户数据保留见 [legacy-dshbot-preset.js](../../src/main/legacy-dshbot-preset.js) 与 [dsh-bots-preset-guard.test.js](../../src/main/dsh-bots-preset-guard.test.js)。
 
 ### 0.4 历史模型网关配置示例
 
@@ -62,7 +62,7 @@ Windows 安装包由 [Development CI](../../.github/workflows/test.yml) 的 wind
 
 **步骤：**
 
-1. 验证 CI 安装包时，打开对应 `test.yml` windows job 的 Actions run，下载 artifact `Whale-Isle-windows-x64`。
+1. 验证 CI 安装包时，打开对应 `test.yml` windows job 的 Actions run，下载 artifact `Wisle-windows-x64`。
 2. 记录 run URL、文件名、SHA256。此文件即拟发布文件。  
 3. 用**该文件**默认路径安装；确认桌面与开始菜单快捷方式。  
 4. 从快捷方式启动；观察启动页仪器画布（品牌名、状态章、日志）。  
@@ -237,9 +237,9 @@ Windows 安装包由 [Development CI](../../.github/workflows/test.yml) 的 wind
 
 ### TC-INST-013 · 安装包内 Node 与 CI 一致 · P0
 
-**步骤：** 打开安装目录（默认 `%LOCALAPPDATA%\Programs\Deepseek-Harness-Desktop\`）运行 `resources\node.exe -v`。
+**步骤：** 打开安装目录（全新每用户安装默认 `%LOCALAPPDATA%\Programs\Wisle\`；覆盖升级场景请使用实际安装目录）运行 `resources\node.exe -v`。
 
-**期望：** 完整版本与该候选 SHA 的 `.nvmrc` 及 `release.yml` 的 `setup-node` 日志一致（当前 **24.21.0**，`node-version-file: .nvmrc`）；版本不一致则该包验收失败。Electron 内置 Node 与 Office 独立锁定的 Node 不替代这里的随包 Harness Node 核对，见 [Node 24 发布基线](../decisions/implemented/process.md#2026-09-29-node24-release-runtime)。
+**期望：** 完整版本与该候选 SHA 的 `.nvmrc` 及产出该安装包的 `test.yml` windows job `setup-node` 日志一致（当前 **24.22.3**，`node-version-file: .nvmrc`）；版本不一致则该包验收失败。Electron 内置 Node 与 Office 独立锁定的 Node 不替代这里的随包 Harness Node 核对，见 [.nvmrc](../../.nvmrc) 与 [after-pack-node.js](../../scripts/after-pack-node.js)。
 
 ---
 
@@ -593,7 +593,7 @@ Windows 安装包由 [Development CI](../../.github/workflows/test.yml) 的 wind
 
 ### TC-SURF-008 · Browser：安装版 dshd mini-player · P0
 
-**步骤：** 只使用 `release.yml` Windows artifact 安装的包（不得使用源码、`dist/` 或 `qa:packaged`）。在 Browser 依次打开两个可区分的页面（A、B），记录当前 URL、页面标题以及可后退/前进状态。点击工具栏 `dshd mini-player`，确认浮层在聊天可视区内；拖拽标题栏，再从四边和四角调整大小。打开一个会覆盖 Browser 的菜单或 PiP/遮挡路径，确认 mini-player 暂停且不留下可见的重复内容，解除后恢复同一内容。点击恢复回到 Browser surface，然后执行后退到 A、前进到 B，核对 URL、history、标题和 loading 状态。
+**步骤：** 只使用 `test.yml` Windows artifact（`Wisle-windows-x64`）安装的包（不得使用源码、`dist/` 或 `qa:packaged`）。在 Browser 依次打开两个可区分的页面（A、B），记录当前 URL、页面标题以及可后退/前进状态。点击工具栏 `dshd mini-player`，确认浮层在聊天可视区内；拖拽标题栏，再从四边和四角调整大小。打开一个会覆盖 Browser 的菜单或 PiP/遮挡路径，确认 mini-player 暂停且不留下可见的重复内容，解除后恢复同一内容。点击恢复回到 Browser surface，然后执行后退到 A、前进到 B，核对 URL、history、标题和 loading 状态。
 
 **期望：** mini-player 显示同一 Browser 内容，位置和大小始终限制在聊天可视区；拖拽与八方向缩放可用且不遮挡主窗口操作。菜单、PiP 或遮挡期间不会出现幽灵/双重呈现，解除后可继续操作。恢复后 URL / history / 标题 / loading 状态不丢失，后退和前进仍分别回到 A、B。仅以安装包可观察的内容连续性、geometry、suspend/resume 和无额外外部窗口作为本 P0 证据；第二 BrowserView 与 mini 专用 IPC 属于自动化结构不变量，由 focused tests 覆盖。证据必须是该 CI artifact SHA + 已安装 exe。
 
@@ -768,7 +768,7 @@ Windows 安装包由 [Development CI](../../.github/workflows/test.yml) 的 wind
 3. 确认只清理旧桌面受管 patch 块、overlay 文件及明确指向旧 `desktop-plugins/dshbot` 或当前安装 `vendor/dshbot` 的 profile junction。其他用户 patch、真实安装目录、pnpm 链接及旧目录内其他内容保留；前述用户数据与升级前一致。`DROPPED` 继续剥离同名 profile 装载行，市场和聊天安装通道不能恢复 dshbot。
 4. 再次正常和 skip 启动，确认不重新挂载、不因 dshbot 缺席误报内置组件损坏，数据仍保留。按影响验证普通会话、插件受管 Session、Project、鲸鱼娘、IM 和既有 schedule。
 
-**期望：** 功能、设置开关、源码快照、打包运行时与桌面挂载全部移除；迁移只清理受管装载残留，保留用户数据与通用插件能力。精确边界见[移除说明](../features/dshbot.md)，执行细节见[安装包手册](tc-ext-007-dshbot-install-smoke.md)。本段为当前验收要求，未执行的路径不记为通过；下方旧报告及汇总表中的历史结果只对应其原版本。
+**期望：** 功能、设置开关、源码快照、打包运行时与桌面挂载全部移除；迁移只清理受管装载残留，保留用户数据与通用插件能力。精确边界见 [legacy-dshbot-preset.js](../../src/main/legacy-dshbot-preset.js)、[legacy-dshbot-preset.test.js](../../src/main/legacy-dshbot-preset.test.js) 与 [dsh-bots-preset-guard.test.js](../../src/main/dsh-bots-preset-guard.test.js)，执行细节见[安装包手册](tc-ext-007-dshbot-install-smoke.md)。本段为当前验收要求，未执行的路径不记为通过；下方旧报告及汇总表中的历史结果只对应其原版本。
 
 **2026-08-26 源码实机（不填本表 Pass）：** 云端 Linux X11 GUI 对源码 Electron 完整轮换 A/B(自动)/C 三相：未装分支 walk 全绿 → `dsh plugin add github:…#path:/vendor/dshbot`（钉到 `7972a34`）后探针翻转（Bots 页签出现、已安装列出、`dshbot-room` preset 自装）→ remove + 重启回未装分支且三处残留全净。9 个 dshbot 套件 95/95、全仓 1099/0。B 相手工建群因无 `DEEPSEEK_API_KEY` BLOCKED；Windows 安装包三相维持 BLOCKED。报告：[results/2026-08-26/tc-ext-007-dshbot.md](results/ARCHIVE.md#2026-08-26)。
 
@@ -786,7 +786,7 @@ Windows 安装包由 [Development CI](../../.github/workflows/test.yml) 的 wind
 
 ### TC-EXT-009 · 设置内远程双标签 · P1
 
-**当前契约：** 按 `docs/features/remote-settings.md`，`REMOTE_FEATURE_ENABLED=true`；是否开启远程仍由用户控制。历史结果表中的停放记录不代表本候选版本通过。
+**当前契约：** 按 [config.js](../../src/main/config.js) 与 [remote-gate-qa.js](../../src/main/remote-gate-qa.js)，`REMOTE_FEATURE_ENABLED=true`；是否开启远程仍由用户控制。历史结果表中的停放记录不代表本候选版本通过。
 
 **步骤：**
 
@@ -1254,6 +1254,6 @@ Windows 安装包由 [Development CI](../../.github/workflows/test.yml) 的 wind
 
 ### TC-WS-008 — Windows 原生窗口动画防复发
 
-关联：[window-motion](../features/window-motion.md)。分别验证启动器、boot、Harness；在系统动画开启时录制最大化→还原、最小化→任务栏恢复，必须有系统过渡，恢复正常尺寸，图标与外框状态同步。浅色、深色、壁纸及透明主题下外缘保持项目 20px 圆角和透明角外像素，不缩成系统小圆角、不出现白边或角外矩形描边/填充。描边为一个物理像素，圆弧保留 alpha 抗锯齿；必须检查桌面合成后的完整四角，覆盖激活、失焦、resize、还原，页面 capturePage 不能替代。最大化时 Windows IsZoomed 必须为 true，录制由真实窗控 IPC 触发；内部 20px 内容角保留。系统禁用动画时应直接切换且操作正确，应用不得修改系统设置。覆盖多显示器/DPI 与最大化状态下最小化后恢复。
+关联：[native-window-motion.js](../../src/main/native-window-motion.js)。分别验证启动器、boot、Harness；在系统动画开启时录制最大化→还原、最小化→任务栏恢复，必须有系统过渡，恢复正常尺寸，图标与外框状态同步。浅色、深色、壁纸及透明主题下外缘保持项目 20px 圆角和透明角外像素，不缩成系统小圆角、不出现白边或角外矩形描边/填充。描边为一个物理像素，圆弧保留 alpha 抗锯齿；必须检查桌面合成后的完整四角，覆盖激活、失焦、resize、还原，页面 capturePage 不能替代。最大化时 Windows IsZoomed 必须为 true，录制由真实窗控 IPC 触发；内部 20px 内容角保留。系统禁用动画时应直接切换且操作正确，应用不得修改系统设置。覆盖多显示器/DPI 与最大化状态下最小化后恢复。
 
 运行 `node scripts/run-window-motion-qa.mjs` 保存 HWND 样式与真实 IPC 结果；该自动检查不认证可见插值。上游同步、圆角/启动页修改和 Electron 升级均重跑。

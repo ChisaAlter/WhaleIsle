@@ -3,8 +3,11 @@
 // 下载线路：路由标签、选择器、弹出层与持久化。
 // 启动器按功能拆分的经典脚本：与页面其余脚本共享同一全局作用域，跨文件函数与状态在调用时解析。
 
-function routeLabel(routes, routeId) {
+function routeLabel(routes, routeId, { strict = false } = {}) {
   const row = (Array.isArray(routes) ? routes : []).find((route) => route && route.id === routeId);
+  if (strict) {
+    return typeof row?.label === 'string' ? row.label : '';
+  }
   return (row && row.label) || routeId || '';
 }
 
@@ -127,7 +130,7 @@ function renderRouteControls(status) {
   };
   const railRoute = $('rail-route');
   if (railRoute) {
-    railRoute.textContent = routeLabel(routes, current) || '未选择';
+    railRoute.textContent = routeLabel(routes, current, { strict: true }) || '未选择';
   }
   const railPop = $('rail-route-pop');
   if (railPop) {

@@ -1,9 +1,0 @@
----
-description: Wallpaper gallery product — browse window owns all gallery settings
-globs: src/main/wallpaper*,vendor/deepseek-harness/packages/client/ui-theme/**
-alwaysApply: false
----
-
-[docs/features/wallpaper-gallery.md](../../docs/features/wallpaper-gallery.md)
-
-Read the linked product notes when working in this area. [Maintenance](../../docs/maintenance/README.md) owns the workflow; this entry adds no tests or approvals.

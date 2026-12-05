@@ -1,9 +1,0 @@
----
-description: Marketplace is desktop-owned code (ui-settings-market + main IPC engine); dshmarket is DROPPED, no preset install
-globs: src/main/marketplace*,vendor/deepseek-harness/packages/client/ui-settings-market/**
-alwaysApply: false
----
-
-[docs/features/marketplace-settings.md](../../docs/features/marketplace-settings.md)
-
-Read the linked product notes when working in this area. [Maintenance](../../docs/maintenance/README.md) owns the workflow; this entry adds no tests or approvals.

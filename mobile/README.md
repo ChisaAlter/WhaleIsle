@@ -4,7 +4,7 @@
 
 **0.3.0 发布范围：** 默认交付 Windows x64 桌面安装包，不发布 Android APK。本文是源码能力说明，Web 第二客户端与 Android 未纳入本次实机放行范围，不能据此视为手机全流程验收通过。见仓库内的[中文发布说明](../.github/release-notes.md)和[英文发布说明](../.github/release-notes.en.md)。
 
-**后续交互改造（2026-09-06，本地候选已构建，验收未完成）：** 上述发布范围保留为历史记录，不豁免本轮 T1 公网 Web、适用 T2 LAN 与 T3 Android 验收。当前修订的 debug APK 已构建，JVM 测试与源码资源审计通过，但不能记为真机 Pass。行为以[手机远程 feature card](../docs/features/mobile-remote.md)为准，候选身份见[打包记录](../tools/mobile-web-qa/results/2026-09-06-interaction/packaging.md)。
+**后续交互改造（2026-09-06，本地候选已构建，验收未完成）：** 上述发布范围保留为历史记录，不豁免本轮 T1 公网 Web、适用 T2 LAN 与 T3 Android 验收。当前修订的 debug APK 已构建，JVM 测试与源码资源审计通过，但不能记为真机 Pass。历史规则卡快照见 [cdabbf2d0a0 feature card](https://github.com/ChisaAlter/WhaleIsle/blob/cdabbf2d0a0/docs/features/mobile-remote.md)（现行行为以 `mobile/web`、`mobile/android` 源码与测试为准），候选身份见[打包记录](../tools/mobile-web-qa/results/2026-09-06-interaction/packaging.md)。
 
 **浏览器证据边界：** 早期候选的 60/60 受控 DOM 检查覆盖六种尺寸，动画 snap 状态只证明当时的 DOM/几何，不是动效时序或真机证据。之后源码已修改，最终源复测因 T3 Code preview 的 evaluate/snapshot/navigate 工具超时未完成，**不得宣称最新修订 60/60 Pass**；公网与物理设备也未验收。详见[本轮证据](../tools/mobile-web-qa/results/2026-09-06-interaction/README.md)。
 
@@ -15,9 +15,9 @@
 3. SPA 解析 offer v2 后创建浏览器版 `DaemonClient`，通过中继与桌面 daemon 端到端加密通信。首次配对取得的 `deviceSecret` 保存在该 SPA origin 的 localStorage；没有 hash 的后续启动会 sticky 重连。
 4. 配对后是桌面 `dsh web` 的同协议第二客户端：daemon 白名单 host 隧道转发 `session.list` / `workspace.list` / `session.history` / `session.prompt` / `session.cancel`，审批走 `respond` → `POST /api/respond`。新会话走 `session.create`，支持已有工作区、无工作目录，以及 `host.listDirectory` / `host.createDirectory` / `workspace.create` 浏览和登记目录；不是 ACP `fetchAgents` / `createAgent`。
 5. 模型与思考档走 `session.models` / `session.selectModel`；权限、Plan 与斜杠命令走 Typert `commands/execute`，不能作为聊天文本发送。草稿、附件与异步结果保留设备/会话归属。
-6. Git 走 daemon 隧道 `shell:git-*` 到桌面 Electron Git dispatch，不是 ACP checkout/file RPC。支持 Init、分支搜索/切换/跟踪、**创建并检出分支**、Commit/Push/PR 组合动作、Pull、Publish 与 View PR；具体白名单与恢复边界见 feature card。文件（`workspaceFiles.*`，按会话作用域只读预览）、更改（`git-diff`）、MCP（启停/重连/测试/删除）、技能（详情/调用开关/删除）与插件（启停）走与 Android 相同的正式 Host 服务；读取失败显示原因，不画假列表。MCP/技能的新增编辑与插件安装目前只在电脑端和 Android 提供；打开电脑路径与受限设置不开放。
+6. Git 走 daemon 隧道 `shell:git-*` 到桌面 Electron Git dispatch，不是 ACP checkout/file RPC。支持 Init、分支搜索/切换/跟踪、**创建并检出分支**、Commit/Push/PR 组合动作、Pull、Publish 与 View PR；具体白名单与恢复边界见 [dshd-git-dispatch.js](../src/main/dshd-git-dispatch.js)。文件（`workspaceFiles.*`，按会话作用域只读预览）、更改（`git-diff`）、MCP（启停/重连/测试/删除）、技能（详情/调用开关/删除）与插件（启停）走与 Android 相同的正式 Host 服务；读取失败显示原因，不画假列表。MCP/技能的新增编辑与插件安装目前只在电脑端和 Android 提供；打开电脑路径与受限设置不开放。
    - 时间线：运行中的轮询只取最新 6 条消息并与已加载历史按 seq 合并（断档时回退整页），用户向上加载的旧消息不会被刷新丢弃；页面隐藏时暂停轮询。行节点按 id + 内容签名复用；离开底部时显示「回到最新」及新消息提示。发送带稳定 `requestId`（确认丢失后重试不会重复），立即显示待确认气泡；回复进行中按手机偏好排到下一轮或转入当前回复。`session.projections` 提供待发送队列（编辑/删除/转入当前回复）、会话用量、权限、Plan 与模型；历史中仅带附件引用的图片经 `session.attachment` 按需读取。
-7. 侧栏贴边直角，使用桌面 Wisle 头像与双色字标，直接显示工作区分组目录；输入卡以 22px 圆角、细边和无外投影适配竖屏与软键盘。权限、模型、思考及附件来源用跟随触发按钮的锚定菜单，菜单随窗口和软键盘可视区域变化避让；重命名、新会话选择和简短设置用紧凑弹窗，目录浏览和复杂 Git 表单保留长任务面。屏幕返回、浏览器返回共用网页导航决策；交互样式与动效见[设计语言](../docs/design-language.md#手机远程交互)及[手机动效 inventory](../docs/motion.md#手机交互-inventory)。
+7. 侧栏贴边直角，使用桌面 Wisle 头像与双色字标，直接显示工作区分组目录；输入卡以 22px 圆角、细边和无外投影适配竖屏与软键盘。权限、模型、思考及附件来源用跟随触发按钮的锚定菜单，菜单随窗口和软键盘可视区域变化避让；重命名、新会话选择和简短设置用紧凑弹窗，目录浏览和复杂 Git 表单保留长任务面。屏幕返回、浏览器返回共用网页导航决策；视觉令牌以 `src/shared/dsh-webui-tokens.css` 与 `mobile/web/tokens.css`、`mobile/web/app.css` 源码及回归测试为准。
 8. 开发测试：`node --test "mobile/web/**/*.test.js"`；构建资源与 QA 服务测试：`node --test tools/mobile-web-qa/server.test.mjs tools/mobile-web-qa/runtime-assets.test.mjs`。命令从仓库根目录执行。
 
 应用内扫码的降级（如实呈现，不 vendor 第三方解码库）：
@@ -31,7 +31,7 @@
 
 ## Android
 
-工程在 `mobile/android/`（包名 `ai.deepseek.harness.mobile`，minSdk 26，compileSdk/targetSdk 36，当前候选 `0.3.17` / `versionCode 6`）。当前版本与候选状态见[手机远程模块](../docs/handbook/modules/mobile-remote.md#架构要点)，构建和发布工具统一读取 `app/build.gradle.kts` 的版本。CameraX 扫码、粘贴与系统 VIEW handoff 解析同一条 offer v2 URL；也可在入口登录 Wisle 账号直连云端 Workspace Gateway。
+工程在 `mobile/android/`（包名 `ai.deepseek.harness.mobile`，minSdk 26，compileSdk/targetSdk 36，当前候选 `0.3.17` / `versionCode 6`）。历史模块说明见 [cdabbf2d0a0 快照](https://github.com/ChisaAlter/WhaleIsle/blob/cdabbf2d0a0/docs/handbook/modules/mobile-remote.md#架构要点)，构建和发布工具统一读取 `app/build.gradle.kts` 的版本。CameraX 扫码、粘贴与系统 VIEW handoff 解析同一条 offer v2 URL；也可在入口登录 Wisle 账号直连云端 Workspace Gateway。
 
 Kotlin `protocol` 模块以 OkHttp WebSocket、TweetNaCl Java 的 Curve25519 / XSalsa20-Poly1305、HMAC-SHA256 实现现有桌面 wire 协议与云端网关，校验消息认证、salt、序号与非本地环境 HTTPS/WSS 约束；`AndroidWebRtcPeerFactory` 串行化 JNI 生命周期并用单帧上限与 DataChannel 水位防抖保障直连稳定。首次配对保存设备凭据，后续连接用新挑战证明，不重放一次性 token；凭据 KeyStore 损坏时自动重置并通知。
 

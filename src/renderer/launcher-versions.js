@@ -275,7 +275,7 @@ function renderVersionsHead(status) {
   const pop = $('versions-route-pop');
   const routes = Array.isArray(status?.routes) ? status.routes : [];
   const routeId = status?.downloadRoute || '';
-  const routeName = routeId ? routeLabel(routes, routeId) : '';
+  const routeName = routeId ? routeLabel(routes, routeId, { strict: true }) : '';
   const show = Boolean(routeName) && routes.length > 0;
   if (routeNode) {
     routeNode.textContent = routeName;

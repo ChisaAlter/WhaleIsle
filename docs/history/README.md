@@ -1,6 +1,6 @@
 # 功能历史验证与演进归档
 
-本文件合并归档 61 张功能卡的历史验证批次记录。当前有效行为不变量以 [docs/features/](../features/README.md) 为准。
+本文件合并归档 61 张功能卡的历史验证批次记录。原功能卡文档已在文档审计中退役并以可执行测试与回归闸门替代（原卡片快照见 [cdabbf2d0a0](https://github.com/ChisaAlter/WhaleIsle/tree/cdabbf2d0a0/docs/features)）。
 
 ## _kill-http-remote
 

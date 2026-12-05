@@ -3,7 +3,7 @@ const path = require('path');
 const { isDeepStrictEqual } = require('node:util');
 const { app, safeStorage } = require('electron');
 const { projectRoot } = require('./paths');
-const { DEFAULT_CLOSE_TO_TRAY } = require('./close-behavior');
+const { DEFAULTS } = require('./config-defaults');
 const { normalizeRelayHostToken } = require('../shared/relay-auth');
 const { normalizeRemotePatch, normalizeRemoteIceServers } = require('./remote-patch');
 const { normalizeGrowthState } = require('./pet-growth');
@@ -14,93 +14,6 @@ const { PRODUCT_NAME, LEGACY_PRODUCT_NAMES } = require('../shared/product-identi
 const { atomicWriteFileSync } = require('../shared/fs-safe');
 
 const REMOTE_FEATURE_ENABLED = true;
-
-const DEFAULTS = {
-  workspace: '',
-  host: '127.0.0.1',
-  port: 3080,
-  apiKey: '',
-  baseUrl: '',
-  dshBin: '',
-  nodeBin: '',
-  closeToTray: DEFAULT_CLOSE_TO_TRAY,
-  approvalPopupEnabled: true,
-  openAtLogin: false,
-  openDevTools: false,
-  theme: 'deepseek',
-  locale: 'zh',
-  githubToken: '',
-  remoteEnabled: false,
-  remotePort: 6767,
-  remoteToken: '',
-  remoteMode: 'relay',
-  remoteBindAddress: '127.0.0.1',
-  remoteLanTls: false,
-  remoteRelayUrl: '',
-  remoteRelayEndpoint: '',
-  remoteRelayUseTls: false,
-  remoteAppBaseUrl: '',
-  remoteRelayToken: '',
-  remoteIceServers: [],
-  harnessAutoRestart: true,
-  harnessRestartMaxAttempts: 3,
-  harnessRestartBaseDelayMs: 1000,
-  pluginRecovery: {
-    skipUserPlugins: false,
-    reason: '',
-    at: '',
-    appVersion: '',
-  },
-  quitAfterStart: true,
-  autoStartDesktop: true,
-  askOnUpdate: true,
-  // Update center: download new versions in the background, then offer the install.
-  autoDownloadUpdates: true,
-  // Plain HTTP proxy for update downloads ('' = follow the system proxy).
-  updateProxy: '',
-  // Download route for the managed DSHD runtime ('' = user has not picked yet;
-  // enum mirrors src/launcher/release-source.js ROUTES keys).
-  downloadRoute: '',
-  disabledPlugins: [],
-  projectEnabled: true,
-  // Built-in Bots (Whale assistant) — on by default; only an explicit `false` disables it.
-  whaleAssistantEnabled: true,
-  // Remote workspaces (SSH) — on by default; toggling restarts Harness so
-  // the dsh-remote overlay composes or drops on the next start. Distinct
-  // from `remoteEnabled`, which gates the phone/LAN remote pairing daemon.
-  remoteWorkspaceEnabled: true,
-  // Message channels (dsh-im, Settings → Remote → 消息渠道) — on by default;
-  // toggling restarts Harness so the dsh-im overlay composes or drops on the
-  // next start. A skip-user-plugins recovery start drops it too when the
-  // recorded failure evidence names dsh-im.
-  dshImEnabled: true,
-  // External ACP agents (dsh-acp-agents, Settings → 内置功能) — off by default; toggling restarts Harness.
-  acpAgentsEnabled: false,
-  // Windows RDP Child Session background desktop host — opt-in.
-  backgroundDesktopEnabled: false,
-  starPrompt: {
-    starredAt: '',
-    dismissedForever: false,
-    snoozedUntil: '',
-  },
-  pet: {
-    enabled: true,
-    xRatio: 0.82,
-    yRatio: 0.72,
-    petId: '',
-  },
-  live2dPet: {
-    enabled: false,
-    x: null,
-    y: null,
-    growth: { points: 0, tokensFed: 0, tokensSeen: 0 },
-    stats: { satiety: 70, mood: 70, affection: 0, lastTick: 0, care: {} },
-    settings: petSettings.defaultSettings(),
-    dsh: petSettings.defaultDshState(),
-    fileEaten: { total: 0, history: [] },
-    assistantSessionId: '',
-  },
-};
 
 function isPlainObject(value) {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -418,7 +331,7 @@ function parseJsonText(text) {
  * other read failure marks the file unreadable: a save must not replace
  * settings it could not see.
  */
-function readSettingsFile(file) {
+function readSettingsFile(file, readOnly = false) {
   let text;
   try {
     text = fs.readFileSync(file, 'utf8');
@@ -429,6 +342,7 @@ function readSettingsFile(file) {
     const parsed = parseJsonText(text);
     return { stored: isPlainObject(parsed) ? parsed : {} };
   } catch {
+    if (readOnly) return { stored: {}, skipCache: true };
     try { fs.renameSync(file, `${file}.corrupt-${Date.now()}`); } catch (error) { return { stored: {}, unreadable: error }; }
     return { stored: {} };
   }
@@ -479,15 +393,15 @@ function cacheCredentialsResult(file, key, canEncrypt, creds) {
   return creds;
 }
 
-function canEncryptCredentials() {
-  if (safeStorageImpl && canEncryptVerifiedImpl === safeStorageImpl) return true;
+function canEncryptCredentials(readOnly = false) {
+  if (!readOnly && safeStorageImpl && canEncryptVerifiedImpl === safeStorageImpl) return true;
   try {
     const ok = Boolean(safeStorageImpl
       && typeof safeStorageImpl.isEncryptionAvailable === 'function'
       && safeStorageImpl.isEncryptionAvailable()
       && typeof safeStorageImpl.encryptString === 'function'
       && typeof safeStorageImpl.decryptString === 'function');
-    if (ok) canEncryptVerifiedImpl = safeStorageImpl;
+    if (ok && !readOnly) canEncryptVerifiedImpl = safeStorageImpl;
     return ok;
   } catch {
     return false;
@@ -511,12 +425,12 @@ function isEncryptedCredentialsFile(raw) {
  * keyring, a denied keychain prompt, a file held by another program) are
  * `unreadable`: reads see none, and saves leave the file untouched.
  */
-function readCredentials(fresh = false) {
+function readCredentials(fresh = false, readOnly = false) {
   const file = credentialsPath();
-  const canEncrypt = canEncryptCredentials();
-  const { key, hit } = getCachedCredentials(file, canEncrypt, fresh);
+  const canEncrypt = canEncryptCredentials(readOnly);
+  const { key, hit } = readOnly ? { key: null, hit: null } : getCachedCredentials(file, canEncrypt, fresh);
   if (hit) return { creds: hit, needsWrite: false };
-  credentialsCache = null;
+  if (!readOnly) credentialsCache = null;
   let raw;
   try {
     raw = parseJsonText(fs.readFileSync(file, 'utf8'));
@@ -529,7 +443,7 @@ function readCredentials(fresh = false) {
       const json = safeStorageImpl.decryptString(Buffer.from(raw.payload, 'base64'));
       const parsed = JSON.parse(json);
       const creds = parsed && typeof parsed === 'object' ? parsed : {};
-      return { creds: cacheCredentialsResult(file, key, canEncrypt, creds), needsWrite: false };
+      return { creds: readOnly ? creds : cacheCredentialsResult(file, key, canEncrypt, creds), needsWrite: false };
     } catch {
       return { creds: {}, needsWrite: false, unreadable: true };
     }
@@ -537,6 +451,9 @@ function readCredentials(fresh = false) {
   const plain = raw && typeof raw === 'object' ? raw : {};
   let needsWrite = false;
   if (canEncrypt) {
+    if (readOnly) {
+      return { creds: plain, needsWrite: true };
+    }
     try {
       writeCredentials(plain);
     } catch {
@@ -544,7 +461,7 @@ function readCredentials(fresh = false) {
     }
     return { creds: plain, needsWrite };
   }
-  return { creds: cacheCredentialsResult(file, key, canEncrypt, plain), needsWrite };
+  return { creds: readOnly ? plain : cacheCredentialsResult(file, key, canEncrypt, plain), needsWrite };
 }
 
 /**
@@ -613,39 +530,54 @@ function freezeSettings(value) {
   return Object.freeze(value);
 }
 
-function readConfigLayers(fresh = false) {
-  const file = configPath();
+/**
+ * @param {{ unreadable?: unknown, skipCache?: boolean }} result
+ * @param {string} file
+ * @param {string | null} key
+ */
+function shouldCacheSettings(result, file, key) {
+  return key !== null && !result.unreadable && !result.skipCache && key === settingsFileKey(file);
+}
+
+/**
+ * @param {string} file
+ * @param {boolean} fresh
+ * @param {boolean} readOnly
+ */
+function loadSettingsSnapshot(file, fresh, readOnly) {
   const key = settingsFileKey(file);
-  let stored;
-  let configUnreadable;
-  let settings;
-  if (!fresh && key !== null && settingsCache?.key === key) {
-    ({ stored, config: settings } = settingsCache);
-  } else {
-    settingsCache = null;
-    ({ stored, unreadable: configUnreadable } = readSettingsFile(file));
-    settings = normalizeLauncherSettings(
-      normalizeStarPromptInConfig(
-        normalizePetStateInConfig(normalizeLive2dPetStateInConfig(normalizeRemoteConfig(normalizePluginRecovery(normalizeHarnessRecovery({ ...DEFAULTS, ...stored }))))),
-      ),
-    );
-    if (!settings.workspace || isUnsafeWorkspace(settings.workspace)) {
-      settings.workspace = defaultWorkspace();
-    }
-    if (settings.locale !== 'en' && settings.locale !== 'zh') {
-      settings.locale = DEFAULTS.locale;
-    }
-    delete settings.pluginSubagent;
-    delete settings.pluginGenUi;
-    delete settings.dshbotEnabled;
-    delete settings.dshbotPreset;
-    // A missing, unreadable, corrupt, or concurrently replaced file must be
-    // read again. In particular, never let cached defaults authorize a save.
-    if (key !== null && !configUnreadable && key === settingsFileKey(file)) {
-      settingsCache = { key, stored: freezeSettings(stored), config: freezeSettings(settings) };
-    }
+  if (!fresh && !readOnly && key !== null && settingsCache?.key === key) {
+    return { stored: settingsCache.stored, settings: settingsCache.config, configUnreadable: undefined };
   }
-  const { creds, needsWrite, unreadable: credentialsUnreadable = false } = readCredentials(fresh);
+  if (!readOnly) settingsCache = null;
+  const settingsResult = readSettingsFile(file, readOnly);
+  const { stored, unreadable: configUnreadable } = settingsResult;
+  const settings = normalizeLauncherSettings(
+    normalizeStarPromptInConfig(
+      normalizePetStateInConfig(normalizeLive2dPetStateInConfig(normalizeRemoteConfig(normalizePluginRecovery(normalizeHarnessRecovery({ ...DEFAULTS, ...stored }))))),
+    ),
+  );
+  if (!settings.workspace || isUnsafeWorkspace(settings.workspace)) {
+    settings.workspace = defaultWorkspace();
+  }
+  if (settings.locale !== 'en' && settings.locale !== 'zh') {
+    settings.locale = DEFAULTS.locale;
+  }
+  delete settings.pluginSubagent;
+  delete settings.pluginGenUi;
+  delete settings.dshbotEnabled;
+  delete settings.dshbotPreset;
+  // A missing, unreadable, corrupt, or concurrently replaced file must be
+  // read again. In particular, never let cached defaults authorize a save.
+  if (!readOnly && shouldCacheSettings(settingsResult, file, key)) {
+    settingsCache = { key, stored: freezeSettings(stored), config: freezeSettings(settings) };
+  }
+  return { stored, settings, configUnreadable };
+}
+
+function readConfigLayers(fresh = false, readOnly = false) {
+  const { stored, settings, configUnreadable } = loadSettingsSnapshot(configPath(), fresh, readOnly);
+  const { creds, needsWrite, unreadable: credentialsUnreadable = false } = readCredentials(fresh, readOnly);
   const config = {
     ...settings,
     apiKey: typeof creds.apiKey === 'string' ? creds.apiKey : stored.apiKey || '',
@@ -660,6 +592,10 @@ function readConfigLayers(fresh = false) {
 
 function loadConfig() {
   return readConfigLayers().config;
+}
+
+function loadConfigReadOnly() {
+  return readConfigLayers(false, true).config;
 }
 
 /**
@@ -776,6 +712,7 @@ module.exports = {
   DEFAULTS,
   REMOTE_FEATURE_ENABLED,
   loadConfig,
+  loadConfigReadOnly,
   readConfigSnapshot,
   configRevision,
   saveConfig,

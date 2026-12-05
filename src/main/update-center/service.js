@@ -1,7 +1,7 @@
 'use strict';
 
 // The single owner of update state and of the one download/install job
-// (docs/features/update-center.md). The launcher, desktop settings, tray and
+// (service.test.js and service.property.test.js). The launcher, desktop settings, tray and
 // the update center overlay render `snapshot()` and send `command()` here.
 // Every network, file and installer effect is injected so the state machine
 // runs under `node --test`.

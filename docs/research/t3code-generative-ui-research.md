@@ -143,7 +143,7 @@ T3 Code 仓库为 **MIT License**，版权为 T3 Tools Inc. 2026；允许使用�
 
 **源码推断：** 若目标是用户点 UI 后调用真实工具、改变远程数据或让代理据此继续工作，需要 MCP Apps 的 server 归属、工具可见性、用户批准、live session 路由和下一轮 untrusted context。只移植 iframe 或 HTML render 的主题桥，不能获得这些能力。上述两条判断分别依据 [HTML 工具链](https://github.com/pingdotgg/t3code/blob/a4c9494b0e3606775cc5fc929fc138399288bd43/apps/server/src/mcp/toolkits/html/tools.ts) 与 [MCP App 请求链](https://github.com/pingdotgg/t3code/blob/a4c9494b0e3606775cc5fc929fc138399288bd43/apps/server/src/mcpApps/McpAppRequests.ts)。调研阶段尚未做 WhaleIsle 移植验证；后续实施只覆盖生成式视觉回复，不包含 MCP Apps 的交互回传能力。
 
-**对 WhaleIsle 的参考判断：** 调研阶段的 [Surfaces 文档](../handbook/modules/surfaces.md) 描述了 HTML 交付卡片、聊天区 Browser 悬浮预览和右侧栏打开路径。T3 可借鉴的新增层是模型可调用的预览/发布契约，以及与会话时间线、主题和宽度融合的展示。优先研究这条链能直接服务图表、方案比较和交互解释；需要页面操作回传代理时，再明确 provider 的 MCP Apps 能力和会话归属。这是依据本地文档和 T3 源码提出的实施前建议，当时没有实测 WhaleIsle UI 或实施移植。
+**对 WhaleIsle 的参考判断：** 调研阶段的 Surfaces 文档 描述了 HTML 交付卡片、聊天区 Browser 悬浮预览和右侧栏打开路径。T3 可借鉴的新增层是模型可调用的预览/发布契约，以及与会话时间线、主题和宽度融合的展示。优先研究这条链能直接服务图表、方案比较和交互解释；需要页面操作回传代理时，再明确 provider 的 MCP Apps 能力和会话归属。这是依据本地文档和 T3 源码提出的实施前建议，当时没有实测 WhaleIsle UI 或实施移植。
 
 ## 鲸屿实施范围（2026-10-08）
 

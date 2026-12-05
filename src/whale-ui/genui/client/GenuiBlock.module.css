@@ -1,4 +1,4 @@
-/* GenUI follows docs/design-language.md in the viewer and standalone export.
+/* GenUI follows the shared --dsw-* design tokens (src/shared/dsh-webui-tokens.css) in the viewer and standalone export.
    Graph geometry and explicit model colors remain local to their figures. */
 .block,
 .panel {

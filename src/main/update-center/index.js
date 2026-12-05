@@ -1,7 +1,7 @@
 'use strict';
 
 // Wires the update center to the real release routes, downloader, delta
-// updater and installer (docs/features/update-center.md).
+// updater and installer (service.js and index.test.js).
 
 const { gunzipSync } = require('zlib');
 const { createUpdateCenter } = require('./service');
