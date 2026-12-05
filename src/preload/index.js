@@ -155,7 +155,7 @@ function harnessApi(renderer, remoteFeature) {
     checkUpdate: invoke(renderer, 'shell:check-update'),
     installUpdate: invoke(renderer, 'shell:install-update'),
     onUpdateProgress: subscribe(renderer, 'shell:update-progress'),
-    // Update center (docs/features/update-center.md): one shared job and overlay.
+    // Update center (src/main/update-center/service.js): one shared job and overlay.
     updateCenter: {
       state: invoke(renderer, 'shell:update-center-state'),
       command: invoke(renderer, 'shell:update-center-command'),
@@ -315,7 +315,7 @@ function launcherApi(renderer) {
     checkUpdate: invoke(renderer, 'shell:check-update'),
     installUpdate: invoke(renderer, 'shell:install-update'),
     onUpdateProgress: subscribe(renderer, 'shell:update-progress'),
-    // Update center (docs/features/update-center.md): one shared job and overlay.
+    // Update center (src/main/update-center/service.js): one shared job and overlay.
     updateCenter: {
       state: invoke(renderer, 'shell:update-center-state'),
       command: invoke(renderer, 'shell:update-center-command'),
@@ -429,7 +429,7 @@ function buildShellApi(role, renderer, remoteFeature = remoteFeatureEnabled()) {
 }
 
 const role = shellRole();
-const isMainFrame = process.isMainFrame !== false;
+const isMainFrame = process.isMainFrame === true;
 const api = isMainFrame ? buildShellApi(role, ipcRenderer) : null;
 
 // The shell owns native fullscreen state; the client uses this mark to clear

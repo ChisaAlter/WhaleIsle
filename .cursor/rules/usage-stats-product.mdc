@@ -1,11 +1,9 @@
 ---
-description: Settings usage stats is the preset dsh-usage-panel restyle; tokens plus estimated billing (peak/valley, no balance API)
-globs: vendor/dsh-usage-panel/**,src/main/usage-panel*,vendor/deepseek-harness/packages/client/ui-model-selection/**
+description: 用量统计面板（dsh-usage-panel）实现指针
+globs:
+  - vendor/dsh-usage-panel/**
+  - src/main/usage-panel-preset*
 alwaysApply: false
 ---
 
-[docs/features/usage-stats.md](../../docs/features/usage-stats.md)
-
-[docs/features/session-cost-display.md](../../docs/features/session-cost-display.md)
-
-Read the linked product notes when working in this area. [Maintenance](../../docs/maintenance/README.md) owns the workflow; this entry adds no tests or approvals.
+用量统计插件装配、本机前缀状态与测试见 [usage-stats.md](../../docs/features/usage-stats.md)、[usage-panel-preset.js](../../src/main/usage-panel-preset.js) 与 [usage-panel-preset.test.js](../../src/main/usage-panel-preset.test.js)。

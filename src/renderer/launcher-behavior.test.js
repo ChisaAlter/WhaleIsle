@@ -429,3 +429,16 @@ test('importProgressText formats mcp, settings, and credentials phases', () => {
     '正在导入凭据引用 1/1：ds-key',
   );
 });
+
+test('routeLabel strict mode resolves only registered route labels and drops unknown identifiers', () => {
+  const { context, document } = kit.loadLauncherPage({ api: {} });
+  const routes = [{ id: 'cnb', label: '国内镜像' }, { id: 'github', label: 'GitHub' }];
+  assert.equal(context.routeLabel(routes, 'cnb'), '国内镜像');
+  assert.equal(context.routeLabel(routes, 'custom-mirror'), 'custom-mirror');
+  assert.equal(context.routeLabel(routes, 'cnb', { strict: true }), '国内镜像');
+  assert.equal(context.routeLabel(routes, 'sk-secret-route', { strict: true }), '');
+  assert.equal(context.routeLabel(routes, '', { strict: true }), '');
+
+  context.renderRouteControls({ downloadRoute: 'sk-secret-route', routes });
+  assert.equal(document.getElementById('rail-route').textContent, '未选择');
+});

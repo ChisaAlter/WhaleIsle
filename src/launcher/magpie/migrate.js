@@ -3,7 +3,7 @@
 const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { atomicWriteFileSync, renameWithRetrySync, safeRemoveSync } = require('../../shared/fs-safe');
+const { atomicWriteFileSync, createUniqueDir, renameWithRetrySync, safeRemoveSync } = require('../../shared/fs-safe');
 const { detachWhaleBridgeDshChannel, readDshDefaultModel } = require('./dsh-sync');
 const {
   ACCOUNT_SUBDIRS, EXCLUDED_TOP_ENTRIES, isSensitiveTarget, shouldSkipEntry, snapshotTargets, restoreSnapshot,
@@ -542,7 +542,7 @@ function beginDeferredDataMerge(legacy, existing, targetConfigDir, stateFile, fi
     restoreSnapshot(snapshot);
     return { backupDir, snapshot };
   }
-  const backupDir = fs.mkdtempSync(path.join(legacy.root, 'migration-backup-'));
+  const backupDir = createUniqueDir(legacy.root, 'migration-backup-');
   try {
     const snapshot = snapshotTargets(backupDir, {
       targetConfigDir: target, legacyDataDir: legacy.dataDir, legacyInstalledFile: legacy.installedFile,

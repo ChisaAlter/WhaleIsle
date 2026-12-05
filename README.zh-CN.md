@@ -73,7 +73,7 @@
     </td>
     <td width="50%" valign="top">
       <strong>Wisle 启动器与多端远程</strong><br />
-      独立启动器管理桌面版本、断点增量更新、CNB / GitHub 线路、官方配置导入与上游 <a href="docs/features/launcher-components.md">Magpie 组件</a>；手机端支持 WebRTC P2P 与零外服局域网端到端加密直连。
+      独立启动器管理桌面版本、断点增量更新、CNB / GitHub 线路、官方配置导入与上游 Magpie 组件；手机端支持 WebRTC P2P 与零外服局域网端到端加密直连。
     </td>
   </tr>
 </table>
@@ -198,7 +198,7 @@ npm start
 | `dsh-acp` | 内置 ACP 0.4.9 与 Agent Teams 适配包 |
 | `mobile/` | 原生 Android 客户端与移动端远程网页 |
 | `scripts/` | 构建、校验、打包与发布脚本 |
-| `docs/` | 产品手册、功能卡片、设计语言与维护文档 |
+| `docs/` | 界面截图与历史 QA / 调研归档 |
 
 </details>
 
@@ -206,8 +206,7 @@ npm start
 
 ## 文档与社区
 
-- [产品手册](docs/handbook/README.md) · [功能索引](docs/features/README.md) · [设计语言](docs/design-language.md)
-- [维护与开发文档](docs/maintenance/README.md) · [发布流程](docs/handbook/modules/release-process.md) · [贡献指南](CONTRIBUTING.md)
+- [贡献指南](CONTRIBUTING.md)
 
 <div align="center">
   <img src="assets/wechat-group.png" width="168" alt="Wisle（鲸屿）微信交流群二维码" /><br />

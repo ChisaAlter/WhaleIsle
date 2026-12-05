@@ -2,7 +2,7 @@
 
 日期：2026-11-29
 
-本文汇总对本机 `Capy.exe`（v0.10.0 实机只读 CDP 采样与 `app.asar` 静态拆解，对照 v0.9.2 源码）与 `Amp.exe`（v0.456.45880.0 及官方文档）的实测结论，作为 WhaleIsle「自有账号 + 独立轻量云端（路线 B）」第一期闭环的工程依据。对应架构裁定见 [2026-11-29-whaleisle-cloud-route-b.md](../decisions/proposed/2026-11-29-whaleisle-cloud-route-b.md)。
+本文汇总对本机 `Capy.exe`（v0.10.0 实机只读 CDP 采样与 `app.asar` 静态拆解，对照 v0.9.2 源码）与 `Amp.exe`（v0.456.45880.0 及官方文档）的实测结论，作为 WhaleIsle「自有账号 + 独立轻量云端（路线 B）」第一期闭环的工程依据。对应架构裁定见 [历史架构裁定快照 (cdabbf2d0a0)](https://github.com/ChisaAlter/WhaleIsle/blob/cdabbf2d0a0/docs/decisions/proposed/2026-11-29-whaleisle-cloud-route-b.md)。
 
 ## 一、核心工程边界对比
 

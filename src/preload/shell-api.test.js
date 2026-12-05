@@ -18,6 +18,8 @@ function loadPreload(argv = ['electron'], electronExtras = {}) {
   const cachedElectron = require.cache[electronPath];
   const cachedPreload = require.cache[preloadPath];
   const previousArgv = process.argv.slice();
+  const previousMainFrame = Object.getOwnPropertyDescriptor(process, 'isMainFrame');
+  if (!previousMainFrame) Object.defineProperty(process, 'isMainFrame', { configurable: true, value: true });
   let exposed = null;
   const exposures = {};
 
@@ -43,6 +45,7 @@ function loadPreload(argv = ['electron'], electronExtras = {}) {
     return { exports: require('./index'), exposed, exposures };
   } finally {
     process.argv.splice(0, process.argv.length, ...previousArgv);
+    if (!previousMainFrame) delete process.isMainFrame;
     if (cachedElectron) require.cache[electronPath] = cachedElectron;
     else delete require.cache[electronPath];
     if (cachedPreload) require.cache[preloadPath] = cachedPreload;
@@ -50,13 +53,19 @@ function loadPreload(argv = ['electron'], electronExtras = {}) {
   }
 }
 
+const mainFrameRestorers = new WeakMap();
+
 function withMainFrame(t, value) {
-  const previous = Object.getOwnPropertyDescriptor(process, 'isMainFrame');
+  if (!mainFrameRestorers.has(t)) {
+    const previous = Object.getOwnPropertyDescriptor(process, 'isMainFrame');
+    mainFrameRestorers.set(t, previous || null);
+    t.after(() => {
+      const saved = mainFrameRestorers.get(t);
+      if (saved) Object.defineProperty(process, 'isMainFrame', saved);
+      else delete process.isMainFrame;
+    });
+  }
   Object.defineProperty(process, 'isMainFrame', { configurable: true, value });
-  t.after(() => {
-    if (previous) Object.defineProperty(process, 'isMainFrame', previous);
-    else delete process.isMainFrame;
-  });
 }
 
 const { buildShellApi, shellRole, remoteFeatureEnabled } = loadPreload().exports;
@@ -1108,4 +1117,37 @@ test('slim ipc registers shell:get-render-mode and window factory honors minimal
   assert.equal(lightWin.options.backgroundColor, '#00000000');
   assert.equal(lightWin.loaded?.file, 'launcher.html');
   assert.equal(lightWin.loaded?.opts?.query?.dark, '0');
+});
+
+test('top-level preload exposure is strictly fail-closed when isMainFrame is false or undefined', (t) => {
+  for (const frameFlag of [false, undefined]) {
+    t.test(`isMainFrame=${String(frameFlag)}`, (sub) => {
+      withMainFrame(sub, frameFlag);
+      for (const role of ['boot', 'harness', 'launcher', 'pet', 'pet-live2d']) {
+        const { exposures } = loadPreload(['electron', `--dshd-shell-role=${role}`]);
+        assert.equal(exposures.shell, undefined, `unexpected exposure for role=${role} isMainFrame=${String(frameFlag)}`);
+      }
+    });
+  }
+});
+
+test('buildShellApi shape does not depend on process.isMainFrame across roles', () => {
+  const roles = ['boot', 'harness', 'launcher', 'pet', 'pet-live2d'];
+  const baseline = new Map();
+  const prevDescriptor = Object.getOwnPropertyDescriptor(process, 'isMainFrame');
+  try {
+    for (const frameFlag of [true, false, undefined]) {
+      Object.defineProperty(process, 'isMainFrame', { configurable: true, value: frameFlag });
+      for (const role of roles) {
+        const api = buildShellApi(role, fakeRenderer());
+        assert.ok(api && typeof api === 'object', `missing api for role=${role}`);
+        const keys = Object.keys(api).sort();
+        if (!baseline.has(role)) baseline.set(role, keys);
+        else assert.deepEqual(keys, baseline.get(role), `role=${role} keys changed under isMainFrame=${String(frameFlag)}`);
+      }
+    }
+  } finally {
+    if (prevDescriptor) Object.defineProperty(process, 'isMainFrame', prevDescriptor);
+    else delete process.isMainFrame;
+  }
 });

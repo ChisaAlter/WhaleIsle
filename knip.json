@@ -149,8 +149,8 @@
     "src/main/update-updater{,.test}.js": ["unlisted"],
     "scripts/{after-pack,bundled-acp.test,production-runtime.test}.{js,mjs}": ["unlisted"],
     "scripts/windows-directory-installer{,.test}.{cjs,mjs}": ["unlisted"],
-    // js-yaml：CI/release 脚本实际使用但未声明（待用户补声明）
-    "scripts/{check-release-assets,check-release-assets.test,ci-scope.test,sync-cnb.test}.mjs": ["unlisted"],
+    // js-yaml / yaml / @xmldom/xmldom / picomatch：CI/release/guard 脚本实际使用但未在根 manifest 直接声明（传递依赖）
+    "scripts/{check-project-guards,check-release-assets,check-release-assets.test,ci-scope.test,sync-cnb.test}.mjs": ["unlisted"],
     // QA 驱动使用的 playwright*/puppeteer-core 由 harness vendor 运行时提供
     "tools/**/*.mjs": ["unlisted"]
   }

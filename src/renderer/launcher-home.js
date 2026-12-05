@@ -460,7 +460,7 @@ function renderUpdateCheck(check) {
   syncUpdateNotice(check && typeof check === 'object' ? check : lastUpdateCheck);
 }
 
-// --- Update center (desktop package; docs/features/update-center.md) -------
+// --- Update center (desktop package; src/main/update-center/service.js) ---
 
 // Set once the main process answers: the slim launcher package exposes the
 // bridge without an update center behind it.

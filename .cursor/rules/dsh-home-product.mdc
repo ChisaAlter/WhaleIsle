@@ -1,9 +1,0 @@
----
-description: Desktop Harness home is userData/dsh-home, never official ~/.dsh
-globs: src/main/dsh-home*,src/main/dsh.js,src/main/harness-controller*
-alwaysApply: false
----
-
-[docs/features/dsh-home.md](../../docs/features/dsh-home.md)
-
-Read the linked product notes when working in this area. [Maintenance](../../docs/maintenance/README.md) owns the workflow; this entry adds no tests or approvals.

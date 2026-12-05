@@ -24,6 +24,7 @@ require.cache[electronPath] = {
 
 const {
   loadConfig,
+  loadConfigReadOnly,
   saveConfig,
   configPath,
   credentialsPath,
@@ -269,4 +270,107 @@ test('hasStoredWorkspace reflects whether config.json already persists the activ
   const raw = JSON.parse(fs.readFileSync(configPath(), 'utf8'));
   fs.writeFileSync(configPath(), JSON.stringify({ ...raw, workspace: path.join(userData, 'changed') }), 'utf8');
   assert.equal(hasStoredWorkspace(loaded.workspace), false);
+});
+
+test('loadConfigReadOnly leaves corrupt config.json and plaintext credentials.json untouched until loadConfig runs', () => {
+  resetDisk();
+  setSafeStorageForTests(fakeSafeStorage());
+  const rawCorrupt = '{broken-json';
+  const rawPlain = JSON.stringify({
+    apiKey: 'ro-legacy-key',
+    baseUrl: '',
+    githubToken: '',
+    remoteToken: '',
+    remoteRelayToken: '',
+    remoteDevices: [],
+  });
+  fs.writeFileSync(configPath(), rawCorrupt, 'utf8');
+  fs.writeFileSync(credentialsPath(), rawPlain, 'utf8');
+
+  const ro = loadConfigReadOnly();
+  assert.equal(ro.apiKey, 'ro-legacy-key');
+  assert.equal(fs.readFileSync(configPath(), 'utf8'), rawCorrupt);
+  assert.equal(fs.readFileSync(credentialsPath(), 'utf8'), rawPlain);
+  assert.equal(fs.readdirSync(userData).some((n) => n.includes('.corrupt-')), false);
+
+  const normal = loadConfig();
+  assert.equal(normal.apiKey, 'ro-legacy-key');
+  assert.equal(fs.readdirSync(userData).some((n) => n.includes('.corrupt-')), true);
+  assert.equal(JSON.parse(fs.readFileSync(credentialsPath(), 'utf8')).version, 'safeStorage-v1');
+});
+
+test('loadConfigReadOnly does not populate or evict shared settingsCache and credentialsCache', () => {
+  const spySafeStorage = (available = true) => {
+    const base = fakeSafeStorage({ available });
+    const counts = { encrypt: 0, decrypt: 0 };
+    return {
+      counts,
+      storage: {
+        isEncryptionAvailable: base.isEncryptionAvailable,
+        encryptString: (text) => { counts.encrypt += 1; return base.encryptString(text); },
+        decryptString: (buf) => { counts.decrypt += 1; return base.decryptString(buf); },
+      },
+    };
+  };
+
+  resetDisk();
+  const spy = spySafeStorage(true);
+  setSafeStorageForTests(spy.storage);
+  const ws = path.join(userData, 'ro-ws');
+  saveConfig({ apiKey: 'warm-secret', workspace: ws });
+  // Trigger fresh cold disk read baseline: clear settingsCache by overwriting file on disk
+  fs.writeFileSync(configPath(), JSON.stringify({ workspace: ws }), 'utf8');
+  assert.equal(hasStoredWorkspace(ws), false);
+  assert.deepEqual(spy.counts, { encrypt: 1, decrypt: 0 });
+
+  // Cold read-only read must decrypt from disk without warming settingsCache or credentialsCache
+  const firstRo = loadConfigReadOnly();
+  assert.equal(firstRo.workspace, ws);
+  assert.equal(firstRo.apiKey, 'warm-secret');
+  assert.equal(hasStoredWorkspace(ws), false, 'read-only read must not warm settingsCache');
+  assert.equal(spy.counts.decrypt, 1);
+
+  // Next normal loadConfig() must still miss credentialsCache (decrypt=2) and then warm both caches
+  const loaded = loadConfig();
+  assert.equal(loaded.apiKey, 'warm-secret');
+  assert.equal(hasStoredWorkspace(ws), true);
+  assert.equal(spy.counts.decrypt, 2, 'cold readOnly must not populate credentialsCache');
+
+  // Warm read-only read must not evict or invalidate warmed caches
+  const warmRo = loadConfigReadOnly();
+  assert.equal(warmRo.workspace, ws);
+  assert.equal(warmRo.apiKey, 'warm-secret');
+  assert.equal(spy.counts.decrypt, 3);
+  assert.equal(hasStoredWorkspace(ws), true, 'read-only read must not evict warmed settingsCache');
+
+  // Subsequent normal loadConfig() must still hit warmed credentialsCache (decrypt stays 3)
+  assert.equal(loadConfig().apiKey, 'warm-secret');
+  assert.equal(spy.counts.decrypt, 3, 'warm readOnly must not clear credentialsCache');
+});
+
+test('loadConfigReadOnly does not poison shared canEncryptVerifiedImpl cache when keychain becomes unavailable', () => {
+  resetDisk();
+  let available = true;
+  let availabilityChecks = 0;
+  const storage = {
+    isEncryptionAvailable: () => { availabilityChecks += 1; return available; },
+    encryptString: (text) => Buffer.from(`enc:${text}`, 'utf8'),
+    decryptString: (buf) => buf.toString('utf8').slice(4),
+  };
+  setSafeStorageForTests(storage);
+  fs.writeFileSync(credentialsPath(), JSON.stringify({ apiKey: 'plain-key' }), 'utf8');
+
+  const ro = loadConfigReadOnly();
+  assert.equal(ro.apiKey, 'plain-key');
+  assert.equal(availabilityChecks, 1);
+
+  available = false;
+  assert.equal(credentialStorageMode(), 'plaintext', 'readOnly probe must not cache positive safeStorage state');
+  assert.equal(availabilityChecks, 2);
+
+  available = true;
+  assert.equal(loadConfig().apiKey, 'plain-key');
+  assert.equal(availabilityChecks, 3);
+  assert.equal(credentialStorageMode(), 'encrypted', 'normal loadConfig must still cache positive safeStorage state');
+  assert.equal(availabilityChecks, 3);
 });

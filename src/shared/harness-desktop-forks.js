@@ -341,7 +341,7 @@ const FORK_FILE_MARKERS = [
   { file: 'packages/client/ui-theme/src/wallpaper.ts', includes: ['TRANSPARENT_ATTR', 'data-dsh-transparent', 'WINDOW_MATERIAL_ATTR', 'data-dsh-window-material'] },
   { file: 'packages/client/ui-theme/src/styles/wallpaper.css', includes: ['html[data-dsh-transparent]', 'html[data-dsh-window-material]'] },
   // Motion call sites the alpha.2/rc.2 merges resolved toward upstream,
-  // deleting the theme recipes docs/motion.md requires: FlipText on the
+  // deleting the theme recipes desktop motion recipes (packages/client/ui-primitives) requires: FlipText on the
   // model/reasoning and transcript triggers, and the presence markers on
   // menus, disclosure bodies, the compact hover card, and the tooltip.
   { file: 'packages/client/ui-model-selection/src/client/ModelSelect.tsx', includes: ['<FlipText className={css.triggerLabel} text={modelLabel} />', '<FlipText className={css.triggerEffort} text={effortLabel} />'] },
@@ -356,7 +356,7 @@ const FORK_FILE_MARKERS = [
   { file: 'packages/client/ui-conversation/src/client/ComposerBeam.tsx', includes: ['data-composer-beam', '--dsh-composer-beam-period', '--dsh-composer-beam-bloom-opacity', '--dsh-composer-beam-track-width', 'data-beam-breathing'] },
   { file: 'packages/client/ui-conversation/src/client/ComposerBeam.module.css', includes: ['.beamBloom::before', 'inset: -4px', 'blur(var(--dsh-composer-beam-glow-blur', '.beamStroke {', 'padding: var(--dsh-composer-beam-track-width', 'transparent 30%', '-webkit-mask-composite: source-in, xor', 'mask-composite: intersect, exclude', 'mask-composite: add', 'corner-shape: round'] },
   { file: 'packages/client/ui-chat/src/client/chat/StatsPills.tsx', includes: ['data-stats-line'] },
-  // No-directory sessions (docs/features/no-directory-sessions.md): the Host
+  // No-directory sessions (workspace-controller + ui-workspace tests): the Host
   // advertises the scratch cwd on the Workspace baseline, registering a
   // directory re-adopts its sessions, the hero picker offers "No workspace
   // folder", and the sidebar lists only Workspace members plus scratch tasks.
@@ -504,7 +504,7 @@ const FORK_FILE_MARKERS = [
   // The conversation header uses More actions; the optional titlebar shortcut keeps the Session log capsule.
   { file: 'apps/web/tests/snapshots/agent-preset-selection/header.expected.md', excludes: ['button "Session log"'] },
   { file: 'package.json', includes: ['copy-ghostty-assets.mjs'] },
-  // Composer typing effects (docs/features/composer-typing-fx.md): an
+  // Composer typing effects (ui-conversation submission-settings): an
   // Appearance row slot on the upstream settings contract, a transient
   // echo/caret overlay on the Lexical composer (never its text DOM), and the
   // typing-fx preference fields inside the ui-conversation namespace.

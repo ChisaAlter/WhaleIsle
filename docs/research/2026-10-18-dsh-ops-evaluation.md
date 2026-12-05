@@ -13,7 +13,7 @@
 1. **值得借鉴的内核已经清楚。** 它把文件操作和 PTC 批处理收敛成严格 schema、有限输出、CAS revision、no-follow 路径与结构化错误；Rust worker 通过 DSH 的 `sandboxPolicy`、`sandbox`、`subprocess` 执行，缺少隔离时失败关闭。[file contract](https://github.com/T-Auto/dsh-ops/blob/9c2ced59f5f58a759f6a74c4e1a655dfb62c4cbd/lib/file/contract.js#L1-L114) · [worker bridge](https://github.com/T-Auto/dsh-ops/blob/9c2ced59f5f58a759f6a74c4e1a655dfb62c4cbd/lib/ptc/worker.js#L15-L99) · [native dispatch](https://github.com/T-Auto/dsh-ops/blob/9c2ced59f5f58a759f6a74c4e1a655dfb62c4cbd/native/src/lib.rs#L52-L95)
 2. **集成耦合比 README 的“低侵入”更深。** 插件依赖 DSH/Cordis v1alpha1 的 host/tool contract，依赖每会话权限、沙箱和子进程服务；Windows shell 还通过固定的 `pwsh-sandbox` loader 行临时覆盖 `pwshPath`。[manifest](https://github.com/T-Auto/dsh-ops/blob/9c2ced59f5f58a759f6a74c4e1a655dfb62c4cbd/dsh-plugin.json#L1-L37) · [PowerShell overlay](https://github.com/T-Auto/dsh-ops/blob/9c2ced59f5f58a759f6a74c4e1a655dfb62c4cbd/lib/session-pwsh.js#L1-L39) · [DSH version pins](https://github.com/T-Auto/dsh-ops/blob/9c2ced59f5f58a759f6a74c4e1a655dfb62c4cbd/package.json#L116-L150)
 3. **发布与运行时闭包不应由 Whale Isle 另起一套。** 主包带原生 worker receipt、Windows Bash IPC、可选的 PortableGit/PowerShell payload；发布矩阵只覆盖 `win32-x64`、`linux-x64`、`darwin-arm64`，而 Release workflow 当前被仓库级 `disabled_manually` 关闭，npm 发布仍是维护者本机流程。[runtime matrix](https://github.com/T-Auto/dsh-ops/blob/9c2ced59f5f58a759f6a74c4e1a655dfb62c4cbd/lib/ptc/runtime.js#L1-L114) · [package payloads](https://github.com/T-Auto/dsh-ops/blob/9c2ced59f5f58a759f6a74c4e1a655dfb62c4cbd/package.json#L81-L114) · [release status](https://github.com/T-Auto/dsh-ops/blob/9c2ced59f5f58a759f6a74c4e1a655dfb62c4cbd/docs/release-process.md#L1-L18)
-4. **Whale Isle 已有正确的接入边界。** Whale Isle 把桌面 DSH home 隔离在 `userData/dsh-home`，市场插件进入 `dsh-home/profiles/web`，并由现有安装器做 profile 快照、可加载入口校验与失败回滚。[Whale Isle DSH home](../handbook/modules/dsh-home.md) · [Whale Isle plugin install/rollback](../../src/main/marketplace-install.js#L517-L667) 因此优先走“现有 profile 安装 → 重启/加载 → 真实工具验收”，而不是复制包到 `vendor/deepseek-harness` 或把它当成内置组件。
+4. **Whale Isle 已有正确的接入边界。** Whale Isle 把桌面 DSH home 隔离在 `userData/dsh-home`，市场插件进入 `dsh-home/profiles/web`，并由现有安装器做 profile 快照、可加载入口校验与失败回滚。Whale Isle DSH home · [Whale Isle plugin install/rollback](../../src/main/marketplace-install.js#L517-L667) 因此优先走“现有 profile 安装 → 重启/加载 → 真实工具验收”，而不是复制包到 `vendor/deepseek-harness` 或把它当成内置组件。
 
 > **事实 / 推断标记**：下文“事实”均可在固定提交、仓库文档或 Whale Isle 当前源码中定位；“推断”是基于这些事实对集成决策的判断。此次只做源码与文档研究，没有执行 dsh-ops 的 DSH runtime，也没有改动 Whale Isle 产品代码。
 
@@ -60,7 +60,7 @@
 ### 用户/运维入口
 
 - README/usage 推荐在目标 DSH marketplace 输入 npm 包 `dsh-ops`，或执行 `npx --yes dsh-ops@latest install --profile desktop|web|tui`；desktop 必须使用应用自带 CLI，普通 DSH CLI 不能管理保留的 `desktop` profile。[install commands](https://github.com/T-Auto/dsh-ops/blob/9c2ced59f5f58a759f6a74c4e1a655dfb62c4cbd/README.en.md#L42-L74)
-- Whale Isle 的桌面路径与之吻合：市场插件落在独立 `userData/dsh-home/profiles/web`，而不是用户的 `~/.dsh`；这支持“按插件安装、按 profile 回滚”的接入方式。[Whale Isle DSH home](../handbook/modules/dsh-home.md)
+- Whale Isle 的桌面路径与之吻合：市场插件落在独立 `userData/dsh-home/profiles/web`，而不是用户的 `~/.dsh`；这支持“按插件安装、按 profile 回滚”的接入方式。Whale Isle DSH home
 - 该包不靠 postinstall 下载 shell。Windows 的 `@dsh-ops/bash-win32-x64` 和 `@dsh-ops/pwsh-win32-x64` 是可选依赖；包内 `runtime/<target>` 需要 staged native worker。[package files/deps](https://github.com/T-Auto/dsh-ops/blob/9c2ced59f5f58a759f6a74c4e1a655dfb62c4cbd/package.json#L81-L130)
 
 ### 源码/CI 路径

@@ -266,3 +266,12 @@ test('CSS static gates run before heavy installs in windows and web jobs', () =>
   assert.equal(webSteps[cornerShapeIdx].if, undefined)
   assert.ok(!webSteps[cornerShapeIdx]['continue-on-error'])
 })
+test('guard helper modules, cursor rules, and knip config stay in the tooling CI lane', () => {
+  for (const file of ['knip.json', '.cursor/rules/example.mdc', 'scripts/check-project-guards.mjs']) {
+    assert.deepEqual(selectChecks([file]),
+      { product: false, harness: false, vendor_plugins: false, whale_web: false, tools: true, motion: false }, file)
+  }
+  const ci = load(readFileSync(new URL('../.github/workflows/test.yml', import.meta.url), 'utf8'))
+  assert.ok(ci.jobs.tools.steps.some(s => String(s.run || '').includes('npm run check:guards')))
+  assert.ok(ci.jobs.tools.steps.some(s => s.run === 'npm run check:unused'))
+})
