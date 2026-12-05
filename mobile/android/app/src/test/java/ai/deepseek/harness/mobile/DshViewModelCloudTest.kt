@@ -1809,4 +1809,27 @@ class DshViewModelCloudTest {
             withContext(dispatcher) { vm.leaveComputer() }
         }
     }
+
+    @Test
+    fun legacyCloudSessionOriginMigratesToWhaleisleNetOnLoad() {
+        val legacySession = CloudSessionRecord(
+            serverOrigin = "https://cloud.wisle.ai",
+            serverMode = "official",
+            serverDisplayName = "Wisle Cloud",
+            accessToken = "tok-legacy-1",
+            activeSpaceId = "space-1",
+        )
+        val store = TestCloudStore(
+            initialCloudJson = Json.encodeToString(CloudSessionRecord.serializer(), legacySession),
+        )
+        val vm = DshViewModel(store)
+        try {
+            assertEquals("https://whaleisle.net", vm.cloudSession?.serverOrigin)
+            assertEquals("official", vm.cloudSession?.serverMode)
+            assertTrue(store.cloudSessionJson.contains("https://whaleisle.net"))
+            assertFalse(store.cloudSessionJson.contains("cloud.wisle.ai"))
+        } finally {
+            vm.leaveComputer()
+        }
+    }
 }

@@ -274,7 +274,19 @@ test('cloud-store persists server origin, Wisle JWT, active spaceId, user summar
   assert.equal(loadCloudState(storage).accessToken, '');
   assert.equal(loadCloudState(storage).user, null);
 
+  assert.equal(OFFICIAL_CLOUD_URL, 'https://whaleisle.net');
+
   saveCloudSession({ serverOrigin: 'https://cloud.wisle.ai', accessToken: 'jwt2' }, storage);
+  assert.equal(loadCloudSession(storage)?.serverOrigin, OFFICIAL_CLOUD_URL);
+  assert.equal(loadCloudSession(storage)?.serverMode, 'official');
+
+  storage.setItem(
+    'dsh-wisle-cloud-session',
+    JSON.stringify({ serverOrigin: 'https://cloud.wisle.dev', serverMode: 'self-hosted', accessToken: 'jwt3' }),
+  );
+  assert.equal(loadCloudSession(storage)?.serverOrigin, OFFICIAL_CLOUD_URL);
+  assert.equal(loadCloudSession(storage)?.serverMode, 'official');
+
   clearCloudSession(storage);
   assert.equal(loadCloudSession(storage), null);
   assert.equal(loadCloudState(storage).serverOrigin, OFFICIAL_CLOUD_URL);

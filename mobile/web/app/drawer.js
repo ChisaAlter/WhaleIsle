@@ -1,6 +1,6 @@
 // app/drawer.js — split from app.js (#442).
 import { sessionOwner } from '../ui/session-owner.js?v=20260906-interaction';
-import { sessionTitle, isUntitledBlank } from '../conversation/title.js';
+import { sessionTitle, isBlankSession } from '../conversation/title.js';
 import { h } from '../ui/dom.js';
 import { groupSessionRows, visibleSessionRows, isSubagentRow, parentSessionIdOf } from '../chisacode/directory.js?v=20261115-subagents';
 import { workspaceDrawerSections } from '../host/catalog.js';
@@ -247,7 +247,7 @@ export function renderSessions() {
   // Blank rows may enter state.sessions live via host/session-added; the
   // desktop reuses blank as New Session, so the drawer hides them until a
   // title or first turn lands (LIST-006).
-  const rows = state.sessions.filter((row) => !row.archived && !isUntitledBlank(row));
+  const rows = state.sessions.filter((row) => !row.archived && !isBlankSession(row));
   const nodes = [];
   sessionList.classList.toggle('surface-busy', state.searchLoading);
   sessionList.setAttribute('aria-busy', String(state.searchLoading));
@@ -318,7 +318,7 @@ export function renderSessions() {
 export function renderDrawer(visibleRows) {
   const rows = Array.isArray(visibleRows)
     ? visibleRows
-    : state.sessions.filter((row) => !row.archived && !isUntitledBlank(row));
+    : state.sessions.filter((row) => !row.archived && !isBlankSession(row));
   navSessionsCount.textContent = String(visibleSessionRows(rows).length);
   const host = (state.hostName || '我的电脑').trim() || '我的电脑';
   drawerAvatar.textContent = host.charAt(0);

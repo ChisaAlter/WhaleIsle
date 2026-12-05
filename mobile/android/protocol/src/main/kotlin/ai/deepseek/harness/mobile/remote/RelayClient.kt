@@ -43,6 +43,37 @@ import java.util.concurrent.atomic.AtomicInteger
     )
 }
 
+const val DEFAULT_BUILT_IN_RELAY_ENDPOINT = "relay.whaleisle.net:443"
+val LEGACY_RETIRED_RELAY_ENDPOINTS: Set<String> = setOf("ayase.cn:443", "ayase.cn", "125.124.85.212:8411")
+
+fun migrateRetiredRelayEndpoint(endpoint: String, useTls: Boolean): Pair<String, Boolean> {
+    val clean = endpoint.trim()
+    if (clean.lowercase() in LEGACY_RETIRED_RELAY_ENDPOINTS) {
+        return DEFAULT_BUILT_IN_RELAY_ENDPOINT to true
+    }
+    return clean to useTls
+}
+
+fun SavedComputer.migrateRetiredRelay(): SavedComputer {
+    if (relayEndpoint.isBlank()) return this
+    val (nextEndpoint, nextUseTls) = migrateRetiredRelayEndpoint(relayEndpoint, relayUseTls)
+    return if (nextEndpoint == relayEndpoint && nextUseTls == relayUseTls) {
+        this
+    } else {
+        copy(relayEndpoint = nextEndpoint, relayUseTls = nextUseTls)
+    }
+}
+
+fun Offer.migrateRetiredRelay(): Offer {
+    val currentRelay = relay ?: return this
+    val (nextEndpoint, nextUseTls) = migrateRetiredRelayEndpoint(currentRelay.endpoint, currentRelay.useTls)
+    return if (nextEndpoint == currentRelay.endpoint && nextUseTls == currentRelay.useTls) {
+        this
+    } else {
+        copy(relay = currentRelay.copy(endpoint = nextEndpoint, useTls = nextUseTls))
+    }
+}
+
 class RelayAuthenticationException(message: String) : IllegalArgumentException(message)
 
 /** One authenticated connection. Reconnects explicitly reuse a saved secret, never an offer token. */

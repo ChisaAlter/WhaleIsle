@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const {
   MUX_STREAMS,
   consumeSse,
+  createChunkCoalescer,
   mapRemoteStreamItem,
   openMuxSse,
   shouldForwardMuxEnvelope,
@@ -106,6 +107,7 @@ test('openMuxSse maps stream items into host/* and session/* envelopes', async (
   socket.item(idOf('workspace/follow'), { type: 'upsert', workspace: { workspaceId: 'w1', title: 'T', sessionIds: [] } });
   socket.item(idOf('workspace/follow'), { type: 'order', workspaceIds: ['w1'] });
   socket.item(idOf('workspace/follow'), { type: 'archived', archivedSessionIds: ['s2'] });
+  socket.item(idOf('workspace/follow'), { type: 'pinned', pinnedSessionIds: ['s3'] });
   socket.item(idOf('workspace/follow'), { type: 'remove', workspaceId: 'w1' });
   await tick();
   const types = seen.map((e) => e.payload.type);
@@ -117,6 +119,7 @@ test('openMuxSse maps stream items into host/* and session/* envelopes', async (
     'host/workspace-changed',
     'host/workspace-order-changed',
     'host/archived-sessions-changed',
+    'host/pinned-sessions-changed',
     'host/workspace-removed',
   ]);
   const added = seen[0].payload;
@@ -201,6 +204,7 @@ test('shouldForwardMuxEnvelope forwards desktop catalog frames the drawer relies
     'host/workspace-order-changed',
     'host/workspace-removed',
     'host/archived-sessions-changed',
+    'host/pinned-sessions-changed',
     'session/projection',
   ]) {
     assert.equal(shouldForwardMuxEnvelope({ type: 'server-request', rpcId: `r-${type}`, payload: { type, sessionId: 's1' } }), true, type);
@@ -233,4 +237,78 @@ test('shouldForwardMuxEnvelope drops assistant/chunk session events and keeps ap
     rpcId: 'r-tool',
     payload: { type: 'session/event', sessionId: 's1', event: { type: 'tool/call' } },
   }), true);
+  assert.equal(shouldForwardMuxEnvelope({
+    type: 'server-request',
+    rpcId: 'r-coalesced-chunk',
+    payload: { type: 'session/event', sessionId: 's1', coalesced: true, event: { type: 'assistant/chunk' } },
+  }), true);
+});
+
+test('user-questions/request waterfall stays open without next and resolves on cancel', async () => {
+  FakeSocket.instances = [];
+  const ac = new AbortController();
+  const seen = [];
+  const delegated = [];
+  const run = openMuxSse({
+    origin: 'http://127.0.0.1:3080',
+    signal: ac.signal,
+    WebSocketImpl: FakeSocket,
+    onEnvelope: (frame) => seen.push(frame),
+    fetchImpl: async (_url, init) => {
+      delegated.push(JSON.parse(init.body));
+      return new Response(JSON.stringify({ type: 'server-response', rpcId: 'r', result: { ok: true } }));
+    },
+  });
+  await tick();
+  const socket = FakeSocket.instances[0];
+  socket.open();
+  const eventsStreamId = socket.sent.find((f) => f.endpoint === '$events').streamId;
+  const statusStreamId = socket.sent.find((f) => f.endpoint === 'sessionStatus/follow').streamId;
+  socket.item(eventsStreamId, { type: 'ready', clientId: 'c-q' });
+  socket.item(eventsStreamId, {
+    type: 'waterfall',
+    event: 'user-questions/request',
+    eventId: 'ev-uq-1',
+    agentId: 's1',
+    request: {
+      requestId: 'req-uq-1',
+      callId: 'call-uq-1',
+      questions: [{ id: 'q1', question: 'Allow access?', options: [{ label: 'Allow' }] }],
+    },
+  });
+  socket.item(statusStreamId, { type: 'baseline', items: [{ sessionId: 's2', completedTurn: 3, readTurn: 1, manualUnread: false }] });
+  socket.item(statusStreamId, { type: 'changed', state: { sessionId: 's2', completedTurn: 3, readTurn: 3, manualUnread: false } });
+  socket.item(eventsStreamId, { type: 'cancel', eventId: 'ev-uq-1' });
+  await tick();
+
+  assert.equal(delegated.length, 0, 'user-questions/request must not auto-reply kind=next');
+  assert.equal(seen[0].payload.type, 'question/requested');
+  assert.deepEqual(JSON.parse(seen[0].rpcId.slice('remote-event:'.length)), { clientId: 'c-q', eventId: 'ev-uq-1' });
+  assert.equal(seen[1].payload.type, 'host/session-status-baseline');
+  assert.equal(seen[2].payload.type, 'host/session-unread-changed');
+  assert.equal(seen[3].payload.type, 'question/resolved');
+  assert.equal(seen[3].payload.requestId, 'req-uq-1');
+  ac.abort();
+  await run;
+});
+
+test('createChunkCoalescer merges assistant chunks and flushes immediately before approvals', async () => {
+  const emitted = [];
+  const coalescer = createChunkCoalescer({ onEmit: (env) => emitted.push(env), intervalMs: 25, maxBuffered: 2 });
+  coalescer.push({ type: 'server-request', rpcId: '1', payload: { type: 'session/event', sessionId: 's1', event: { type: 'assistant/chunk', data: { chunk: { type: 'text-delta', index: 0, text: 'Hel' } } } } });
+  coalescer.push({ type: 'server-request', rpcId: '2', payload: { type: 'session/event', sessionId: 's1', event: { type: 'assistant/chunk', data: { chunk: { type: 'text-delta', index: 0, text: 'lo!' } } } } });
+  assert.equal(emitted.length, 0);
+  coalescer.push({ type: 'server-request', rpcId: '3', payload: { type: 'approval/requested', sessionId: 's1', approvalId: 'a1' } });
+  assert.equal(emitted.length, 2);
+  assert.equal(emitted[0].payload.coalesced, true);
+  assert.equal(emitted[0].payload.event.data.chunk.text, 'Hello!');
+  assert.equal(emitted[1].payload.type, 'approval/requested');
+
+  coalescer.push({ type: 'server-request', rpcId: '4', payload: { type: 'session/event', sessionId: 's1', event: { type: 'assistant/chunk', data: { chunk: { type: 'text-delta', index: 0, text: 'A' } } } } });
+  coalescer.push({ type: 'server-request', rpcId: '5', payload: { type: 'session/event', sessionId: 's1', event: { type: 'assistant/chunk', data: { chunk: { type: 'text-delta', index: 1, text: 'B' } } } } });
+  coalescer.push({ type: 'server-request', rpcId: '6', payload: { type: 'session/event', sessionId: 's1', event: { type: 'assistant/chunk', data: { chunk: { type: 'text-delta', index: 2, text: 'C' } } } } });
+  await tick(50);
+  assert.equal(emitted.length, 4, 'maxBuffered=2 drops oldest un-flushed chunk key');
+  assert.deepEqual(emitted.slice(2).map((e) => e.payload.event.data.chunk.text), ['B', 'C']);
+  coalescer.clear();
 });

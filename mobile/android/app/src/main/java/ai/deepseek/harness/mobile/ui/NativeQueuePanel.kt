@@ -50,7 +50,7 @@ internal fun NativeQueuePanel(
 ) {
     if (queue.isEmpty()) return
     val colors = dsh()
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(true) }
     var editingId by rememberSaveable { mutableStateOf("") }
     var editedText by rememberSaveable { mutableStateOf("") }
     var draftOwner by rememberSaveable { mutableStateOf("") }
@@ -79,8 +79,8 @@ internal fun NativeQueuePanel(
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(colors.bgLayer1)
-            .border(1.dp, colors.borderHair, RoundedCornerShape(14.dp)),
+            .background(colors.cardFill)
+            .border(0.75.dp, colors.borderHair, RoundedCornerShape(14.dp)),
     ) {
         Row(
             Modifier
@@ -104,12 +104,11 @@ internal fun NativeQueuePanel(
             }
         }
         if (expanded) {
-            val visibleItems = queue.take(3)
             Column(
                 Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                visibleItems.forEach { item ->
+                queue.forEach { item ->
                     Column(
                         Modifier
                             .fillMaxWidth()
@@ -173,15 +172,6 @@ internal fun NativeQueuePanel(
                             )
                         }
                     }
-                }
-                if (queue.size > 3) {
-                    Text(
-                        "还有 ${queue.size - 3} 条待发送消息",
-                        Modifier.padding(horizontal = 6.dp),
-                        color = colors.labelTertiary,
-                        fontSize = 12.sp,
-                        lineHeight = 18.sp,
-                    )
                 }
             }
         }

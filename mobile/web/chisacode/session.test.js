@@ -7,6 +7,7 @@ import {
   deviceNameFromUa,
   formatCustomIceServersText,
   loadCustomIceServers,
+  loadSecrets,
   normalizeOfferUrl,
   pairFromOfferUrl,
   parseCustomIceServersText,
@@ -613,11 +614,11 @@ test('re-pairing same serverId clears stale lanEndpoints, lanUseTls, iceServers,
     serverId: 'srv_repair',
     daemonPublicKeyB64: 'pk_repair',
     authBootstrap: { pairingToken: 'tok_2' },
-    relay: { endpoint: 'ayase.cn:443', useTls: true },
+    relay: { endpoint: 'relay.whaleisle.net:443', useTls: true },
   });
 
   const savedAfterRelayRepair = JSON.parse(localStorage.getItem('dsh-chisacode-device-secrets'));
-  assert.equal(savedAfterRelayRepair.srv_repair.relayEndpoint, 'ayase.cn:443');
+  assert.equal(savedAfterRelayRepair.srv_repair.relayEndpoint, 'relay.whaleisle.net:443');
   assert.equal(savedAfterRelayRepair.srv_repair.useTls, true);
   assert.equal('lanEndpoints' in savedAfterRelayRepair.srv_repair, false);
   assert.equal('lanUseTls' in savedAfterRelayRepair.srv_repair, false);
@@ -625,7 +626,7 @@ test('re-pairing same serverId clears stale lanEndpoints, lanUseTls, iceServers,
 
   let reconnectOpts;
   await reconnectSticky({
-    buildRelayWebSocketUrl: () => 'wss://ayase.cn:443/ws',
+    buildRelayWebSocketUrl: () => 'wss://relay.whaleisle.net:443/ws',
     DaemonClient: class {
       constructor(opts) { reconnectOpts = opts; }
       setReconnectEnabled() {}
@@ -651,4 +652,59 @@ test('re-pairing same serverId clears stale lanEndpoints, lanUseTls, iceServers,
   assert.equal(savedAfterLanRepair.srv_repair.useTls, false);
   assert.deepEqual(savedAfterLanRepair.srv_repair.lanEndpoints, ['10.0.0.5:3180']);
   assert.equal(savedAfterLanRepair.srv_repair.lanUseTls, false);
+});
+
+test('sticky secrets and legacy offers auto-migrate retired built-in relays while preserving custom relays', async () => {
+  localStorage.setItem('dsh-chisacode-device-secrets', JSON.stringify({
+    srv_legacy: {
+      deviceId: 'd_legacy',
+      deviceSecret: 's_legacy',
+      daemonPublicKeyB64: 'pk_legacy',
+      relayEndpoint: 'ayase.cn:443',
+      useTls: false,
+      savedAt: 100,
+    },
+    srv_custom: {
+      deviceId: 'd_custom',
+      deviceSecret: 's_custom',
+      daemonPublicKeyB64: 'pk_custom',
+      relayEndpoint: 'relay.example.com:8443',
+      useTls: true,
+      savedAt: 50,
+    },
+  }));
+
+  const rows = savedComputerRows(loadSecrets());
+  assert.equal(rows.find((r) => r.serverId === 'srv_legacy')?.relayEndpoint, 'relay.whaleisle.net:443');
+  assert.equal(rows.find((r) => r.serverId === 'srv_custom')?.relayEndpoint, 'relay.example.com:8443');
+
+  const persisted = JSON.parse(localStorage.getItem('dsh-chisacode-device-secrets'));
+  assert.equal(persisted.srv_legacy.relayEndpoint, 'relay.whaleisle.net:443');
+  assert.equal(persisted.srv_legacy.useTls, true);
+  assert.equal(persisted.srv_custom.relayEndpoint, 'relay.example.com:8443');
+
+  let builtUrlArgs;
+  await pairFromOfferUrl({
+    parseConnectionOfferFromUrl: () => ({
+      v: 2,
+      serverId: 'srv_old_link',
+      daemonPublicKeyB64: 'pk_old_link',
+      authBootstrap: { pairingToken: 'tok_old_link' },
+      relay: { endpoint: 'ayase.cn:443', useTls: true },
+    }),
+    createRelayDeviceId: () => 'dev_new',
+    buildRelayWebSocketUrl: (opts) => {
+      builtUrlArgs = opts;
+      return 'wss://relay.whaleisle.net:443/ws';
+    },
+    DaemonClient: class {
+      constructor() {}
+      setReconnectEnabled() {}
+      async connect() {}
+      getLastServerInfoMessage() { return { hostname: 'Old-Link-PC' }; }
+    },
+  }, 'https://ayase.cn/dshd/#offer=encoded');
+  assert.equal(builtUrlArgs.endpoint, 'relay.whaleisle.net:443');
+  assert.equal(builtUrlArgs.useTls, true);
+  localStorage.removeItem('dsh-chisacode-device-secrets');
 });

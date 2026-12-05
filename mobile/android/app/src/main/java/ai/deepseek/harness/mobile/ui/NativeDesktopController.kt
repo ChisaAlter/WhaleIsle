@@ -21,8 +21,15 @@ internal class NativeDesktopController(
     host: suspend (String, JsonObject) -> JsonElement,
     git: suspend (String, JsonObject) -> JsonElement,
     private val accountConnection: (() -> suspend (String, JsonObject) -> JsonElement)? = null,
+    private val onConfigChanged: () -> Unit = {},
 ) {
     var state by mutableStateOf(NativeDesktopState())
+        private set
+    var skillHubResults by mutableStateOf<List<JsonObject>>(emptyList())
+        private set
+    var skillHubSearchedQuery by mutableStateOf("")
+        private set
+    var skillHubError by mutableStateOf("")
         private set
     val notifications: List<JsonObject>
         get() = state.data["notifications"].objectValue().objects("notifications")
@@ -53,8 +60,18 @@ internal class NativeDesktopController(
     private fun skillScope() = obj("cwd" to cwd()).let { if (sessionId().isBlank()) it else JsonObject(it + ("sessionId" to JsonPrimitive(sessionId()))) }
     private fun args(vararg values: Pair<String, Any?>) = obj("args" to obj(*values))
     private fun fileArgs(path: String, vararg values: Pair<String, Any?>) = args("workspaceFileScopeId" to sessionId(), "path" to path.ifBlank { "." }, *values)
-    fun reset() { revision++; loginJob?.cancel(); loginJob = null; login?.close(); login = null; loginAttemptId = ""; installRequestId = ""; installUncertain = false; uncertainInstallRequestId = ""; state = NativeDesktopState() }
-    fun open(section: String, initialPath: String = "") { revision++; state = NativeDesktopState(section = section, path = initialPath); refresh() }
+    fun reset() {
+        revision++; loginJob?.cancel(); loginJob = null; login?.close(); login = null; loginAttemptId = ""
+        installRequestId = ""; installUncertain = false; uncertainInstallRequestId = ""
+        skillHubResults = emptyList(); skillHubSearchedQuery = ""; skillHubError = ""
+        state = NativeDesktopState()
+    }
+    fun open(section: String, initialPath: String = "") {
+        revision++
+        skillHubResults = emptyList(); skillHubSearchedQuery = ""; skillHubError = ""
+        state = NativeDesktopState(section = section, path = initialPath)
+        refresh()
+    }
     fun dismissDetail() {
         revision++
         state = state.copy(detail = obj(), path = if (state.section == "diff") "" else state.path, busy = false, error = "", notice = "")
@@ -111,6 +128,17 @@ internal class NativeDesktopController(
         state.copy(detail = JsonObject(page + obj("path" to path, "image" to image)), offset = offset)
     }
     fun showDiff(file: JsonObject) { state = state.copy(detail = file) }
+    fun stageHunk(path: String, hunk: JsonObject, unstage: Boolean = false) = run {
+        val patch = buildUnifiedHunkPatch(path, hunk)
+        git(if (unstage) "git-unstage-patch" else "git-stage-patch", obj("patchText" to patch))
+        val data = readSection()
+        val refreshedDetail = data.objects("files").find { it.string("path") == path } ?: obj()
+        state.copy(
+            data = data,
+            detail = refreshedDetail,
+            notice = if (unstage) "已取消暂存该代码块" else "已暂存该代码块",
+        )
+    }
     fun showNamespace(ns: JsonObject) { state = state.copy(detail = ns) }
     fun showMcp(server: JsonObject) { state = state.copy(detail = server) }
     fun loadSkill(name: String) = run { state.copy(detail = host("skillInventory.get", args("request" to JsonObject(skillScope() + ("name" to JsonPrimitive(name))))).objectValue()) }
@@ -119,16 +147,68 @@ internal class NativeDesktopController(
         val value = host(method, payload)
         val notice = when {
             method.startsWith("pluginManager.") -> nativePluginResult(value.objectValue())
+            method == "mcpServers.authorize" -> "已在电脑端发起 OAuth 授权"
             method == "mcpServers.test" -> value.toString()
             else -> "修改已保存"
         }
         state.copy(data = readSection(), detail = if (keepDetail) state.detail else obj(), notice = notice)
     }
     fun mcpAction(method: String, id: String, enabled: Boolean? = null) = mutate("mcpServers.$method", args("request" to if (enabled == null) obj("id" to id) else obj("id" to id, "enabled" to enabled)))
+    fun authorizeMcp(id: String) = mutate("mcpServers.authorize", args("request" to obj("id" to id)))
     fun saveMcp(spec: JsonObject) = mutate("mcpServers.upsert", args("request" to obj("spec" to spec)))
     fun skillInvocation(skill: JsonObject, model: Boolean, user: Boolean) = mutate("skillInventory.setInvocation", args("request" to JsonObject(skillScope() + obj("name" to skill.string("name"), "modelInvocable" to model, "userInvocable" to user))))
     fun saveSkill(skill: JsonObject, create: Boolean) = mutate(if (create) "skillInventory.create" else "skillInventory.update", args("request" to JsonObject(skillScope() + skill)))
     fun deleteSkill(name: String) = mutate("skillInventory.delete", args("request" to JsonObject(skillScope() + ("name" to JsonPrimitive(name)))))
+    fun searchSkillHub(query: String, root: String = "user-dsh") {
+        val clean = query.trim()
+        if (clean.isBlank() || state.busy) return
+        val request = ++revision
+        val identity = owner()
+        state = state.copy(busy = true, error = "", notice = "")
+        skillHubError = ""
+        scope.launch(NativeDesktopOwner(identity)) {
+            try {
+                val payload = JsonObject(skillScope() + obj("query" to clean, "limit" to 15, "root" to root))
+                val items = host("skillInventory.searchHub", args("request" to payload)).arrayValue().mapNotNull { it as? JsonObject }
+                if (request == revision && owner() == identity) {
+                    skillHubSearchedQuery = clean
+                    skillHubResults = items
+                    skillHubError = ""
+                    state = state.copy(busy = false)
+                }
+            } catch (failure: Throwable) {
+                if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
+                if (request == revision && owner() == identity) {
+                    val msg = if (isMissingMethodError(failure)) "当前电脑端版本不支持在线技能库搜索" else formatDesktopError(failure)
+                    skillHubError = msg
+                    state = state.copy(busy = false)
+                }
+            } finally {
+                if (request == revision) state = state.copy(busy = false)
+            }
+        }
+    }
+    fun installSkillHub(entry: JsonObject, root: String = "user-dsh") = run {
+        val payload = JsonObject(
+            skillScope() + obj(
+                "repo" to entry.string("repo"),
+                "path" to entry.string("path"),
+                "skillName" to entry.string("skillName"),
+                "root" to root,
+            ),
+        )
+        val installed = host("skillInventory.installHub", args("request" to payload)).objectValue()
+        val updatedResults = skillHubResults.map {
+            if (it.string("repo") == entry.string("repo") && it.string("path") == entry.string("path")) {
+                JsonObject(it + ("installationStatus" to JsonPrimitive("installed")))
+            } else {
+                it
+            }
+        }
+        skillHubResults = updatedResults
+        val msg = if (installed.string("status") == "already-installed") "该技能已安装" else "已安装技能 ${entry.string("skillName")}"
+        state.copy(data = readSection(), notice = msg)
+    }
     fun pluginEnabled(id: String, enabled: Boolean) = mutate("pluginManager.setPluginEnabled", args("id" to id, "enabled" to enabled))
     fun bundleEnabled(name: String, enabled: Boolean) = mutate("pluginManager.setBundleEnabled", args("name" to name, "enabled" to enabled))
     fun removeBundle(name: String) = mutate("pluginManager.removeBundle", args("name" to name))
@@ -185,12 +265,14 @@ internal class NativeDesktopController(
             "ops" to listOf(obj("op" to "set", "path" to field.path, "value" to value)))).objectValue()
         val data = state.data
         val namespaces = data.objects("namespaces").map { if (it.string("ns") == result.string("ns")) result else it }
+        onConfigChanged()
         state.copy(data = JsonObject(data + ("namespaces" to JsonArray(namespaces))), detail = result, notice = "修改已保存")
     }
     fun credential(ref: String, value: String?, remove: Boolean = false) = run {
         require(Regex("^[A-Za-z_][A-Za-z0-9_]*$").matches(ref)) { "凭据名称只能包含字母、数字和下划线，且不能以数字开头" }
         host(if (remove) "credentials.unset" else "credentials.set", if (remove) args("ref" to ref) else args("ref" to ref, "value" to value.orEmpty()))
         val info = host("credentials.describe", args("refs" to listOf(ref))).objectValue()
+        onConfigChanged()
         state.copy(detail = JsonObject(state.detail + ("credential" to info)), notice = if (remove) "凭据已移除" else "凭据已保存")
     }
     fun describeCredential(ref: String) = run {
@@ -247,7 +329,12 @@ internal class NativeDesktopController(
         )
     }
     fun checkSignOut() = run { state.copy(detail = obj("signOut" to true, "running" to host("account.hasRunningAccountTasks", args()))) }
-    fun signOut() = mutate("account.signOut", args("client" to clientMetadata()))
+    fun signOut() = run {
+        val value = host("account.signOut", args("client" to clientMetadata()))
+        onConfigChanged()
+        val notice = if (value is JsonObject) "已退出电脑账户" else "修改已保存"
+        state.copy(data = readSection(), detail = obj(), notice = notice)
+    }
     fun cancelSignIn(attemptId: String) {
         loginJob?.cancel(); loginJob = null; login?.close(); login = null; loginAttemptId = ""
         mutate("account.cancelSignIn", args("attemptId" to attemptId))
@@ -306,6 +393,7 @@ internal class NativeDesktopController(
                         openUrl(url)
                         callbackJob.await()
                         signInCompleted = true
+                        onConfigChanged()
                         if (owner() == identity && state.section == "account") state = state.copy(data = readAccount(), notice = "账户已登录")
                     } finally { callbackJob.cancel(); callback.close() }
                 } catch (failure: Throwable) {
@@ -360,4 +448,22 @@ internal class NativeDesktopController(
 
     @Deprecated("Use reportNotificationEvent(orderId, \"dismissed\")")
     fun acknowledgeBonus(accountId: String, orderId: String) = reportNotificationEvent(orderId, "dismissed")
+}
+
+internal fun buildUnifiedHunkPatch(path: String, hunk: JsonObject): String {
+    val header = hunk.string("header").trim()
+    val lines = hunk.objects("lines").joinToString("\n") { line ->
+        val prefix = when (line.string("kind")) {
+            "add" -> "+"
+            "del" -> "-"
+            else -> " "
+        }
+        prefix + line.string("text")
+    }
+    return buildString {
+        append("--- a/").append(path).append('\n')
+        append("+++ b/").append(path).append('\n')
+        append(header).append('\n')
+        append(lines).append('\n')
+    }
 }

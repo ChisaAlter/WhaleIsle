@@ -507,6 +507,124 @@ class DshViewModelLifecycleAndRegressionTest {
         vm.leaveComputer()
     }
 
+    @Test
+    fun refreshCatalogAlignsWithDesktopSidebarHidingRenamedBlankAndPluginSessionsAndLabelingScratch() = lifecycleTest {
+        val scratchDir = "C:\\dsh-home\\no-workspace"
+        val sessions = mutableListOf(
+            obj("sessionId" to "live-main", "blank" to false, "cwd" to "C:/tmp", "projections" to obj("values" to obj("title" to "Real Live"))),
+            obj("sessionId" to "qa-blank-1", "blank" to true, "cwd" to "C:/tmp", "projections" to obj("values" to obj("title" to "QA_F-NONGIT"))),
+            obj("sessionId" to "qa-blank-2", "blank" to true, "cwd" to "C:/tmp", "projections" to obj("values" to obj("title" to "QA_M06_DRAFT_TEST", "sessionListMetadata" to obj("blank" to true)))),
+            obj("sessionId" to "stale-top-blank", "blank" to true, "cwd" to "C:/tmp", "projections" to obj("values" to obj("title" to "Started", "sessionListMetadata" to obj("blank" to false)))),
+            obj("sessionId" to "bot-chat", "blank" to false, "cwd" to scratchDir, "projections" to obj("values" to obj("title" to "", "sessionListMetadata" to obj("presentation" to obj("owner" to "dsh-bots:chat"))))),
+            obj("sessionId" to "bot-home", "blank" to false, "cwd" to "C:/tmp", "projections" to obj("values" to obj("title" to "Home", "sessionListMetadata" to obj("presentation" to obj("owner" to "dsh-bots:home"))))),
+            obj("sessionId" to "whale-a", "blank" to false, "cwd" to scratchDir, "projections" to obj("values" to obj("presentation" to obj("owner" to "dsh-whale:assistant")))),
+            obj("sessionId" to "whale-todo", "blank" to false, "cwd" to "C:/tmp", "projections" to obj("values" to obj("sessionListMetadata" to obj("presentation" to obj("owner" to "dsh-whale:todo"))))),
+            obj("sessionId" to "proj-1", "blank" to false, "cwd" to "C:/tmp", "projections" to obj("values" to obj("presentation" to obj("owner" to "dsh-project")))),
+            obj("sessionId" to "scratch-live", "blank" to false, "cwd" to scratchDir, "projections" to obj("values" to obj("title" to "Scratch Task"))),
+        )
+        val (vm, _) = buildVm { _, relay ->
+            relay.hostHandler = { method, _ ->
+                when (method) {
+                    "host.describe" -> obj("version" to "0.4.0")
+                    "session.list" -> obj("items" to sessions.toList())
+                    "workspace.list" -> obj(
+                        "items" to listOf(
+                            obj(
+                                "workspaceId" to "ws-tmp",
+                                "title" to "F-TMP",
+                                "path" to "C:/tmp",
+                                "sessionIds" to listOf("live-main", "qa-blank-1", "qa-blank-2", "stale-top-blank", "bot-home", "whale-todo", "proj-1", "new-blank-kept")
+                                    .filter { id -> sessions.any { it.string("sessionId") == id } },
+                            ),
+                        ),
+                        "archivedSessionIds" to emptyList<String>(),
+                        "scratchCwd" to scratchDir,
+                    )
+                    "session.create" -> {
+                        sessions += obj("sessionId" to "new-blank-kept", "blank" to true, "cwd" to "C:/tmp", "projections" to obj("values" to obj("title" to "")))
+                        obj("sessionId" to "new-blank-kept")
+                    }
+                    "session.history" -> obj("events" to emptyList<JsonObject>(), "hasMore" to false)
+                    "session.projections" -> obj("values" to obj())
+                    "session.models" -> obj("groups" to emptyList<JsonObject>())
+                    "commands/list" -> JsonArray(emptyList())
+                    else -> obj()
+                }
+            }
+        }
+        vm.update { copy(sessionId = "bot-chat") }
+        vm.reopenComputer(); runCurrent()
+
+        assertEquals(setOf("live-main", "stale-top-blank", "scratch-live"), vm.allSessions.map { it.id }.toSet())
+        val scratchRow = vm.allSessions.single { it.id == "scratch-live" }
+        assertEquals("无工作目录", scratchRow.workspace)
+        val groups = nativeSessionGroups(vm.workspaces, vm.chat.sessions)
+        assertEquals(listOf("F-TMP", "无工作目录"), groups.map { it.title })
+
+        vm.createSession("ws-tmp"); runCurrent()
+        assertEquals("new-blank-kept", vm.chat.sessionId)
+        assertTrue(vm.chat.sessions.any { it.id == "new-blank-kept" })
+        assertFalse(vm.chat.sessions.any { it.id in setOf("qa-blank-1", "qa-blank-2") })
+        vm.leaveComputer()
+    }
+
+    @Test
+    fun catalogKeepsBlankWorkspacesHidesPluginOnlyWorkspacesSortsByPinAndRecencyAndDropsStaleBlankOnSwitch() = lifecycleTest {
+        val scratchDir = "C:/dsh-home/no-workspace"
+        val sessions = mutableListOf(
+            obj("sessionId" to "nongit-blank", "blank" to true, "cwd" to "C:/nongit", "updatedAt" to 100L, "projections" to obj("values" to obj("title" to "QA_F-NONGIT"))),
+            obj("sessionId" to "plug-only", "blank" to false, "cwd" to "C:/plug", "updatedAt" to 900L, "projections" to obj("values" to obj("presentation" to obj("owner" to "dsh-bots:home")))),
+            obj("sessionId" to "tmp-old", "blank" to false, "cwd" to "C:/tmp", "updatedAt" to 200L, "projections" to obj("values" to obj("title" to "Older"))),
+            obj("sessionId" to "tmp-new", "blank" to false, "cwd" to "C:/tmp", "updatedAt" to 500L, "projections" to obj("values" to obj("title" to "Newer"))),
+            obj("sessionId" to "tmp-pin", "blank" to false, "cwd" to "C:/tmp", "updatedAt" to 150L, "projections" to obj("values" to obj("title" to "PinnedOld"))),
+            obj("sessionId" to "candy-old", "blank" to false, "cwd" to scratchDir, "updatedAt" to 300L, "projections" to obj("values" to obj("title" to "异形双味糖最少摸取数"))),
+            obj("sessionId" to "pelican-new", "blank" to false, "cwd" to scratchDir, "updatedAt" to 600L, "projections" to obj("values" to obj("title" to "鹈鹕骑自行车的 SVG 动画"))),
+        )
+        val (vm, _) = buildVm { _, relay ->
+            relay.hostHandler = { method, _ ->
+                when (method) {
+                    "host.describe" -> obj("version" to "0.4.0")
+                    "session.list" -> obj("items" to sessions.toList())
+                    "workspace.list" -> obj(
+                        "items" to listOf(
+                            obj("workspaceId" to "ws-nongit", "title" to "F-NONGIT", "path" to "C:/nongit", "sessionIds" to listOf("nongit-blank")),
+                            obj("workspaceId" to "ws-plug", "title" to "PluginsOnly", "path" to "C:/plug", "sessionIds" to listOf("plug-only")),
+                            obj("workspaceId" to "ws-tmp", "title" to "F-TMP", "path" to "C:/tmp", "sessionIds" to listOf("tmp-old", "tmp-new", "tmp-pin", "created-blank").filter { id -> sessions.any { it.string("sessionId") == id } }),
+                        ),
+                        "archivedSessionIds" to emptyList<String>(),
+                        "pinnedSessionIds" to listOf("tmp-pin"),
+                        "scratchCwd" to scratchDir,
+                    )
+                    "session.create" -> {
+                        sessions += obj("sessionId" to "created-blank", "blank" to true, "cwd" to "C:/tmp", "updatedAt" to 400L, "projections" to obj("values" to obj("title" to "")))
+                        obj("sessionId" to "created-blank")
+                    }
+                    "session.history" -> obj("events" to emptyList<JsonObject>(), "hasMore" to false)
+                    "session.projections" -> obj("values" to obj())
+                    "session.models" -> obj("groups" to emptyList<JsonObject>())
+                    "commands/list" -> JsonArray(emptyList())
+                    else -> obj()
+                }
+            }
+        }
+        vm.reopenComputer(); runCurrent()
+
+        val initialGroups = nativeSessionGroups(vm.workspaces, vm.chat.sessions, vm.chat.sessionId)
+        assertEquals(listOf("F-NONGIT", "F-TMP", "无工作目录"), initialGroups.map { it.title })
+        assertTrue(initialGroups.first { it.title == "F-NONGIT" }.sessions.isEmpty())
+        assertEquals(listOf("tmp-pin", "tmp-new", "tmp-old"), initialGroups.first { it.title == "F-TMP" }.sessions.map { it.id })
+        assertEquals(listOf("pelican-new", "candy-old"), initialGroups.first { it.title == "无工作目录" }.sessions.map { it.id })
+
+        vm.createSession("ws-tmp"); runCurrent()
+        val withBlank = nativeSessionGroups(vm.workspaces, vm.chat.sessions, vm.chat.sessionId)
+        assertEquals(listOf("created-blank", "tmp-pin", "tmp-new", "tmp-old"), withBlank.first { it.title == "F-TMP" }.sessions.map { it.id })
+
+        vm.openSession("tmp-new"); runCurrent()
+        val afterSwitch = nativeSessionGroups(vm.workspaces, vm.chat.sessions, vm.chat.sessionId)
+        assertEquals(listOf("tmp-pin", "tmp-new", "tmp-old"), afterSwitch.first { it.title == "F-TMP" }.sessions.map { it.id })
+        vm.leaveComputer()
+    }
+
     companion object {
         private val KEY = Base64.getEncoder().encodeToString(ByteArray(32) { (it + 1).toByte() })
         private fun defaultComputer() = SavedComputer("computer", "device", "secret", KEY, "127.0.0.1:1", false, "Test")

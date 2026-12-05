@@ -39,7 +39,8 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-const val OFFICIAL_WISLE_CLOUD_URL = "https://cloud.wisle.ai"
+const val OFFICIAL_WISLE_CLOUD_URL = "https://whaleisle.net"
+val LEGACY_OFFICIAL_WISLE_CLOUD_URLS: Set<String> = setOf("https://cloud.wisle.ai", "https://cloud.wisle.dev")
 private const val WISLE_CLIENT_VERSION = "0.4.0"
 
 @Serializable
@@ -1316,6 +1317,17 @@ open class CloudGatewayClient(
                 ":${parsed.port}"
             }
             return "${parsed.scheme}://${parsed.host}$portSuffix$path"
+        }
+
+        fun isLegacyOfficialServerUrl(rawUrl: String): Boolean {
+            val clean = runCatching { normalizeServerUrl(rawUrl) }
+                .getOrDefault(rawUrl.trim().trimEnd('/').lowercase())
+            return clean in LEGACY_OFFICIAL_WISLE_CLOUD_URLS
+        }
+
+        fun migrateLegacyOfficialServerUrl(rawUrl: String): String {
+            val normalized = normalizeServerUrl(rawUrl)
+            return if (normalized in LEGACY_OFFICIAL_WISLE_CLOUD_URLS) OFFICIAL_WISLE_CLOUD_URL else normalized
         }
 
         fun buildWsUrl(serverUrl: String, spaceId: String = ""): HttpUrl {

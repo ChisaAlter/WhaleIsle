@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
@@ -34,7 +35,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -69,6 +69,7 @@ internal fun NativeRemoteScreen(
     onAttachment: () -> Unit = {},
     onTakePhoto: (() -> Unit)? = null,
     onSelectGallery: (() -> Unit)? = null,
+    onSelectFile: (() -> Unit)? = null,
 ) {
     var selectedSessionId by rememberSaveable(vm.uiOwnerEpoch, vm.chat.sessionId) { mutableStateOf("") }
     var selectedWorkspaceId by rememberSaveable(vm.uiOwnerEpoch, vm.chat.sessionId) { mutableStateOf("") }
@@ -164,7 +165,11 @@ internal fun NativeRemoteScreen(
                         workspaces = vm.workspaces,
                         onAction = vm::onChatAction,
                         onPanel = { target ->
-                            if (target == "new") vm.openNewSessionPanel() else vm.panel = target
+                            when (target) {
+                                "new" -> vm.openNewSessionPanel()
+                                "diff" -> vm.openDesktop("diff")
+                                else -> vm.panel = target
+                            }
                         },
                         onWorkspaceMenu = { selectedWorkspaceId = it.id; name = it.title },
                         onSessionMenu = { selectedSessionId = it.id; name = it.title },
@@ -180,7 +185,19 @@ internal fun NativeRemoteScreen(
                         onOpenSubagents = vm::openSubagentsPanel,
                         onReturnParent = vm::returnToParentSession,
                         onNewInWorkspace = { wsId -> vm.createSession(wsId, vm.selectedAgentPresetId) },
+                        onOpenModelSettings = { vm.settingsSection = "providers"; vm.panel = "settings" },
                         isCloud = isCloud,
+                        allSessions = vm.allSessions,
+                        onArchiveSessions = vm::archiveSessions,
+                        onUnarchiveSession = { row -> vm.sessionAction("workspace.unarchiveSession", row) },
+                        mentionFiles = vm.mentionFiles,
+                        onRequestMentionFiles = { query -> vm.loadMentionFiles(query) },
+                        onSelectFile = onSelectFile,
+                        onRemoveFileAttachment = vm::removeFileAttachment,
+                        onAnswerQuestion = vm::answerUserQuestion,
+                        onStartEditMessage = vm::startEditUserMessage,
+                        onCancelEditMessage = vm::cancelEditUserMessage,
+                        mentionSessions = vm.mentionSessions,
                     )
                 }
             }
@@ -203,116 +220,203 @@ internal fun NativeRemoteScreen(
             feedback = connectionFeedback.ifBlank { vm.panelError },
             feedbackHint = "选择工作区，或浏览${targetNoun}上的目录。",
         ) {
-            if (syncFailed) NativeChoiceRow("重试同步", onClick = vm::onForeground)
+            if (syncFailed) NativeChoiceRow("重试同步", glyph = NativeGlyph.Refresh, onClick = vm::onForeground)
             if (vm.agentPresets.isNotEmpty()) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("智能体预设", color = colors.labelSecondary, fontSize = 12.sp, lineHeight = 18.sp)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        val defaultActive = vm.selectedAgentPresetId.isBlank()
+                NativeSectionHeader("智能体预设")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    val defaultActive = vm.selectedAgentPresetId.isBlank()
+                    Box(
+                        modifier = Modifier
+                            .widthIn(min = 48.dp)
+                            .heightIn(min = 44.dp)
+                            .clip(RoundedCornerShape(15.dp))
+                            .clickable(role = Role.Button) { vm.selectedAgentPresetId = "" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(15.dp),
+                            color = if (defaultActive) colors.buttonInfoFill.copy(alpha = 0.14f) else colors.cardFill,
+                            border = BorderStroke(0.75.dp, if (defaultActive) colors.buttonInfoFill else colors.borderL2),
+                        ) {
+                            Text(
+                                "默认",
+                                Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                color = if (defaultActive) colors.buttonInfoFill else colors.labelPrimary,
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp,
+                                fontWeight = if (defaultActive) FontWeight.Medium else FontWeight.Normal,
+                            )
+                        }
+                    }
+                    vm.agentPresets.forEach { preset ->
+                        val active = vm.selectedAgentPresetId == preset.id
                         Box(
                             modifier = Modifier
                                 .widthIn(min = 48.dp)
-                                .heightIn(min = 48.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable(role = Role.Button) { vm.selectedAgentPresetId = "" },
+                                .heightIn(min = 44.dp)
+                                .clip(RoundedCornerShape(15.dp))
+                                .clickable(role = Role.Button) { vm.selectedAgentPresetId = preset.id },
                             contentAlignment = Alignment.Center,
                         ) {
                             Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (defaultActive) colors.buttonInfoFill.copy(alpha = 0.16f) else colors.bgLayer1,
-                                border = BorderStroke(1.dp, if (defaultActive) colors.buttonInfoFill else colors.borderL2),
+                                shape = RoundedCornerShape(15.dp),
+                                color = if (active) colors.buttonInfoFill.copy(alpha = 0.14f) else colors.cardFill,
+                                border = BorderStroke(0.75.dp, if (active) colors.buttonInfoFill else colors.borderL2),
                             ) {
                                 Text(
-                                    "默认",
-                                    Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                    color = if (defaultActive) colors.buttonInfoFill else colors.labelPrimary,
+                                    preset.name,
+                                    Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                    color = if (active) colors.buttonInfoFill else colors.labelPrimary,
                                     fontSize = 12.sp,
+                                    lineHeight = 16.sp,
+                                    fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
                                 )
-                            }
-                        }
-                        vm.agentPresets.forEach { preset ->
-                            val active = vm.selectedAgentPresetId == preset.id
-                            Box(
-                                modifier = Modifier
-                                    .widthIn(min = 48.dp)
-                                    .heightIn(min = 48.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable(role = Role.Button) { vm.selectedAgentPresetId = preset.id },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = if (active) colors.buttonInfoFill.copy(alpha = 0.16f) else colors.bgLayer1,
-                                    border = BorderStroke(1.dp, if (active) colors.buttonInfoFill else colors.borderL2),
-                                ) {
-                                    Text(
-                                        preset.name,
-                                        Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                        color = if (active) colors.buttonInfoFill else colors.labelPrimary,
-                                        fontSize = 12.sp,
-                                    )
-                                }
                             }
                         }
                     }
                 }
             }
-            NativeChoiceRow(
-                if (vm.panelBusy) "正在创建会话…" else "无工作目录",
-                enabled = remoteAvailable,
-                glyph = NativeGlyph.Plus,
-                onClick = { vm.createSession(agentPreset = vm.selectedAgentPresetId) },
-            )
-            vm.workspaces.forEach { workspace ->
+            NativeSectionHeader("选择工作区")
+            NativeGroupCard {
                 NativeChoiceRow(
-                    workspace.title.ifBlank { workspace.path },
-                    detail = workspace.path,
+                    if (vm.panelBusy) "正在创建会话…" else "无工作目录",
                     enabled = remoteAvailable,
-                    glyph = NativeGlyph.Folder,
-                    onClick = { vm.createSession(workspace.id, vm.selectedAgentPresetId) },
+                    glyph = NativeGlyph.NewChat,
+                    showChevron = true,
+                    onClick = { vm.createSession(agentPreset = vm.selectedAgentPresetId) },
                 )
-            }
-            NativeChoiceRow(
-                if (vm.panelBusy) "正在读取目录…" else "浏览${targetNoun}目录…",
-                enabled = remoteAvailable,
-                glyph = NativeGlyph.Folder,
-                onClick = { vm.browse() },
-            )
-        }
-        "work" -> NativeDialog(
-            "会话与工作区",
-            onDismiss = { vm.panel = "" },
-            feedback = connectionFeedback.ifBlank { vm.panelError },
-            feedbackHint = "管理当前会话与工作区；搜索和 Git 将打开任务页。",
-        ) {
-            NativeChoiceRow("新会话", glyph = NativeGlyph.Plus, enabled = !vm.chat.offline, onClick = { vm.openNewSessionPanel() })
-            NativeChoiceRow("会话管理与内容搜索", glyph = NativeGlyph.Search, enabled = !vm.chat.offline, onClick = { vm.panel = "sessions" })
-            NativeChoiceRow(
-                if (vm.panelBusy) "正在读取 Git…" else "Git · 分支 / Commit / Push / PR",
-                enabled = remoteAvailable && vm.currentSession()?.cwd?.isNotBlank() == true,
-                onClick = { vm.openGit() },
-            )
-            if (!vm.chat.isSubagentView && vm.chat.sessionId.isNotBlank()) {
-                NativeChoiceRow(
-                    "查看子智能体会话",
-                    enabled = !vm.chat.offline && !vm.chat.loading,
-                    onClick = { vm.openSubagentsPanel(vm.chat.sessionId) },
-                )
-            }
-            NativeChoiceRow(if (vm.chat.offline) "重新连接${targetNoun}" else "重新同步目录与会话", onClick = vm::onForeground)
-            if (vm.workspaces.isNotEmpty()) {
-                HorizontalDivider(color = colors.borderHair, modifier = Modifier.padding(vertical = 4.dp))
                 vm.workspaces.forEach { workspace ->
+                    NativeGroupDivider(startIndent = 44.dp)
                     NativeChoiceRow(
                         workspace.title.ifBlank { workspace.path },
                         detail = workspace.path,
+                        enabled = remoteAvailable,
                         glyph = NativeGlyph.Folder,
-                        onClick = { vm.panel = ""; selectedWorkspaceId = workspace.id; name = workspace.title },
+                        showChevron = true,
+                        onClick = { vm.createSession(workspace.id, vm.selectedAgentPresetId) },
+                    )
+                }
+                NativeGroupDivider(startIndent = 44.dp)
+                NativeChoiceRow(
+                    if (vm.panelBusy) "正在读取目录…" else "浏览${targetNoun}目录…",
+                    enabled = remoteAvailable,
+                    glyph = NativeGlyph.FolderPlus,
+                    showChevron = true,
+                    onClick = { vm.browse() },
+                )
+            }
+        }
+        "work" -> WisleBottomSheet(
+            title = vm.chat.title.ifBlank { "会话与工作区" },
+            subtitle = listOfNotNull(
+                vm.chat.hostName.takeIf { it.isNotBlank() },
+                vm.chat.gitBranchSummary.takeIf { it.isNotBlank() },
+                vm.chat.usage?.let { "本会话 ${it.input + it.output} tokens" },
+            ).joinToString(" · ").ifBlank { "管理当前会话与工作区代码" },
+            onDismiss = { vm.panel = "" },
+        ) {
+            val hasRepoCwd = vm.currentSession()?.cwd?.isNotBlank() == true
+            if (connectionFeedback.isNotBlank() || vm.panelError.isNotBlank()) {
+                Text(
+                    connectionFeedback.ifBlank { vm.panelError },
+                    color = colors.error,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                )
+            }
+            NativeSectionHeader("当前会话")
+            NativeGroupCard {
+                NativeChoiceRow(
+                    "新会话",
+                    glyph = NativeGlyph.NewChat,
+                    iconBadge = true,
+                    enabled = !vm.chat.offline,
+                    showChevron = true,
+                    onClick = { vm.openNewSessionPanel() },
+                )
+                NativeGroupDivider(startIndent = 52.dp)
+                NativeChoiceRow(
+                    "会话管理与内容搜索",
+                    glyph = NativeGlyph.Search,
+                    iconBadge = true,
+                    enabled = !vm.chat.offline,
+                    showChevron = true,
+                    onClick = { vm.panel = "sessions" },
+                )
+                if (!vm.chat.isSubagentView && vm.chat.sessionId.isNotBlank()) {
+                    NativeGroupDivider(startIndent = 52.dp)
+                    NativeChoiceRow(
+                        "查看子智能体会话",
+                        glyph = NativeGlyph.Subagent,
+                        iconBadge = true,
+                        enabled = !vm.chat.offline && !vm.chat.loading,
+                        showChevron = true,
+                        onClick = { vm.openSubagentsPanel(vm.chat.sessionId) },
+                    )
+                }
+                if (vm.chat.usage != null) {
+                    NativeGroupDivider(startIndent = 52.dp)
+                    NativeChoiceRow(
+                        "当前会话用量与缓存统计",
+                        glyph = NativeGlyph.Chart,
+                        iconBadge = true,
+                        showChevron = true,
+                        onClick = { vm.settingsSection = "usage"; vm.panel = "settings" },
                     )
                 }
             }
-            NativeChoiceRow("文件", glyph = NativeGlyph.Folder, enabled = remoteAvailable && vm.currentSession()?.cwd?.isNotBlank() == true, onClick = { vm.openDesktop("files") })
-            NativeChoiceRow("更改 / Diff", enabled = remoteAvailable && vm.currentSession()?.cwd?.isNotBlank() == true, onClick = { vm.openDesktop("diff") })
+            NativeSectionHeader("代码与工作区")
+            NativeGroupCard {
+                NativeChoiceRow(
+                    if (vm.panelBusy) "正在读取 Git…" else "Git · 分支 / Commit / Push / PR",
+                    glyph = NativeGlyph.GitBranch,
+                    iconBadge = true,
+                    enabled = remoteAvailable && hasRepoCwd,
+                    showChevron = true,
+                    onClick = { vm.openGit() },
+                )
+                NativeGroupDivider(startIndent = 52.dp)
+                NativeChoiceRow(
+                    "浏览与搜索文件",
+                    glyph = NativeGlyph.File,
+                    iconBadge = true,
+                    enabled = remoteAvailable && hasRepoCwd,
+                    showChevron = true,
+                    onClick = { vm.openDesktop("files") },
+                )
+                NativeGroupDivider(startIndent = 52.dp)
+                NativeChoiceRow(
+                    "更改 / Diff 分块暂存",
+                    glyph = NativeGlyph.Diff,
+                    iconBadge = true,
+                    enabled = remoteAvailable && hasRepoCwd,
+                    showChevron = true,
+                    onClick = { vm.openDesktop("diff") },
+                )
+                NativeGroupDivider(startIndent = 52.dp)
+                NativeChoiceRow(
+                    if (vm.chat.offline) "重新连接${targetNoun}" else "重新同步目录与会话",
+                    glyph = NativeGlyph.Refresh,
+                    iconBadge = true,
+                    onClick = vm::onForeground,
+                )
+            }
+            if (vm.workspaces.isNotEmpty()) {
+                NativeSectionHeader("已登记工作区")
+                NativeGroupCard {
+                    vm.workspaces.forEachIndexed { index, workspace ->
+                        if (index > 0) NativeGroupDivider(startIndent = 52.dp)
+                        NativeChoiceRow(
+                            workspace.title.ifBlank { workspace.path },
+                            detail = workspace.path,
+                            glyph = NativeGlyph.Folder,
+                            iconBadge = true,
+                            showChevron = true,
+                            onClick = { vm.panel = ""; selectedWorkspaceId = workspace.id; name = workspace.title },
+                        )
+                    }
+                }
+            }
         }
         "subagents" -> NativeDialog(
             "子智能体会话",
@@ -320,50 +424,58 @@ internal fun NativeRemoteScreen(
             feedback = connectionFeedback.ifBlank { vm.panelError },
             feedbackHint = "点击子智能体进入只读时间线，顶部可一键返回父会话。",
         ) {
-            NativeChoiceRow("刷新子智能体列表", enabled = !vm.chat.offline && !vm.chat.loading, onClick = { vm.openSubagentsPanel(vm.chat.sessionId) })
+            NativeGroupCard {
+                NativeChoiceRow("刷新子智能体列表", glyph = NativeGlyph.Refresh, enabled = !vm.chat.offline && !vm.chat.loading, onClick = { vm.openSubagentsPanel(vm.chat.sessionId) })
+            }
             if (vm.subagentList.isEmpty()) {
                 Text("当前会话没有子智能体记录", Modifier.padding(12.dp), color = colors.labelSecondary, fontSize = 13.sp, lineHeight = 20.sp)
             } else {
-                vm.subagentList.forEach { child ->
-                    val modeText = when (child.subagentMode) {
-                        "continuable" -> "可继续"
-                        "one-shot" -> "一次性"
-                        else -> if (child.archived) "诊断记录" else "只读"
-                    }
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(enabled = !child.archived && !vm.chat.offline, role = Role.Button) {
-                                vm.panel = ""
-                                vm.openSession(child.id)
-                            }
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Box(
+                NativeGroupCard {
+                    vm.subagentList.forEachIndexed { idx, child ->
+                        if (idx > 0) NativeGroupDivider(startIndent = 30.dp)
+                        val modeText = when (child.subagentMode) {
+                            "continuable" -> "可继续"
+                            "one-shot" -> "一次性"
+                            else -> if (child.archived) "诊断记录" else "只读"
+                        }
+                        Row(
                             Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(if (child.running) colors.buttonInfoFill else colors.labelTertiary),
-                        )
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                child.title,
-                                color = colors.labelPrimary,
-                                fontSize = 14.sp,
-                                lineHeight = 20.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(enabled = !child.archived && !vm.chat.offline, role = Role.Button) {
+                                    vm.panel = ""
+                                    vm.openSession(child.id)
+                                }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(if (child.running) colors.buttonInfoFill else colors.labelTertiary),
                             )
-                            Text(
-                                if (child.running) "运行中 · $modeText" else modeText,
-                                color = colors.labelTertiary,
-                                fontSize = 12.sp,
-                                lineHeight = 16.sp,
-                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    child.title,
+                                    color = colors.labelPrimary,
+                                    fontSize = 14.sp,
+                                    lineHeight = 20.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    if (child.running) "运行中 · $modeText" else modeText,
+                                    color = colors.labelTertiary,
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp,
+                                )
+                            }
+                            if (!child.archived) {
+                                NativeIcon(NativeGlyph.ChevronRight, tint = colors.labelCaption, size = 14.dp)
+                            }
                         }
                     }
                 }
@@ -379,16 +491,39 @@ internal fun NativeRemoteScreen(
             feedbackHint = "可重命名、分支、调整顺序或归档当前会话。",
         ) {
             NativeField(name, { name = it }, "会话名称", enabled = !vm.panelBusy)
-            NativeChoiceRow("重命名", enabled = remoteAvailable && name.isNotBlank(), onClick = { vm.sessionAction("session.rename", row, name.trim()); selectedSessionId = "" })
-            NativeChoiceRow("Fork", enabled = remoteAvailable, onClick = { vm.sessionAction("session.fork", row); selectedSessionId = ""; vm.panel = "" })
-            if (!row.archived && row.workspaceId.isNotBlank()) {
-                NativeChoiceRow("上移", enabled = remoteAvailable, onClick = { vm.moveSession(row, -1); selectedSessionId = "" })
-                NativeChoiceRow("下移", enabled = remoteAvailable, onClick = { vm.moveSession(row, 1); selectedSessionId = "" })
+            NativeGroupCard {
+                NativeChoiceRow("重命名", glyph = NativeGlyph.Check, enabled = remoteAvailable && name.isNotBlank(), onClick = { vm.sessionAction("session.rename", row, name.trim()); selectedSessionId = "" })
+                if (!row.archived && row.origin != "subagent") {
+                    NativeGroupDivider(startIndent = 44.dp)
+                    NativeChoiceRow(
+                        if (row.pinned) "取消置顶" else "置顶会话",
+                        glyph = NativeGlyph.Pin,
+                        enabled = remoteAvailable,
+                        onClick = { vm.pinSession(row, !row.pinned); selectedSessionId = "" },
+                    )
+                }
+                NativeGroupDivider(startIndent = 44.dp)
+                NativeChoiceRow("Fork", glyph = NativeGlyph.GitBranch, enabled = remoteAvailable, onClick = { vm.sessionAction("session.fork", row); selectedSessionId = ""; vm.panel = "" })
+                if (!row.archived && row.workspaceId.isNotBlank()) {
+                    NativeGroupDivider(startIndent = 44.dp)
+                    NativeChoiceRow("上移", glyph = NativeGlyph.Send, enabled = remoteAvailable, onClick = { vm.moveSession(row, -1); selectedSessionId = "" })
+                    NativeGroupDivider(startIndent = 44.dp)
+                    NativeChoiceRow("下移", glyph = NativeGlyph.Latest, enabled = remoteAvailable, onClick = { vm.moveSession(row, 1); selectedSessionId = "" })
+                }
+                NativeGroupDivider(startIndent = 44.dp)
+                NativeChoiceRow(
+                    if (row.archived) "取消归档" else "归档",
+                    glyph = NativeGlyph.Archive,
+                    enabled = remoteAvailable,
+                    onClick = {
+                        vm.sessionAction(if (row.archived) "workspace.unarchiveSession" else "workspace.archiveSession", row); selectedSessionId = ""
+                    },
+                )
+                if (row.archived) {
+                    NativeGroupDivider(startIndent = 44.dp)
+                    NativeChoiceRow("永久删除", glyph = NativeGlyph.Close, enabled = remoteAvailable, danger = true, onClick = { confirmation = "delete:${row.id}" })
+                }
             }
-            NativeChoiceRow(if (row.archived) "取消归档" else "归档", enabled = remoteAvailable, onClick = {
-                vm.sessionAction(if (row.archived) "workspace.unarchiveSession" else "workspace.archiveSession", row); selectedSessionId = ""
-            })
-            if (row.archived) NativeChoiceRow("永久删除", enabled = remoteAvailable, danger = true, onClick = { confirmation = "delete:${row.id}" })
         }
     }
     selectedWorkspace?.let { workspace ->
@@ -398,11 +533,19 @@ internal fun NativeRemoteScreen(
             feedback = connectionFeedback.ifBlank { vm.panelError },
             feedbackHint = "可在此工作区新建会话、重命名或从列表移除。",
         ) {
-            Text(workspace.path, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = colors.labelTertiary, fontSize = 12.sp, lineHeight = 18.sp)
-            NativeChoiceRow("在此目录新建会话", glyph = NativeGlyph.Plus, enabled = remoteAvailable, onClick = { vm.createSession(workspace.id); selectedWorkspaceId = "" })
+            Text(workspace.path, Modifier.padding(horizontal = 4.dp, vertical = 2.dp), color = colors.labelTertiary, fontSize = 12.sp, lineHeight = 18.sp)
             NativeField(name, { name = it }, "工作区名称", enabled = !vm.panelBusy)
-            NativeChoiceRow("重命名", enabled = name.isNotBlank() && remoteAvailable, onClick = { vm.workspaceAction("workspace.rename", workspace, name.trim()); selectedWorkspaceId = "" })
-            NativeChoiceRow("从列表移除工作区", enabled = remoteAvailable, danger = true, onClick = { confirmation = "workspace:${workspace.id}" })
+            NativeGroupCard {
+                NativeChoiceRow("在此目录新建会话", glyph = NativeGlyph.NewChat, enabled = remoteAvailable, onClick = { vm.createSession(workspace.id); selectedWorkspaceId = "" })
+                NativeGroupDivider(startIndent = 44.dp)
+                NativeChoiceRow("重命名", glyph = NativeGlyph.Check, enabled = name.isNotBlank() && remoteAvailable, onClick = { vm.workspaceAction("workspace.rename", workspace, name.trim()); selectedWorkspaceId = "" })
+                NativeGroupDivider(startIndent = 44.dp)
+                NativeChoiceRow("上移工作区", glyph = NativeGlyph.ArrowUp, enabled = remoteAvailable, onClick = { vm.moveWorkspace(workspace, -1); selectedWorkspaceId = "" })
+                NativeGroupDivider(startIndent = 44.dp)
+                NativeChoiceRow("下移工作区", glyph = NativeGlyph.ArrowDown, enabled = remoteAvailable, onClick = { vm.moveWorkspace(workspace, 1); selectedWorkspaceId = "" })
+                NativeGroupDivider(startIndent = 44.dp)
+                NativeChoiceRow("从列表移除工作区", glyph = NativeGlyph.Close, enabled = remoteAvailable, danger = true, onClick = { confirmation = "workspace:${workspace.id}" })
+            }
         }
     }
     if (confirmation.isNotBlank()) {
@@ -456,24 +599,25 @@ private fun NativeTaskPage(vm: DshViewModel, isCloud: Boolean, onSessionMenu: (N
     val remoteAvailable = !vm.panelBusy && !vm.chat.offline && !vm.chat.loading
     Box(Modifier.fillMaxSize().background(colors.bgBase)) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.ime))) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            NativeIconButton(NativeGlyph.Back, "返回聊天", ::goBack)
-            Text(
-                when (vm.panel) {
-                    "browse" -> "选择${targetNoun}上的目录"
-                    "git" -> "Git"
-                    else -> "会话管理与搜索"
-                },
-                Modifier.weight(1f).padding(vertical = 4.dp),
-                color = colors.labelPrimary,
-                fontSize = 16.sp,
-                lineHeight = 24.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (vm.panelBusy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = colors.labelSecondary)
-        }
+            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                NativeIconButton(NativeGlyph.Back, "返回聊天", ::goBack, tint = colors.labelSecondary)
+                Text(
+                    when (vm.panel) {
+                        "browse" -> "选择${targetNoun}上的目录"
+                        "git" -> "Git"
+                        else -> "会话管理与搜索"
+                    },
+                    Modifier.weight(1f).padding(vertical = 4.dp),
+                    color = colors.labelPrimary,
+                    fontSize = 16.sp,
+                    lineHeight = 24.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (vm.panelBusy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = colors.labelSecondary)
+            }
+            Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.borderHair))
         if (vm.chat.offline) {
             Text(
                 vm.chat.error.ifBlank { vm.chat.connLabel }.ifBlank { "连接已断开，正在等待重连" } + "\n内容已保留，连接恢复后可继续操作。",
@@ -517,7 +661,7 @@ private fun NativeTaskPage(vm: DshViewModel, isCloud: Boolean, onSessionMenu: (N
                             }
                         }
                         "sessions" -> {
-                            item { NativeField(query, { query = it; searched = false }, "搜索标题或消息内容") }
+                            item { NativeField(query, { query = it; searched = false }, "搜索标题或消息内容", leadingGlyph = NativeGlyph.Search) }
                             item { WorkButton(if (vm.panelBusy) "正在搜索…" else "搜索内容", query.isNotBlank() && remoteAvailable) { searched = true; vm.findSessions(query) } }
                             if (searched) {
                                 val results = vm.panelData.objects("items")
@@ -531,7 +675,7 @@ private fun NativeTaskPage(vm: DshViewModel, isCloud: Boolean, onSessionMenu: (N
                                     )
                                 }
                             }
-                            val rows = vm.allSessions.filter { query.isBlank() || it.title.contains(query, true) }
+                            val rows = vm.allSessions.filter { it.origin != "subagent" && (query.isBlank() || it.title.contains(query, true)) }
                             if (rows.isEmpty() && !searched && !vm.chat.offline && !vm.chat.loading) item { Text("没有匹配的会话", color = colors.labelSecondary, fontSize = 14.sp, lineHeight = 22.sp) }
                             items(rows, key = { it.id }) { row ->
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

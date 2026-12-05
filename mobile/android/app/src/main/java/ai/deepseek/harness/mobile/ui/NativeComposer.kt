@@ -1,11 +1,17 @@
 package ai.deepseek.harness.mobile.ui
 
 import ai.deepseek.harness.mobile.ui.theme.dsh
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,6 +28,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -36,6 +43,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -63,7 +71,6 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -84,8 +91,16 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import kotlinx.coroutines.delay
 import kotlin.math.cos
 import kotlin.math.sin
+
+private fun formatFileSizeLabel(bytes: Long): String = when {
+    bytes <= 0L -> ""
+    bytes < 1024L -> "${bytes} B"
+    bytes < 1024L * 1024L -> "${bytes / 1024L} KB"
+    else -> String.format(java.util.Locale.US, "%.1f MB", bytes / (1024f * 1024f))
+}
 
 internal data class NativeChatAction(
     val type: String,
@@ -101,6 +116,8 @@ internal data class NativeChatAction(
     val mode: String = "queue",
 )
 
+private val MENTION_TRIGGER_REGEX = Regex("(?:^|[\\s，。、；])@([^\\s@]*)$")
+
 @Composable
 internal fun NativeComposer(
     state: NativeChatState,
@@ -111,7 +128,6 @@ internal fun NativeComposer(
     onRemoveAttachment: (Int) -> Unit,
     onModel: () -> Unit,
     onPermission: () -> Unit,
-    onTools: () -> Unit,
     narrow: Boolean,
     compactHeight: Boolean,
     maxHeight: Dp,
@@ -123,6 +139,12 @@ internal fun NativeComposer(
     isCloud: Boolean = false,
     slashCloseSignal: Int = 0,
     onSlashOpenChanged: (Boolean) -> Unit = {},
+    mentionFiles: List<String> = emptyList(),
+    onRequestMentionFiles: (String) -> Unit = {},
+    onSelectFile: (() -> Unit)? = null,
+    onRemoveFileAttachment: (Int) -> Unit = {},
+    onCancelEditMessage: () -> Unit = {},
+    mentionSessions: List<NativeMentionSession> = emptyList(),
 ) {
     val colors = dsh()
     val preferences = LocalMobilePreferences.current
@@ -130,16 +152,19 @@ internal fun NativeComposer(
     val sendMode = if (state.running && preferences?.runningSendMode == "steer") "steer" else "queue"
     val sendLabel = if (!state.running) "发送消息" else if (sendMode == "steer") "发送到当前回复" else "排队发送消息"
     val sessionId = state.sessionId
+
+    // Guard IME composition so async host/draft updates do not reset Pinyin/Wubi composing spans.
+    var lastLocalText by remember(state.epoch, sessionId) { mutableStateOf(draft) }
     var fieldValue by rememberSaveable(state.epoch, sessionId, stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(draft, TextRange(draft.length)))
     }
     LaunchedEffect(draft) {
-        if (fieldValue.text != draft) {
-            val start = fieldValue.selection.start.coerceIn(0, draft.length)
-            val end = fieldValue.selection.end.coerceIn(0, draft.length)
-            fieldValue = TextFieldValue(draft, TextRange(start, end))
+        if (draft != lastLocalText && draft != fieldValue.text) {
+            fieldValue = TextFieldValue(draft, TextRange(draft.length))
         }
+        lastLocalText = draft
     }
+
     val editable = sessionId.isNotBlank() && !state.loading
     val available = editable && !state.offline && !state.busy
     val controlAvailable = sessionId.isNotBlank() && !state.offline && !state.busy
@@ -147,26 +172,32 @@ internal fun NativeComposer(
     var attachMenuOpen by remember { mutableStateOf(false) }
     var lightboxIndex by remember { mutableIntStateOf(-1) }
     var expandedDraft by rememberSaveable(sessionId) { mutableStateOf(false) }
+    var mentionTab by rememberSaveable { mutableStateOf("files") }
+    var mentionDismissedText by remember { mutableStateOf<String?>(null) }
     val keyboard = LocalSoftwareKeyboardController.current
 
+    val readyFiles = remember(state.fileAttachments) {
+        state.fileAttachments.filter { !it.uploading && it.error.isBlank() && it.receiptId.isNotBlank() }
+    }
+    val hasUploadingFiles = remember(state.fileAttachments) { state.fileAttachments.any { it.uploading } }
+
     fun send() {
-        if (available && state.approval == null && (draft.isNotBlank() || state.attachments.isNotEmpty())) {
+        if (available && state.approval == null && state.question == null && !hasUploadingFiles &&
+            (draft.isNotBlank() || state.attachments.isNotEmpty() || readyFiles.isNotEmpty())
+        ) {
             onAction(NativeChatAction("send", sessionId, text = draft, mode = sendMode))
         }
     }
     fun handleAttachClick() {
-        if (onTakePhoto != null && onSelectGallery != null) {
-            onCloseExternalPicker()
-            keyboard?.hide()
-            attachMenuOpen = !attachMenuOpen
-        } else {
-            onAttachment()
-        }
+        onCloseExternalPicker()
+        keyboard?.hide()
+        attachMenuOpen = !attachMenuOpen
     }
 
-    val modelLabel = remember(state.modelOptions, state.modelCurrentProvider, state.modelCurrentId, state.model, state.loading) {
+    val modelLabel = remember(state.modelOptions, state.modelCurrentProvider, state.modelCurrentId, state.model, state.modelCatalogLoading, state.loading) {
         state.modelOptions.find { it.provider == state.modelCurrentProvider && it.id == state.modelCurrentId }?.label
-            ?: state.model.ifBlank { if (state.loading) "正在同步模型…" else "选择模型" }
+            ?: state.modelCurrentId.ifBlank { state.model }
+                .ifBlank { if (state.loading || state.modelCatalogLoading) "正在同步模型…" else "选择模型" }
     }
     val effortLabel = remember(state.modelOptions, state.modelCurrentProvider, state.modelCurrentId, state.modelCurrentEffort) {
         state.modelOptions.find { it.provider == state.modelCurrentProvider && it.id == state.modelCurrentId }
@@ -184,13 +215,30 @@ internal fun NativeComposer(
         else state.slashCommands.filter { it.name.contains(slashToken, ignoreCase = true) || slashToken.isBlank() }
     }
     val slashOpen = commands.isNotEmpty()
-    SideEffect { onSlashOpenChanged(slashOpen) }
+
+    val beforeCursor = remember(fieldValue.text, fieldValue.selection) {
+        val end = fieldValue.selection.end.coerceIn(0, fieldValue.text.length)
+        fieldValue.text.substring(0, end)
+    }
+    val mentionMatch = remember(beforeCursor, editable, slashOpen) {
+        if (!editable || slashOpen) null else MENTION_TRIGGER_REGEX.find(beforeCursor)
+    }
+    val mentionQuery = mentionMatch?.groupValues?.getOrNull(1)
+    val mentionOpen = mentionQuery != null && mentionDismissedText != fieldValue.text
+    LaunchedEffect(mentionOpen, mentionQuery) {
+        if (mentionOpen) {
+            delay(120)
+            onRequestMentionFiles(mentionQuery.orEmpty())
+        }
+    }
+    SideEffect { onSlashOpenChanged(slashOpen || mentionOpen) }
     DisposableEffect(Unit) { onDispose { onSlashOpenChanged(false) } }
 
+    val beamEnabled = preferences?.composerBeam != false
+    val reducedMotion = reduceMotion()
     val borderBrush: Brush = if (state.running) {
-        val reducedMotion = reduceMotion()
-        if (reducedMotion) {
-            SolidColor(colors.buttonInfoFill.copy(alpha = 0.55f))
+        if (reducedMotion || !beamEnabled) {
+            SolidColor(colors.accent.copy(alpha = 0.65f))
         } else {
             val transition = rememberInfiniteTransition(label = "composerBeam")
             val phase by transition.animateFloat(
@@ -202,7 +250,7 @@ internal fun NativeComposer(
             val dx = cos(phase)
             val dy = sin(phase)
             Brush.linearGradient(
-                colors = listOf(colors.borderL2, colors.buttonInfoFill, colors.borderL2),
+                colors = listOf(colors.borderL2, colors.accent, colors.borderL2),
                 start = Offset(120f * (1f - dx), 60f * (1f - dy)),
                 end = Offset(120f * (1f + dx), 60f * (1f + dy)),
             )
@@ -210,6 +258,11 @@ internal fun NativeComposer(
     } else {
         SolidColor(colors.borderL2)
     }
+
+    val sendReady = available && state.question == null && !hasUploadingFiles &&
+        (draft.isNotBlank() || state.attachments.isNotEmpty() || readyFiles.isNotEmpty())
+    val hasMessages = state.rows.isNotEmpty()
+    val permLabel = state.permission.ifBlank { "默认" }
 
     Column(Modifier.fillMaxWidth()) {
         if (state.queue.isNotEmpty() && !tightHeight) {
@@ -221,6 +274,41 @@ internal fun NativeComposer(
                 onAction = { kind, id, text -> onAction(NativeChatAction("queue", sessionId, text = text, id = id, line = kind)) },
             )
         }
+        if (state.nextPromptSuggestion.isNotBlank() && draft.isBlank() && state.editingMessageSeq == null && editable && !compactHeight) {
+            Box(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 4.dp)) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = colors.bgLayer1,
+                    border = BorderStroke(0.75.dp, colors.borderL2),
+                    modifier = Modifier
+                        .widthIn(max = 460.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .semantics { contentDescription = "建议追问：${state.nextPromptSuggestion}" }
+                        .clickable(enabled = editable, role = Role.Button) {
+                            val next = state.nextPromptSuggestion
+                            lastLocalText = next
+                            fieldValue = TextFieldValue(next, TextRange(next.length))
+                            onAction(NativeChatAction("draft", sessionId, text = next))
+                        },
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        NativeIcon(NativeGlyph.Spark, tint = colors.accent, size = 13.dp)
+                        Text(
+                            state.nextPromptSuggestion,
+                            color = colors.labelSecondary,
+                            fontSize = 12.5.sp,
+                            lineHeight = 18.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
         Box(Modifier.fillMaxWidth()) {
             if (commands.isNotEmpty()) {
                 Box(Modifier.align(Alignment.TopCenter)) {
@@ -230,21 +318,29 @@ internal fun NativeComposer(
                         properties = PopupProperties(focusable = false, dismissOnClickOutside = true),
                     ) {
                         Surface(
-                            Modifier.widthIn(max = 440.dp).fillMaxWidth().padding(horizontal = 12.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            color = colors.bgLayer2,
-                            border = BorderStroke(1.dp, colors.borderL2),
-                            shadowElevation = 8.dp,
+                            Modifier
+                                .widthIn(max = 460.dp)
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp)
+                                .topSpecularRim(colors.topRim, 16.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            color = colors.specificMenu,
+                            border = BorderStroke(0.75.dp, colors.borderL2),
+                            shadowElevation = 10.dp,
                         ) {
-                            LazyColumn(Modifier.fillMaxWidth().heightIn(max = if (compactHeight) 96.dp else 192.dp)) {
+                            LazyColumn(Modifier.fillMaxWidth().heightIn(max = if (compactHeight) 110.dp else 220.dp)) {
                                 items(commands, key = { it.name }) { command ->
                                     NativeChoiceRow(
                                         label = "/${command.name}" + if (command.hint.isBlank()) "" else " ${command.hint}",
                                         detail = command.description,
+                                        glyph = NativeGlyph.Terminal,
                                         enabled = editable,
                                         onClick = {
                                             val suffix = if (draft.contains(' ')) " " + draft.substringAfter(' ') else " "
-                                            onAction(NativeChatAction("draft", sessionId, text = "/${command.name}$suffix"))
+                                            val updated = "/${command.name}$suffix"
+                                            lastLocalText = updated
+                                            fieldValue = TextFieldValue(updated, TextRange(updated.length))
+                                            onAction(NativeChatAction("draft", sessionId, text = updated))
                                             slashDismissed = true
                                         },
                                     )
@@ -254,10 +350,134 @@ internal fun NativeComposer(
                     }
                 }
             }
+            if (mentionOpen) {
+                val activeQuery = mentionQuery.orEmpty()
+                val filteredFiles = remember(mentionFiles, activeQuery) {
+                    mentionFiles
+                        .filter { activeQuery.isBlank() || it.contains(activeQuery, ignoreCase = true) }
+                        .take(12)
+                }
+                val filteredSessions = remember(mentionSessions, state.sessions, activeQuery, sessionId) {
+                    val base = if (mentionSessions.isNotEmpty()) {
+                        mentionSessions.filter { it.sessionId != sessionId }
+                    } else {
+                        state.sessions
+                            .filter { !it.archived && it.origin != "subagent" && it.id != sessionId }
+                            .map { s ->
+                                val escaped = s.title.replace("]", "\\]")
+                                NativeMentionSession(
+                                    sessionId = s.id,
+                                    label = s.title,
+                                    displayTitle = s.title,
+                                    cwd = s.cwd,
+                                    mention = "@[$escaped](dsh-session:${s.id})",
+                                )
+                            }
+                    }
+                    base.filter {
+                        activeQuery.isBlank() ||
+                            it.label.contains(activeQuery, ignoreCase = true) ||
+                            it.displayTitle.contains(activeQuery, ignoreCase = true) ||
+                            it.sessionId.contains(activeQuery, ignoreCase = true)
+                    }.take(10)
+                }
+                Box(Modifier.align(Alignment.TopCenter)) {
+                    Popup(
+                        onDismissRequest = { mentionDismissedText = fieldValue.text },
+                        popupPositionProvider = ComposerPopupPosition(),
+                        properties = PopupProperties(focusable = false, dismissOnClickOutside = true),
+                    ) {
+                        Surface(
+                            Modifier
+                                .widthIn(max = 460.dp)
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp)
+                                .topSpecularRim(colors.topRim, 16.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            color = colors.specificMenu,
+                            border = BorderStroke(0.75.dp, colors.borderL2),
+                            shadowElevation = 10.dp,
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                WisleSegmentedControl(
+                                    options = listOf("files" to "文件与目录", "sessions" to "关联会话"),
+                                    selectedKey = mentionTab,
+                                    onSelect = { mentionTab = it },
+                                )
+                                LazyColumn(Modifier.fillMaxWidth().heightIn(max = if (compactHeight) 100.dp else 184.dp)) {
+                                    if (mentionTab == "files") {
+                                        if (filteredFiles.isEmpty()) {
+                                            item {
+                                                Text(
+                                                    if (activeQuery.isBlank()) "当前工作区暂无可引用文件" else "当前目录没有匹配“$activeQuery”的条目",
+                                                    Modifier.padding(10.dp),
+                                                    color = colors.labelTertiary,
+                                                    fontSize = 12.5.sp,
+                                                )
+                                            }
+                                        }
+                                        items(filteredFiles, key = { "mf:$it" }) { pathItem ->
+                                            NativeChoiceRow(
+                                                label = pathItem,
+                                                glyph = if (pathItem.endsWith("/")) NativeGlyph.Folder else NativeGlyph.File,
+                                                onClick = {
+                                                    val cursor = fieldValue.selection.end.coerceIn(0, fieldValue.text.length)
+                                                    val atIdx = beforeCursor.lastIndexOf('@')
+                                                    val prefix = if (atIdx >= 0) fieldValue.text.substring(0, atIdx) else beforeCursor
+                                                    val suffix = fieldValue.text.substring(cursor)
+                                                    val inserted = "@$pathItem "
+                                                    val updated = prefix + inserted + suffix
+                                                    lastLocalText = updated
+                                                    fieldValue = TextFieldValue(updated, TextRange(prefix.length + inserted.length))
+                                                    onAction(NativeChatAction("draft", sessionId, text = updated))
+                                                },
+                                            )
+                                        }
+                                    } else {
+                                        if (filteredSessions.isEmpty()) {
+                                            item {
+                                                Text(
+                                                    "没有匹配的可关联会话",
+                                                    Modifier.padding(10.dp),
+                                                    color = colors.labelTertiary,
+                                                    fontSize = 12.5.sp,
+                                                )
+                                            }
+                                        }
+                                        items(filteredSessions, key = { "ms:${it.sessionId}" }) { sItem ->
+                                            val title = sItem.displayTitle.ifBlank { sItem.label }
+                                            NativeChoiceRow(
+                                                label = title,
+                                                detail = sItem.cwd,
+                                                glyph = NativeGlyph.Chat,
+                                                onClick = {
+                                                    val cursor = fieldValue.selection.end.coerceIn(0, fieldValue.text.length)
+                                                    val atIdx = beforeCursor.lastIndexOf('@')
+                                                    val prefix = if (atIdx >= 0) fieldValue.text.substring(0, atIdx) else beforeCursor
+                                                    val suffix = fieldValue.text.substring(cursor)
+                                                    val canonical = sItem.mention.ifBlank {
+                                                        "@[${title.replace("]", "\\]")}](dsh-session:${sItem.sessionId})"
+                                                    }
+                                                    val inserted = "$canonical "
+                                                    val updated = prefix + inserted + suffix
+                                                    lastLocalText = updated
+                                                    fieldValue = TextFieldValue(updated, TextRange(prefix.length + inserted.length))
+                                                    onAction(NativeChatAction("draft", sessionId, text = updated))
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = colors.inputMajor,
-                border = BorderStroke(1.dp, borderBrush),
+                shape = RoundedCornerShape(24.dp),
+                color = colors.composerSurface,
+                border = BorderStroke(if (state.running) 1.5.dp else 0.75.dp, borderBrush),
+                shadowElevation = if (tightHeight) 0.dp else 6.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = maxHeight)
@@ -266,29 +486,108 @@ internal fun NativeComposer(
                         end = 12.dp,
                         top = if (tightHeight) 0.dp else 4.dp,
                         bottom = if (tightHeight) 0.dp else if (compactHeight) 4.dp else 8.dp,
-                    ),
+                    )
+                    .then(if (!state.running) Modifier.topSpecularRim(colors.topRim, 24.dp) else Modifier),
             ) {
                 Column(
                     Modifier.padding(
                         start = 12.dp,
-                        end = 4.dp,
-                        top = if (tightHeight) 0.dp else if (compactHeight) 4.dp else 10.dp,
+                        end = 8.dp,
+                        top = if (tightHeight) 0.dp else if (compactHeight) 4.dp else 9.dp,
                         bottom = if (tightHeight) 0.dp else 4.dp,
                     ),
                 ) {
+                    if (state.editingMessageSeq != null) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(start = 2.dp, end = 4.dp, bottom = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = colors.accentSoft,
+                                border = BorderStroke(0.5.dp, colors.accent.copy(alpha = 0.35f)),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Row(
+                                    Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Box(Modifier.size(6.dp).clip(CircleShape).background(colors.accent))
+                                    Text(
+                                        "正在编辑上一条消息，发送将替换原回合内容",
+                                        Modifier.weight(1f),
+                                        color = colors.accent,
+                                        fontSize = 11.5.sp,
+                                        lineHeight = 16.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = colors.bgModule,
+                                modifier = Modifier
+                                    .heightIn(min = 30.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable(role = Role.Button, onClick = onCancelEditMessage),
+                            ) {
+                                Box(Modifier.padding(horizontal = 10.dp, vertical = 5.dp), contentAlignment = Alignment.Center) {
+                                    Text("取消编辑", color = colors.labelSecondary, fontSize = 11.5.sp, lineHeight = 16.sp)
+                                }
+                            }
+                        }
+                    }
+                    if (state.planOn) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 2.dp, end = 4.dp, bottom = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = colors.accentSoft,
+                                border = BorderStroke(0.75.dp, colors.accent.copy(alpha = 0.45f)),
+                                modifier = Modifier
+                                    .heightIn(min = 32.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable(enabled = controlAvailable, role = Role.Button) {
+                                        onAction(NativeChatAction("planOff", sessionId))
+                                    }
+                                    .semantics(mergeDescendants = true) {
+                                        contentDescription = "计划模式已开启，点按退出"
+                                    },
+                            ) {
+                                Row(
+                                    Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    NativeIcon(NativeGlyph.Spark, tint = colors.accent, size = 12.dp)
+                                    Text("Plan", color = colors.accent, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold)
+                                    NativeIcon(NativeGlyph.Close, tint = colors.accent, size = 10.dp)
+                                }
+                            }
+                        }
+                    }
                     if (state.attachments.isNotEmpty()) {
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(bottom = 8.dp, end = 8.dp),
+                            modifier = Modifier.padding(start = 2.dp, bottom = 6.dp, end = 8.dp),
                         ) {
                             items(state.attachments.size, key = { index -> "$index:${state.attachments[index].data.hashCode()}" }) { index ->
-                                val thumbSize = if (compactHeight) 48.dp else 60.dp
+                                val thumbSize = if (compactHeight) 44.dp else 52.dp
                                 Box(Modifier.size(thumbSize)) {
                                     NativeImagePreview(
                                         state.attachments[index],
                                         Modifier
                                             .matchParentSize()
-                                            .clip(RoundedCornerShape(10.dp))
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .border(0.5.dp, colors.borderL1, RoundedCornerShape(12.dp))
                                             .clickable(role = Role.Button, onClickLabel = "预览附件图片") {
                                                 lightboxIndex = index
                                             },
@@ -299,14 +598,65 @@ internal fun NativeComposer(
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
                                             .padding(2.dp)
-                                            .size(20.dp)
+                                            .size(18.dp)
                                             .clip(CircleShape)
                                             .clickable(enabled = editable && !state.busy, role = Role.Button, onClickLabel = "移除图片附件") {
                                                 onRemoveAttachment(index)
                                             },
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
-                                            Text("×", color = colors.connection.cameraInk, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold)
+                                            NativeIcon(NativeGlyph.Close, tint = colors.connection.cameraInk, size = 9.dp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (state.fileAttachments.isNotEmpty()) {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(start = 2.dp, bottom = 6.dp, end = 8.dp),
+                        ) {
+                            items(state.fileAttachments.size, key = { idx -> "file:${state.fileAttachments[idx].receiptId}:$idx" }) { idx ->
+                                val file = state.fileAttachments[idx]
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = colors.bgLayer1,
+                                    border = BorderStroke(0.75.dp, colors.borderL2),
+                                ) {
+                                    Row(
+                                        Modifier
+                                            .heightIn(min = 34.dp)
+                                            .padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        if (file.uploading) {
+                                            CircularProgressIndicator(Modifier.size(13.dp), color = colors.accent, strokeWidth = 1.6.dp)
+                                        } else {
+                                            NativeIcon(NativeGlyph.File, tint = colors.labelSecondary, size = 14.dp)
+                                        }
+                                        val sizeNote = formatFileSizeLabel(file.sizeBytes)
+                                        Text(
+                                            if (sizeNote.isBlank()) file.name else "${file.name} · $sizeNote",
+                                            color = colors.labelPrimary,
+                                            fontSize = 12.sp,
+                                            lineHeight = 16.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.widthIn(max = 180.dp),
+                                        )
+                                        Box(
+                                            Modifier
+                                                .size(24.dp)
+                                                .clip(CircleShape)
+                                                .clickable(enabled = editable && !state.busy, role = Role.Button, onClickLabel = "移除文件附件") {
+                                                    onRemoveFileAttachment(idx)
+                                                },
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            NativeIcon(NativeGlyph.Close, tint = colors.labelTertiary, size = 11.dp)
                                         }
                                     }
                                 }
@@ -321,7 +671,11 @@ internal fun NativeComposer(
                             onValueChange = {
                                 if (editable) {
                                     fieldValue = it
-                                    if (it.text != draft) onAction(NativeChatAction("draft", sessionId, text = it.text))
+                                    mentionDismissedText = null
+                                    if (it.text != lastLocalText) {
+                                        lastLocalText = it.text
+                                        onAction(NativeChatAction("draft", sessionId, text = it.text))
+                                    }
                                 }
                             },
                             enabled = editable,
@@ -330,12 +684,12 @@ internal fun NativeComposer(
                                 fontSize = 16.sp,
                                 lineHeight = 24.sp,
                             ),
-                            cursorBrush = SolidColor(colors.buttonInfoFill),
+                            cursorBrush = SolidColor(colors.accent),
                             keyboardOptions = KeyboardOptions.Default.copy(
                                 imeAction = if (preferences?.sendWithEnter == true) ImeAction.Send else ImeAction.Default,
                             ),
                             keyboardActions = KeyboardActions(onSend = { send() }),
-                            minLines = if (compactHeight) 1 else 2,
+                            minLines = if (compactHeight || hasMessages) 1 else 2,
                             maxLines = when {
                                 compactHeight -> 3
                                 expandedDraft -> 12
@@ -345,16 +699,23 @@ internal fun NativeComposer(
                                 Box(
                                     Modifier
                                         .fillMaxWidth()
-                                        .heightIn(min = 48.dp)
-                                        .padding(vertical = if (compactHeight) 6.dp else 8.dp),
-                                    contentAlignment = Alignment.CenterStart,
+                                        .heightIn(min = if (compactHeight) 36.dp else 40.dp)
+                                        .padding(start = 4.dp, top = 4.dp, bottom = 2.dp),
+                                    contentAlignment = if (compactHeight || hasMessages) Alignment.CenterStart else Alignment.TopStart,
                                 ) {
                                     if (draft.isEmpty()) {
                                         Text(
-                                            if (sessionId.isBlank()) "新建会话后开始对话…" else if (isCloud) "给云端空间发送消息…" else "给电脑发送消息…",
-                                            fontSize = 16.sp,
-                                            lineHeight = 24.sp,
-                                            color = colors.labelTertiary,
+                                            when {
+                                                sessionId.isBlank() -> "新建会话后开始对话…"
+                                                state.planOn -> "计划模式 · 描述需要规划的任务…"
+                                                isCloud -> "给云端空间发送消息…"
+                                                else -> "发消息，/ 调用指令或 @ 引用…"
+                                            },
+                                            fontSize = 15.sp,
+                                            lineHeight = 22.sp,
+                                            color = colors.labelCaption,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                     inner()
@@ -362,8 +723,8 @@ internal fun NativeComposer(
                             },
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .padding(end = 8.dp)
+                                .heightIn(min = 38.dp)
+                                .padding(end = 6.dp)
                                 .onPreviewKeyEvent { event ->
                                     if (preferences?.sendWithEnter == true && event.key == Key.Enter) {
                                         if (event.type == KeyEventType.KeyDown) {
@@ -371,6 +732,7 @@ internal fun NativeComposer(
                                                 val start = fieldValue.selection.min
                                                 val end = fieldValue.selection.max
                                                 val text = fieldValue.text.replaceRange(start, end, "\n")
+                                                lastLocalText = text
                                                 fieldValue = TextFieldValue(text, TextRange(start + 1))
                                                 onAction(NativeChatAction("draft", sessionId, text = text))
                                             } else {
@@ -388,7 +750,7 @@ internal fun NativeComposer(
                             Box(
                                 modifier = Modifier
                                     .widthIn(min = 48.dp)
-                                    .heightIn(min = 48.dp)
+                                    .heightIn(min = 40.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .clickable(role = Role.Button) { expandedDraft = !expandedDraft }
                                     .padding(horizontal = 6.dp),
@@ -397,7 +759,7 @@ internal fun NativeComposer(
                                 Text(
                                     if (expandedDraft) "收起" else "展开",
                                     color = colors.labelTertiary,
-                                    fontSize = 11.sp,
+                                    fontSize = 11.5.sp,
                                     lineHeight = 16.sp,
                                 )
                             }
@@ -406,93 +768,170 @@ internal fun NativeComposer(
 
                     @Composable
                     fun modelControl(modifier: Modifier) {
+                        val displayModel = modelLabel + if (effortLabel.isBlank()) "" else " · $effortLabel"
+                        val modelDesc = "选择模型：$displayModel"
                         Row(
                             modifier
                                 .nativeMenuAnchor(modelAnchor)
                                 .heightIn(min = 48.dp)
-                                .semantics {
-                                    contentDescription = "选择模型：$modelLabel" + if (effortLabel.isBlank()) "" else " · $effortLabel"
-                                }
                                 .clip(RoundedCornerShape(14.dp))
-                                .clickable(enabled = controlAvailable, role = Role.Button, onClick = {
+                                .clickable(enabled = controlAvailable, role = Role.Button) {
                                     attachMenuOpen = false
-                                    if (state.modelOptions.isEmpty()) onAction(NativeChatAction("refresh", sessionId))
-                                    else onModel()
-                                })
-                                .padding(horizontal = 6.dp),
+                                    onModel()
+                                }
+                                .semantics(mergeDescendants = true) {
+                                    contentDescription = modelDesc
+                                }
+                                .padding(horizontal = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.End),
                         ) {
+                            if (effortLabel.isNotBlank()) {
+                                Box(Modifier.size(6.dp).clip(CircleShape).background(colors.accent))
+                            }
                             Text(
-                                modelLabel + if (effortLabel.isBlank()) "" else " · $effortLabel",
-                                Modifier.weight(1f),
+                                displayModel,
+                                Modifier.weight(1f, fill = false),
                                 color = colors.labelSecondary,
-                                fontSize = 12.sp,
+                                fontSize = 12.5.sp,
                                 lineHeight = 18.sp,
+                                fontWeight = FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            NativeIcon(NativeGlyph.Down, tint = colors.labelTertiary)
+                            NativeIcon(NativeGlyph.Down, tint = colors.labelTertiary, size = 12.dp)
+                        }
+                    }
+
+                    val permShortLabel = when (state.permissionCurrent) {
+                        "read-only" -> "仅可查看"
+                        "workspace-write" -> "工作区内"
+                        "auto" -> "自动审核"
+                        "danger-full-access" -> "完全权限"
+                        else -> permLabel
+                    }
+                    val permissionDesc = "切换权限：$permLabel"
+                    val permDotColor = permissionSemanticColor(state.permissionCurrent, colors)
+                    val attachModifier = Modifier.nativeMenuAnchor(attachmentAnchor)
+                    val hasPendingInput = draft.isNotBlank() || state.attachments.isNotEmpty() || state.fileAttachments.isNotEmpty()
+
+                    @Composable
+                    fun plusButton() {
+                        NativeIconButton(
+                            glyph = NativeGlyph.Plus,
+                            description = "添加文件或调用指令",
+                            onClick = ::handleAttachClick,
+                            enabled = controlAvailable,
+                            modifier = attachModifier,
+                            hitWidth = 42.dp,
+                            visualSize = 32.dp,
+                            iconSize = 15.dp,
+                            containerColor = colors.selectorFill,
+                            tint = colors.labelPrimary,
+                        )
+                    }
+
+                    @Composable
+                    fun permissionControl(compact: Boolean, modifier: Modifier = Modifier) {
+                        val permEnabled = controlAvailable && state.permissionOptions.isNotEmpty()
+                        Row(
+                            modifier
+                                .nativeMenuAnchor(permissionAnchor)
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable(enabled = permEnabled, role = Role.Button) {
+                                    attachMenuOpen = false
+                                    onPermission()
+                                }
+                                .semantics(mergeDescendants = true) {
+                                    contentDescription = permissionDesc
+                                }
+                                .padding(horizontal = if (compact) 6.dp else 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Box(Modifier.size(7.dp).clip(CircleShape).background(permDotColor))
+                            if (!compact) {
+                                AnimatedContent(
+                                    targetState = permShortLabel,
+                                    transitionSpec = {
+                                        if (reducedMotion) {
+                                            fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                                        } else {
+                                            (fadeIn(tween(140)) + slideInVertically(tween(140)) { it / 3 }) togetherWith
+                                                (fadeOut(tween(90)) + slideOutVertically(tween(90)) { -it / 3 })
+                                        }
+                                    },
+                                    label = "permFlip",
+                                ) { label ->
+                                    Text(
+                                        label,
+                                        color = colors.labelSecondary,
+                                        fontSize = 12.5.sp,
+                                        lineHeight = 18.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            NativeIcon(NativeGlyph.Down, tint = colors.labelTertiary, size = 11.dp)
                         }
                     }
 
                     @Composable
-                    fun planPill() {
-                        Box(
-                            Modifier
-                                .widthIn(min = 48.dp)
-                                .heightIn(min = 48.dp)
-                                .clickable(enabled = controlAvailable, role = Role.Button) {
-                                    onAction(NativeChatAction(if (state.planOn) "planOff" else "plan", sessionId))
-                                }
-                                .padding(horizontal = 2.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (state.planOn) colors.buttonInfoFill.copy(alpha = 0.14f) else Color.Transparent,
-                                border = BorderStroke(1.dp, if (state.planOn) colors.buttonInfoFill else colors.borderL2),
-                            ) {
-                                Text(
-                                    "Plan",
-                                    Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                    color = if (state.planOn) colors.buttonInfoFill else colors.labelSecondary,
-                                    fontSize = 12.sp,
-                                    lineHeight = 16.sp,
-                                    fontWeight = if (state.planOn) FontWeight.Medium else FontWeight.Normal,
-                                )
-                            }
+                    fun primaryActions() {
+                        if (state.running) {
+                            NativeIconButton(
+                                glyph = NativeGlyph.Stop,
+                                description = "停止生成",
+                                onClick = { onAction(NativeChatAction("cancel", sessionId)) },
+                                enabled = controlAvailable,
+                                primary = true,
+                                hitWidth = 42.dp,
+                                visualSize = 34.dp,
+                                iconSize = 14.dp,
+                            )
+                        }
+                        if (!state.running || hasPendingInput) {
+                            NativeIconButton(
+                                glyph = NativeGlyph.Send,
+                                description = sendLabel,
+                                onClick = ::send,
+                                enabled = sendReady,
+                                primary = true,
+                                accent = true,
+                                hitWidth = 42.dp,
+                                visualSize = 34.dp,
+                                iconSize = 15.dp,
+                                containerColor = if (sendReady) colors.accent else colors.selectorFill,
+                            )
                         }
                     }
 
-                    val permissionDesc = "切换权限：${state.permission.ifBlank { "默认" }}"
-                    val attachModifier = Modifier.nativeMenuAnchor(attachmentAnchor)
                     if (compactHeight) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            NativeIconButton(NativeGlyph.Plus, "添加图片", ::handleAttachClick, enabled = editable && !state.busy, modifier = attachModifier)
+                            plusButton()
+                            permissionControl(compact = true)
                             modelControl(Modifier.weight(1f))
-                            NativeIconButton(NativeGlyph.More, "权限与 Plan 选项", { attachMenuOpen = false; onTools() }, enabled = controlAvailable, modifier = Modifier.nativeMenuAnchor(permissionAnchor))
-                            if (state.running) NativeIconButton(NativeGlyph.Stop, "停止生成", { onAction(NativeChatAction("cancel", sessionId)) }, enabled = controlAvailable, primary = true)
-                            NativeIconButton(NativeGlyph.Send, sendLabel, ::send, enabled = available && (draft.isNotBlank() || state.attachments.isNotEmpty()), primary = true)
+                            primaryActions()
                         }
                     } else if (narrow) {
-                        modelControl(Modifier.fillMaxWidth().padding(end = 8.dp))
+                        Row(Modifier.fillMaxWidth().padding(end = 6.dp), horizontalArrangement = Arrangement.End) {
+                            modelControl(Modifier.fillMaxWidth())
+                        }
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            NativeIconButton(NativeGlyph.Plus, "添加图片", ::handleAttachClick, enabled = editable && !state.busy, modifier = attachModifier)
-                            planPill()
+                            plusButton()
+                            permissionControl(compact = false)
                             Spacer(Modifier.weight(1f))
-                            NativeIconButton(NativeGlyph.Shield, permissionDesc, { attachMenuOpen = false; onPermission() }, enabled = controlAvailable && state.permissionOptions.isNotEmpty(), modifier = Modifier.nativeMenuAnchor(permissionAnchor))
-                            if (state.running) NativeIconButton(NativeGlyph.Stop, "停止生成", { onAction(NativeChatAction("cancel", sessionId)) }, enabled = controlAvailable, primary = true)
-                            NativeIconButton(NativeGlyph.Send, sendLabel, ::send, enabled = available && (draft.isNotBlank() || state.attachments.isNotEmpty()), primary = true)
+                            primaryActions()
                         }
                     } else {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            NativeIconButton(NativeGlyph.Plus, "添加图片", ::handleAttachClick, enabled = editable && !state.busy, modifier = attachModifier)
+                            plusButton()
+                            permissionControl(compact = false)
                             modelControl(Modifier.weight(1f))
-                            planPill()
-                            NativeIconButton(NativeGlyph.Shield, permissionDesc, { attachMenuOpen = false; onPermission() }, enabled = controlAvailable && state.permissionOptions.isNotEmpty(), modifier = Modifier.nativeMenuAnchor(permissionAnchor))
-                            if (state.running) NativeIconButton(NativeGlyph.Stop, "停止生成", { onAction(NativeChatAction("cancel", sessionId)) }, enabled = controlAvailable, primary = true)
-                            NativeIconButton(NativeGlyph.Send, sendLabel, ::send, enabled = available && (draft.isNotBlank() || state.attachments.isNotEmpty()), primary = true)
+                            primaryActions()
                         }
                     }
                 }
@@ -500,17 +939,67 @@ internal fun NativeComposer(
         }
     }
 
-    if (attachMenuOpen && onTakePhoto != null && onSelectGallery != null) {
-        NativeAnchoredMenu(
-            anchor = attachmentAnchor,
-            viewport = menuViewport,
-            title = "添加图片",
-            minWidth = 180.dp,
-            maxWidth = 220.dp,
+    if (attachMenuOpen) {
+        WisleBottomSheet(
+            title = "添加附件与指令",
+            subtitle = "发送图片或快速切换执行方式",
             onDismiss = { attachMenuOpen = false },
         ) {
-            NativeChoiceRow("拍照", glyph = NativeGlyph.Plus, onClick = { attachMenuOpen = false; onTakePhoto() })
-            NativeChoiceRow("从相册选择", glyph = NativeGlyph.Folder, onClick = { attachMenuOpen = false; onSelectGallery() })
+            NativeGroupCard {
+                if (onTakePhoto != null && onSelectGallery != null) {
+                    NativeChoiceRow("拍照并附带发送", glyph = NativeGlyph.Camera, iconBadge = true, onClick = { attachMenuOpen = false; onTakePhoto() })
+                    NativeGroupDivider(startIndent = 52.dp)
+                    NativeChoiceRow("从相册选择图片", glyph = NativeGlyph.Image, iconBadge = true, onClick = { attachMenuOpen = false; onSelectGallery() })
+                } else {
+                    NativeChoiceRow("添加图片附件", glyph = NativeGlyph.Image, iconBadge = true, onClick = { attachMenuOpen = false; onAttachment() })
+                }
+                if (onSelectFile != null) {
+                    NativeGroupDivider(startIndent = 52.dp)
+                    NativeChoiceRow("选择文件（文档 / 代码 / PDF）", glyph = NativeGlyph.File, iconBadge = true, onClick = { attachMenuOpen = false; onSelectFile() })
+                }
+                NativeGroupDivider(startIndent = 52.dp)
+                NativeChoiceRow(
+                    label = if (state.planOn) "退出计划模式" else "进入计划模式",
+                    detail = "先梳理方案与步骤，确认后再修改",
+                    selected = state.planOn,
+                    glyph = NativeGlyph.Spark,
+                    iconBadge = true,
+                    enabled = controlAvailable,
+                    onClick = {
+                        attachMenuOpen = false
+                        onAction(NativeChatAction(if (state.planOn) "planOff" else "plan", sessionId))
+                    },
+                )
+            }
+            val visibleCommands = state.slashCommands.filterNot { it.name == "plan" }
+            if (visibleCommands.isNotEmpty()) {
+                NativeSectionHeader("常用指令")
+                NativeGroupCard {
+                    visibleCommands.forEachIndexed { idx, command ->
+                        if (idx > 0) NativeGroupDivider(startIndent = 52.dp)
+                        NativeChoiceRow(
+                            label = "/${command.name}",
+                            detail = command.description,
+                            glyph = NativeGlyph.Terminal,
+                            iconBadge = true,
+                            enabled = controlAvailable,
+                            onClick = {
+                                attachMenuOpen = false
+                                when (command.name) {
+                                    "model" -> onModel()
+                                    "permission" -> onPermission()
+                                    else -> {
+                                        val next = "/${command.name} "
+                                        lastLocalText = next
+                                        fieldValue = TextFieldValue(next, TextRange(next.length))
+                                        onAction(NativeChatAction("draft", sessionId, text = next))
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
+            }
         }
     }
     if (lightboxIndex >= 0 && lightboxIndex < state.attachments.size) {
@@ -540,18 +1029,21 @@ internal fun NativeApprovalCard(
 ) {
     val approval = state.approval ?: return
     val colors = dsh()
-    val enabled = !state.busy && !state.offline && !state.loading && approval.rpcId.isNotBlank()
+    val rpcReady = approval.rpcId.isNotBlank()
+    val enabled = !state.busy && !state.offline && !state.loading && rpcReady
     Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = colors.inputMajor,
+        shape = RoundedCornerShape(24.dp),
+        color = colors.composerSurface,
         border = BorderStroke(1.dp, colors.warn.copy(alpha = 0.65f)),
+        shadowElevation = 6.dp,
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(max = maxHeight)
-            .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = if (compactHeight) 4.dp else 8.dp),
+            .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = if (compactHeight) 4.dp else 8.dp)
+            .topSpecularRim(colors.topRim, 24.dp),
     ) {
         Column(
-            Modifier.padding(horizontal = 14.dp, vertical = if (compactHeight) 6.dp else 12.dp),
+            Modifier.padding(horizontal = 14.dp, vertical = if (compactHeight) 8.dp else 14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(colors.warn))
@@ -564,7 +1056,7 @@ internal fun NativeApprovalCard(
                     approval.title.ifBlank { "需要审批" },
                     fontWeight = FontWeight.SemiBold,
                     color = colors.labelPrimary,
-                    fontSize = 14.sp,
+                    fontSize = 14.5.sp,
                     lineHeight = 22.sp,
                 )
                 if (approval.command.isNotBlank()) {
@@ -573,9 +1065,9 @@ internal fun NativeApprovalCard(
                             approval.command,
                             Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(colors.bgLayer1)
-                                .border(1.dp, colors.borderHair, RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(colors.bgModule)
+                                .border(0.75.dp, colors.borderHair, RoundedCornerShape(10.dp))
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                             color = colors.labelPrimary,
                             fontFamily = FontFamily.Monospace,
@@ -586,6 +1078,14 @@ internal fun NativeApprovalCard(
                 }
                 if (approval.error.isNotBlank()) {
                     Text(approval.error, color = colors.error, fontSize = 13.sp, lineHeight = 20.sp)
+                }
+                if (!rpcReady) {
+                    Text(
+                        "正在等待电脑端同步审批通道；如果持续未就绪，请点击刷新会话。",
+                        color = colors.labelSecondary,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                    )
                 }
             }
             @Composable
@@ -614,7 +1114,16 @@ internal fun NativeApprovalCard(
                     ) { Text(action.label, fontSize = 14.sp, lineHeight = 20.sp, color = colors.labelPrimary) }
                 }
             }
-            if (compactHeight) {
+            if (!rpcReady) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(
+                        onClick = { onAction(NativeChatAction("refresh", state.sessionId)) },
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, colors.borderL2),
+                        modifier = Modifier.widthIn(min = 48.dp).heightIn(min = 48.dp),
+                    ) { Text("刷新会话", fontSize = 14.sp, color = colors.labelPrimary) }
+                }
+            } else if (compactHeight) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(approval.actions.size, key = { approval.actions[it].id }) { index ->
                         approvalAction(approval.actions[index], primary = index == 0)

@@ -4,6 +4,7 @@ import ai.deepseek.harness.mobile.ui.theme.dsh
 import android.graphics.Rect
 import android.view.ViewTreeObserver
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -61,6 +62,7 @@ internal fun nativeAnchoredMenuBounds(
     margin: Int,
     allowFlipBelow: Boolean = false,
     layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+    alignStart: Boolean = false,
 ): IntRect {
     val horizontalMargin = margin.coerceIn(0, ((viewport.width - 1) / 2).coerceAtLeast(0))
     val verticalMargin = margin.coerceIn(0, ((viewport.height - 1) / 2).coerceAtLeast(0))
@@ -70,7 +72,11 @@ internal fun nativeAnchoredMenuBounds(
     val bottom = (viewport.bottom - verticalMargin).coerceAtLeast(top + 1)
     val width = contentSize.width.coerceIn(1, right - left)
     val height = contentSize.height.coerceIn(1, bottom - top)
-    val idealX = if (layoutDirection == LayoutDirection.Rtl) anchor.left else anchor.right - width
+    val idealX = if (alignStart) {
+        if (layoutDirection == LayoutDirection.Rtl) anchor.right - width else anchor.left
+    } else {
+        if (layoutDirection == LayoutDirection.Rtl) anchor.left else anchor.right - width
+    }
     val x = idealX.coerceIn(left, right - width)
     val aboveSpace = (anchor.top - gap - top).coerceAtLeast(0)
     val belowSpace = (bottom - (anchor.bottom + gap)).coerceAtLeast(0)
@@ -97,6 +103,7 @@ internal fun NativeAnchoredMenu(
     maxWidth: Dp = 320.dp,
     maxHeight: Dp = 420.dp,
     allowFlipBelow: Boolean = false,
+    alignStart: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = dsh()
@@ -134,16 +141,24 @@ internal fun NativeAnchoredMenu(
         }
         Layout(modifier = Modifier.fillMaxSize(), content = {
             Box(Modifier.fillMaxSize().pointerInput(onDismiss) { detectTapGestures { onDismiss() } })
-            Surface(modifier = Modifier.semantics { paneTitle = title }, shape = RoundedCornerShape(12.dp), color = colors.bgLayer2,
-                border = BorderStroke(1.dp, colors.borderL2), shadowElevation = 8.dp) {
+            Surface(
+                modifier = Modifier.semantics { paneTitle = title },
+                shape = RoundedCornerShape(12.dp),
+                color = colors.specificMenu,
+                border = BorderStroke(0.75.dp, colors.borderL2),
+                shadowElevation = 8.dp,
+            ) {
                 Column {
-                    if (onBack != null) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        NativeIconButton(NativeGlyph.Back, backLabel, onBack)
-                        Text(title, Modifier.weight(1f), color = colors.labelSecondary, fontSize = 12.sp, lineHeight = 18.sp,
-                            fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (onBack != null) {
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            NativeIconButton(NativeGlyph.Back, backLabel, onBack, tint = colors.labelSecondary)
+                            Text(title, Modifier.weight(1f), color = colors.labelSecondary, fontSize = 12.sp, lineHeight = 18.sp,
+                                fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.borderHair))
                     }
-                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(start = 8.dp, end = 8.dp, top = if (onBack == null) 8.dp else 0.dp, bottom = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp), content = content)
+                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(start = 8.dp, end = 8.dp, top = if (onBack == null) 8.dp else 4.dp, bottom = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp), content = content)
                 }
             }
         }) { measurables, constraints ->
@@ -153,11 +168,11 @@ internal fun NativeAnchoredMenu(
             val safeRight = minOf(constraints.maxWidth, viewport.right, frame?.right ?: constraints.maxWidth).coerceAtLeast(safeLeft + 1)
             val safeBottom = minOf(constraints.maxHeight, viewport.bottom, frame?.bottom ?: constraints.maxHeight).coerceAtLeast(safeTop + 1)
             val safeViewport = IntRect(safeLeft, safeTop, safeRight, safeBottom)
-            val maximum = nativeAnchoredMenuBounds(anchor.bounds, safeViewport, preferredSize, gap, margin, allowFlipBelow, layoutDirection)
+            val maximum = nativeAnchoredMenuBounds(anchor.bounds, safeViewport, preferredSize, gap, margin, allowFlipBelow, layoutDirection, alignStart)
             val resolvedMinW = minWidthPx.coerceIn(1, maximum.width)
             val outside = measurables[0].measure(Constraints.fixed(constraints.maxWidth, constraints.maxHeight))
             val menu = measurables[1].measure(Constraints(minWidth = resolvedMinW, maxWidth = maximum.width, maxHeight = maximum.height))
-            val placed = nativeAnchoredMenuBounds(anchor.bounds, safeViewport, IntSize(menu.width, menu.height), gap, margin, allowFlipBelow, layoutDirection)
+            val placed = nativeAnchoredMenuBounds(anchor.bounds, safeViewport, IntSize(menu.width, menu.height), gap, margin, allowFlipBelow, layoutDirection, alignStart)
             layout(constraints.maxWidth, constraints.maxHeight) {
                 outside.place(0, 0)
                 menu.place(placed.left, placed.top)

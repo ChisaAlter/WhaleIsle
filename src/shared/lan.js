@@ -4,14 +4,34 @@ const os = require('os');
  * Desktop built-in public Away relay — hardcoded for packaged Setup.exe.
  * Do not move these behind env/config files; empty user config falls back here.
  */
-const DEFAULT_RELAY_HOST = 'ayase.cn';
+const DEFAULT_RELAY_HOST = 'relay.whaleisle.net';
 const DEFAULT_RELAY_PORT = 443;
 const DEFAULT_RELAY_ENDPOINT = `${DEFAULT_RELAY_HOST}:${DEFAULT_RELAY_PORT}`;
 const LEGACY_DEFAULT_RELAY_ENDPOINT = '125.124.85.212:8411';
 const LEGACY_DEFAULT_PUBLIC_APP_BASE_URL = 'http://125.124.85.212:3389/dshd';
-/** Public nginx SPA for Away-mode QR. Relay transport uses the same origin's exact /ws route. */
-const DEFAULT_PUBLIC_APP_BASE_URL = `https://${DEFAULT_RELAY_HOST}/dshd`;
+const LEGACY_DEFAULT_RELAY_ENDPOINTS = Object.freeze([
+  LEGACY_DEFAULT_RELAY_ENDPOINT,
+  'ayase.cn:443',
+]);
+const LEGACY_DEFAULT_PUBLIC_APP_BASE_URLS = Object.freeze([
+  LEGACY_DEFAULT_PUBLIC_APP_BASE_URL,
+  'https://ayase.cn/dshd',
+]);
+/** Public nginx SPA for Away-mode QR. Relay transport uses the relay origin's exact /ws route. */
+const DEFAULT_PUBLIC_APP_BASE_URL = 'https://whaleisle.net/mobile';
 const DEFAULT_RELAY_USE_TLS = true;
+
+/** @param {string} endpoint */
+function isLegacyDefaultRelayEndpoint(endpoint) {
+  const clean = String(endpoint || '').trim().toLowerCase();
+  return LEGACY_DEFAULT_RELAY_ENDPOINTS.includes(clean);
+}
+
+/** @param {string} url */
+function isLegacyDefaultPublicAppBaseUrl(url) {
+  const clean = String(url || '').trim().replace(/\/+$/, '').toLowerCase();
+  return LEGACY_DEFAULT_PUBLIC_APP_BASE_URLS.includes(clean);
+}
 
 /**
  * @param {string} address
@@ -241,8 +261,12 @@ module.exports = {
   DEFAULT_RELAY_ENDPOINT,
   LEGACY_DEFAULT_RELAY_ENDPOINT,
   LEGACY_DEFAULT_PUBLIC_APP_BASE_URL,
+  LEGACY_DEFAULT_RELAY_ENDPOINTS,
+  LEGACY_DEFAULT_PUBLIC_APP_BASE_URLS,
   DEFAULT_PUBLIC_APP_BASE_URL,
   DEFAULT_RELAY_USE_TLS,
+  isLegacyDefaultRelayEndpoint,
+  isLegacyDefaultPublicAppBaseUrl,
   listLanCandidates,
   listLanAddresses,
   preferredLanIp,

@@ -6,6 +6,24 @@
 const SECRET_KEY = 'dsh-chisacode-device-secrets';
 const CUSTOM_ICE_SERVERS_KEY = 'dsh-chisacode-ice-servers';
 const DEFAULT_COMPUTER_NAME = '我的电脑';
+const DEFAULT_BUILT_IN_RELAY_ENDPOINT = 'relay.whaleisle.net:443';
+const LEGACY_RETIRED_RELAY_ENDPOINTS = new Set([
+  'ayase.cn:443',
+  'ayase.cn',
+]);
+
+/**
+ * @param {unknown} endpoint
+ * @param {boolean} useTls
+ * @returns {{ relayEndpoint: string, useTls: boolean }}
+ */
+function migrateRetiredRelay(endpoint, useTls) {
+  const clean = typeof endpoint === 'string' ? endpoint.trim() : '';
+  if (clean && LEGACY_RETIRED_RELAY_ENDPOINTS.has(clean.toLowerCase())) {
+    return { relayEndpoint: DEFAULT_BUILT_IN_RELAY_ENDPOINT, useTls: true };
+  }
+  return { relayEndpoint: clean, useTls: useTls === true };
+}
 const DEFAULT_PUBLIC_STUN_SERVERS = [
   { urls: 'stun:stun.cloudflare.com:3478' },
   { urls: 'stun:stun.l.google.com:19302' },
@@ -156,7 +174,25 @@ function hasConnectableEndpoint(record) {
 
 function loadSecrets() {
   try {
-    return JSON.parse(localStorage.getItem(SECRET_KEY) || '{}') || {};
+    const parsed = JSON.parse(localStorage.getItem(SECRET_KEY) || '{}') || {};
+    let changed = false;
+    for (const [id, record] of Object.entries(parsed)) {
+      if (!record || typeof record !== 'object') continue;
+      if (typeof record.relayEndpoint !== 'string' || !record.relayEndpoint.trim()) continue;
+      const migrated = migrateRetiredRelay(record.relayEndpoint, record.useTls === true);
+      if (migrated.relayEndpoint !== record.relayEndpoint || migrated.useTls !== (record.useTls === true)) {
+        parsed[id] = { ...record, relayEndpoint: migrated.relayEndpoint, useTls: migrated.useTls };
+        changed = true;
+      }
+    }
+    if (changed) {
+      try {
+        localStorage.setItem(SECRET_KEY, JSON.stringify(parsed));
+      } catch {
+        // Best-effort persistence on read.
+      }
+    }
+    return parsed;
   } catch {
     return {};
   }
@@ -428,17 +464,23 @@ function parseAndValidateOffer(api, offerUrl) {
   if (pairingToken && Number.isFinite(expiresAt) && expiresAt <= Date.now()) {
     throw new Error('配对码已过期，请在电脑端刷新配对码后重新扫码');
   }
-  const relayEndpoint = typeof offer.relay?.endpoint === 'string' ? offer.relay.endpoint.trim() : '';
+  const rawRelayEndpoint = typeof offer.relay?.endpoint === 'string' ? offer.relay.endpoint.trim() : '';
+  const migratedRelay = rawRelayEndpoint
+    ? migrateRetiredRelay(rawRelayEndpoint, offer.relay?.useTls === true)
+    : { relayEndpoint: '', useTls: false };
+  const relayEndpoint = migratedRelay.relayEndpoint;
   const lanEndpoints = normalizeLanEndpoints(offer.lan?.endpoints);
   if (!relayEndpoint && !lanEndpoints.length) {
     throw new Error('配对 offer 缺少中继主机或局域网地址');
   }
   const offerIceServers = normalizeIceServerList(offer.iceServers);
   return {
-    offer,
+    offer: relayEndpoint
+      ? { ...offer, relay: { ...offer.relay, endpoint: relayEndpoint, useTls: migratedRelay.useTls } }
+      : offer,
     pairingToken,
     relayEndpoint,
-    useTls: offer.relay?.useTls === true,
+    useTls: migratedRelay.useTls,
     lanEndpoints,
     lanUseTls: offer.lan?.useTls === true,
     offerIceServers,

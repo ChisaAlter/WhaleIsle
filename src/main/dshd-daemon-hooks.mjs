@@ -12,9 +12,14 @@ const { constantTimeEqual } = require('../shared/secret.js');
 
 const muxListeners = new Set();
 const pendingApprovals = new Map();
+const pendingQuestions = new Map();
 
 function approvalKey(payload) {
   return JSON.stringify([payload.sessionId, payload.approvalId]);
+}
+/** @param {any} payload */
+function questionKey(payload) {
+  return JSON.stringify([payload.sessionId, payload.requestId]);
 }
 let muxAbort = null;
 let muxOrigin = '';
@@ -39,6 +44,7 @@ function closeMux() {
   }
   muxRunning = false;
   pendingApprovals.clear();
+  pendingQuestions.clear();
 }
 
 function dispatchMux(envelope) {
@@ -47,6 +53,8 @@ function dispatchMux(envelope) {
   const payload = envelope.payload;
   if (payload?.type === 'approval/requested') pendingApprovals.set(approvalKey(payload), frame);
   else if (payload?.type === 'approval/resolved') pendingApprovals.delete(approvalKey(payload));
+  else if (payload?.type === 'question/requested') pendingQuestions.set(questionKey(payload), frame);
+  else if (payload?.type === 'question/resolved') pendingQuestions.delete(questionKey(payload));
   for (const listener of muxListeners) {
     try { listener(frame); } catch { /* ignore */ }
   }
@@ -70,7 +78,7 @@ function ensureMux() {
     origin,
     cookie,
     onEnvelope: (envelope) => { if (!signal.aborted) dispatchMux(envelope); },
-    onDisconnect: () => { if (!signal.aborted) pendingApprovals.clear(); },
+    onDisconnect: () => { if (!signal.aborted) { pendingApprovals.clear(); pendingQuestions.clear(); } },
     signal,
   }).catch(() => {
     if (muxAbort?.signal === signal) {
@@ -127,11 +135,16 @@ export function installDesktopRpcHooks() {
     },
     async respond({ rpcId, value }) {
       const pending = [...pendingApprovals.values()].find((frame) => frame.rpcId === rpcId);
+      const pendingQuestion = [...pendingQuestions.values()].find((frame) => frame.rpcId === rpcId);
       const result = await forwardHostRespond({ origin: currentOrigin(), cookie: currentCookie(), rpcId, value });
       if (pending && pendingApprovals.get(approvalKey(pending.envelope.payload)) === pending) {
         const { sessionId, approvalId } = pending.envelope.payload;
         // The Gateway omits cancel for the stream that supplied the decision.
         dispatchMux({ type: 'server-request', rpcId, payload: { type: 'approval/resolved', sessionId, approvalId } });
+      }
+      if (pendingQuestion && pendingQuestions.get(questionKey(pendingQuestion.envelope.payload)) === pendingQuestion) {
+        const { sessionId, requestId, callId } = pendingQuestion.envelope.payload;
+        dispatchMux({ type: 'server-request', rpcId, payload: { type: 'question/resolved', sessionId, requestId, callId } });
       }
       return result;
     },
@@ -140,6 +153,9 @@ export function installDesktopRpcHooks() {
       muxListeners.add(onFrame);
       ensureMux();
       for (const frame of pendingApprovals.values()) {
+        try { onFrame(frame); } catch { /* isolate a subscriber from the shared stream */ }
+      }
+      for (const frame of pendingQuestions.values()) {
         try { onFrame(frame); } catch { /* isolate a subscriber from the shared stream */ }
       }
       return () => {

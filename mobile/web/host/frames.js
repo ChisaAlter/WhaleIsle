@@ -33,9 +33,8 @@ function applyHostFrame(sessions, payload) {
         : row
     ));
   }
-  // Desktop-side sessions are announced blank; the title projection (or the
-  // first turn) is what makes them a real drawer row — for *any* session, not
-  // only the one open on the phone (DEF-SYNC-REVERSE).
+  // Desktop-side sessions are announced blank; renaming updates the title
+  // projection without marking a zero-turn session non-blank (desktop `manager.ts`).
   if (payload.type === 'session/projection' && payload.key === 'title') {
     const title = projectionTitle(payload.value);
     return rows.map((row) => {
@@ -44,7 +43,6 @@ function applyHostFrame(sessions, payload) {
       const values = projections.values && typeof projections.values === 'object' ? projections.values : {};
       return {
         ...row,
-        blank: false,
         projections: { ...projections, values: { ...values, ...(title ? { title } : {}) } },
       };
     });

@@ -169,8 +169,8 @@ function normalizeRemoteConfig(config) {
     DEFAULT_PUBLIC_APP_BASE_URL,
     DEFAULT_RELAY_ENDPOINT,
     DEFAULT_RELAY_USE_TLS,
-    LEGACY_DEFAULT_PUBLIC_APP_BASE_URL,
-    LEGACY_DEFAULT_RELAY_ENDPOINT,
+    isLegacyDefaultPublicAppBaseUrl,
+    isLegacyDefaultRelayEndpoint,
     normalizePublicAppBaseUrl,
     normalizeRelayEndpoint,
   } = require('../shared/lan');
@@ -178,7 +178,7 @@ function normalizeRemoteConfig(config) {
     ? next.remoteRelayUrl
     : (next.remoteRelayEndpoint || '');
   const normalizedEndpoint = normalizeRelayEndpoint(relayCandidate);
-  const useBuiltInRelay = !normalizedEndpoint || normalizedEndpoint === LEGACY_DEFAULT_RELAY_ENDPOINT;
+  const useBuiltInRelay = !normalizedEndpoint || isLegacyDefaultRelayEndpoint(normalizedEndpoint);
   const endpoint = useBuiltInRelay ? DEFAULT_RELAY_ENDPOINT : normalizedEndpoint;
   next.remoteRelayEndpoint = endpoint;
   next.remoteRelayUrl = endpoint;
@@ -187,7 +187,7 @@ function normalizeRemoteConfig(config) {
   const appBaseUrl = normalizePublicAppBaseUrl(next.remoteAppBaseUrl, {
     relayEndpoint: endpoint,
   });
-  next.remoteAppBaseUrl = appBaseUrl === LEGACY_DEFAULT_PUBLIC_APP_BASE_URL
+  next.remoteAppBaseUrl = isLegacyDefaultPublicAppBaseUrl(appBaseUrl)
     || appBaseUrl === DEFAULT_PUBLIC_APP_BASE_URL
     ? ''
     : appBaseUrl;

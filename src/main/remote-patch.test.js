@@ -13,9 +13,9 @@ test('normalizeRemotePatch persists relay TLS beside the normalized endpoint inp
     },
   );
   assert.deepEqual(
-    normalizeRemotePatch({ remoteRelayUrl: 'ayase.cn:443' }),
+    normalizeRemotePatch({ remoteRelayUrl: 'relay.whaleisle.net:443' }),
     {
-      remoteRelayUrl: 'ayase.cn:443',
+      remoteRelayUrl: 'relay.whaleisle.net:443',
       remoteRelayUseTls: true,
     },
   );

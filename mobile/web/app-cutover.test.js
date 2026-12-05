@@ -275,10 +275,10 @@ test('Git starts with locked visible controls, advances feedback, and sends each
   assert.equal(state.gitBusy, false);
 });
 
-test('drawer hides untitled blank rows that arrive live via host/session-added', () => {
+test('drawer hides blank rows that arrive live via host/session-added', () => {
   const render = sliceInFile('function renderSessions()').slice(0, 600);
-  assert.match(render, /!isUntitledBlank\(row\)/);
-  assert.match(appSource, /import \{[^}]*isUntitledBlank[^}]*\} from '\.\.?\/conversation\/title\.js/);
+  assert.match(render, /!isBlankSession\(row\)/);
+  assert.match(appSource, /import \{[^}]*isBlankSession[^}]*\} from '\.\.?\/conversation\/title\.js/);
   assert.match(appSource, /import \{[^}]*sessionTitle[^}]*\} from '\.\.?\/conversation\/title\.js/);
 });
 
@@ -432,7 +432,7 @@ test('renderDrawer and renderSessions show visible sessionsError copy alongside 
     state, sessionList, drawerDirectory, drawerStatus, drawerAccount,
     drawerAvatar, drawerAccountName, navSessionsCount,
     document: { createElement: (tag) => fakeDomElement(tag) },
-    isUntitledBlank: () => false, visibleSessionRows: (rows) => rows,
+    isBlankSession: () => false, visibleSessionRows: (rows) => rows,
     workspaceDrawerSections: () => ({ sections: [], ungrouped: [] }),
     descNode: (text, cls = 'row-desc') => Object.assign(fakeDomElement('p'), { className: cls, textContent: text }),
     syncSubagentButton: () => {}, scheduleNativeSnapshot: () => {},

@@ -3,16 +3,18 @@ function projectionTitle(row) {
   return typeof title === 'string' && title.trim() ? title.trim() : '';
 }
 
-function isUntitledBlank(session) {
-  return session?.blank === true && !projectionTitle(session);
+function isBlankSession(session) {
+  const metaBlank = session?.projections?.values?.sessionListMetadata?.blank;
+  if (metaBlank === false) return false;
+  return session?.blank === true || metaBlank === true;
 }
 
 function sessionTitle(row) {
   const titled = projectionTitle(row);
   if (titled) return titled;
-  if (row?.blank) return '新会话';
+  if (isBlankSession(row)) return '新会话';
   const id = String(row?.sessionId || '');
   return id.slice(0, 7) || '会话';
 }
 
-export { isUntitledBlank, sessionTitle };
+export { isBlankSession, sessionTitle };

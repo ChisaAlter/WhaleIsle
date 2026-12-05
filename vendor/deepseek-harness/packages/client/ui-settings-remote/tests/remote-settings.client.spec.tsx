@@ -36,7 +36,7 @@ const SNAP = {
   lanTls: false,
   addresses: ['10.0.0.4'],
   relayUrl: 'https://relay.example',
-  defaultRelayUrl: 'ayase.cn:443',
+  defaultRelayUrl: 'relay.whaleisle.net:443',
   relayTokenSet: true,
   relayConfigured: true,
   urls: [],

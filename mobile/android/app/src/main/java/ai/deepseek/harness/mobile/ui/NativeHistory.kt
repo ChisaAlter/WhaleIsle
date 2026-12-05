@@ -145,8 +145,17 @@ internal fun foldNativeHistory(entries: List<JsonObject>): List<NativeRow> {
             val itemId = item.string("messageId").ifBlank { item.string("callId").ifBlank { "item-$seq" } }
             val content = item.objects("content")
             when (type) {
-                "user_message", "assistant_message" -> rows += NativeRow(itemId, if (type == "user_message") "user" else "assistant",
-                    item.string("text").ifBlank { blocksText(content) }, false, images(content))
+                "user_message" -> {
+                    val rawText = item.string("text").ifBlank { blocksText(content) }
+                    val sourceKind = item["source"].objectValue().string("kind")
+                    if (sourceKind == "user-question-reply" || rawText.trimStart().startsWith("{\"kind\":\"answer_to_pending_question\"")) {
+                        rows += NativeRow(itemId, "meta", formatUserQuestionReplyDisplay(rawText), false, metaKind = "question_reply")
+                    } else {
+                        rows += NativeRow(itemId, "user", rawText, false, images(content), seq = seq)
+                    }
+                }
+                "assistant_message" -> rows += NativeRow(itemId, "assistant",
+                    item.string("text").ifBlank { blocksText(content) }, false, images(content), seq = seq)
                 "tool_call" -> {
                     val isRunning = item.string("status") == "running"
                     val callWhaleUi = extractWhaleUiFromCall(itemId, item.string("name"), item["arguments"] ?: item["input"], isRunning)
@@ -157,12 +166,45 @@ internal fun foldNativeHistory(entries: List<JsonObject>): List<NativeRow> {
                 }
                 "reasoning" -> rows += NativeRow(itemId, "reasoning", item.string("text"), false)
                 "error" -> rows += NativeRow(itemId, "error", item.string("message"), false)
-                "todo" -> rows += NativeRow(itemId, "meta", item.objects("items").joinToString("\n") {
-                    (if(it["completed"].flag()) "✓ " else "○ ") + it.string("text") }, false)
-                "turn_changes" -> rows += NativeRow(itemId,"meta",item.string("changeSummary") + "\n" + item.objects("changedFiles").joinToString("\n") {
-                    "${it.string("path")} +${it["additions"].number() ?: 0} -${it["deletions"].number() ?: 0}" },false)
-                "compaction" -> rows += NativeRow(itemId,"meta",when(item.string("status")) {
-                    "completed" -> "上下文已压缩"; "failed" -> "上下文压缩失败：${item.string("error")}"; else -> "正在压缩上下文…" },false)
+                "todo" -> rows += NativeRow(
+                    id = itemId,
+                    role = "meta",
+                    text = item.objects("items").joinToString("\n") {
+                        (if (it["completed"].flag()) "✓ " else "○ ") + it.string("text")
+                    },
+                    running = false,
+                    metaKind = "todo",
+                )
+                "turn_changes" -> {
+                    val files = item.objects("changedFiles").map { f ->
+                        NativeChangedFile(
+                            path = f.string("path"),
+                            additions = f["additions"].number() ?: 0L,
+                            deletions = f["deletions"].number() ?: 0L,
+                        )
+                    }
+                    rows += NativeRow(
+                        id = itemId,
+                        role = "meta",
+                        text = item.string("changeSummary") + "\n" + files.joinToString("\n") {
+                            "${it.path} +${it.additions} -${it.deletions}"
+                        },
+                        running = false,
+                        metaKind = "turn_changes",
+                        changedFiles = files,
+                    )
+                }
+                "compaction" -> rows += NativeRow(
+                    id = itemId,
+                    role = "meta",
+                    text = when (item.string("status")) {
+                        "completed" -> "上下文已压缩"
+                        "failed" -> "上下文压缩失败：${item.string("error")}"
+                        else -> "正在压缩上下文…"
+                    },
+                    running = item.string("status") != "completed" && item.string("status") != "failed",
+                    metaKind = "compaction",
+                )
                 "generative_ui" -> {
                     val program = item.string("program").ifBlank { item.string("code") }.ifBlank { item.string("spec") }.trim()
                     val whaleUi = if (program.isNotBlank()) {
@@ -177,9 +219,9 @@ internal fun foldNativeHistory(entries: List<JsonObject>): List<NativeRow> {
                     val rowText = if (whaleUi != null) {
                         whaleUi.title.ifBlank { item.string("title").ifBlank { "交互组件" } }
                     } else {
-                        "交互组件「${item.string("title")}」需要在电脑端查看"
+                        "交互组件「${item.string("title")}」需要在电脑端打开查看"
                     }
-                    rows += NativeRow(itemId, "meta", rowText, false, whaleUi = whaleUi)
+                    rows += NativeRow(itemId, "meta", rowText, false, whaleUi = whaleUi, metaKind = "generative_ui")
                 }
                 else -> rows += NativeRow(itemId, "meta", "暂不支持的消息类型：$type", false)
             }
@@ -191,11 +233,13 @@ internal fun foldNativeHistory(entries: List<JsonObject>): List<NativeRow> {
             "user/message" -> {
                 val source = data["source"].objectValue()
                 val sourceKind = source.string("kind")
-                if (sourceKind in setOf("", "user", "agent-message")) {
+                if (sourceKind in setOf("", "user", "agent-message", "user-question-reply")) {
                     flush()
                     val content = data.objects("content")
                     val textBody = blocksText(content)
-                    if (sourceKind == "agent-message") {
+                    if (sourceKind == "user-question-reply" || textBody.trimStart().startsWith("{\"kind\":\"answer_to_pending_question\"")) {
+                        rows += NativeRow(id, "meta", formatUserQuestionReplyDisplay(textBody), false, metaKind = "question_reply")
+                    } else if (sourceKind == "agent-message") {
                         val sender = source.string("senderName")
                             .ifBlank { source.string("fromName") }
                             .ifBlank { source.string("senderSessionId") }
@@ -204,7 +248,7 @@ internal fun foldNativeHistory(entries: List<JsonObject>): List<NativeRow> {
                         val display = if (textBody.isBlank()) "来自 $sender 的消息" else "来自 $sender：$textBody"
                         rows += NativeRow(id, "agent", display, false, images(content))
                     } else {
-                        rows += NativeRow(id, "user", textBody, false, images(content))
+                        rows += NativeRow(id, "user", textBody, false, images(content), seq = historySeq(entry))
                     }
                 }
             }
@@ -228,7 +272,7 @@ internal fun foldNativeHistory(entries: List<JsonObject>): List<NativeRow> {
                 val blocks = data["message"].objectValue().objects("content")
                 blocks.filter { it.string("type") == "reasoning" }.forEachIndexed { index,it -> rows += NativeRow("$id-reasoning-$index", "reasoning", it.string("text"), false) }
                 val text = blocksText(blocks.filter { it.string("type") != "reasoning" })
-                if(text.isNotEmpty() || images(blocks).isNotEmpty()) rows += NativeRow(id, "assistant", text, false, images(blocks))
+                if(text.isNotEmpty() || images(blocks).isNotEmpty()) rows += NativeRow(id, "assistant", text, false, images(blocks), seq = historySeq(entry))
             }
             "tool/call" -> {
                 flush()
@@ -273,10 +317,18 @@ internal fun foldNativeHistory(entries: List<JsonObject>): List<NativeRow> {
                     }
                 }
                 val reason = data["reason"].objectValue()
-                if (reason.string("kind") == "aborted" && reason["reason"].objectValue().string("kind") == "user") rows += NativeRow(id, "meta", "已停止", false)
-                else if (reason.string("kind") in setOf("error", "aborted")) rows += NativeRow(id, "error",
-                    reason["error"].objectValue().string("message").ifBlank { reason.string("message").ifBlank { "本轮运行失败" } }, false)
-                else if(reason.string("kind") == "max-tokens") rows += NativeRow(id,"meta","输出达到长度上限",false)
+                if (reason.string("kind") == "aborted" && reason["reason"].objectValue().string("kind") == "user") {
+                    rows += NativeRow(id, "meta", "已停止", false, metaKind = "stopped")
+                } else if (reason.string("kind") in setOf("error", "aborted")) {
+                    rows += NativeRow(
+                        id,
+                        "error",
+                        reason["error"].objectValue().string("message").ifBlank { reason.string("message").ifBlank { "本轮运行失败" } },
+                        false,
+                    )
+                } else if (reason.string("kind") == "max-tokens") {
+                    rows += NativeRow(id, "meta", "输出达到长度上限", false, metaKind = "max_tokens")
+                }
             }
             "turn/interrupt" -> {
                 flush(); running = false
@@ -286,10 +338,10 @@ internal fun foldNativeHistory(entries: List<JsonObject>): List<NativeRow> {
                         rows[index] = prev.copy(running = false, whaleUi = prev.whaleUi?.copy(streaming = false))
                     }
                 }
-                rows += NativeRow(id, "meta", "已停止", false)
+                rows += NativeRow(id, "meta", "已停止", false, metaKind = "stopped")
             }
-            "compaction/start" -> { flush(); rows += NativeRow(id,"meta","正在压缩上下文…",false) }
-            "compaction/end" -> { flush(); rows += NativeRow(id,"meta","上下文已压缩",false) }
+            "compaction/start" -> { flush(); rows += NativeRow(id, "meta", "正在压缩上下文…", false, metaKind = "compaction") }
+            "compaction/end" -> { flush(); rows += NativeRow(id, "meta", "上下文已压缩", false, metaKind = "compaction") }
         }
     }
     flush()
@@ -311,4 +363,72 @@ internal fun historyApprovals(entries: List<JsonObject>): List<NativeApproval> {
         }
     }
     return pending.values.toList()
+}
+
+internal fun formatUserQuestionReplyDisplay(rawText: String): String {
+    val parsed = parseJsonObjectOrNull(JsonPrimitive(rawText.trim())) ?: return rawText.ifBlank { "已回答交互提问" }
+    val answers = parsed.objects("answers")
+    if (answers.isEmpty()) return "已回答交互提问"
+    val parts = answers.mapNotNull { entry ->
+        val selected = entry["selected"].arrayValue().map { it.text().trim() }.filter { it.isNotBlank() }
+        val custom = entry.string("custom").trim()
+        val combined = buildList {
+            addAll(selected)
+            if (custom.isNotBlank()) add(custom)
+        }
+        if (combined.isEmpty()) null else combined.joinToString("、")
+    }
+    return if (parts.isEmpty()) "已提交问题回答" else "已回答问题 · ${parts.joinToString(" / ")}"
+}
+
+internal fun parseUserQuestionItems(rawQuestions: List<JsonElement>): List<NativeUserQuestionItem> =
+    rawQuestions.mapNotNull { elem ->
+        val q = elem as? JsonObject ?: return@mapNotNull null
+        val id = q.string("id").ifBlank { "q-${q.hashCode()}" }
+        val questionText = q.string("question")
+        val options = q.objects("options").mapNotNull { opt ->
+            val label = opt.string("label")
+            if (label.isBlank()) null else NativeUserQuestionOption(label, opt.string("description"))
+        }
+        val intentObj = q["intent"] as? JsonObject
+        val intent = intentObj?.let { raw ->
+            val kind = raw.string("kind")
+            if (kind.isBlank()) null else {
+                val display = raw["display"].objectValue()
+                NativeQuestionIntent(
+                    kind = kind,
+                    approve = raw.string("approve"),
+                    reject = raw.string("reject"),
+                    always = raw.string("always"),
+                    displayQuestion = display["question"].objectValue().let { it.string("zh").ifBlank { it.string("en") } },
+                    displayDetail = display["detail"].objectValue().let { it.string("zh").ifBlank { it.string("en") } },
+                    displayApprove = display["approve"].objectValue().let { it.string("zh").ifBlank { it.string("en") } },
+                )
+            }
+        }
+        NativeUserQuestionItem(
+            id = id,
+            question = questionText,
+            detail = q.string("detail"),
+            header = q.string("header"),
+            options = options,
+            multiSelect = q["multiSelect"].flag(),
+            intent = intent,
+        )
+    }
+
+internal fun parseProjectedContinuedQuestion(sessionId: String, projectionValues: JsonObject): NativeUserQuestion? {
+    val active = projectionValues["userQuestions"].objectValue()["questions"].objectValue().objects("active")
+    val continued = active.firstOrNull { it.string("state") == "continued" } ?: return null
+    val callId = continued.string("callId")
+    val items = parseUserQuestionItems(continued["questions"].arrayValue())
+    if (callId.isBlank() || items.isEmpty()) return null
+    return NativeUserQuestion(
+        requestId = callId,
+        callId = callId,
+        rpcId = "",
+        sessionId = sessionId,
+        continued = true,
+        questions = items,
+    )
 }

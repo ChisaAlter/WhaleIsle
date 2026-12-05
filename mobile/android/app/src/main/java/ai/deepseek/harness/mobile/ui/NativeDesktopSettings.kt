@@ -33,6 +33,31 @@ import androidx.compose.ui.unit.sp
 import kotlinx.serialization.json.*
 import java.time.OffsetDateTime
 
+private val HOST_NS_TITLES = mapOf(
+    "agent-default-model" to "默认模型",
+    "llm-pi-ai" to "模型供应商",
+    "permission" to "执行权限默认预设",
+    "subagent" to "子智能体",
+    "web" to "网页浏览",
+    "web-search-deepseek" to "网页搜索",
+    "session-log-deepseek" to "会话日志",
+    "dsh-deepseek-tools" to "内置工具",
+    "pwsh-sandbox" to "PowerShell 沙箱",
+    "ui-conversation" to "对话与自定义指令",
+    "visual-replies" to "图文卡片回复",
+    "agent-preset-registry" to "智能体预设",
+    "ui-settings" to "桌面界面设置",
+    "dsh-whale" to "远程访问与中继",
+    "dsh-acp-agents" to "外部编码助手 (ACP)",
+    "dsh-bots" to "Bot 集成",
+)
+
+private fun desktopNamespaceTitle(nsRow: JsonObject): String {
+    val ns = nsRow.string("ns")
+    return HOST_NS_TITLES[ns]
+        ?: nativeSettingTitle(nativeSettingSchema(nsRow["schema"].objectValue())).ifBlank { ns }
+}
+
 @Composable
 internal fun NativeComputerSettings(controller: NativeDesktopController, available: Boolean) {
     val state = controller.state
@@ -45,13 +70,15 @@ internal fun NativeComputerSettings(controller: NativeDesktopController, availab
             item { DesktopNote("修改当前电脑的配置，其他客户端会使用相同配置。隐藏值只显示已配置状态；保存时校验读取的版本。") }
             item { NativeField(query, { query = it }, "搜索设置与供应商") }
             item { DesktopButton("供应商 API 凭据", available) { controller.clearFeedback(); credentials = true } }
-            val namespaces = state.data.objects("namespaces").filter { query.isBlank() || (it.string("ns") + nativeSettingTitle(nativeSettingSchema(it["schema"].objectValue())) + nativeSettingFields(it).joinToString { f -> f.label }).contains(query, true) }
+            val namespaces = state.data.objects("namespaces").filter {
+                query.isBlank() || (it.string("ns") + desktopNamespaceTitle(it) + nativeSettingTitle(nativeSettingSchema(it["schema"].objectValue())) + nativeSettingFields(it).joinToString { f -> f.label }).contains(query, true)
+            }
             if (state.loaded && namespaces.isEmpty()) item { DesktopNote("没有匹配的电脑设置") }
             itemsIndexed(namespaces, key = { index, row -> "${row.string("ns")}:$index" }) { _, row ->
-                NativeChoiceRow(nativeSettingTitle(nativeSettingSchema(row["schema"].objectValue())).ifBlank { row.string("ns") }, detail = row.string("ns"), onClick = { controller.showNamespace(row) })
+                NativeChoiceRow(desktopNamespaceTitle(row), detail = row.string("ns"), onClick = { controller.showNamespace(row) })
             }
         } else {
-            item { Text(nativeSettingTitle(nativeSettingSchema(descriptor["schema"].objectValue())).ifBlank { descriptor.string("ns") }, color = dsh().labelPrimary, fontSize = 16.sp) }
+            item { Text(desktopNamespaceTitle(descriptor), color = dsh().labelPrimary, fontSize = 16.sp) }
             if (descriptor["applies"].text().isNotBlank()) item { DesktopNote("生效方式：" + descriptor["applies"].text()) }
             val fields = nativeSettingFields(descriptor)
             if (fields.isEmpty()) item { DesktopNote("此配置没有可编辑字段。") }

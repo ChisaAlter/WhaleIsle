@@ -265,11 +265,14 @@ internal fun WisleCloudLoginDialog(
     val existing = vm.cloudSession
     val pendingOrigin = vm.cloudPendingSwitchOrigin.trim()
     val initialServerOrigin = pendingOrigin.ifBlank { existing?.serverOrigin.orEmpty() }
+    val isOfficialInitial = initialServerOrigin.isBlank() ||
+        initialServerOrigin == OFFICIAL_WISLE_CLOUD_URL ||
+        CloudGatewayClient.isLegacyOfficialServerUrl(initialServerOrigin)
     var useOfficial by rememberSaveable(pendingOrigin) {
-        mutableStateOf(initialServerOrigin.isBlank() || initialServerOrigin == OFFICIAL_WISLE_CLOUD_URL)
+        mutableStateOf(isOfficialInitial)
     }
     var customServerUrl by rememberSaveable(pendingOrigin) {
-        mutableStateOf(initialServerOrigin.takeIf { it != OFFICIAL_WISLE_CLOUD_URL }.orEmpty())
+        mutableStateOf(if (isOfficialInitial) "" else initialServerOrigin)
     }
     var authTab by rememberSaveable(pendingOrigin) {
         mutableStateOf(if (pendingOrigin.isNotBlank() || vm.cloudPendingAuthUrl.isNotBlank()) "token" else "password")
@@ -384,7 +387,7 @@ internal fun WisleCloudLoginDialog(
         Text("服务器类型", color = colors.labelSecondary, fontSize = 12.sp, lineHeight = 18.sp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             CloudModeTab(
-                label = "官方云 (cloud.wisle.ai)",
+                label = "官方云 (whaleisle.net)",
                 selected = useOfficial,
                 enabled = !vm.cloudAuthBusy,
                 modifier = Modifier.weight(1f),

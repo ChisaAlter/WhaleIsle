@@ -69,7 +69,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val initialScheme = bootPrefs.getString("scheme", "").orEmpty()
-        images = NativeImagePicker(this, vm::attachmentOwner, vm::addImage, vm::report)
+        images = NativeImagePicker(this, vm::attachmentOwner, vm::addImage, vm::report, vm::uploadFileAttachment)
         images.restoreState(savedInstanceState)
         getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(networkCallback)
         val initialAction = if (savedInstanceState == null) intent?.action else null
@@ -139,9 +139,16 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-            DshTheme(dark) {
+            DshTheme(dark, interfacePreferences.paletteFamily) {
                 CompositionLocalProvider(LocalMobilePreferences provides interfacePreferences) {
-                    val rawToast = if (vm.route == Route.Chat) vm.chat.banner else ""
+                    val desktopBanner = if (vm.route == Route.Chat && vm.panel == "desktop") {
+                        vm.desktop.state.error.ifBlank { vm.desktop.state.notice }
+                    } else ""
+                    val rawToast = when {
+                        desktopBanner.isNotBlank() -> desktopBanner
+                        vm.route == Route.Chat -> vm.chat.banner
+                        else -> ""
+                    }
                     var dismissed by remember(rawToast) { mutableStateOf(false) }
                     val toastMessage = if (dismissed) "" else rawToast
                     val toastTone = when {
@@ -150,7 +157,7 @@ class MainActivity : ComponentActivity() {
                         else -> NativeToastTone.Info
                     }
                     val toastActionLabel = when {
-                        vm.route == Route.Chat && vm.chat.offline -> "重试"
+                        vm.route == Route.Chat && vm.panel != "desktop" && vm.chat.offline -> "重试"
                         vm.route == Route.Connect && vm.canRetryConnection -> "重试连接"
                         else -> null
                     }
@@ -161,6 +168,7 @@ class MainActivity : ComponentActivity() {
                                 vm = vm,
                                 onTakePhoto = images::takePhoto,
                                 onSelectGallery = images::selectGallery,
+                                onSelectFile = images::selectFile,
                             )
                             else -> DshRoot(vm, ::requestScan, {
                                 startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
@@ -175,8 +183,11 @@ class MainActivity : ComponentActivity() {
                                 if (vm.route == Route.Connect && vm.canRetryConnection) vm.retryConnection()
                                 else vm.onForeground()
                             },
-                            onDismiss = { dismissed = true },
-                            modifier = Modifier.align(Alignment.TopCenter),
+                            onDismiss = {
+                                dismissed = true
+                                if (desktopBanner.isNotBlank()) vm.desktop.clearFeedback()
+                            },
+                            modifier = Modifier.align(Alignment.BottomCenter),
                         )
                     }
                 }

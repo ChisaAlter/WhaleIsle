@@ -4,7 +4,11 @@
  * while keeping cloud credentials strictly isolated from local device secrets.
  */
 
-export const OFFICIAL_CLOUD_URL = 'https://cloud.wisle.ai';
+export const OFFICIAL_CLOUD_URL = 'https://whaleisle.net';
+const LEGACY_PLACEHOLDER_OFFICIAL_ORIGINS = new Set([
+  'https://cloud.wisle.ai',
+  'https://cloud.wisle.dev',
+]);
 const CLOUD_SESSION_KEY = 'dsh-wisle-cloud-session';
 export const CLOUD_LINKED_SERVERS_KEY = 'dsh-wisle-linked-servers';
 
@@ -207,13 +211,23 @@ function emptyCloudState() {
  */
 function resolveStoredServer(rawOrigin, rawMode) {
   let serverOrigin = OFFICIAL_CLOUD_URL;
+  let migratedLegacy = false;
   const candidate = pickTrimmed(rawOrigin);
   if (candidate) {
     try {
-      serverOrigin = normalizeServerUrl(candidate);
+      const normalized = normalizeServerUrl(candidate);
+      if (LEGACY_PLACEHOLDER_OFFICIAL_ORIGINS.has(normalized)) {
+        serverOrigin = OFFICIAL_CLOUD_URL;
+        migratedLegacy = true;
+      } else {
+        serverOrigin = normalized;
+      }
     } catch {
       serverOrigin = OFFICIAL_CLOUD_URL;
     }
+  }
+  if (migratedLegacy) {
+    return { serverOrigin: OFFICIAL_CLOUD_URL, serverMode: 'official' };
   }
   if (rawMode === 'official' || rawMode === 'self-hosted') {
     return { serverOrigin, serverMode: rawMode };
@@ -281,11 +295,15 @@ export function loadCloudSession(storage = globalThis.localStorage) {
  */
 function resolveMergedServer(patch, current) {
   const rawOrigin = typeof patch.serverOrigin === 'string' ? patch.serverOrigin : current.serverOrigin;
-  const serverOrigin = normalizeServerUrl(rawOrigin || OFFICIAL_CLOUD_URL);
+  const normalized = normalizeServerUrl(rawOrigin || OFFICIAL_CLOUD_URL);
+  const migratedLegacy = LEGACY_PLACEHOLDER_OFFICIAL_ORIGINS.has(normalized);
+  const serverOrigin = migratedLegacy ? OFFICIAL_CLOUD_URL : normalized;
   const rawMode = patch.serverMode;
-  const serverMode = rawMode === 'official' || rawMode === 'self-hosted'
-    ? rawMode
-    : (serverOrigin === OFFICIAL_CLOUD_URL ? 'official' : 'self-hosted');
+  const serverMode = migratedLegacy
+    ? 'official'
+    : (rawMode === 'official' || rawMode === 'self-hosted'
+      ? rawMode
+      : (serverOrigin === OFFICIAL_CLOUD_URL ? 'official' : 'self-hosted'));
   return { serverOrigin, serverMode };
 }
 

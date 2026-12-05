@@ -1426,7 +1426,6 @@
         "Parameter 'id' implicitly has an 'any' type.": 1,
         "Parameter 'item' implicitly has an 'any' type.": 4,
         "Parameter 'liveRows' implicitly has an 'any' type.": 3,
-        "Parameter 'owner' implicitly has an 'any' type.": 1,
         "Parameter 'path' implicitly has an 'any' type.": 1,
         "Parameter 'row' implicitly has an 'any' type.": 1,
         "Parameter 'scratchCwd' implicitly has an 'any' type.": 1,

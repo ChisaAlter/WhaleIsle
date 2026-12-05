@@ -1305,6 +1305,224 @@ class DshViewModelRemoteTest {
         assertEquals("", authVm.error)
     }
 
+    @Test fun retiredBuiltInRelayEndpointMigratesOnLoadWhileCustomRelayStaysUntouched() = remoteTest {
+        val retired = SavedComputer("srv-retired", "d1", "s1", KEY, "ayase.cn:443", false, "Retired PC")
+        val custom = SavedComputer("srv-custom", "d2", "s2", KEY, "relay.example.com:8443", false, "Custom PC")
+        val store = FakeStore(
+            computersJson = Json.encodeToString(listOf(retired, custom)),
+            selectedComputer = "srv-retired",
+        )
+        val (vm, clients) = model(store)
+        val migrated = vm.computers.first { it.serverId == "srv-retired" }
+        assertEquals("relay.whaleisle.net:443", migrated.relayEndpoint)
+        assertTrue(migrated.relayUseTls)
+        val untouched = vm.computers.first { it.serverId == "srv-custom" }
+        assertEquals("relay.example.com:8443", untouched.relayEndpoint)
+        assertFalse(untouched.relayUseTls)
+        assertTrue(store.computersJson.contains("relay.whaleisle.net:443"))
+        assertFalse(store.computersJson.contains("ayase.cn:443"))
+
+        vm.start()
+        runCurrent()
+        assertEquals("relay.whaleisle.net:443", clients.single().usedOffer.relay?.endpoint)
+        assertEquals(true, clients.single().usedOffer.relay?.useTls)
+    }
+
+    @Test fun rePairingFromLanOnlyToRelayOnlyReplacesStaleLanEndpoints() = remoteTest {
+        val oldLan = SavedComputer(
+            serverId = "srv-re",
+            deviceId = "d-old",
+            deviceSecret = "s-old",
+            daemonPublicKeyB64 = KEY,
+            relayEndpoint = "",
+            relayUseTls = false,
+            computerName = "Ayase",
+            lanEndpoints = listOf("192.168.53.103:3180"),
+            lanUseTls = false,
+        )
+        val store = FakeStore(
+            computersJson = Json.encodeToString(listOf(oldLan)),
+            selectedComputer = "srv-re",
+        )
+        val vm = DshViewModel(store) { offer, saved, _, persist, mux, _ ->
+            object : RelayClient(offer, saved, "test phone", persist, mux, {}) {
+                private val ended = CompletableDeferred<Throwable>()
+                override suspend fun connect() {
+                    connected = true
+                    persist(
+                        SavedComputer(
+                            serverId = offer.serverId,
+                            deviceId = "d-new",
+                            deviceSecret = "s-new",
+                            daemonPublicKeyB64 = offer.daemonPublicKeyB64,
+                            relayEndpoint = offer.relay?.endpoint.orEmpty(),
+                            relayUseTls = offer.relay?.useTls ?: false,
+                            computerName = "Ayase",
+                            lanEndpoints = offer.lan?.endpoints.orEmpty(),
+                            lanUseTls = offer.lan?.useTls ?: false,
+                            iceServers = offer.iceServers,
+                        ),
+                    )
+                }
+                override suspend fun host(method: String, payload: JsonObject): JsonElement = when (method) {
+                    "session.list" -> obj("items" to listOf(sessionRow("s1")))
+                    "workspace.list" -> obj("items" to emptyList<JsonObject>())
+                    "session.history" -> obj("events" to emptyList<JsonObject>(), "hasMore" to false)
+                    "session.projections" -> obj("values" to obj())
+                    "session.models" -> obj("groups" to emptyList<JsonObject>())
+                    "commands/list" -> JsonArray(emptyList())
+                    else -> obj()
+                }
+                override suspend fun git(action: String, cwd: String, payload: JsonObject): JsonElement = obj()
+                override fun subscribe() {}
+                override suspend fun awaitDisconnect(): Throwable = ended.await()
+                override fun close() {
+                    connected = false
+                    ended.complete(CancellationException("closed"))
+                    super.close()
+                }
+            }
+        }
+        models += vm
+        val offerJson = """{"v":2,"serverId":"srv-re","daemonPublicKeyB64":"$KEY","relay":{"endpoint":"ayase.cn:443","useTls":true},"authBootstrap":{"version":1,"pairingToken":"pairing-token-1234567890","expiresAtMs":253402300799999}}"""
+        val encoded = Base64.getUrlEncoder().withoutPadding().encodeToString(offerJson.toByteArray(Charsets.UTF_8))
+        vm.pair("https://ayase.cn/dshd/#offer=$encoded")
+        runCurrent()
+
+        val updated = vm.computers.single { it.serverId == "srv-re" }
+        assertEquals("relay.whaleisle.net:443", updated.relayEndpoint)
+        assertTrue(updated.relayUseTls)
+        assertTrue(updated.lanEndpoints.isEmpty())
+        assertFalse(updated.lanUseTls)
+    }
+
+    @Test fun modelCatalogFailuresRefreshActionAndMuxReloadWorkEndToEnd() = remoteTest {
+        val relayHolder = arrayOfNulls<FakeRelay>(1)
+        val vm = DshViewModel(FakeStore()) { offer, saved, _, persist, mux, _ ->
+            FakeRelay(offer, saved, persist, mux).apply {
+                relayHolder[0] = this
+                sessions = listOf(sessionRow("s1"))
+                modelCatalog = obj(
+                    "groups" to emptyList<JsonObject>(),
+                    "failures" to listOf(
+                        obj(
+                            "id" to "magpie",
+                            "name" to "Magpie",
+                            "message" to """llm-pi-ai: provider "magpie" resolves no models; the installed catalog does not describe this route""",
+                        ),
+                    ),
+                )
+            }
+        }
+        models += vm
+        vm.start(); vm.onForeground(); vm.onNetworkAvailable(); runCurrent()
+        val relay = relayHolder[0]!!
+        assertTrue(vm.chat.modelOptions.isEmpty())
+        assertTrue(vm.chat.modelCatalogLoaded)
+        assertFalse(vm.chat.modelCatalogLoading)
+        assertEquals(listOf("magpie"), vm.chat.modelCatalogFailures.map { it.id })
+        assertEquals("工作区内修改", vm.chat.permissionOptions.find { it.id == "workspace-write" }?.label)
+
+        // Normal foreground without dirty mux events keeps 1 session.models call
+        vm.onBackground(); vm.onForeground(); runCurrent()
+        assertEquals(1, relay.hostCalls.count { it.first == "session.models" })
+
+        // User-triggered refreshModels + mux models-updated refreshes catalog cleanly
+        relay.modelCatalog = obj(
+            "groups" to listOf(
+                obj(
+                    "id" to "magpie",
+                    "name" to "Magpie",
+                    "models" to listOf(obj("id" to "deepseek-chat", "name" to "DeepSeek Chat")),
+                ),
+            ),
+            "routableProviders" to listOf("magpie"),
+            "current" to obj("provider" to "magpie", "model" to "deepseek-chat"),
+        )
+        vm.onChatAction(NativeChatAction("refreshModels", "s1")); runCurrent()
+        assertEquals(2, relay.hostCalls.count { it.first == "session.models" })
+        assertEquals(1, vm.chat.modelOptions.size)
+        assertTrue(vm.chat.modelCatalogFailures.isEmpty())
+        assertEquals("deepseek-chat", vm.chat.modelCurrentId)
+
+        relay.emitMuxEvent(obj("type" to "llm/models-updated"))
+        runCurrent()
+        assertEquals(3, relay.hostCalls.count { it.first == "session.models" })
+    }
+
+    @Test fun hostSettingsLoadProviderProfileMutationAndDesktopReturnTarget() = remoteTest {
+        val relayHolder = arrayOfNulls<FakeRelay>(1)
+        val vm = DshViewModel(FakeStore()) { offer, saved, _, persist, mux, _ ->
+            FakeRelay(offer, saved, persist, mux).apply {
+                relayHolder[0] = this
+                sessions = listOf(sessionRow("s1"))
+                settingsDescribeReply = obj(
+                    "writable" to true,
+                    "namespaces" to listOf(
+                        obj(
+                            "ns" to "llm-pi-ai",
+                            "revision" to 3,
+                            "value" to obj("providers" to obj("magpie" to obj("api" to "openai-completions"))),
+                            "user" to obj(),
+                            "base" to obj(),
+                        ),
+                        obj(
+                            "ns" to "permission",
+                            "revision" to 1,
+                            "value" to obj("defaultPreset" to "workspace-write"),
+                            "user" to obj(),
+                        ),
+                    ),
+                )
+                credentialsDescribeReply = obj(
+                    "MAGPIE_API_KEY" to obj("configured" to false, "source" to "none", "writable" to true),
+                )
+            }
+        }
+        models += vm
+        vm.start(); vm.onForeground(); vm.onNetworkAvailable(); runCurrent()
+        val relay = relayHolder[0]!!
+
+        vm.openDesktop("mcp", returnTo = "settings")
+        assertEquals("settings", vm.desktopReturnPanel)
+        assertEquals("desktop", vm.panel)
+
+        vm.openSettings()
+        assertEquals("", vm.desktopReturnPanel)
+        vm.loadHostSettings(); runCurrent()
+        assertEquals(2, vm.hostSettingsNamespaces.size)
+        assertFalse(vm.hostCredentials["MAGPIE_API_KEY"]?.configured ?: true)
+
+        relay.credentialsDescribeReply = obj(
+            "MAGPIE_API_KEY" to obj("configured" to true, "source" to "user", "writable" to true),
+        )
+        relay.modelCatalog = obj(
+            "groups" to listOf(obj("id" to "magpie", "models" to listOf(obj("id" to "swe-2-1", "name" to "SWE 2.1")))),
+            "routableProviders" to listOf("magpie"),
+        )
+        var savedCallback = false
+        vm.saveHostProviderProfile(
+            routeId = "magpie",
+            api = "openai-completions",
+            baseUrl = "https://api.example.com/v1",
+            displayName = "Magpie Custom",
+            apiKey = "sk-test-1234",
+            models = listOf(obj("id" to "swe-2-1", "name" to "SWE 2.1")),
+            onSaved = { savedCallback = true },
+        )
+        runCurrent()
+
+        assertTrue(savedCallback)
+        val mutateCall = relay.hostCalls.last { it.first == "settings.mutate" }.second["args"].objectValue()
+        assertEquals("llm-pi-ai", mutateCall.string("ns"))
+        assertEquals(3L, mutateCall["expectedRevision"].number()?.toLong())
+        val credSetCall = relay.hostCalls.last { it.first == "credentials.set" }.second["args"].objectValue()
+        assertEquals("MAGPIE_API_KEY", credSetCall.string("ref"))
+        assertEquals("sk-test-1234", credSetCall.string("value"))
+        assertTrue(vm.hostCredentials["MAGPIE_API_KEY"]?.configured == true)
+        assertEquals(1, vm.chat.modelOptions.size)
+    }
+
     private class FakeRelay(
         val usedOffer: Offer,
         credential: SavedComputer?,
@@ -1337,6 +1555,11 @@ class DshViewModelRemoteTest {
         var queueReply: suspend (JsonObject) -> JsonElement = { obj("accepted" to true) }
         var promptReply: suspend (JsonObject) -> JsonElement = { obj("accepted" to true) }
         var searchReply: suspend (String) -> JsonObject = { query -> obj("items" to listOf(obj("sessionId" to "s1", "snippet" to query))) }
+        var settingsDescribeReply: JsonObject = obj("writable" to true, "namespaces" to emptyList<JsonObject>())
+        var settingsMutateHandler: (JsonObject) -> JsonObject = { args ->
+            obj("ns" to args.string("ns"), "revision" to ((args["expectedRevision"].number()?.toLong() ?: 0L) + 1L), "value" to obj())
+        }
+        var credentialsDescribeReply: JsonObject = obj()
         private val ended = CompletableDeferred<Throwable>()
         override suspend fun connect() {
             connectGate?.await()
@@ -1383,7 +1606,10 @@ class DshViewModelRemoteTest {
                     payload["attachment"].objectValue().string("attachmentId").ifBlank { payload.string("attachmentId") },
                 )
                 "session.prompt" -> promptReply(payload)
-                "respond", "session.selectModel" -> obj()
+                "settings.describe" -> settingsDescribeReply
+                "settings.mutate" -> settingsMutateHandler(payload["args"].objectValue())
+                "credentials.describe" -> credentialsDescribeReply
+                "credentials.set", "credentials.unset", "respond", "session.selectModel" -> obj()
                 else -> error("unexpected host method $method")
             }
         }
@@ -1396,6 +1622,7 @@ class DshViewModelRemoteTest {
         fun emitResolved(session: String, id: String) = mux(obj("envelope" to obj("payload" to obj("type" to "approval/resolved", "sessionId" to session, "approvalId" to id))))
         fun emitProjection(session: String) = mux(obj("envelope" to obj("payload" to obj("type" to "session/projection", "sessionId" to session, "key" to "modelSelection"))))
         fun emitSessionEvent(session: String, event: JsonObject) = mux(obj("envelope" to obj("payload" to obj("type" to "session/event", "sessionId" to session, "event" to event))))
+        fun emitMuxEvent(payload: JsonObject) = mux(obj("envelope" to obj("payload" to payload)))
     }
     private class FakeStore(
         override var webAppUrl: String = "", override var scheme: String = "system", override var computersJson: String = Json.encodeToString(listOf(saved())),

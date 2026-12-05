@@ -510,8 +510,8 @@ const WAVE5_FORK_FILE_MARKERS = [
   },
   {
     file: 'packages/client/ui-settings-remote/src/client/locales.ts',
-    includes: ['Wisle 后台服务', 'Wisle remote pairing'],
-    excludes: ['本机 daemon', 'dshd pairing'],
+    includes: ['Wisle 后台服务', 'Wisle remote pairing', 'relay.whaleisle.net:443'],
+    excludes: ['本机 daemon', 'dshd pairing', 'ayase.cn:443'],
   },
   {
     file: 'packages/client/ui-primitives/src/Toast.module.css',

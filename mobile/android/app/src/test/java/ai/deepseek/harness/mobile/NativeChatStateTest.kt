@@ -6,27 +6,36 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class NativeChatStateTest {
-    @Test fun sidebarGroupsPreserveWorkspaceOrderFilterEmptyGroupsAndKeepUnregisteredSessions() {
+    @Test fun sidebarGroupsPreserveWorkspaceOrderFilterHiddenGroupsKeepEmptyVisibleWorkspacesAndPinCurrentBlank() {
         val workspaces = listOf(
             NativeWorkspace("w2", "Second", "C:/two"),
             NativeWorkspace("w1", "", "C:\\first"),
-            NativeWorkspace("empty", "Empty", "/empty"),
-            NativeWorkspace("subonly", "SubOnly", "/subonly"),
+            NativeWorkspace("empty", "Empty", "/empty", sidebarVisible = true),
+            NativeWorkspace("hidden", "Hidden", "/hidden", sidebarVisible = false),
         )
         val sessions = listOf(
             NativeSession("s1", "One", "", false, false, cwd = "C:\\first", workspaceId = "w1"),
+            NativeSession("blank-other", "OtherBlank", "", false, false, cwd = "C:\\first", workspaceId = "w1", blank = true),
+            NativeSession("blank-cur", "新会话", "", false, false, cwd = "C:\\first", workspaceId = "w1", blank = true),
+            NativeSession("s1-pin", "Pinned", "", false, false, cwd = "C:\\first", workspaceId = "w1", pinned = true),
             NativeSession("s2", "Two", "Second", true, false, cwd = "C:/two", workspaceId = "w2"),
-            NativeSession("sub-1", "Child", "SubOnly", false, true, cwd = "/subonly", workspaceId = "subonly", origin = "subagent", parentSessionId = "s1"),
-            NativeSession("sub-orphan", "Orphan", "SubOnly", false, true, cwd = "/subonly", workspaceId = "subonly", origin = "subagent", parentSessionId = "missing"),
+            NativeSession("sub-1", "Child", "Hidden", false, true, cwd = "/hidden", workspaceId = "hidden", origin = "subagent", parentSessionId = "s1"),
+            NativeSession("sub-orphan", "Orphan", "Hidden", false, true, cwd = "/hidden", workspaceId = "hidden", origin = "subagent", parentSessionId = "missing"),
             NativeSession("loose", "Loose", "", false, false, cwd = "/old/directory", workspaceId = "old"),
             NativeSession("scratch", "Scratch", "", false, false),
             NativeSession("archived", "Archived", "", false, true, workspaceId = "w1", archived = true),
         )
-        val groups = nativeSessionGroups(workspaces, sessions)
-        assertEquals(listOf("Second", "first", "directory", "无工作目录"), groups.map { it.title })
-        assertEquals(listOf("s2", "s1", "sub-1", "loose", "scratch"), groups.flatMap { it.sessions }.map { it.id })
-        assertTrue(groups.none { it.title == "Empty" || it.title == "SubOnly" })
-        assertTrue(groups.flatMap { it.sessions }.none { it.id == "sub-orphan" })
+        val groups = nativeSessionGroups(workspaces, sessions, currentSessionId = "blank-cur")
+        assertEquals(listOf("Second", "first", "Empty", "directory", "无工作目录"), groups.map { it.title })
+        assertEquals(
+            listOf("s2", "blank-cur", "s1-pin", "s1", "sub-1", "loose", "scratch"),
+            groups.flatMap { it.sessions }.map { it.id },
+        )
+        assertTrue(groups.first { it.title == "Empty" }.sessions.isEmpty())
+        assertTrue(groups.none { it.title == "Hidden" })
+        assertTrue(groups.flatMap { it.sessions }.none { it.id == "blank-other" || it.id == "sub-orphan" })
+        val afterSwitch = nativeSessionGroups(workspaces, sessions, currentSessionId = "s1")
+        assertTrue(afterSwitch.flatMap { it.sessions }.none { it.blank })
         assertTrue(nativeSessionGroups(emptyList(), emptyList()).isEmpty())
     }
     private fun event(seq:Long,type:String,data:kotlinx.serialization.json.JsonObject=obj())=obj("event" to obj("seq" to seq,"type" to type,"data" to data))
@@ -177,5 +186,64 @@ class NativeChatStateTest {
         assertEquals(1, rows.size)
         assertEquals("agent", rows[0].role)
         assertEquals("来自 Researcher：已核查完成", rows[0].text)
+    }
+
+    @Test fun blankAndPresentationPredicatesAndScratchGroupingMatchDesktopTree() {
+        assertTrue(isEffectiveBlankSession(obj("blank" to true, "projections" to obj("values" to obj("title" to "QA_F-NONGIT")))))
+        assertFalse(isEffectiveBlankSession(obj(
+            "blank" to true,
+            "projections" to obj("values" to obj("sessionListMetadata" to obj("blank" to false))),
+        )))
+        assertTrue(isEffectiveBlankSession(obj(
+            "blank" to false,
+            "projections" to obj("values" to obj("sessionListMetadata" to obj("blank" to true))),
+        )))
+        assertTrue(hasPluginPresentation(obj("projections" to obj("values" to obj("sessionListMetadata" to obj("presentation" to obj("owner" to "dsh-bots:chat")))))))
+        assertTrue(hasPluginPresentation(obj("projections" to obj("values" to obj("presentation" to obj("owner" to "dsh-whale:assistant"))))))
+        assertFalse(hasPluginPresentation(obj("projections" to obj("values" to obj("title" to "Normal")))))
+
+        val groups = nativeSessionGroups(
+            emptyList(),
+            listOf(
+                NativeSession("scratch-1", "Svg", "无工作目录", false, false, cwd = "C:\\dsh-home\\no-workspace"),
+                NativeSession("scratch-2", "Candy", "无工作目录", false, false, cwd = "C:\\dsh-home\\no-workspace"),
+            ),
+        )
+        assertEquals(1, groups.size)
+        assertEquals("无工作目录", groups.single().title)
+        assertEquals(listOf("scratch-1", "scratch-2"), groups.single().sessions.map { it.id })
+    }
+
+    @Test fun parseAndFormatRelativeSessionTimestampMatchesDesktopRules() {
+        val now = 1_780_000_000_000L
+        assertEquals(1_780_000_000_000L, parseSessionTimestampMs(obj("lastActivityAt" to 1_780_000_000_000L)))
+        assertEquals(1_780_000_000_000L, parseSessionTimestampMs(obj("updatedAt" to 1_780_000_000L)))
+        assertEquals(1_700_000_000_000L, parseSessionTimestampMs(obj("updatedAt" to "2023-11-14T22:13:20Z")))
+        assertEquals(1_700_000_000_000L, parseSessionTimestampMs(obj("createdAt" to "2023-11-15T06:13:20+08:00")))
+        assertEquals(0L, parseSessionTimestampMs(obj("updatedAt" to "not-a-timestamp")))
+
+        assertEquals("", formatRelativeSessionTime(0L, now))
+        assertEquals("刚刚", formatRelativeSessionTime(now - 20_000L, now))
+        assertEquals("5分钟", formatRelativeSessionTime(now - 5 * 60_000L, now))
+        assertEquals("3小时", formatRelativeSessionTime(now - 3 * 3_600_000L, now))
+        assertEquals("2天", formatRelativeSessionTime(now - 2 * 86_400_000L, now))
+    }
+
+    @Test fun localizeModelProviderErrorAndDefaultCatalogFieldsWorkCleanly() {
+        val state = NativeChatState()
+        assertFalse(state.modelCatalogLoading)
+        assertFalse(state.modelCatalogLoaded)
+        assertEquals("", state.modelCatalogError)
+        assertTrue(state.modelCatalogFailures.isEmpty())
+
+        assertTrue(
+            localizeModelProviderError(
+                """llm-pi-ai: provider "magpie" resolves no models; the installed catalog does not describe this route, so its models must be listed in configuration""",
+            ).contains("添加模型列表"),
+        )
+        assertTrue(localizeModelProviderError("Missing API key for provider").contains("API Key"))
+        assertTrue(localizeModelProviderError("HTTP 401 Unauthorized").contains("无效或未授权"))
+        assertTrue(localizeModelProviderError("Request timed out after 30s").contains("超时"))
+        assertEquals("custom gateway fault", localizeModelProviderError("custom gateway fault"))
     }
 }

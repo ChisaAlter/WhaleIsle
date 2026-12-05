@@ -255,6 +255,7 @@ test('forwardHostRpc fills workspace.list from workspace/follow baseline when un
               sessionIds: ['s-pong'],
             }],
             archivedSessionIds: ['s-old'],
+            pinnedSessionIds: ['s-pong'],
             scratchCwd: 'C:/Users/t/.dsh/no-workspace',
           },
         },
@@ -273,6 +274,7 @@ test('forwardHostRpc fills workspace.list from workspace/follow baseline when un
   assert.equal(result.value.items[0].title, 'Deepseek-Harness-Desktop');
   assert.deepEqual(result.value.items[0].sessionIds, ['s-pong']);
   assert.deepEqual(result.value.archivedSessionIds, ['s-old']);
+  assert.deepEqual(result.value.pinnedSessionIds, ['s-pong']);
   // The phone lists against the same scratch cwd the desktop sidebar uses.
   assert.equal(result.value.scratchCwd, 'C:/Users/t/.dsh/no-workspace');
   assert.ok(muxSocket);
@@ -583,4 +585,88 @@ test('account notifications methods are allowlisted and forward args payload unc
   assert.equal(new URL(seen[0].url).pathname, '/api/account/getNotifications');
   assert.deepEqual(seen[0].body.payload, { args: { client: { version: '0.3.17', locale: 'zh' } } });
   assert.equal(res.value.notifications[0].id, 'notif-1');
+});
+
+test('Wave 2 host methods are allowlisted and map wire formats accurately', async () => {
+  const wave2Methods = [
+    'workspace.pinSession', 'workspace.unpinSession',
+    'permissionPresets.catalog', 'permissionPresets.set',
+    'userQuestions.answer', 'fileReferences.list', 'sessionReferenceResolver.candidates',
+    'fileUploads.upload', 'sessionStatus.mark', 'session.blankReuse', 'conversation.next-prompt',
+  ];
+  for (const method of wave2Methods) {
+    assert.equal(isAllowedHostMethod(method), true, `expected ${method} to be allowlisted`);
+  }
+
+  assert.deepEqual(hostRpcTarget('conversation.next-prompt'), {
+    path: '/api/conversation.next-prompt',
+    wireMethod: 'conversation.next-prompt',
+  });
+  assert.deepEqual(hostRpcPayload('conversation.next-prompt', { sessionId: 'sess-1' }), { sessionId: 'sess-1' });
+  assert.throws(() => hostRpcPayload('conversation.next-prompt', {}), /sessionId/);
+
+  assert.deepEqual(hostRpcPayload('workspace.pinSession', { sessionId: 'sess-1' }), {
+    args: { request: { sessionId: 'sess-1' } },
+  });
+  assert.deepEqual(hostRpcPayload('permissionPresets.catalog', {}), { args: {} });
+  assert.deepEqual(hostRpcPayload('permissionPresets.set', { sessionId: 'sess-1', preset: 'auto' }), {
+    args: { request: { sessionId: 'sess-1', preset: 'auto' } },
+  });
+  assert.deepEqual(hostRpcPayload('session.blankReuse', { sessionId: 'blank-1' }), {
+    args: { request: { sessionId: 'blank-1' } },
+  });
+  assert.deepEqual(hostRpcPayload('session.prompt', {
+    sessionId: 'sess-1',
+    mode: 'queue',
+    content: [{ type: 'text', text: 'edited' }, { type: 'file', receiptId: 'rcpt-1' }],
+    editMessageSeq: 42,
+  }).args.request.editMessageSeq, 42);
+  assert.throws(() => hostRpcPayload('session.prompt', {
+    sessionId: 'sess-1',
+    content: [{ type: 'text', text: 'bad' }],
+    editMessageSeq: 0,
+  }), /正整数/);
+
+  const validB64 = Buffer.from('hello world').toString('base64');
+  assert.deepEqual(hostRpcPayload('fileUploads.upload', {
+    agentId: 'sess-1',
+    data: validB64,
+    name: 'notes.md',
+  }), {
+    args: { agentId: 'sess-1', request: { data: validB64, name: 'notes.md' } },
+  });
+  assert.throws(() => hostRpcPayload('fileUploads.upload', {
+    agentId: 'sess-1',
+    data: validB64,
+    name: '../evil.txt',
+  }), /路径分隔符/);
+  assert.throws(() => hostRpcPayload('fileUploads.upload', {
+    agentId: 'sess-1',
+    data: 'not-base64!!!',
+  }), /Base64/);
+});
+
+test('forwardHostRespond forwards interactive question answers, always-allow, and plan-review cancellation', async () => {
+  const outcomes = [];
+  const origin = 'http://127.0.0.1:3080';
+  const rpcId = 'remote-event:' + JSON.stringify({ clientId: 'c1', eventId: 'ev-q1' });
+  const fetchImpl = async (_url, init) => {
+    const body = JSON.parse(init.body);
+    outcomes.push(body.payload.args.outcome);
+    return new Response(JSON.stringify({ type: 'server-response', rpcId: body.rpcId, result: { ok: true } }));
+  };
+
+  await forwardHostRespond({
+    origin, rpcId, fetchImpl,
+    value: { answers: [{ id: 'q1', selected: ['Always allow'], custom: 'ok' }] },
+  });
+  await forwardHostRespond({
+    origin, rpcId, fetchImpl,
+    value: { cancelled: true },
+  });
+  assert.deepEqual(outcomes, [
+    { kind: 'result', value: { answers: [{ id: 'q1', selected: ['Always allow'], custom: 'ok' }] } },
+    { kind: 'rejected', error: { name: 'UserQuestionError', code: 'ASK_CANCELLED', message: 'the user cancelled ask_user_question' } },
+  ]);
+  await assert.rejects(() => forwardHostRespond({ origin, rpcId, fetchImpl, value: { bad: true } }), /无效/);
 });

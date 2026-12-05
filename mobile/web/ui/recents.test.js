@@ -8,8 +8,13 @@ const row = (sessionId, extra = {}) => ({
 
 test('recents keep only live titled top-level sessions, capped at 8', () => {
   const rows = [
-    row('a'), row('blank', { blank: true }), row('archived', { archived: true }),
-    row('bot', { origin: 'dshbot' }), row('sub', { origin: 'subagent' }),
+    row('a'),
+    row('blank', { blank: true }),
+    row('renamed-blank', { blank: true, projections: { values: { title: 'QA_F-NONGIT' } } }),
+    row('archived', { archived: true }),
+    row('bot', { origin: 'dshbot' }),
+    row('managed', { presentationOwner: 'dsh-bots:home' }),
+    row('sub', { origin: 'subagent' }),
     ...Array.from({ length: 10 }, (_, i) => row(`s${i}`)),
   ];
   const picked = recentSessionRows(rows);

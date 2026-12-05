@@ -57,7 +57,7 @@ test('vendor tree includes full daemon sources and AGPL shipping docs', () => {
   assert.ok(fs.existsSync(path.join(VENDOR_ROOT, 'WORKER-CHECKLIST.md')));
   assert.ok(fs.existsSync(path.join(VENDOR_ROOT, 'AGPL-SHIPPING.md')));
   const { DEFAULT_RELAY_ENDPOINT } = require('../shared/lan');
-  assert.equal(DEFAULT_RELAY_ENDPOINT, 'ayase.cn:443');
+  assert.equal(DEFAULT_RELAY_ENDPOINT, 'relay.whaleisle.net:443');
   const wrangler = fs.readFileSync(path.join(VENDOR_ROOT, 'packages', 'relay', 'wrangler.toml'), 'utf8');
   assert.doesNotMatch(wrangler, /10ed39a1dbf316e30abd0c409bed40d6/);
   assert.doesNotMatch(wrangler, /chisacode\.sh/);
@@ -106,7 +106,7 @@ test('built vendor tree includes daemon dist packages (not a hello slice)', { sk
 
 test('defaults bake in desktop Away relay from lan.js constants (packaged path)', () => {
   const defaults = readDefaults();
-  assert.equal(defaults.relayEndpoint, 'ayase.cn:443');
+  assert.equal(defaults.relayEndpoint, 'relay.whaleisle.net:443');
   assert.equal(defaults.appBaseUrl, '');
   assert.equal(defaults.relayUseTls, true);
   const { DEFAULT_RELAY_ENDPOINT, DEFAULT_RELAY_USE_TLS } = require('../shared/lan');
@@ -122,7 +122,7 @@ test('pairingAppBaseUrl in LAN mode is :3180 never the relay host', () => {
   });
   const base = remote.pairingAppBaseUrl();
   assert.match(base, /^http:\/\/.+:3180$/);
-  assert.doesNotMatch(base, /ayase\.cn/);
+  assert.doesNotMatch(base, /ayase\.cn|whaleisle\.net/);
   assert.equal(base, 'http://127.0.0.1:3180');
 });
 
@@ -166,8 +166,8 @@ test('pairingAppBaseUrl in away mode is the public SPA path not LAN or :8411', (
 
 test('runtimeConfigKey changes when remoteMode or public app base changes', () => {
   const remote = new DshdRemote({ getConfig: () => ({}), getHomeDir: () => os.tmpdir() });
-  const lan = remote.runtimeConfigKey({ remoteMode: 'lan', remoteRelayEndpoint: 'ayase.cn:443' });
-  const away = remote.runtimeConfigKey({ remoteMode: 'relay', remoteRelayEndpoint: 'ayase.cn:443' });
+  const lan = remote.runtimeConfigKey({ remoteMode: 'lan', remoteRelayEndpoint: 'relay.whaleisle.net:443' });
+  const away = remote.runtimeConfigKey({ remoteMode: 'relay', remoteRelayEndpoint: 'relay.whaleisle.net:443' });
   assert.notEqual(lan, away);
 });
 
@@ -322,7 +322,7 @@ test('unbindDevice revokes the credential so a reopened store rejects its reconn
 test('relay TLS follows the persisted endpoint transport setting', () => {
   assert.equal(relayUseTls({ remoteRelayUseTls: false }, '125.124.85.212:8411'), false);
   assert.equal(relayUseTls({ remoteRelayUseTls: true }, 'relay.example.com:443'), true);
-  assert.equal(relayUseTls({}, 'ayase.cn:443'), true);
+  assert.equal(relayUseTls({}, 'relay.whaleisle.net:443'), true);
   assert.equal(relayUseTls({}, 'relay.example.com:443'), true);
   assert.equal(relayUseTls({}, 'relay.example.com:8411'), false);
 });
@@ -335,7 +335,7 @@ test('refreshPairing passes LAN appBaseUrl, lanEndpoints, relayEnabled false, an
       remoteEnabled: true,
       remoteMode: 'lan',
       remoteBindAddress: '127.0.0.1',
-      remoteRelayEndpoint: 'ayase.cn:443',
+      remoteRelayEndpoint: 'relay.whaleisle.net:443',
       remoteRelayUseTls: true,
     }),
     getHomeDir: () => home,
@@ -353,7 +353,7 @@ test('refreshPairing passes LAN appBaseUrl, lanEndpoints, relayEnabled false, an
   assert.equal(calls[0].relayEndpoint, undefined);
   assert.deepEqual(calls[0].lanEndpoints, ['127.0.0.1:3180']);
   assert.match(calls[0].appBaseUrl, /:3180$/);
-  assert.doesNotMatch(calls[0].appBaseUrl, /ayase\.cn/);
+  assert.doesNotMatch(calls[0].appBaseUrl, /ayase\.cn|whaleisle\.net/);
 });
 
 test('refreshPairing in away mode passes public SPA appBaseUrl', async () => {
@@ -364,7 +364,7 @@ test('refreshPairing in away mode passes public SPA appBaseUrl', async () => {
     getConfig: () => ({
       remoteEnabled: true,
       remoteMode: 'relay',
-      remoteRelayEndpoint: 'ayase.cn:443',
+      remoteRelayEndpoint: 'relay.whaleisle.net:443',
       remoteRelayUseTls: true,
     }),
     getHomeDir: () => home,
@@ -549,7 +549,7 @@ const READY_RUNNER_BODY = [
 function fakeRemote({ home, runnerBody = READY_RUNNER_BODY, config, options = {} }) {
   let current = config || {
     remoteEnabled: true,
-    remoteRelayEndpoint: 'ayase.cn:443',
+    remoteRelayEndpoint: 'relay.whaleisle.net:443',
     remoteRelayUseTls: true,
   };
   const remote = new DshdRemote({
@@ -583,7 +583,7 @@ test('startDaemon spawns the runner child and restarts it when relay config chan
   assert.equal(f.remote.snapshot().listening, true);
   const firstPid = f.remote.daemon.child.pid;
   const launch1 = JSON.parse(fs.readFileSync(path.join(home, 'daemon-launch.json'), 'utf8'));
-  assert.equal(launch1.daemonConfig.relayEndpoint, 'ayase.cn:443');
+  assert.equal(launch1.daemonConfig.relayEndpoint, 'relay.whaleisle.net:443');
   assert.equal(launch1.daemonConfig.relayUseTls, true);
   // The passwordless loopback daemon admits no foreign browser origin.
   assert.deepEqual(launch1.daemonConfig.corsAllowedOrigins, []);
@@ -1005,7 +1005,7 @@ test('stop invalidates pending API preparation without waiting or allowing a lat
 test('DshdRemote exposes the product pairing URL it generated, not a synthesized one', async () => {
   const home = tempDir('dsh-cc-');
   const remote = new DshdRemote({
-    getConfig: () => ({ remoteEnabled: true, remoteRelayEndpoint: 'ayase.cn:443', remoteRelayUseTls: true }),
+    getConfig: () => ({ remoteEnabled: true, remoteRelayEndpoint: 'relay.whaleisle.net:443', remoteRelayUseTls: true }),
     getHomeDir: () => home,
   });
   remote.serverApi = {

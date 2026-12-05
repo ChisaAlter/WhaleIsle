@@ -1,4 +1,4 @@
-import { isUntitledBlank } from '../conversation/title.js';
+import { isBlankSession } from '../conversation/title.js';
 
 function sessionItems(sessions) {
   if (Array.isArray(sessions?.items)) return sessions.items;
@@ -30,18 +30,9 @@ function scratchCwdOf(workspaces) {
   return typeof workspaces?.scratchCwd === 'string' ? workspaces.scratchCwd : '';
 }
 
-const WHALE_LISTED_OWNERS = new Set([
-  'dsh-whale:assistant',
-  'dsh-whale:todo',
-  'dsh-bots:home',
-  'dsh-bots:chat',
-  'dsh-bots:group',
-  'dsh-bots:work',
-  'dsh-bots:automation',
-]);
-
-function isListedPresentationOwner(owner) {
-  return WHALE_LISTED_OWNERS.has(owner) || owner.startsWith('dsh-bots:');
+/** @param {unknown} value */
+function hasNonEmptyObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length > 0;
 }
 
 function presentationOwner(session) {
@@ -49,22 +40,32 @@ function presentationOwner(session) {
   const raw = values?.presentation?.owner
     ?? values?.sessionListMetadata?.presentation?.owner
     ?? session?.presentation?.owner
+    ?? session?.presentationOwner
     ?? session?.owner
     ?? '';
   return typeof raw === 'string' ? raw.trim() : '';
 }
 
+/** @param {any} session */
+function hasPluginPresentation(session) {
+  if (presentationOwner(session)) return true;
+  const values = session?.projections?.values;
+  return hasNonEmptyObject(values?.presentation)
+    || hasNonEmptyObject(values?.sessionListMetadata?.presentation)
+    || hasNonEmptyObject(session?.presentation);
+}
+
 /**
- * Same listing rule as the desktop sidebar: a Session shows when a
- * registered Workspace accounts it, when it is a Whale/Bots managed
- * session (`dsh-bots:*` / `dsh-whale:assistant` / `dsh-whale:todo`), or when
- * it is a no-directory task living in the Host scratch cwd. Members of a
- * deleted Workspace registration are listed nowhere until that directory is
- * added again.
+ * Same listing rule as the desktop sidebar (`ui-workspace/tree.ts`): a
+ * Session shows when a registered Workspace accounts it, or when it is a
+ * no-directory task living in the Host scratch cwd. Plugin-owned presentation
+ * sessions and legacy `origin:'dshbot'` rows never appear in the Workspace
+ * session tree. Members of a deleted Workspace registration stay hidden until
+ * that directory is added again.
  */
 function isListed(session, workspace, scratchCwd) {
+  if (session?.origin === 'dshbot' || hasPluginPresentation(session)) return false;
   if (workspace) return true;
-  if (isListedPresentationOwner(presentationOwner(session))) return true;
   return Boolean(scratchCwd) && session?.cwd === scratchCwd;
 }
 
@@ -90,7 +91,7 @@ function toRow(session, workspace, archived) {
         ? new Date(session.updatedAt).toISOString()
         : '',
     archived: archived === true,
-    blank: isUntitledBlank(session),
+    blank: isBlankSession(session),
   };
 }
 
@@ -117,8 +118,7 @@ function liveSessionRows({ sessions, workspaces }) {
   return sessionItems(sessions).flatMap((session) => {
     const sessionId = session?.sessionId;
     if (!sessionId) return [];
-    if (isUntitledBlank(session)) return [];
-    if (session.origin === 'dshbot') return [];
+    if (isBlankSession(session)) return [];
     if (archived.has(sessionId)) return [];
     const workspace = bySession.get(sessionId);
     if (!isListed(session, workspace, scratchCwd)) return [];
@@ -136,7 +136,7 @@ function archivedSessionRows({ sessions, workspaces }) {
   return archivedIdList(workspaces).flatMap((sessionId) => {
     if (!sessionId) return [];
     const session = byId.get(sessionId);
-    if (session?.origin === 'dshbot') return [];
+    if (session?.origin === 'dshbot' || hasPluginPresentation(session)) return [];
     // A summary-less id stays as a placeholder so Delete remains reachable.
     if (!session) return [missingArchivedRow(sessionId)];
     const workspace = bySession.get(sessionId);
@@ -236,7 +236,7 @@ function heldSessionRow({ sessions, workspaces, sessionId }) {
   const archived = archivedSet(workspaces);
   if (archived.has(sessionId)) return null;
   const session = sessionItems(sessions).find((item) => item?.sessionId === sessionId);
-  if (!session || session.origin === 'dshbot') return null;
+  if (!session || session.origin === 'dshbot' || hasPluginPresentation(session)) return null;
   const { bySession } = workspaceIndex(workspaces);
   return toRow(session, bySession.get(sessionId), false);
 }

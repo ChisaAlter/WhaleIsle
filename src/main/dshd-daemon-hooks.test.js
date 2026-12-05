@@ -113,6 +113,28 @@ test('shared mux replays only current pending approvals to a later subscriber', 
     replacement.item({ type: 'ready', clientId: 'next-owner' });
     replacement.item({ type: 'waterfall', event: 'approval/request', eventId: 'event-c', agentId: 'session-a', request: { requestId: 'approval-c' } });
     assert.equal(subscribe()[0].envelope.payload.approvalId, 'approval-c');
+    replacement.item({
+      type: 'waterfall',
+      event: 'user-questions/request',
+      eventId: 'event-q',
+      agentId: 'session-a',
+      request: {
+        requestId: 'question-q',
+        callId: 'call-q',
+        questions: [{ id: 'q1', question: 'Pick?', options: [{ label: 'A' }] }],
+      },
+    });
+    const qSub = subscribe();
+    const replayedQuestion = qSub.find((f) => f.envelope.payload.type === 'question/requested');
+    assert.equal(replayedQuestion?.envelope.payload.requestId, 'question-q');
+    assert.equal(replayedQuestion?.envelope.payload.callId, 'call-q');
+    await globalThis.__dshdDesktopRpc.respond({
+      rpcId: replayedQuestion.rpcId,
+      value: { answers: [{ id: 'q1', selected: ['A'] }] },
+    });
+    const resolvedQ = qSub.at(-1).envelope.payload;
+    assert.deepEqual(resolvedQ, { type: 'question/resolved', sessionId: 'session-a', requestId: 'question-q', callId: 'call-q' });
+    assert.equal(subscribe().some((f) => f.envelope.payload.type === 'question/requested'), false, 'answered question must clear replay cache');
     applyDaemonStdinLine('harness-origin http://127.0.0.1:3081');
     await Promise.resolve();
     socket.item({ type: 'waterfall', event: 'approval/request', eventId: 'stale-event', agentId: 'session-old', request: { requestId: 'stale-approval' } });

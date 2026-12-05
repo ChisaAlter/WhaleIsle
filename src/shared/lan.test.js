@@ -7,7 +7,11 @@ const {
   DEFAULT_RELAY_ENDPOINT,
   DEFAULT_RELAY_USE_TLS,
   LEGACY_DEFAULT_PUBLIC_APP_BASE_URL,
+  LEGACY_DEFAULT_PUBLIC_APP_BASE_URLS,
   LEGACY_DEFAULT_RELAY_ENDPOINT,
+  LEGACY_DEFAULT_RELAY_ENDPOINTS,
+  isLegacyDefaultPublicAppBaseUrl,
+  isLegacyDefaultRelayEndpoint,
   normalizePublicAppBaseUrl,
   preferredLanIp,
   isVirtualOrLinkLocalIpv4,
@@ -51,14 +55,21 @@ test('isVirtualOrLinkLocalIpv4 covers APIPA and CGNAT', () => {
   assert.equal(isVirtualOrLinkLocalIpv4('192.168.0.1'), false);
 });
 
-test('server defaults use the ayase.cn TLS relay and nginx SPA path', () => {
-  assert.equal(DEFAULT_RELAY_ENDPOINT, 'ayase.cn:443');
+test('server defaults use the relay.whaleisle.net TLS relay and whaleisle.net mobile SPA path', () => {
+  assert.equal(DEFAULT_RELAY_ENDPOINT, 'relay.whaleisle.net:443');
   assert.equal(DEFAULT_RELAY_USE_TLS, true);
-  assert.equal(DEFAULT_PUBLIC_APP_BASE_URL, 'https://ayase.cn/dshd');
+  assert.equal(DEFAULT_PUBLIC_APP_BASE_URL, 'https://whaleisle.net/mobile');
   assert.doesNotMatch(DEFAULT_PUBLIC_APP_BASE_URL, /:8411/);
-  assert.match(DEFAULT_PUBLIC_APP_BASE_URL, /\/dshd$/);
+  assert.match(DEFAULT_PUBLIC_APP_BASE_URL, /\/mobile$/);
   assert.equal(LEGACY_DEFAULT_RELAY_ENDPOINT, '125.124.85.212:8411');
   assert.equal(LEGACY_DEFAULT_PUBLIC_APP_BASE_URL, 'http://125.124.85.212:3389/dshd');
+  assert.deepEqual(LEGACY_DEFAULT_RELAY_ENDPOINTS, ['125.124.85.212:8411', 'ayase.cn:443']);
+  assert.deepEqual(LEGACY_DEFAULT_PUBLIC_APP_BASE_URLS, ['http://125.124.85.212:3389/dshd', 'https://ayase.cn/dshd']);
+  assert.equal(isLegacyDefaultRelayEndpoint('ayase.cn:443'), true);
+  assert.equal(isLegacyDefaultRelayEndpoint('125.124.85.212:8411'), true);
+  assert.equal(isLegacyDefaultRelayEndpoint('relay.whaleisle.net:443'), false);
+  assert.equal(isLegacyDefaultPublicAppBaseUrl('https://ayase.cn/dshd/'), true);
+  assert.equal(isLegacyDefaultPublicAppBaseUrl('https://whaleisle.net/mobile'), false);
 });
 
 test('normalizePublicAppBaseUrl keeps empty and rejects relay port / RFC1918', () => {
@@ -83,4 +94,5 @@ test('normalizePublicAppBaseUrl keeps empty and rejects relay port / RFC1918', (
     'http://125.124.85.212:3389/dshd',
   );
   assert.equal(normalizePublicAppBaseUrl('https://ayase.cn/dshd/'), 'https://ayase.cn/dshd');
+  assert.equal(normalizePublicAppBaseUrl('https://whaleisle.net/mobile/'), 'https://whaleisle.net/mobile');
 });

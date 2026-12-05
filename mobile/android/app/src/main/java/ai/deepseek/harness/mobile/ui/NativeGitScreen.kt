@@ -216,7 +216,7 @@ internal fun NativeGitScreen(
                         .padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Checkbox(checked = featureBranch, onCheckedChange = null, enabled = !vm.panelBusy)
+                    WisleCheckbox(checked = featureBranch, onCheckedChange = null, enabled = !vm.panelBusy, minTouchTarget = 32.dp)
                     Text("在新工作分支提交", color = colors.labelPrimary, fontSize = 14.sp, lineHeight = 22.sp)
                 }
             }
@@ -285,7 +285,7 @@ internal fun NativeGitScreen(
                         .padding(horizontal = 6.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Checkbox(
+                    WisleCheckbox(
                         checked = checked,
                         onCheckedChange = { next ->
                             selectedFiles = if (next) (selectedFiles + path).distinct() else selectedFiles - path

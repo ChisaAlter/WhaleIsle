@@ -13,6 +13,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.serialization.json.*
 
+private val MCP_AUTH_CHALLENGE_REGEX = Regex(
+    "(?:\\b(?:401|403)\\b|unauthorized|forbidden|invalid_token|invalid_grant|insufficient_scope|missing\\s+bearer)",
+    RegexOption.IGNORE_CASE,
+)
+
+private fun mcpNeedsAuth(row: JsonObject): Boolean {
+    if (!row["writable"].flag() || !row["enabled"].flag()) return false
+    val spec = row["spec"].objectValue()
+    if (spec.string("transport") != "streamable-http") return false
+    val health = row["connection"].objectValue()
+    val status = health.string("health").ifBlank { row.string("fiberPhase") }
+    if (status == "needs-auth") return true
+    val lastError = health.string("lastError")
+    return lastError.isNotBlank() && MCP_AUTH_CHALLENGE_REGEX.containsMatchIn(lastError)
+}
+
 @Composable
 internal fun NativeMcpPanel(controller: NativeDesktopController, available: Boolean) {
     val state = controller.state
@@ -40,6 +56,9 @@ internal fun NativeMcpPanel(controller: NativeDesktopController, available: Bool
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         DesktopButton("编辑", available) { controller.clearFeedback(); editing = row }
                         DesktopButton("重连", available) { controller.mcpAction("retry", row.string("id")) }
+                        if (mcpNeedsAuth(row)) {
+                            DesktopButton("授权登录", available) { controller.authorizeMcp(row.string("id")) }
+                        }
                         DesktopButton("删除", available) { controller.clearFeedback(); removing = row }
                     }
                 } else DesktopNote("来自电脑的配置组合，只读")
@@ -179,17 +198,48 @@ private fun NativeMcpEditor(
 internal fun NativeSkillsPanel(controller: NativeDesktopController, available: Boolean) {
     val state = controller.state
     var query by rememberSaveable { mutableStateOf("") }
+    var hubQuery by rememberSaveable { mutableStateOf("") }
     var editing by remember { mutableStateOf<JsonObject?>(null) }
     var removing by remember { mutableStateOf("") }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (state.detail.isEmpty()) {
-            item { NativeField(query, { query = it }, "搜索技能名称、说明或分组") }
+        if (state.detail.string("name").isBlank()) {
+            item { NativeField(query, { query = it }, "搜索已安装技能") }
             item { DesktopButton("创建技能", available) { controller.clearFeedback(); editing = obj() } }
             val rows = state.data.objects("skills").filter { query.isBlank() || (it.string("name") + it.string("description") + it["groups"].toString()).contains(query, true) }
             if (state.loaded && rows.isEmpty()) item { DesktopNote(if (query.isBlank()) "此会话未发现技能" else "没有匹配的技能") }
             itemsIndexed(rows, key = { index, row -> "${row.string("scope")}:${row.string("source")}:${row.string("path")}:${row.string("name")}:$index" }) { _, row ->
                 NativeChoiceRow(row.string("name"), detail = row.string("description"), enabled = available, onClick = { controller.loadSkill(row.string("name")) })
                 DesktopNote(listOf(row.string("source"), row["groups"].arrayValue().joinToString(" · ") { it.text() }, if (row["modelInvocable"].flag()) "模型可调用" else "模型调用关闭", if (row["userInvocable"].flag()) "用户可调用" else "用户调用关闭").filter { it.isNotBlank() }.joinToString(" · "))
+            }
+            item {
+                HorizontalDivider(Modifier.padding(vertical = 6.dp), color = dsh().borderHair)
+                Text("在线技能库", color = dsh().labelPrimary, fontSize = 15.sp)
+                Spacer(Modifier.height(6.dp))
+                NativeField(hubQuery, { hubQuery = it }, "搜索可安装技能，例如 typescript / pdf")
+                Spacer(Modifier.height(6.dp))
+                DesktopButton("搜索在线技能", available && hubQuery.isNotBlank()) {
+                    controller.clearFeedback()
+                    controller.searchSkillHub(hubQuery)
+                }
+            }
+            if (controller.skillHubError.isNotBlank()) {
+                item { DesktopNote(controller.skillHubError) }
+            }
+            if (controller.skillHubSearchedQuery.isNotBlank() && controller.skillHubResults.isEmpty() && controller.skillHubError.isBlank()) {
+                item { DesktopNote("没有找到与“${controller.skillHubSearchedQuery}”相关的在线技能") }
+            }
+            itemsIndexed(controller.skillHubResults, key = { index, entry -> "${entry.string("repo")}:${entry.string("path")}:$index" }) { _, entry ->
+                val status = entry.string("installationStatus")
+                val installed = status == "installed"
+                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(entry.string("skillName").ifBlank { entry.string("path") }, color = dsh().labelPrimary, fontSize = 14.sp)
+                    if (entry.string("description").isNotBlank()) DesktopNote(entry.string("description"))
+                    DesktopNote(listOf(entry.string("repo"), entry.string("author"), entry["installs"].number()?.let { "安装 $it 次" }).filterNotNull().filter { it.toString().isNotBlank() }.joinToString(" · "))
+                    DesktopButton(if (installed) "已安装" else "安装", available && !installed) {
+                        controller.installSkillHub(entry, "user-dsh")
+                    }
+                    HorizontalDivider(color = dsh().borderHair)
+                }
             }
         } else {
             val skill = state.detail

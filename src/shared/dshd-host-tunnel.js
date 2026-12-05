@@ -3,57 +3,15 @@
 /** Visible when `dsh web` is not listening / origin not yet known. */
 const HARNESS_DOWN_MESSAGE = '桌面端未启动';
 
-const HOST_RPC_METHODS = new Set([
-  'host.describe', 'host.listDirectory', 'host.createDirectory',
-  'session.list', 'session.search', 'session.create', 'session.history', 'session.projections',
-  'session.models', 'session.selectModel', 'session.rename', 'session.fork', 'session.prompt',
-  'session.attachment', 'session.updateQueue', 'session.cancel', 'session.delete',
-  'subagent.list', 'subagent.history', 'subagent.prompt', 'subagent.interrupt',
-  'workspace.list', 'workspace.create', 'workspace.rename', 'workspace.delete',
-  'workspace.insertBefore', 'workspace.insertSessionBefore',
-  'workspace.archiveSession', 'workspace.unarchiveSession',
-  'skill.list', 'agentPreset.list', 'llm.models', 'llm.providers',
-  'workspaceFiles.list', 'workspaceFiles.read', 'workspaceFiles.stat', 'workspaceFiles.readImage',
-  'mcpServers.list', 'mcpServers.upsert', 'mcpServers.delete', 'mcpServers.setEnabled',
-  'mcpServers.retry', 'mcpServers.test', 'mcpServers.authorize',
-  'skillInventory.list', 'skillInventory.get', 'skillInventory.create', 'skillInventory.update',
-  'skillInventory.delete', 'skillInventory.setInvocation', 'skillInventory.searchHub', 'skillInventory.installHub',
-  'pluginInventory.list', 'pluginManager.listPlugins', 'pluginManager.listBundles',
-  'pluginManager.registries', 'pluginManager.inspect', 'pluginManager.setPluginEnabled',
-  'pluginManager.setBundleEnabled', 'pluginManager.installBundle', 'pluginManager.removeBundle',
-  'pluginManager.cancelInstall', 'pluginManager.waitForInstall',
-  'settings.describe', 'settings.update', 'settings.replace', 'settings.mutate',
-  'credentials.describe', 'credentials.set', 'credentials.unset',
-  'account.getState', 'account.getProfile', 'account.getBalance', 'account.getUnnotifiedBonuses',
-  'account.ackBonusNotified', 'account.getNotifications', 'account.getNotificationContent',
-  'account.reportNotificationEvent', 'account.hasRunningAccountTasks', 'account.cancelSignIn',
-  'account.signOut', 'account.startSignIn', 'account.completeSignIn',
-  'commands/list', 'commands/execute',
-  'dshBots.rpc',
-]);
-
-/** Safe read/review/reply subset allowed over Mobile E2EE -> loopback `/dsh-bots/rpc`. */
-const DSH_BOTS_RPC_METHODS = new Set([
-  'bots.list', 'bots.roster', 'bots.activity',
-  'bots.items.list', 'bots.items.detail', 'bots.items.show',
-  'bots.items.owner.list', 'bots.items.owner.show', 'bots.items.owner.opened',
-  'bots.items.ownerComment', 'bots.items.ownerStatus', 'bots.items.ownerSnooze',
-  'bots.items.owner.comment', 'bots.items.owner.status', 'bots.items.owner.snooze',
-  'bots.access.list', 'bots.access.decide',
-  'bots.groups.list', 'bots.groups.messages', 'bots.groups.read',
-  'bots.groups.send', 'bots.groups.approvePlan',
-  'bots.budget.get', 'bots.budget.usage',
-  'bots.decisions.read',
-]);
-
-/** @type {Record<string, string>} */
-const DSH_BOTS_RPC_WIRE_ALIAS = {
-  'bots.items.detail': 'bots.items.owner.show',
-  'bots.items.ownerComment': 'bots.items.owner.comment',
-  'bots.items.ownerStatus': 'bots.items.owner.status',
-  'bots.items.ownerSnooze': 'bots.items.owner.snooze',
-  'bots.groups.messages': 'bots.groups.read',
-};
+const {
+  HOST_RPC_METHODS,
+  DSH_BOTS_RPC_METHODS,
+  DSH_BOTS_RPC_WIRE_ALIAS,
+  HOST_RPC_ALIAS,
+  HOST_RPC_ARG_WIRE,
+  validateFileUploadPayload,
+  buildRemoteEventOutcome,
+} = require('./dshd-host-rpc-spec.js');
 
 /**
  * @param {unknown} method
@@ -164,15 +122,6 @@ function mintRpcId() {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-/** @type {Record<string, string>} */
-const HOST_RPC_ALIAS = {
-  'session.history': 'session/page',
-  'session.models': 'session/modelCatalog',
-  'host.listDirectory': 'directoryPicker/list',
-  'host.createDirectory': 'directoryPicker/createDirectory',
-  'agentPreset.list': 'agentPresets/list',
-};
-
 /** SPA names use dots (`session.list`); 0.1.2 Host Connection is `/api/session/list`. */
 /**
  * @param {unknown} method
@@ -185,24 +134,6 @@ function hostRpcTarget(method) {
   const wireMethod = raw.includes('/') ? raw : raw.replaceAll('.', '/');
   return { path: `/api/${wireMethod}`, wireMethod };
 }
-
-/** 0.1.2 Typert wire names. `session.list` is `_request` because the Host method is `list(_request, signal)`. */
-/** @type {Record<string, string>} */
-const HOST_RPC_ARG_WIRE = {
-  'session.list': '_request', 'host.describe': '_request',
-  'session.search': 'request', 'session.create': 'request', 'session.selectModel': 'request',
-  'session.rename': 'request', 'session.fork': 'request', 'session.delete': 'request',
-  'session.prompt': 'request', 'session.attachment': 'request', 'session.updateQueue': 'request',
-  'session.cancel': 'request', 'session.history': 'request', 'session.projections': 'request',
-  'workspace.list': 'request', 'workspace.create': 'request', 'workspace.rename': 'request',
-  'workspace.delete': 'request', 'workspace.insertBefore': 'request', 'workspace.insertSessionBefore': 'request',
-  'workspace.archiveSession': 'request', 'workspace.unarchiveSession': 'request',
-  'mcpServers.upsert': 'request', 'mcpServers.delete': 'request', 'mcpServers.setEnabled': 'request',
-  'mcpServers.retry': 'request', 'mcpServers.test': 'request', 'mcpServers.authorize': 'request',
-  'skillInventory.list': 'request', 'skillInventory.get': 'request', 'skillInventory.create': 'request',
-  'skillInventory.update': 'request', 'skillInventory.delete': 'request',
-  'skillInventory.setInvocation': 'request', 'skillInventory.searchHub': 'request', 'skillInventory.installHub': 'request',
-};
 
 const REMOTE_STREAM_MUX_PATH = '/api/remote.mux';
 const WORKSPACE_FOLLOW_TIMEOUT_MS = 8_000;
@@ -243,12 +174,49 @@ function spaHistoryRequest(payload) {
 function spaPromptRequest(payload) {
   const record = payload && typeof payload === 'object'
     ? /** @type {Record<string, unknown>} */ (payload) : {};
-  return {
+  /** @type {Record<string, unknown>} */
+  const request = {
     requestId: record.requestId || mintRpcId(),
     sessionId: record.sessionId,
     mode: record.mode || 'queue',
     content: Array.isArray(record.content) ? record.content : [],
   };
+  if (typeof record.clientTimeZone === 'string' && record.clientTimeZone.trim()) {
+    request.clientTimeZone = record.clientTimeZone.trim();
+  }
+  if (record.editMessageSeq !== undefined && record.editMessageSeq !== null) {
+    if (!Number.isSafeInteger(record.editMessageSeq) || /** @type {number} */ (record.editMessageSeq) <= 0) {
+      throw new Error('editMessageSeq 必须是正整数');
+    }
+    request.editMessageSeq = record.editMessageSeq;
+  }
+  return request;
+}
+
+/**
+ * @param {Record<string, unknown> | null} record
+ * @returns {{ sessionId: string }}
+ */
+function extractNextPromptPayload(record) {
+  const args = record?.args && typeof record.args === 'object' && !Array.isArray(record.args)
+    ? /** @type {Record<string, unknown>} */ (record.args) : record;
+  const sessionId = typeof args?.sessionId === 'string' ? args.sessionId.trim() : '';
+  if (!sessionId) throw new Error('conversation.next-prompt 缺少 sessionId');
+  return { sessionId };
+}
+
+/**
+ * @param {Record<string, unknown> | null} record
+ * @returns {boolean}
+ */
+function isWrappedArgsRecord(record) {
+  return Boolean(
+    record
+    && Object.keys(record).length === 1
+    && record.args
+    && typeof record.args === 'object'
+    && !Array.isArray(record.args),
+  );
 }
 
 /**
@@ -259,16 +227,10 @@ function spaPromptRequest(payload) {
 function hostRpcPayload(method, payload) {
   const record = payload && typeof payload === 'object' && !Array.isArray(payload)
     ? /** @type {Record<string, unknown>} */ (payload) : null;
-  if (
-    record
-    && Object.keys(record).length === 1
-    && record.args
-    && typeof record.args === 'object'
-    && !Array.isArray(record.args)
-  ) {
-    return record;
-  }
-  if (method === 'session.models') return { args: {} };
+  if (method === 'fileUploads.upload') return validateFileUploadPayload(payload);
+  if (method === 'conversation.next-prompt') return extractNextPromptPayload(record);
+  if (isWrappedArgsRecord(record)) return /** @type {Record<string, unknown>} */ (record);
+  if (method === 'session.models' || method === 'permissionPresets.catalog') return { args: {} };
   if (method === 'session.history') return { args: { request: spaHistoryRequest(payload) } };
   if (method === 'session.prompt') return { args: { request: spaPromptRequest(payload) } };
   const args = record || {};
@@ -357,6 +319,7 @@ function workspaceListFromFollowFrame(value) {
   return {
     items: baseline.items,
     archivedSessionIds: Array.isArray(baseline.archivedSessionIds) ? baseline.archivedSessionIds : [],
+    pinnedSessionIds: Array.isArray(baseline.pinnedSessionIds) ? baseline.pinnedSessionIds : [],
     // Host scratch cwd for no-directory Sessions: the phone applies the same
     // membership-or-scratch listing rule as the desktop sidebar.
     scratchCwd: typeof baseline.scratchCwd === 'string' ? baseline.scratchCwd : '',
@@ -733,13 +696,9 @@ async function forwardHostRespond({ origin, rpcId, value, cookie, fetchImpl, sig
     if (!identity || typeof identity !== 'object') {
       throw new Error('Remote event rpcId 格式无效');
     }
-    const outcome = value && typeof value === 'object'
-      ? /** @type {{ outcome?: unknown }} */ (value).outcome : undefined;
-    if (!(typeof outcome === 'string' && ['allowed-once', 'rejected'].includes(outcome))) {
-      throw new Error('approval outcome 无效');
-    }
+    const outcome = buildRemoteEventOutcome(value);
     return forwardRemoteEventResult({ origin, cookie, fetchImpl, signal, clientId: identity.clientId, eventId: identity.eventId,
-      outcome: { kind: 'result', value: outcome } });
+      outcome });
   }
   return postHarnessJson({
     origin,

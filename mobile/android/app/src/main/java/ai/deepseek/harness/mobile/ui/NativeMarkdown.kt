@@ -32,6 +32,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -354,6 +357,18 @@ internal object SharedMarkdownPool {
                 },
             )
             .usePlugin(object : AbstractMarkwonPlugin() {
+                override fun configureConfiguration(builder: io.noties.markwon.MarkwonConfiguration.Builder) {
+                    builder.linkResolver { view, link ->
+                        val uri = android.net.Uri.parse(link)
+                        val scheme = uri.scheme?.lowercase()
+                        if (scheme == "http" || scheme == "https") {
+                            runCatching {
+                                view.context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri))
+                            }
+                        }
+                    }
+                }
+
                 override fun configureTheme(builder: MarkwonTheme.Builder) {
                     builder.linkColor(key.infoArgb)
                         .codeTextColor(key.primaryArgb)
@@ -442,8 +457,8 @@ internal fun NativeMarkdown(
     val colors = dsh()
     val density = LocalDensity.current
     val scale = LocalMobilePreferences.current?.messageScale ?: 1f
-    val textSize = with(density) { (14 * scale).sp.toPx() }
-    val lineHeight = with(density) { (22 * scale).sp.toPx() }
+    val textSize = with(density) { (15 * scale).sp.toPx() }
+    val lineHeight = with(density) { (24 * scale).sp.toPx() }
     val paletteHash = remember(colors) { SharedMarkdownPool.paletteHash(colors) }
     val markdown = remember(context, colors, textSize) {
         SharedMarkdownPool.getOrCreate(context, colors, textSize)
@@ -645,9 +660,20 @@ private fun NativeMarkdownParts(
                         }
                     }
                 }
-                is NativeMarkdownPart.Quote -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                    Box(Modifier.width(3.dp).fillMaxHeight().background(colors.borderL2))
-                    Box(Modifier.weight(1f).padding(start = 10.dp)) {
+                is NativeMarkdownPart.Quote -> {
+                    val quoteBarColor = colors.borderL2
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .drawBehind {
+                                drawRect(
+                                    color = quoteBarColor,
+                                    topLeft = Offset.Zero,
+                                    size = Size(3.dp.toPx(), size.height),
+                                )
+                            }
+                            .padding(start = 13.dp),
+                    ) {
                         NativeMarkdownParts(
                             parts = part.parts,
                             markdown = markdown,
@@ -671,8 +697,8 @@ private fun NativeMarkdownParts(
                                 part.start?.let { "${it + index}${part.delimiter}" } ?: "•",
                                 Modifier.widthIn(min = 24.dp).padding(end = 6.dp),
                                 color = colors.labelPrimary,
-                                fontSize = (14 * scale).sp,
-                                lineHeight = (22 * scale).sp,
+                                fontSize = (15 * scale).sp,
+                                lineHeight = (24 * scale).sp,
                             )
                             Box(Modifier.weight(1f)) {
                                 NativeMarkdownParts(
@@ -718,13 +744,14 @@ private fun NativeCodeBlock(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
         color = colors.bgModule,
-        border = BorderStroke(1.dp, colors.borderL2),
+        border = BorderStroke(0.75.dp, colors.borderL2),
     ) {
         Column(Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(colors.bgLayer1.copy(alpha = 0.5f))
+                    .height(36.dp)
+                    .background(colors.cardFill)
                     .padding(start = 12.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -740,7 +767,7 @@ private fun NativeCodeBlock(
                 Row(
                     modifier = Modifier
                         .widthIn(min = 48.dp)
-                        .heightIn(min = 48.dp)
+                        .heightIn(min = 36.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .semantics { contentDescription = if (copied) "已复制代码" else "复制代码" }
                         .clickable(role = Role.Button) {
@@ -764,7 +791,7 @@ private fun NativeCodeBlock(
                     )
                 }
             }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(colors.borderL1))
+            Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.borderHair))
             val trimmed = remember(part.text) { part.text.trimEnd('\r', '\n') }
             AndroidView(
                 modifier = Modifier.fillMaxWidth(),
@@ -811,7 +838,7 @@ private fun nativeText(context: Context, colors: DshPalette, lineHeight: Float, 
 private fun styleText(view: TextView, colors: DshPalette, lineHeight: Float, scale: Float, isRtl: Boolean) {
     view.layoutDirection = if (isRtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
     view.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
-    view.textSize = 14f * scale
+    view.textSize = 15f * scale
     view.setTextColor(colors.labelPrimary.toArgb())
     view.setLinkTextColor(colors.buttonInfoFill.toArgb())
     view.setLineSpacing((lineHeight - view.paint.fontSpacing).coerceAtLeast(0f), 1f)

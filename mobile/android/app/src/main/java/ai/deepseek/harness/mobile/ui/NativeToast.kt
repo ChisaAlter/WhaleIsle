@@ -10,9 +10,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -59,81 +59,93 @@ internal fun NativeToastHost(
     val visible = message.isNotBlank()
     LaunchedEffect(message, tone, actionLabel) {
         if (message.isNotBlank()) {
-            delay(if (tone == NativeToastTone.Error || actionLabel != null) 6_000L else 3_000L)
+            delay(if (tone == NativeToastTone.Error || actionLabel != null) 5_500L else 2_800L)
             onDismiss()
         }
     }
-    val dotColor = when (lastTone) {
+    val badgeTint = when (lastTone) {
         NativeToastTone.Error -> colors.error
         NativeToastTone.Success -> colors.success
-        NativeToastTone.Info -> colors.buttonInfoFill
+        NativeToastTone.Info -> colors.accent
+    }
+    val badgeGlyph = when (lastTone) {
+        NativeToastTone.Error -> NativeGlyph.Close
+        NativeToastTone.Success -> NativeGlyph.Check
+        NativeToastTone.Info -> NativeGlyph.Info
     }
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(top = 60.dp, start = 16.dp, end = 16.dp),
-        contentAlignment = Alignment.TopCenter,
+            .navigationBarsPadding()
+            .padding(bottom = 84.dp, start = 16.dp, end = 16.dp),
+        contentAlignment = Alignment.BottomCenter,
     ) {
         AnimatedVisibility(
             visible = visible,
-            enter = overlayEnter(),
-            exit = overlayExit(),
+            enter = popoverEnter(),
+            exit = popoverExit(),
         ) {
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = colors.toastBg,
-                border = BorderStroke(1.dp, colors.borderL2),
-                shadowElevation = 8.dp,
-                modifier = Modifier.widthIn(max = 420.dp),
+                border = BorderStroke(0.75.dp, colors.borderL2),
+                shadowElevation = 6.dp,
+                modifier = Modifier
+                    .widthIn(max = 420.dp)
+                    .topSpecularRim(colors.topRim, 12.dp),
             ) {
                 Row(
-                    Modifier.heightIn(min = 48.dp),
+                    Modifier
+                        .heightIn(min = 44.dp)
+                        .padding(
+                            start = 12.dp,
+                            end = if (!lastActionLabel.isNullOrBlank() && onAction != null) 6.dp else 14.dp,
+                            top = 9.dp,
+                            bottom = 9.dp,
+                        ),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Row(
+                    Box(
                         Modifier
-                            .weight(1f, fill = false)
-                            .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .clickable(role = Role.Button, onClick = onDismiss)
-                            .padding(start = 14.dp, end = if (!lastActionLabel.isNullOrBlank() && onAction != null) 6.dp else 14.dp, top = 10.dp, bottom = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            .size(20.dp)
+                            .clip(CircleShape)
+                            .background(badgeTint.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Box(Modifier.size(8.dp).background(dotColor, CircleShape))
-                        Text(
-                            text = lastVisibleMessage,
-                            modifier = Modifier.weight(1f, fill = false),
-                            color = colors.toastLabel,
-                            fontSize = 13.sp,
-                            lineHeight = 18.sp,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        NativeIcon(badgeGlyph, tint = badgeTint, size = 11.dp)
                     }
+                    Text(
+                        text = lastVisibleMessage,
+                        modifier = Modifier.weight(1f, fill = false),
+                        color = colors.toastLabel,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                     if (!lastActionLabel.isNullOrBlank() && onAction != null) {
                         Box(
                             modifier = Modifier
                                 .widthIn(min = 48.dp)
-                                .heightIn(min = 48.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .heightIn(min = 36.dp)
+                                .clip(RoundedCornerShape(8.dp))
                                 .semantics { contentDescription = lastActionLabel!! }
                                 .clickable(role = Role.Button) { onAction() }
-                                .padding(horizontal = 6.dp),
+                                .padding(horizontal = 4.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = colors.buttonInfoFill.copy(alpha = 0.2f),
+                                shape = RoundedCornerShape(8.dp),
+                                color = colors.accentSoft,
                             ) {
                                 Text(
                                     text = lastActionLabel!!,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                    color = colors.toastLabel,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                    color = colors.accent,
                                     fontSize = 12.sp,
                                     lineHeight = 16.sp,
-                                    fontWeight = FontWeight.Medium,
+                                    fontWeight = FontWeight.SemiBold,
                                 )
                             }
                         }

@@ -60,18 +60,18 @@ val DshTypography = Typography(
 )
 
 @Composable
-fun DshTheme(dark: Boolean, content: @Composable () -> Unit) {
-    val palette = if (dark) DshTokens.Dark else DshTokens.Light
+fun DshTheme(dark: Boolean, paletteFamily: String = "claude", content: @Composable () -> Unit) {
+    val palette = DshTokens.palette(dark, paletteFamily)
     val scheme = (if (dark) darkColorScheme() else lightColorScheme()).copy(
         primary = palette.buttonPrimaryFill,
         onPrimary = palette.labelPrimaryForeground,
         primaryContainer = palette.navActive,
         onPrimaryContainer = palette.labelPrimary,
-        secondary = palette.buttonInfoFill,
+        secondary = palette.accent,
         onSecondary = palette.labelPrimaryForeground,
-        secondaryContainer = palette.navActiveAccent,
+        secondaryContainer = palette.accentSoft,
         onSecondaryContainer = palette.labelPrimary,
-        tertiary = palette.buttonInfoFill,
+        tertiary = palette.accent,
         onTertiary = palette.labelPrimaryForeground,
         tertiaryContainer = palette.navHover,
         onTertiaryContainer = palette.labelPrimary,

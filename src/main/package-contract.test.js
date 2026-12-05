@@ -82,6 +82,7 @@ test('manifest keeps the packaging contract after-pack depends on', () => {
   for (const unpack of [
     'src/main/dshd-daemon-runner.mjs',
     'src/main/dshd-daemon-hooks.mjs',
+    'src/shared/dshd-host-rpc-spec.js',
     'src/shared/dshd-host-tunnel.js',
     'src/shared/dshd-account-callback.js',
     'src/shared/dshd-workspace-image.js',

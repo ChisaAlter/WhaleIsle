@@ -58,7 +58,17 @@ internal fun NativeDesktopScreen(vm: DshViewModel) {
         "account" -> "DeepSeek 账号"
         else -> "电脑功能"
     }
-    fun back() { if (ime) keyboard?.hide() else if (state.detail.isNotEmpty()) controller.dismissDetail() else vm.panel = "" }
+    fun back() {
+        if (ime) {
+            keyboard?.hide()
+        } else if (state.detail.isNotEmpty()) {
+            controller.dismissDetail()
+        } else {
+            val ret = vm.desktopReturnPanel
+            vm.desktopReturnPanel = ""
+            vm.panel = ret
+        }
+    }
     BackHandler(onBack = ::back)
     Box(Modifier.fillMaxSize().background(colors.bgBase)) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.ime))) {
@@ -77,30 +87,15 @@ internal fun NativeDesktopScreen(vm: DshViewModel) {
                             vm.insertTextIntoDraft(path)
                             vm.panel = ""
                         }
-                        "diff" -> NativeDiffPanel(controller, available)
+                        "diff" -> NativeDiffPanel(controller, available) { snippet ->
+                            vm.insertTextIntoDraft(snippet)
+                            vm.panel = ""
+                        }
                         "mcp" -> NativeMcpPanel(controller, available)
                         "skills" -> NativeSkillsPanel(controller, available)
                         "plugins" -> NativePluginsPanel(controller, available)
                         "settings" -> NativeComputerSettings(controller, available)
                         "account" -> NativeAccountPanel(controller, available, vm::openExternal)
-                    }
-                }
-                if (state.error.isNotBlank() || state.notice.isNotBlank()) {
-                    val clipboard = LocalClipboardManager.current
-                    Surface(
-                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(12.dp),
-                        color = colors.bgLayer2,
-                        border = BorderStroke(1.dp, colors.borderL2),
-                        shape = RoundedCornerShape(12.dp),
-                        shadowElevation = 4.dp,
-                    ) {
-                        Column(Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState()).padding(12.dp)) {
-                            SelectionContainer { Text(state.error.ifBlank { state.notice }, color = if (state.error.isBlank()) colors.labelPrimary else colors.error, fontSize = 12.sp, lineHeight = 18.sp) }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = { clipboard.setText(AnnotatedString(state.error.ifBlank { state.notice })) }) { Text("复制") }
-                                TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = controller::clearFeedback) { Text("收起") }
-                            }
-                        }
                     }
                 }
             }
@@ -121,6 +116,8 @@ private fun NativeFilesPanel(
     val detail = state.detail
     var gallery by remember { mutableStateOf(false) }
     var invalidEntryError by remember { mutableStateOf("") }
+    var fileQuery by rememberSaveable(state.path) { mutableStateOf("") }
+    var mdMode by rememberSaveable(detail.string("path")) { mutableStateOf("preview") }
     var copiedFile by remember(detail.string("path"), detail["offset"].number()) { mutableStateOf(false) }
     LaunchedEffect(copiedFile) {
         if (copiedFile) {
@@ -130,6 +127,9 @@ private fun NativeFilesPanel(
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (detail.isEmpty()) {
+            item(key = "file_search") {
+                NativeField(fileQuery, { fileQuery = it }, "搜索当前目录文件或文件夹…", leadingGlyph = NativeGlyph.Search)
+            }
             item(key = "breadcrumbs") {
                 val segments = remember(state.path) { state.path.split('/').filter { it.isNotBlank() } }
                 Row(
@@ -187,8 +187,11 @@ private fun NativeFilesPanel(
                 }
             }
             if (state.data["truncated"].flag()) item { DesktopNote("目录项达到电脑端上限；此处仅显示返回的条目。") }
-            val entries = state.data.objects("entries").sortedWith(compareBy<JsonObject> { it.string("type") != "directory" }.thenBy { it.string("name").lowercase() })
-            if (state.loaded && entries.isEmpty()) item { DesktopNote("此目录为空") }
+            val trimmed = fileQuery.trim()
+            val entries = state.data.objects("entries")
+                .filter { trimmed.isBlank() || it.string("name").contains(trimmed, ignoreCase = true) }
+                .sortedWith(compareBy<JsonObject> { it.string("type") != "directory" }.thenBy { it.string("name").lowercase() })
+            if (state.loaded && entries.isEmpty()) item { DesktopNote(if (trimmed.isNotBlank()) "没有匹配“$trimmed”的文件" else "此目录为空") }
             itemsIndexed(entries, key = { index, entry -> "${entry.string("type")}:${entry.string("name")}:$index" }) { _, entry ->
                 val directory = entry.string("type") == "directory"
                 val entryName = entry.string("name")
@@ -268,46 +271,72 @@ private fun NativeFilesPanel(
                 val offset = detail["offset"].number() ?: state.offset.toLong()
                 val lines = detail["lines"].number() ?: 0
                 val rawText = detail.string("text")
+                val isMarkdown = filePath.endsWith(".md", ignoreCase = true) || filePath.endsWith(".markdown", ignoreCase = true)
                 item(key = "file_meta") {
                     DesktopNote(if (lines == 0L) "空文件或已到文件末尾" else "第 $offset–${offset + lines - 1} 行 · ${nativeFileSize(detail["bytes"].number())}")
                 }
-                item(key = "file_body") {
-                    val textLines = remember(rawText) { rawText.split('\n') }
-                    val gutterWidth = remember(offset, textLines.size) {
-                        val maxDigits = (offset + textLines.size).toString().length.coerceAtLeast(3)
-                        (maxDigits * 8 + 14).dp
+                if (isMarkdown) {
+                    item(key = "md_mode") {
+                        WisleSegmentedControl(
+                            options = listOf("preview" to "渲染预览", "source" to "源码"),
+                            selectedKey = mdMode,
+                            onSelect = { mdMode = it },
+                        )
                     }
-                    Surface(
-                        Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
-                        color = colors.bgLayer1,
-                        border = BorderStroke(1.dp, colors.borderHair),
-                    ) {
-                        SelectionContainer {
-                            Column(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState())
-                                    .padding(vertical = 8.dp),
-                            ) {
-                                textLines.forEachIndexed { idx, lineText ->
-                                    Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.Top) {
-                                        Text(
-                                            "${offset + idx}",
-                                            Modifier.width(gutterWidth).padding(end = 10.dp),
-                                            color = colors.labelTertiary,
-                                            fontFamily = FontFamily.Monospace,
-                                            fontSize = 11.sp,
-                                            lineHeight = 19.sp,
-                                        )
-                                        Text(
-                                            lineText,
-                                            color = colors.labelPrimary,
-                                            fontFamily = FontFamily.Monospace,
-                                            fontSize = 12.sp,
-                                            lineHeight = 19.sp,
-                                            softWrap = false,
-                                        )
+                }
+                item(key = "file_body") {
+                    if (isMarkdown && mdMode == "preview") {
+                        NativeGroupCard {
+                            Box(Modifier.fillMaxWidth().padding(14.dp)) {
+                                NativeMarkdown(text = rawText, instanceKey = "file:$filePath")
+                            }
+                        }
+                    } else {
+                        val textLines = remember(rawText) { rawText.split('\n') }
+                        val gutterWidth = remember(offset, textLines.size) {
+                            val maxDigits = (offset + textLines.size).toString().length.coerceAtLeast(3)
+                            (maxDigits * 8 + 14).dp
+                        }
+                        Surface(
+                            Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            color = colors.bgLayer1,
+                            border = BorderStroke(1.dp, colors.borderHair),
+                        ) {
+                            SelectionContainer {
+                                Column(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState())
+                                        .padding(vertical = 8.dp),
+                                ) {
+                                    textLines.forEachIndexed { idx, lineText ->
+                                        val ln = offset + idx
+                                        Row(
+                                            Modifier
+                                                .clickable(enabled = filePath.isNotBlank(), role = Role.Button) {
+                                                    onInsertToChat("@$filePath#L$ln")
+                                                }
+                                                .padding(horizontal = 8.dp),
+                                            verticalAlignment = Alignment.Top,
+                                        ) {
+                                            Text(
+                                                "$ln",
+                                                Modifier.width(gutterWidth).padding(end = 10.dp),
+                                                color = colors.labelTertiary,
+                                                fontFamily = FontFamily.Monospace,
+                                                fontSize = 11.sp,
+                                                lineHeight = 19.sp,
+                                            )
+                                            Text(
+                                                lineText,
+                                                color = colors.labelPrimary,
+                                                fontFamily = FontFamily.Monospace,
+                                                fontSize = 12.sp,
+                                                lineHeight = 19.sp,
+                                                softWrap = false,
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -341,21 +370,44 @@ private fun NativeFilesPanel(
 }
 
 @Composable
-private fun NativeDiffPanel(controller: NativeDesktopController, available: Boolean) {
+private fun NativeDiffPanel(
+    controller: NativeDesktopController,
+    available: Boolean,
+    onQuoteLine: (String) -> Unit = {},
+) {
     val colors = dsh()
     val state = controller.state
     var base by rememberSaveable { mutableStateOf(state.baseRef) }
+    var diffFilter by rememberSaveable { mutableStateOf("all") }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (state.detail.isEmpty()) {
             item { NativeField(base, { base = it }, "对比引用（留空查看未提交更改）", available) }
             item { DesktopButton("查看更改", available) { controller.diff(base) } }
             if (state.data["truncated"].flag()) item { DesktopNote("电脑端差异达到输出上限，内容不完整。") }
-            val files = state.data.objects("files")
+            val rawFiles = state.data.objects("files")
+            if (rawFiles.any { it["staged"].flag() }) {
+                item {
+                    WisleSegmentedControl(
+                        options = listOf("all" to "全部", "unstaged" to "未暂存", "staged" to "已暂存"),
+                        selectedKey = diffFilter,
+                        onSelect = { diffFilter = it },
+                    )
+                }
+            }
+            val files = rawFiles.filter {
+                when (diffFilter) {
+                    "staged" -> it["staged"].flag()
+                    "unstaged" -> !it["staged"].flag()
+                    else -> true
+                }
+            }
             if (state.loaded && files.isEmpty()) item { DesktopNote("此范围没有文件更改") }
             itemsIndexed(files, key = { index, file -> "${file.string("status")}:${file.string("path")}:$index" }) { _, file ->
                 val counts = remember(file) { countDiffStats(file) }
                 val statusLabel = localizedDiffStatus(file.string("status"))
+                val stagedBadge = if (file["staged"].flag()) "已暂存" else null
                 val detail = listOfNotNull(
+                    stagedBadge,
                     statusLabel.takeIf { it.isNotBlank() },
                     if (counts.first > 0 || counts.second > 0) "+${counts.first} / -${counts.second}" else null,
                 ).joinToString(" · ")
@@ -363,7 +415,7 @@ private fun NativeDiffPanel(controller: NativeDesktopController, available: Bool
                     Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(10.dp))
                         .clickable(role = Role.Button) { controller.showDiff(file) }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -388,9 +440,11 @@ private fun NativeDiffPanel(controller: NativeDesktopController, available: Bool
                             )
                         }
                     }
+                    NativeIcon(NativeGlyph.ChevronRight, tint = colors.labelCaption, size = 14.dp)
                 }
             }
         } else {
+            val diffPath = state.detail.string("path")
             val counts = countDiffStats(state.detail)
             val statusLabel = localizedDiffStatus(state.detail.string("status"))
             item(key = "diff_header") {
@@ -401,7 +455,7 @@ private fun NativeDiffPanel(controller: NativeDesktopController, available: Bool
                 ) {
                     SelectionContainer(Modifier.weight(1f)) {
                         Text(
-                            state.detail.string("path"),
+                            diffPath,
                             color = colors.labelPrimary,
                             fontSize = 13.sp,
                             lineHeight = 18.sp,
@@ -414,8 +468,8 @@ private fun NativeDiffPanel(controller: NativeDesktopController, available: Bool
                         Text(statusLabel, color = colors.labelSecondary, fontSize = 12.sp, maxLines = 1, softWrap = false)
                     }
                     if (counts.first > 0 || counts.second > 0) {
-                        Text("+${counts.first}", color = colors.success, fontFamily = FontFamily.Monospace, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
-                        Text("-${counts.second}", color = colors.error, fontFamily = FontFamily.Monospace, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+                        Text("+${counts.first}", color = colors.diffAddedMarker, fontFamily = FontFamily.Monospace, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                        Text("-${counts.second}", color = colors.diffDeletedMarker, fontFamily = FontFamily.Monospace, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -423,71 +477,123 @@ private fun NativeDiffPanel(controller: NativeDesktopController, available: Bool
             if (hunks.isEmpty()) item { DesktopNote("此文件没有可显示的文本差异，可能为二进制文件或超出预览上限。") }
             hunks.forEachIndexed { index, hunk ->
                 item(key = "hunk:$index") {
+                    val hunkStaged = hunk["staged"].flag() || state.detail["staged"].flag()
                     Surface(
                         Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(12.dp),
                         color = colors.bgLayer1,
-                        border = BorderStroke(1.dp, colors.borderHair),
+                        border = BorderStroke(0.75.dp, colors.borderL2),
                     ) {
-                        BoxWithConstraints(Modifier.fillMaxWidth()) {
-                            val minWidth = maxWidth
-                            Column(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                                Column(Modifier.widthIn(min = minWidth).width(IntrinsicSize.Max)) {
-                                    Text(
-                                        hunk.string("header"),
-                                        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
-                                        color = colors.labelTertiary,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 11.sp,
-                                        lineHeight = 16.sp,
-                                        softWrap = false,
-                                    )
-                                    HorizontalDivider(Modifier.fillMaxWidth(), color = colors.borderHair)
-                                    SelectionContainer {
-                                        Column(Modifier.fillMaxWidth()) {
-                                            hunk.objects("lines").forEach { line ->
-                                                val kind = line.string("kind")
-                                                val prefix = when (kind) {
-                                                    "add" -> "+"
-                                                    "del" -> "-"
-                                                    else -> " "
-                                                }
-                                                val rowBg = when (kind) {
-                                                    "add" -> colors.diffAddedBg
-                                                    "del" -> colors.diffDeletedBg
-                                                    else -> Color.Transparent
-                                                }
-                                                val textColor = when (kind) {
-                                                    "add" -> colors.success
-                                                    "del" -> colors.error
-                                                    else -> colors.labelPrimary
-                                                }
-                                                val oldLn = line["oldLineNumber"].number()?.toString().orEmpty()
-                                                val newLn = line["newLineNumber"].number()?.toString().orEmpty()
-                                                Row(
-                                                    Modifier
-                                                        .fillMaxWidth()
-                                                        .background(rowBg)
-                                                        .padding(horizontal = 8.dp, vertical = 1.dp),
-                                                    verticalAlignment = Alignment.Top,
-                                                ) {
-                                                    Text(
-                                                        "${oldLn.padStart(4)} ${newLn.padStart(4)}",
-                                                        Modifier.padding(end = 8.dp),
-                                                        color = colors.labelTertiary,
-                                                        fontFamily = FontFamily.Monospace,
-                                                        fontSize = 11.sp,
-                                                        lineHeight = 19.sp,
-                                                        softWrap = false,
-                                                    )
-                                                    Text(
-                                                        prefix + line.string("text"),
-                                                        color = textColor,
-                                                        fontFamily = FontFamily.Monospace,
-                                                        fontSize = 12.sp,
-                                                        lineHeight = 19.sp,
-                                                        softWrap = false,
-                                                    )
+                        Column(Modifier.fillMaxWidth()) {
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .background(colors.cardFill)
+                                    .padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    hunk.string("header"),
+                                    Modifier.weight(1f),
+                                    color = colors.labelTertiary,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                    lineHeight = 16.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (state.baseRef.isBlank() && diffPath.isNotBlank()) {
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = if (hunkStaged) colors.accentSoft else colors.bgModule,
+                                        border = BorderStroke(0.5.dp, if (hunkStaged) colors.accent.copy(alpha = 0.45f) else colors.borderL1),
+                                        modifier = Modifier
+                                            .heightIn(min = 32.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable(enabled = available, role = Role.Button) {
+                                                controller.stageHunk(diffPath, hunk, unstage = hunkStaged)
+                                            },
+                                    ) {
+                                        Box(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+                                            Text(
+                                                if (hunkStaged) "取消暂存" else "暂存此块",
+                                                color = if (hunkStaged) colors.accent else colors.labelPrimary,
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            HorizontalDivider(Modifier.fillMaxWidth(), color = colors.borderHair)
+                            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                                val minWidth = maxWidth
+                                Column(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                                    Column(Modifier.widthIn(min = minWidth).width(IntrinsicSize.Max)) {
+                                        SelectionContainer {
+                                            Column(Modifier.fillMaxWidth()) {
+                                                hunk.objects("lines").forEach { line ->
+                                                    val kind = line.string("kind")
+                                                    val prefix = when (kind) {
+                                                        "add" -> "+"
+                                                        "del" -> "-"
+                                                        else -> " "
+                                                    }
+                                                    val rowBg = when (kind) {
+                                                        "add" -> colors.diffAddedBg
+                                                        "del" -> colors.diffDeletedBg
+                                                        else -> Color.Transparent
+                                                    }
+                                                    val gutterBg = when (kind) {
+                                                        "add" -> colors.diffAddedGutter
+                                                        "del" -> colors.diffDeletedGutter
+                                                        else -> Color.Transparent
+                                                    }
+                                                    val markerColor = when (kind) {
+                                                        "add" -> colors.diffAddedMarker
+                                                        "del" -> colors.diffDeletedMarker
+                                                        else -> Color.Transparent
+                                                    }
+                                                    val textColor = when (kind) {
+                                                        "add" -> colors.diffAddedMarker
+                                                        "del" -> colors.diffDeletedMarker
+                                                        else -> colors.labelPrimary
+                                                    }
+                                                    val oldLn = line["oldLineNumber"].number()?.toString().orEmpty()
+                                                    val newLn = line["newLineNumber"].number()?.toString().orEmpty()
+                                                    val quoteLn = newLn.ifBlank { oldLn }
+                                                    Row(
+                                                        Modifier
+                                                            .fillMaxWidth()
+                                                            .background(rowBg)
+                                                            .clickable(enabled = quoteLn.isNotBlank() && diffPath.isNotBlank(), role = Role.Button) {
+                                                                onQuoteLine("@$diffPath#L$quoteLn")
+                                                            },
+                                                        verticalAlignment = Alignment.Top,
+                                                    ) {
+                                                        Box(Modifier.width(2.5.dp).height(19.dp).background(markerColor))
+                                                        Text(
+                                                            "${oldLn.padStart(4)} ${newLn.padStart(4)}",
+                                                            Modifier
+                                                                .background(gutterBg)
+                                                                .padding(horizontal = 6.dp, vertical = 1.dp),
+                                                            color = colors.labelTertiary,
+                                                            fontFamily = FontFamily.Monospace,
+                                                            fontSize = 11.sp,
+                                                            lineHeight = 19.sp,
+                                                            softWrap = false,
+                                                        )
+                                                        Text(
+                                                            prefix + line.string("text"),
+                                                            Modifier.padding(start = 6.dp, end = 8.dp, top = 1.dp, bottom = 1.dp),
+                                                            color = textColor,
+                                                            fontFamily = FontFamily.Monospace,
+                                                            fontSize = 12.sp,
+                                                            lineHeight = 19.sp,
+                                                            softWrap = false,
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -563,6 +669,6 @@ internal fun DesktopToggle(label: String, checked: Boolean, enabled: Boolean, on
             fontSize = 14.sp,
             lineHeight = 20.sp,
         )
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+        WisleSwitch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }

@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.*
+import java.util.Base64
 import java.util.UUID
 
 enum class Route { Connect, Permission, Scan, Chat }
@@ -26,6 +27,25 @@ enum class ActiveTargetKind { NONE, COMPUTER, CLOUD }
 
 private fun parseExtraIceServers(store: DeviceStore): List<IceServerConfig> =
     try { IceServerConfigCodec.parseUserInput(store.iceConfigJson) } catch (_: Exception) { emptyList() }
+
+@Immutable
+internal data class HostSettingNamespace(
+    val ns: String,
+    val revision: Long,
+    val value: JsonObject,
+    val base: JsonObject = obj(),
+    val user: JsonObject = obj(),
+    val schema: JsonObject = obj(),
+    val secrets: List<JsonObject> = emptyList(),
+)
+
+@Immutable
+internal data class HostCredentialState(
+    val ref: String,
+    val configured: Boolean,
+    val source: String = "",
+    val writable: Boolean = true,
+)
 
 class DshViewModel(
     private val store: DeviceStore,
@@ -275,6 +295,15 @@ class DshViewModel(
         private set
     internal var allSessions by mutableStateOf(emptyList<NativeSession>())
         private set
+    private var catalogBlankSessions = emptyList<NativeSession>()
+    internal var mentionFiles by mutableStateOf(emptyList<String>())
+        private set
+    private var mentionFilesSessionId = ""
+    internal var mentionSessions by mutableStateOf(emptyList<NativeMentionSession>())
+        private set
+    private var mentionSessionsSessionId = ""
+    private var dynamicPermissionsServer = ""
+    private var dynamicPermissions = emptyList<NativePermissionOption>()
     internal var agentPresets by mutableStateOf(emptyList<NativeAgentPreset>())
         private set
     internal var subagentList by mutableStateOf(emptyList<NativeSession>())
@@ -300,6 +329,22 @@ class DshViewModel(
             settingsSectionState = value
             savedStateHandle?.set(KEY_SETTINGS_SECTION, value)
         }
+    internal var desktopReturnPanel by mutableStateOf("")
+    internal var hostSettingsNamespaces by mutableStateOf<List<HostSettingNamespace>>(emptyList())
+        private set
+    internal var hostSettingsWritable by mutableStateOf(true)
+        private set
+    internal var hostSettingsLoading by mutableStateOf(false)
+        private set
+    internal var hostSettingsBusy by mutableStateOf(false)
+        private set
+    internal var hostSettingsError by mutableStateOf("")
+        private set
+    internal var hostSettingsNotice by mutableStateOf("")
+        private set
+    internal var hostCredentials by mutableStateOf<Map<String, HostCredentialState>>(emptyMap())
+        private set
+    private var modelCatalogDirty = false
     private var focusedInputKeyState by mutableStateOf(savedStateHandle?.get<String>(KEY_FOCUSED_INPUT).orEmpty())
     internal var focusedInputKey: String
         get() = focusedInputKeyState
@@ -378,7 +423,15 @@ class DshViewModel(
     private var pendingRestoredServer = savedStateHandle?.get<String>(KEY_SELECTED_SERVER).orEmpty()
     private var draftSaveJob: Job? = null
     private val imageDrafts = LinkedHashMap<String, List<NativeImage>>(MAX_IMAGE_DRAFTS, 0.75f, true)
-    private data class PendingPrompt(val requestId: String, val text: String, val images: List<NativeImage>, val mode: String)
+    private val fileDrafts = LinkedHashMap<String, List<NativeFileAttachment>>(MAX_IMAGE_DRAFTS, 0.75f, true)
+    private data class PendingPrompt(
+        val requestId: String,
+        val text: String,
+        val images: List<NativeImage>,
+        val files: List<NativeFileAttachment>,
+        val mode: String,
+        val editMessageSeq: Long? = null,
+    )
     private val unconfirmedPrompts = LinkedHashMap<String, PendingPrompt>(16, 0.75f, true)
     private val historyImages = LinkedHashMap<String, NativeImage>(MAX_HISTORY_IMAGES, 0.75f, true)
     private val historyImageReads = mutableMapOf<String, Deferred<Result<JsonObject>>>()
@@ -386,6 +439,10 @@ class DshViewModel(
     private var beforeSeq: Long? = null
     private val liveApprovals = linkedMapOf<Pair<String, String>, NativeApproval>()
     private val resolvedApprovals = mutableSetOf<Pair<String, String>>()
+    private val liveQuestions = linkedMapOf<Pair<String, String>, NativeUserQuestion>()
+    private val resolvedQuestions = mutableSetOf<Pair<String, String>>()
+    private val unreadSessions = mutableSetOf<String>()
+    private val completedTurns = mutableMapOf<String, Long>()
     private var draftData = if (deferInitialStoreLoad) obj() else readDraftData()
     internal val desktop = NativeDesktopController(viewModelScope,
         owner = { "$uiOwnerEpoch/$sessionRevision/${chat.sessionId}" }, sessionId = { chat.sessionId }, cwd = { currentSession()?.cwd.orEmpty() },
@@ -400,8 +457,14 @@ class DshViewModel(
             val connection = client ?: error("请先连接电脑")
             val invoke: suspend (String, JsonObject) -> JsonElement = { method, payload -> connection.host(method, payload) }
             invoke
+        }, onConfigChanged = {
+            onDesktopConfigChanged()
         })
-    internal fun openDesktop(section: String, initialPath: String = "") { panel = "desktop"; desktop.open(section, initialPath) }
+    internal fun openDesktop(section: String, initialPath: String = "", returnTo: String = "") {
+        desktopReturnPanel = returnTo
+        panel = "desktop"
+        desktop.open(section, initialPath)
+    }
     internal fun openExternal(url: String) {
         try {
             externalUrl = CloudGatewayClient.validateSafeExternalHttpUrl(url)
@@ -412,10 +475,17 @@ class DshViewModel(
 
     private fun readCloudSession(): CloudSessionRecord? =
         synchronized(store) {
-            store.cloudSessionJson.takeIf { it.isNotBlank() }?.let { raw ->
+            val loaded = store.cloudSessionJson.takeIf { it.isNotBlank() }?.let { raw ->
                 runCatching { storageJson.decodeFromString(CloudSessionRecord.serializer(), raw) }
                     .getOrNull()
                     ?.takeIf { it.serverOrigin.isNotBlank() && it.accessToken.isNotBlank() }
+            } ?: return@synchronized null
+            if (CloudGatewayClient.isLegacyOfficialServerUrl(loaded.serverOrigin)) {
+                val migrated = loaded.copy(serverOrigin = OFFICIAL_WISLE_CLOUD_URL, serverMode = "official")
+                store.cloudSessionJson = storageJson.encodeToString(CloudSessionRecord.serializer(), migrated)
+                migrated
+            } else {
+                loaded
             }
         }
     private fun persistCloudSession(record: CloudSessionRecord?) {
@@ -475,7 +545,19 @@ class DshViewModel(
         }
     private fun readComputers(): List<SavedComputer> =
         synchronized(store) {
-            runCatching { storageJson.decodeFromString(computerSerializer, store.computersJson.ifBlank { "[]" }) }.getOrDefault(emptyList())
+            val decoded = runCatching {
+                storageJson.decodeFromString(computerSerializer, store.computersJson.ifBlank { "[]" })
+            }.getOrDefault(emptyList())
+            var changed = false
+            val migrated = decoded.map { item ->
+                val next = item.migrateRetiredRelay()
+                if (next !== item) changed = true
+                next
+            }
+            if (changed) {
+                store.computersJson = storageJson.encodeToString(computerSerializer, migrated)
+            }
+            migrated
         }
     private data class InitialStoreSnapshot(
         val iceConfigJson: String,
@@ -588,7 +670,7 @@ class DshViewModel(
         }
     }
     fun connectFromPaste() = pair(paste)
-    fun openSettings() { panel = "settings" }
+    fun openSettings() { desktopReturnPanel = ""; hostSettingsNotice = ""; hostSettingsError = ""; panel = "settings" }
     fun beginPairing() { leaveComputer(); error = "" }
     fun cancelConnecting() {
         val target = lastConnectionOffer
@@ -619,7 +701,8 @@ class DshViewModel(
             error = "无效的配对链接，请粘贴电脑端生成的完整链接"
             pasteExpanded = true; return
         }
-        connect(link.offer, readComputers().find { it.serverId == link.offer.serverId })
+        val migratedOffer = link.offer.migrateRetiredRelay()
+        connect(migratedOffer, readComputers().find { it.serverId == migratedOffer.serverId })
     }
     fun openPairingLink(action: String?, dataString: String?) {
         if (PairingIntent.fromViewIntent(action, dataString) != null) pair(dataString.orEmpty())
@@ -657,19 +740,26 @@ class DshViewModel(
         generation++
         spaceSwitchCounter = 0L
         uiOwnerEpoch = "$generation:$spaceSwitchCounter"
-        reconnectEnabled = false; catalogReady = false; catalogDirty = false
+        reconnectEnabled = false; catalogReady = false; catalogDirty = false; modelCatalogDirty = false
         networkProbeJob?.cancel(); networkProbeJob = null; probingClient = null
         startupHandled = true; connecting = false; autoConnecting = false; error = ""; connectionStatus = ""; transportMode = null; lastConnectionOffer = null; lastCloudSpaceId = ""; activeTargetKind = ActiveTargetKind.NONE; catalogSyncEpoch = null
         connectionJob?.cancel(); observerJob?.cancel(); pollJob?.cancel()
         if (!closeDeferred) client?.close()
         client = null
-        workspaces = emptyList(); allSessions = emptyList(); agentPresets = emptyList(); subagentList = emptyList(); sessionGitCache.clear(); presetsLoadedServer = ""
+        workspaces = emptyList(); allSessions = emptyList(); catalogBlankSessions = emptyList(); agentPresets = emptyList(); subagentList = emptyList(); sessionGitCache.clear(); presetsLoadedServer = ""
         selectedAgentPresetId = ""; newDirectoryName = ""
         unconfirmedPrompts.clear()
         history = emptyList(); beforeSeq = null
-        liveApprovals.clear(); resolvedApprovals.clear(); historyImages.clear(); historyImageReads.values.forEach { it.cancel() }; historyImageReads.clear(); refreshingHistory = false; historyDirty = false; recentMuxActivity = false
+        liveApprovals.clear(); resolvedApprovals.clear()
+        liveQuestions.clear(); resolvedQuestions.clear()
+        unreadSessions.clear(); completedTurns.clear()
+        dynamicPermissionsServer = ""; dynamicPermissions = emptyList()
+        mentionFiles = emptyList(); mentionFilesSessionId = ""
+        mentionSessions = emptyList(); mentionSessionsSessionId = ""
+        historyImages.clear(); historyImageReads.values.forEach { it.cancel() }; historyImageReads.clear(); refreshingHistory = false; historyDirty = false; recentMuxActivity = false
         pendingRestoredRoute = ""; pendingRestoredPanel = ""; pendingRestoredSessionId = ""; pendingRestoredServer = ""
-        settingsSection = ""; focusedInputKey = ""
+        settingsSection = ""; focusedInputKey = ""; desktopReturnPanel = ""
+        resetHostSettingsState()
         desktop.reset()
         chat = NativeChatState(); panel = ""; panelData = obj(); panelBusy = false; route = Route.Connect
     }
@@ -697,24 +787,25 @@ class DshViewModel(
             }
         }
     }
-    private fun persist(saved: SavedComputer) {
+    private fun persist(saved: SavedComputer, replaceEndpoints: Boolean = false) {
+        val normalized = saved.migrateRetiredRelay()
         synchronized(store) {
             val existingList = readComputers()
-            val previous = existingList.find { it.serverId == saved.serverId }
-            val merged = if (previous != null && previous.daemonPublicKeyB64 == saved.daemonPublicKeyB64) {
-                saved.copy(
-                    relayEndpoint = saved.relayEndpoint.ifBlank { previous.relayEndpoint },
-                    relayUseTls = if (saved.relayEndpoint.isNotBlank()) saved.relayUseTls else previous.relayUseTls,
-                    lanEndpoints = saved.lanEndpoints.ifEmpty { previous.lanEndpoints },
-                    lanUseTls = if (saved.lanEndpoints.isNotEmpty()) saved.lanUseTls else previous.lanUseTls,
-                    iceServers = saved.iceServers.ifEmpty { previous.iceServers },
+            val previous = existingList.find { it.serverId == normalized.serverId }
+            val merged = if (!replaceEndpoints && previous != null && previous.daemonPublicKeyB64 == normalized.daemonPublicKeyB64) {
+                normalized.copy(
+                    relayEndpoint = normalized.relayEndpoint.ifBlank { previous.relayEndpoint },
+                    relayUseTls = if (normalized.relayEndpoint.isNotBlank()) normalized.relayUseTls else previous.relayUseTls,
+                    lanEndpoints = normalized.lanEndpoints.ifEmpty { previous.lanEndpoints },
+                    lanUseTls = if (normalized.lanEndpoints.isNotEmpty()) normalized.lanUseTls else previous.lanUseTls,
+                    iceServers = normalized.iceServers.ifEmpty { previous.iceServers },
                 )
             } else {
-                saved
+                normalized
             }
             store.computersJson = storageJson.encodeToString(
                 computerSerializer,
-                existingList.filterNot { it.serverId == saved.serverId } + merged,
+                existingList.filterNot { it.serverId == normalized.serverId } + merged,
             )
         }
         viewModelScope.launch { computers = readComputers() }
@@ -1428,6 +1519,9 @@ class DshViewModel(
                         subagentList = emptyList()
                         unconfirmedPrompts.clear()
                         WhaleUiStateMemory.clearForServer(prevKey)
+                        desktopReturnPanel = ""
+                        modelCatalogDirty = false
+                        resetHostSettingsState()
                         desktop.reset()
                         updateSelectedServer(nextKey)
                         lastCloudSpaceId = target
@@ -1563,11 +1657,12 @@ class DshViewModel(
             syncStatusText = "正在同步电脑上的会话…",
             reconnectStatusText = "正在重新连接电脑…",
             buildTransport = { epoch ->
+                val replaceEndpoints = nextOffer.authBootstrap != null
                 createClient(
                     nextOffer,
                     nextSaved,
                     "${Build.MANUFACTURER} ${Build.MODEL}",
-                    { record -> if (epoch == generation) persist(record) },
+                    { record -> if (epoch == generation) persist(record, replaceEndpoints = replaceEndpoints) },
                     { payload -> viewModelScope.launch { if (epoch == generation) onMux(payload) } },
                     { name -> viewModelScope.launch { if (epoch == generation) update { copy(hostName = name) } } },
                 )
@@ -1613,6 +1708,9 @@ class DshViewModel(
         if (!keepTasks) {
             spaceSwitchCounter = 0L
             uiOwnerEpoch = "$generation:$spaceSwitchCounter"
+            desktopReturnPanel = ""
+            modelCatalogDirty = false
+            resetHostSettingsState()
             desktop.reset()
         }
         networkProbeJob?.cancel(); networkProbeJob = null; probingClient = null
@@ -1624,12 +1722,23 @@ class DshViewModel(
         updateSelectedServer(serverKey)
         if (persistSelectedComputer) store.selectedComputer = serverKey
         if (!keepTasks) {
-            workspaces = emptyList(); allSessions = emptyList(); agentPresets = emptyList(); subagentList = emptyList(); presetsLoadedServer = ""
+            workspaces = emptyList(); allSessions = emptyList(); catalogBlankSessions = emptyList(); agentPresets = emptyList(); subagentList = emptyList(); presetsLoadedServer = ""
             selectedAgentPresetId = ""; newDirectoryName = ""; unconfirmedPrompts.clear()
         }
-        if (sameTarget.not()) sessionGitCache.clear()
+        if (sameTarget.not()) {
+            sessionGitCache.clear()
+            unreadSessions.clear()
+            completedTurns.clear()
+            dynamicPermissionsServer = ""
+            dynamicPermissions = emptyList()
+            fileDrafts.clear()
+            mentionFiles = emptyList(); mentionFilesSessionId = ""
+            mentionSessions = emptyList(); mentionSessionsSessionId = ""
+        }
         history = emptyList(); beforeSeq = null
-        liveApprovals.clear(); resolvedApprovals.clear(); historyImages.clear(); historyImageReads.values.forEach { it.cancel() }; historyImageReads.clear()
+        liveApprovals.clear(); resolvedApprovals.clear()
+        liveQuestions.clear(); resolvedQuestions.clear()
+        historyImages.clear(); historyImageReads.values.forEach { it.cancel() }; historyImageReads.clear()
         val shouldRetainRestoredPanel = pendingRestoredRoute == Route.Chat.name && pendingRestoredPanel.isNotBlank() &&
             (pendingRestoredServer.isBlank() || pendingRestoredServer == serverKey)
         if (!shouldRetainRestoredPanel && (!keepTasks || panel !in RETAINED_TASK_PANELS)) { panel = ""; panelData = obj() }
@@ -1637,7 +1746,8 @@ class DshViewModel(
         val seededModels = existingModels.ifEmpty { cachedModels(serverKey) }
         val seededCommands = existingCommands.ifEmpty { cachedSlashCommands(serverKey) }
         chat = NativeChatState(epoch = uiOwnerEpoch, route = "chat", offline = true, loading = true, connLabel = connectStatusText, hostName = initialHostName,
-            sessionId = restoredSession, sessions = if (keepTasks) chat.sessions else emptyList(), draft = draftData.string(draftKey(restoredSession)), attachments = imageDrafts[draftKey(restoredSession)].orEmpty(),
+            sessionId = restoredSession, sessions = if (keepTasks) chat.sessions else emptyList(), draft = draftData.string(draftKey(restoredSession)),
+            attachments = imageDrafts[draftKey(restoredSession)].orEmpty(), fileAttachments = fileDrafts[draftKey(restoredSession)].orEmpty(),
             modelOptions = seededModels, slashCommands = seededCommands)
         clearTargetHint(targetKind, serverKey)
         error = ""; connecting = !keepTasks; autoConnecting = automatic && !keepTasks; connectionStatus = connectStatusText; transportMode = null
@@ -1803,11 +1913,14 @@ class DshViewModel(
                 // Retire callbacks before waiting; every retry uses the persisted credential.
                 generation++
                 val recoveryEpoch = generation
-                liveApprovals.clear(); resolvedApprovals.clear(); history = emptyList(); beforeSeq = null; refreshingHistory = false; historyDirty = false; catalogDirty = false
+                liveApprovals.clear(); resolvedApprovals.clear()
+                liveQuestions.clear(); resolvedQuestions.clear()
+                dynamicPermissionsServer = ""
+                history = emptyList(); beforeSeq = null; refreshingHistory = false; historyDirty = false; catalogDirty = false
                 historyImageReads.values.forEach { it.cancel() }; historyImageReads.clear(); historyImages.clear()
                 if (panel !in RETAINED_TASK_PANELS) { panel = ""; panelData = obj() }
                 panelBusy = false; cancelGitReview(); restoringTasks = true; catalogReady = false
-                update { copy(epoch = recoveryEpoch.toString(), approval = null, busy = false, olderLoading = false, loading = true, connLabel = reconnectStatusText) }
+                update { copy(epoch = recoveryEpoch.toString(), approval = null, question = null, busy = false, olderLoading = false, loading = true, connLabel = reconnectStatusText) }
                 if (!foregroundFlow.value) {
                     update { copy(connLabel = "已暂停自动重连，回到前台后继续") }
                     foregroundFlow.first { it }
@@ -1870,38 +1983,51 @@ class DshViewModel(
         val data = connection.host("workspace.list").objectValue()
         if (epoch != generation) return
         val items = data.objects("items")
-        workspaces = items.map { NativeWorkspace(it.string("workspaceId"), it.string("title"), it.string("path")) }
+        val rawSessionsById = sessions.associateBy { it.string("sessionId") }
+        val projectDirectories = sessions.mapNotNullTo(mutableSetOf()) { row ->
+            if (sessionPresentationOwner(row) == "project") sessionPresentationWorkingDirectory(row).takeIf { it.isNotBlank() } else null
+        }
+        val archived = data["archivedSessionIds"].arrayValue().map { it.text() }.toSet()
+        val pinnedIds = data["pinnedSessionIds"].arrayValue().map { it.text() }
+        val pinnedSet = pinnedIds.toSet()
+        val pinnedRank = pinnedIds.withIndex().associate { it.value to it.index }
         val bySession = mutableMapOf<String, JsonObject>()
         items.forEach { ws -> ws["sessionIds"].arrayValue().forEach { bySession[it.text()] = ws } }
-        val archived = data["archivedSessionIds"].arrayValue().map { it.text() }.toSet()
         val order = items.flatMap { it["sessionIds"].arrayValue().map { id -> id.text() } }.withIndex().associate { it.value to it.index }
         val preservedId = keepSessionId.ifBlank { chat.sessionId }
+        workspaces = items.map { wsItem ->
+            val wsPath = wsItem.string("path")
+            val wsSessionIds = wsItem["sessionIds"].arrayValue().map { it.text() }
+            val projectDir = wsPath.isNotBlank() && wsPath in projectDirectories
+            val sidebarVisible = if (wsSessionIds.isEmpty()) {
+                !projectDir
+            } else {
+                !wsSessionIds.all { sid ->
+                    val raw = rawSessionsById[sid] ?: return@all false
+                    (raw.string("origin") == "dshbot" || hasPluginPresentation(raw)) ||
+                        (projectDir && isEffectiveBlankSession(raw) && sid != preservedId)
+                }
+            }
+            NativeWorkspace(wsItem.string("workspaceId"), wsItem.string("title"), wsPath, sidebarVisible = sidebarVisible)
+        }
+        val scratchCwd = data.string("scratchCwd")
+        val reusableBlanks = mutableListOf<NativeSession>()
         allSessions = sessions.mapNotNull { row ->
             val origin = row.string("origin")
-            if (origin == "dshbot") return@mapNotNull null
+            if (origin == "dshbot" || hasPluginPresentation(row)) return@mapNotNull null
             val projectionValues = row["projections"].objectValue()["values"].objectValue()
-            val presentationOwner = projectionValues["presentation"].objectValue().string("owner")
-                .ifBlank { projectionValues["sessionListMetadata"].objectValue()["presentation"].objectValue().string("owner") }
-                .ifBlank { row["presentation"].objectValue().string("owner") }
-                .ifBlank { row.string("presentationOwner") }
-                .ifBlank { row.string("owner") }
-            val isManagedWhaleOrBots = presentationOwner in setOf("dsh-whale:assistant", "dsh-whale:todo") ||
-                presentationOwner.startsWith("dsh-bots:")
             val sessionId = row.string("sessionId")
             val ws = bySession[sessionId]
-            val allowCloudUngrouped = activeTargetKind == ActiveTargetKind.CLOUD && (row.string("spaceId").isNotBlank() || (items.isEmpty() && data.string("scratchCwd").isBlank()))
-            if (sessionId != preservedId && !allowCloudUngrouped && !isManagedWhaleOrBots && ws == null && origin != "subagent" && row.string("cwd") != data.string("scratchCwd") && sessionId !in archived) return@mapNotNull null
+            val inScratch = scratchCwd.isNotBlank() && row.string("cwd") == scratchCwd
+            val allowCloudUngrouped = activeTargetKind == ActiveTargetKind.CLOUD && (row.string("spaceId").isNotBlank() || (items.isEmpty() && scratchCwd.isBlank()))
+            if (sessionId != preservedId && !allowCloudUngrouped && ws == null && origin != "subagent" && !inScratch && sessionId !in archived) return@mapNotNull null
+            val effectiveBlank = isEffectiveBlankSession(row)
             val title = projectionValues.string("title")
-            if (row["blank"].flag() && title.isBlank() && sessionId != preservedId && sessionId !in archived) return@mapNotNull null
-            val managedLabel = when {
-                presentationOwner.startsWith("dsh-whale:") -> "大肥鱼"
-                presentationOwner.startsWith("dsh-bots:") -> "托管机器人"
-                else -> ""
-            }
-            NativeSession(
+            val workspaceLabel = ws?.string("title").orEmpty().ifBlank { if (ws == null && inScratch) "无工作目录" else "" }
+            val sessionItem = NativeSession(
                 sessionId,
                 title.ifBlank { "新会话" },
-                ws?.string("title").orEmpty().ifBlank { managedLabel },
+                workspaceLabel,
                 row["running"].flag(),
                 origin == "subagent" || sessionId in archived,
                 row.string("cwd").ifBlank { ws?.string("path").orEmpty() },
@@ -1909,10 +2035,27 @@ class DshViewModel(
                 sessionId in archived,
                 origin,
                 row.string("parentSessionId"),
-                presentationOwner,
+                updatedAtMs = parseSessionTimestampMs(row),
+                blank = effectiveBlank,
+                pinned = sessionId !in archived && sessionId in pinnedSet,
+                unread = sessionId !in archived && sessionId != preservedId && sessionId in unreadSessions,
             )
-        }.sortedBy { order[it.id] ?: Int.MAX_VALUE } + archived.filter { id -> sessions.none { it.string("sessionId") == id } }
+            if (effectiveBlank && sessionId !in archived && origin != "subagent") {
+                reusableBlanks += sessionItem
+            }
+            if (effectiveBlank && sessionId != preservedId && sessionId !in archived) return@mapNotNull null
+            sessionItem
+        }.sortedWith(
+            compareBy<NativeSession>(
+                { !(it.blank && it.id == preservedId) },
+                { if (it.pinned) pinnedRank[it.id] ?: Int.MAX_VALUE else Int.MAX_VALUE },
+                { -it.updatedAtMs },
+                { order[it.id] ?: Int.MAX_VALUE },
+                { it.id },
+            ),
+        ) + archived.filter { id -> sessions.none { it.string("sessionId") == id } }
             .map { NativeSession(it, "缺失会话", "", false, true, archived = true) }
+        catalogBlankSessions = reusableBlanks.sortedByDescending { it.updatedAtMs }
         val current = currentSession()
         update { copy(sessions = allSessions.filterNot { it.archived }, title = current?.title ?: title,
             running = current?.running ?: running, readOnly = if (current?.readOnly == true) "只读会话" else "", error = if (catalogReady) "" else error) }
@@ -1950,7 +2093,7 @@ class DshViewModel(
     private fun saveDraft(sessionId: String, value: String, immediate: Boolean = false) {
         val key = draftKey(sessionId)
         draftData = JsonObject(if (value.isEmpty()) draftData - key else draftData + (key to JsonPrimitive(value)))
-        if (chat.sessionId == sessionId) update { copy(draft = value) }
+        if (chat.sessionId == sessionId) update { copy(draft = value, nextPromptSuggestion = if (value.isNotBlank()) "" else nextPromptSuggestion) }
         if (immediate) {
             flushDrafts()
         } else {
@@ -1970,6 +2113,8 @@ class DshViewModel(
             val key = draftKey(chat.sessionId)
             if (chat.attachments.isEmpty()) imageDrafts.remove(key)
             else putBounded(imageDrafts, key, chat.attachments, MAX_IMAGE_DRAFTS)
+            if (chat.fileAttachments.none { it.receiptId.isNotBlank() && !it.uploading }) fileDrafts.remove(key)
+            else putBounded(fileDrafts, key, chat.fileAttachments.filter { it.receiptId.isNotBlank() && !it.uploading }, MAX_IMAGE_DRAFTS)
         }
     }
     private fun readCatalogCache(): JsonObject =
@@ -2054,7 +2199,7 @@ class DshViewModel(
             try { loadSession(connection, epoch, id, opened.first, opened.second) }
             catch (failure: Throwable) {
                 if ((failure !is CancellationException || failure is TimeoutCancellationException) && epoch == generation && chat.sessionId == id && sessionRevision == opened.second)
-                    update { copy(loading = false, error = formatRpcError(failure, "无法载入会话")) }
+                    update { copy(loading = false, modelCatalogLoading = false, error = formatRpcError(failure, "无法载入会话")) }
             }
         }
     }
@@ -2074,20 +2219,28 @@ class DshViewModel(
         val seededModels = if (isSubagent) emptyList() else chat.modelOptions.ifEmpty { cachedModels() }
         val seededCommands = if (isSubagent) emptyList() else chat.slashCommands.ifEmpty { cachedSlashCommands() }
         val cachedGit = sessionGitCache[id]
-        update { copy(sessionId = id, title = session?.title ?: "新会话", rows = emptyList(), queue = emptyList(), usage = null, approval = pendingApproval(id),
+        update { copy(sessionId = id, title = session?.title ?: "新会话", rows = emptyList(), queue = emptyList(), usage = null,
+            approval = pendingApproval(id), question = pendingQuestion(id, null),
             hasOlder = false, loading = true, readOnly = if (session?.readOnly == true) "只读会话" else "",
-            running = session?.running == true, draft = draftData.string(draftKey(id)), attachments = imageDrafts[draftKey(id)].orEmpty(), error = "",
+            running = session?.running == true, draft = draftData.string(draftKey(id)),
+            attachments = imageDrafts[draftKey(id)].orEmpty(), fileAttachments = fileDrafts[draftKey(id)].orEmpty(), error = "",
+            editingMessageSeq = null, editingOriginalText = "", nextPromptSuggestion = "",
             model = "", modelOptions = seededModels, slashCommands = seededCommands, modelCurrentId = "", modelCurrentProvider = "", modelCurrentEffort = "",
+            modelCatalogLoading = !isSubagent, modelCatalogLoaded = isSubagent, modelCatalogError = "", modelCatalogFailures = emptyList(),
             permission = "", permissionCurrent = "", permissionOptions = emptyList(), planOn = false, banner = "",
             isSubagentView = isSubagent, parentSessionId = session?.parentSessionId.orEmpty(),
             gitBranchSummary = cachedGit?.first.orEmpty(), gitChangeCount = cachedGit?.second ?: 0) }
+        if (id.isNotBlank() && unreadSessions.remove(id)) {
+            syncUnreadFlagsToState()
+            acknowledgeSessionRead(id, completedTurns[id] ?: 0L)
+        }
         return session to revision
     }
     private suspend fun loadSession(connection: MobileSessionTransport, epoch: Long, id: String, session: NativeSession?, revision: Long) {
         loadHistory(connection, epoch, id)
         if (epoch != generation || chat.sessionId != id || sessionRevision != revision) return
         if (session?.origin == "subagent") {
-            update { copy(loading = false) }
+            update { copy(loading = false, modelCatalogLoading = false, modelCatalogLoaded = true) }
             return
         }
         update {
@@ -2097,11 +2250,8 @@ class DshViewModel(
                 slashCommands = slashCommands.ifEmpty { cachedSlashCommands() },
             )
         }
-        val modelsResult = runCatching {
-            connection.host("session.models", obj("sessionId" to id)).objectValue()
-        }.onFailure { failure ->
-            if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
-        }
+        fetchModelCatalog(connection, epoch, id, revision)
+        ensurePermissionCatalog(connection, epoch)
         val commandsResult = runCatching {
             connection.host("commands/list", obj("args" to obj("agentId" to id))).arrayValue().map { command ->
                 val item = command.objectValue()
@@ -2111,6 +2261,37 @@ class DshViewModel(
             if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
         }
         if (epoch != generation || chat.sessionId != id || sessionRevision != revision) return
+        commandsResult.onSuccess { commands ->
+            writeCatalogCache(commands = commands)
+            update { copy(slashCommands = commands) }
+        }.onFailure {
+            update { copy(slashCommands = slashCommands.ifEmpty { cachedSlashCommands() }) }
+        }
+    }
+    private fun refreshModelCatalogAsync(id: String) {
+        if (id.isBlank() || id != chat.sessionId || connecting || chat.offline || !catalogReady || currentSession()?.origin == "subagent") return
+        if (chat.modelCatalogLoading) return
+        val revision = sessionRevision
+        action { connection, epoch ->
+            fetchModelCatalog(connection, epoch, id, revision)
+        }
+    }
+    private suspend fun fetchModelCatalog(
+        connection: MobileSessionTransport,
+        epoch: Long,
+        id: String,
+        revision: Long? = null,
+    ) {
+        val sameOwner = { epoch == generation && chat.sessionId == id && (revision == null || sessionRevision == revision) }
+        if (!sameOwner()) return
+        update { copy(modelCatalogLoading = true, modelCatalogError = "") }
+        modelCatalogDirty = false
+        val modelsResult = runCatching {
+            connection.host("session.models", obj("sessionId" to id)).objectValue()
+        }.onFailure { failure ->
+            if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
+        }
+        if (!sameOwner()) return
         modelsResult.onSuccess { catalog ->
             val routable = catalog["routableProviders"]?.arrayValue()?.map { it.text() }?.toSet()
             val models = catalog.objects("groups").flatMap { group ->
@@ -2140,25 +2321,54 @@ class DshViewModel(
                     )
                 }
             }
-            val selected = if (chat.modelCurrentId.isNotBlank()) obj("provider" to chat.modelCurrentProvider, "model" to chat.modelCurrentId,
-                "reasoningEffort" to chat.modelCurrentEffort) else (catalog["current"] ?: catalog["default"]).objectValue()
+            val failures = catalog.objects("failures").mapNotNull { item ->
+                val failureId = item.string("id").ifBlank { item.string("provider") }
+                val message = item.string("message").ifBlank { item.string("error") }
+                val name = item.string("name").ifBlank { failureId }
+                if (failureId.isBlank() && message.isBlank()) null
+                else NativeModelFailure(failureId, name, message)
+            }
+            val selectedFromCatalog = (catalog["current"] ?: catalog["default"]).objectValue()
+            val keepCurrentSelection = chat.modelCurrentId.isNotBlank() &&
+                (models.isEmpty() || models.any { it.provider == chat.modelCurrentProvider && it.id == chat.modelCurrentId })
+            val selected = if (keepCurrentSelection) {
+                obj("provider" to chat.modelCurrentProvider, "model" to chat.modelCurrentId, "reasoningEffort" to chat.modelCurrentEffort)
+            } else {
+                selectedFromCatalog
+            }
             writeCatalogCache(models = models, selected = selected)
-            update { copy(modelOptions = models, modelCurrentProvider = selected.string("provider"), modelCurrentId = selected.string("model"),
-                modelCurrentEffort = selected.string("reasoningEffort"), model = selected.string("model")) }
-        }.onFailure {
+            update {
+                copy(
+                    modelOptions = models,
+                    modelCurrentProvider = selected.string("provider"),
+                    modelCurrentId = selected.string("model"),
+                    modelCurrentEffort = selected.string("reasoningEffort"),
+                    model = selected.string("model"),
+                    modelCatalogLoading = false,
+                    modelCatalogLoaded = true,
+                    modelCatalogError = "",
+                    modelCatalogFailures = failures,
+                )
+            }
+        }.onFailure { failure ->
             val fallbackModels = chat.modelOptions.ifEmpty { cachedModels() }
             val cachedSel = cachedSelectedModel()
             val resolvedProvider = chat.modelCurrentProvider.ifBlank { cachedSel.string("provider").ifBlank { fallbackModels.firstOrNull()?.provider.orEmpty() } }
             val resolvedModelId = chat.modelCurrentId.ifBlank { cachedSel.string("model").ifBlank { fallbackModels.firstOrNull()?.id.orEmpty() } }
             val resolvedEffort = if (chat.modelCurrentId.isNotBlank()) chat.modelCurrentEffort else cachedSel.string("reasoningEffort")
-            update { copy(modelOptions = fallbackModels, modelCurrentProvider = resolvedProvider, modelCurrentId = resolvedModelId,
-                modelCurrentEffort = resolvedEffort, model = resolvedModelId) }
-        }
-        commandsResult.onSuccess { commands ->
-            writeCatalogCache(commands = commands)
-            update { copy(slashCommands = commands) }
-        }.onFailure {
-            update { copy(slashCommands = slashCommands.ifEmpty { cachedSlashCommands() }) }
+            update {
+                copy(
+                    modelOptions = fallbackModels,
+                    modelCurrentProvider = resolvedProvider,
+                    modelCurrentId = resolvedModelId,
+                    modelCurrentEffort = resolvedEffort,
+                    model = resolvedModelId,
+                    modelCatalogLoading = false,
+                    modelCatalogLoaded = true,
+                    modelCatalogError = formatRpcError(failure, "无法获取模型列表"),
+                    modelCatalogFailures = emptyList(),
+                )
+            }
         }
     }
     private suspend fun loadHistory(connection: MobileSessionTransport, epoch: Long, id: String, older: Boolean = false) {
@@ -2199,18 +2409,27 @@ class DshViewModel(
         val currentModel = listOf("next", "pending", "lastUsed").firstNotNullOfOrNull { selection[it] as? JsonObject } ?: obj()
         val permissions = values["permissions"].objectValue().string("currentValue")
         val plan = values["plan"].objectValue()
+        val projectedQuestion = parseProjectedContinuedQuestion(id, values)
+        val permCatalog = effectivePermissions()
         val lastTurn = history.lastOrNull { historyEvent(it).string("type") in setOf("turn/start", "turn/end") }
-        update { copy(rows = nativeHistoryRows(), queue = nativeQueuedMessages(values), usage = nativeSessionUsage(values), olderLoading = false, error = if (catalogReady) "" else error,
+        val isRunningNow = lastTurn?.let { historyEvent(it).string("type") == "turn/start" } ?: chat.running
+        val nextRows = nativeHistoryRows()
+        update { copy(rows = nextRows, queue = nativeQueuedMessages(values), usage = nativeSessionUsage(values), olderLoading = false, error = if (catalogReady) "" else error,
             title = values.string("title").ifBlank { title },
-            running = lastTurn?.let { historyEvent(it).string("type") == "turn/start" } ?: running,
+            running = isRunningNow,
             hasOlder = if (older || beforeSeq == minSeq) result["hasMore"].flag() && minSeq != null else hasOlder,
-            approval = pendingApproval(id), permission = PERMISSIONS.find { it.id == permissions }?.label ?: permissions.ifBlank { permission },
-            permissionCurrent = permissions.ifBlank { permissionCurrent }, permissionOptions = PERMISSIONS,
+            approval = pendingApproval(id), question = pendingQuestion(id, projectedQuestion),
+            permission = permCatalog.find { it.id == permissions }?.label ?: permissions.ifBlank { permission },
+            permissionCurrent = permissions.ifBlank { permissionCurrent }, permissionOptions = permCatalog,
             planOn = if (plan.isNotEmpty()) if (plan["pending"].flag()) !plan["active"].flag() else plan["active"].flag() else planOn,
             modelCurrentProvider = currentModel.string("provider").ifBlank { modelCurrentProvider },
             modelCurrentId = currentModel.string("model").ifBlank { modelCurrentId },
             modelCurrentEffort = if (currentModel.isNotEmpty()) currentModel.string("reasoningEffort") else modelCurrentEffort,
-            model = currentModel.string("model").ifBlank { model }) }
+            model = currentModel.string("model").ifBlank { model },
+            nextPromptSuggestion = if (isRunningNow) "" else nextPromptSuggestion) }
+        if (!older && !isRunningNow && nextRows.isNotEmpty() && chat.readOnly.isBlank() && currentSession()?.origin != "subagent") {
+            fetchNextPromptSuggestionAsync(connection, epoch, id, revision)
+        }
         val sourceRows = chat.rows
         fun ownsImages() = epoch == generation && chat.sessionId == id && sessionRevision == revision
         if (sourceRows.none { row -> row.images.any { (it.attachmentId.isNotBlank() || it.attachmentJson.isNotBlank()) && it.data.isEmpty() && it.error.isEmpty() } }) return
@@ -2267,6 +2486,93 @@ class DshViewModel(
             ?: liveApprovals.entries.firstOrNull { it.key.first == id && it.key !in resolvedApprovals }?.value
         return pending?.let { if (it.rpcId.isBlank()) it.copy(error = "正在同步审批连接，稍后重试") else it }
     }
+    private fun pendingQuestion(id: String, projected: NativeUserQuestion? = chat.question?.takeIf { it.sessionId == id && it.continued }): NativeUserQuestion? {
+        val live = liveQuestions.entries.firstOrNull { it.key.first == id && it.key !in resolvedQuestions }?.value
+        if (live != null) return live
+        return projected?.takeIf { (id to it.requestId) !in resolvedQuestions }
+    }
+    private fun effectivePermissions(): List<NativePermissionOption> = dynamicPermissions.ifEmpty { PERMISSIONS }
+    private suspend fun ensurePermissionCatalog(connection: MobileSessionTransport, epoch: Long) {
+        if (epoch != generation || selectedServer.isBlank() || dynamicPermissionsServer == selectedServer) return
+        val catalog = runCatching { connection.host("permissionPresets.catalog", obj()).objectValue() }.getOrNull() ?: return
+        if (epoch != generation) return
+        val options = catalog.objects("options").mapNotNull { entry ->
+            val id = entry.string("name").ifBlank { entry.string("id") }
+            if (id.isBlank()) null else {
+                val base = PERMISSIONS_BY_ID[id]
+                NativePermissionOption(
+                    id = id,
+                    label = base?.label ?: entry.string("label").ifBlank { id },
+                    description = entry.string("description").ifBlank { base?.description.orEmpty() },
+                )
+            }
+        }
+        if (options.isNotEmpty()) {
+            dynamicPermissions = options
+            dynamicPermissionsServer = selectedServer
+            val current = chat.permissionCurrent
+            update {
+                copy(
+                    permissionOptions = options,
+                    permission = options.find { it.id == current }?.label ?: permission,
+                )
+            }
+        }
+    }
+    private fun fetchNextPromptSuggestionAsync(
+        connection: MobileSessionTransport,
+        epoch: Long,
+        id: String,
+        revision: Long,
+    ) {
+        viewModelScope.launch {
+            val result = runCatching {
+                connection.host("conversation.next-prompt", obj("sessionId" to id)).objectValue()
+            }.getOrNull() ?: return@launch
+            if (epoch == generation && chat.sessionId == id && sessionRevision == revision && !chat.running) {
+                val text = result.string("text").trim()
+                if (text.isNotEmpty() && chat.draft.isBlank()) {
+                    update { copy(nextPromptSuggestion = text) }
+                }
+            }
+        }
+    }
+    private fun syncUnreadFlagsToState() {
+        val activeId = chat.sessionId
+        allSessions = allSessions.map { it.copy(unread = !it.archived && it.id != activeId && it.id in unreadSessions) }
+        update { copy(sessions = allSessions.filterNot { it.archived }) }
+    }
+    private fun updateUnreadRecord(item: JsonObject) {
+        val sid = item.string("sessionId")
+        if (sid.isBlank()) return
+        val completed = item["completedTurn"].number() ?: 0L
+        val readTurn = item["readTurn"].number() ?: 0L
+        val manualUnread = item["manualUnread"].flag()
+        completedTurns[sid] = completed
+        val isUnread = manualUnread || completed > readTurn
+        if (sid == chat.sessionId && isUnread && !manualUnread) {
+            unreadSessions.remove(sid)
+            acknowledgeSessionRead(sid, completed)
+        } else if (isUnread && sid != chat.sessionId) {
+            unreadSessions.add(sid)
+        } else {
+            unreadSessions.remove(sid)
+        }
+    }
+    private fun acknowledgeSessionRead(sessionId: String, throughTurn: Long) {
+        val connection = client ?: return
+        val epoch = generation
+        if (chat.offline || throughTurn <= 0L) return
+        viewModelScope.launch {
+            runCatching {
+                connection.host(
+                    "sessionStatus.mark",
+                    obj("args" to obj("sessionId" to sessionId, "action" to obj("type" to "acknowledge", "throughTurn" to throughTurn))),
+                )
+            }
+            if (epoch == generation) unreadSessions.remove(sessionId)
+        }
+    }
     private fun normalizeStreamEvent(message: JsonObject): JsonObject {
         val type = message.string("type")
         val data = message["data"].objectValue()
@@ -2298,10 +2604,41 @@ class DshViewModel(
         val event = (envelope["payload"] ?: envelope).objectValue()
         val type = event.string("type")
         if (type in setOf("host/session-added", "host/session-removed", "host/session-status", "host/workspace-changed",
-                "host/workspace-removed", "host/workspace-order-changed", "host/archived-sessions-changed") ||
+                "host/workspace-removed", "host/workspace-order-changed", "host/archived-sessions-changed", "host/pinned-sessions-changed") ||
             type == "session/projection" && event.string("key") in setOf("title", "sessionListMetadata")) {
             if (foreground) action { connection, epoch -> refreshCatalog(connection, epoch) }
             else catalogDirty = true
+        }
+        if (type in setOf("llm/adapters-updated", "llm/models-updated", "settings/document-updated",
+                "credentials/record-updated", "credentials/reference-updated", "authorization/settled")) {
+            if (foreground && catalogReady) {
+                refreshModelCatalogAsync(chat.sessionId)
+                if (hostSettingsNamespaces.isNotEmpty() || panel == "settings") {
+                    action { connection, epoch -> fetchHostSettings(connection, epoch) }
+                }
+            } else {
+                modelCatalogDirty = true
+            }
+        }
+        if (type == "permission-presets/catalog-changed") {
+            dynamicPermissionsServer = ""
+            client?.let { conn ->
+                val ep = generation
+                viewModelScope.launch { ensurePermissionCatalog(conn, ep) }
+            }
+            return
+        }
+        if (type == "host/session-status-baseline") {
+            unreadSessions.clear()
+            completedTurns.clear()
+            event.objects("items").forEach(::updateUnreadRecord)
+            syncUnreadFlagsToState()
+            return
+        }
+        if (type == "host/session-unread-changed") {
+            updateUnreadRecord(event["state"].objectValue())
+            syncUnreadFlagsToState()
+            return
         }
         val owner = event.string("sessionId")
         if (type == "approval/requested") {
@@ -2319,6 +2656,31 @@ class DshViewModel(
             val key = owner to event.string("approvalId")
             liveApprovals.remove(key); resolvedApprovals.add(key)
             if (owner == chat.sessionId) { update { copy(approval = pendingApproval(owner)) }; refreshHistory() }
+            return
+        }
+        if (type == "question/requested") {
+            val requestId = event.string("requestId").ifBlank { event.string("id") }
+            val callId = event.string("callId")
+            val rpcId = payload.string("rpcId").ifBlank { envelope.string("rpcId") }
+            val items = parseUserQuestionItems(event["questions"].arrayValue())
+            if (requestId.isNotBlank() && owner.isNotBlank() && rpcId.isNotBlank() && items.isNotEmpty()) {
+                resolvedQuestions.remove(owner to requestId)
+                liveQuestions[owner to requestId] = NativeUserQuestion(
+                    requestId = requestId,
+                    callId = callId,
+                    rpcId = rpcId,
+                    sessionId = owner,
+                    continued = false,
+                    questions = items,
+                )
+                if (owner == chat.sessionId) update { copy(question = pendingQuestion(owner)) }
+            }
+            return
+        }
+        if (type == "question/resolved") {
+            val key = owner to event.string("requestId").ifBlank { event.string("id") }
+            liveQuestions.remove(key); resolvedQuestions.add(key)
+            if (owner == chat.sessionId) { update { copy(question = pendingQuestion(owner, null)) }; refreshHistory() }
             return
         }
         if (owner != chat.sessionId) return
@@ -2474,6 +2836,13 @@ class DshViewModel(
                     if (epoch != generation) return@action
                     historyDirty = false
                     refreshHistory()
+                    if (modelCatalogDirty) {
+                        modelCatalogDirty = false
+                        val sid = chat.sessionId
+                        if (sid.isNotBlank() && currentSession()?.origin != "subagent") {
+                            fetchModelCatalog(connection, epoch, sid)
+                        }
+                    }
                 }
                 if (epoch == generation) startPoll()
             } catch (failure: TimeoutCancellationException) {
@@ -2566,7 +2935,8 @@ class DshViewModel(
     }
     internal fun onChatAction(request: NativeChatAction) {
         if (request.type == "draft") { if (request.sessionId == chat.sessionId && chat.readOnly.isBlank()) saveDraft(request.sessionId, request.text); return }
-        if (request.type == "refresh") { onForeground(); return }
+        if (request.type == "refresh") { modelCatalogDirty = true; onForeground(); return }
+        if (request.type == "refreshModels") { refreshModelCatalogAsync(request.sessionId.ifBlank { chat.sessionId }); return }
         if (request.type == "new") { panel = "new"; return }
         if (request.type == "open") { openSession(request.sessionId); return }
         if (request.sessionId != chat.sessionId) return
@@ -2580,7 +2950,9 @@ class DshViewModel(
                 when (request.type) {
                     "older" -> { update { copy(olderLoading = true) }; loadHistory(connection, epoch, id, true) }
                     "send" -> {
-                        if (chat.approval != null || submitted.isBlank() && chat.attachments.isEmpty()) return@action
+                        val readyFiles = chat.fileAttachments.filter { !it.uploading && it.error.isBlank() && it.receiptId.isNotBlank() }
+                        require(chat.fileAttachments.none { it.uploading }) { "文件仍在上传中，请稍候发送" }
+                        if (chat.approval != null || chat.question != null || (submitted.isBlank() && chat.attachments.isEmpty() && readyFiles.isEmpty())) return@action
                         val attachments = chat.attachments
                         require(attachments.isEmpty() || chat.modelOptions.find { it.provider == chat.modelCurrentProvider && it.id == chat.modelCurrentId }?.supportsImages != false) {
                             "当前模型不支持图片，请切换模型或移除图片后发送"
@@ -2590,14 +2962,19 @@ class DshViewModel(
                         if (isSlash) command(connection, id, submitted.trim(), attachments)
                         else {
                             val owner = draftKey(id)
+                            val editSeq = chat.editingMessageSeq?.takeIf { !chat.running }
                             val mode = if (chat.running) request.mode else "queue"
-                            val pending = unconfirmedPrompts[owner]?.takeIf { it.text == submitted && it.images == attachments && it.mode == mode }
-                                ?: PendingPrompt(UUID.randomUUID().toString(), submitted, attachments.toList(), mode).also {
-                                    putBounded(unconfirmedPrompts, owner, it, MAX_UNCONFIRMED_PROMPTS)
-                                }
-                            val receipt = connection.host("session.prompt", obj("sessionId" to id, "requestId" to pending.requestId, "mode" to pending.mode, "content" to
-                                listOfNotNull(submitted.takeIf { it.isNotBlank() }?.let { obj("type" to "text", "text" to it) }) +
-                                attachments.map { obj("type" to "image", "mediaType" to it.mediaType, "data" to it.data) })).objectValue()
+                            val pending = unconfirmedPrompts[owner]?.takeIf {
+                                it.text == submitted && it.images == attachments && it.files == readyFiles && it.mode == mode && it.editMessageSeq == editSeq
+                            } ?: PendingPrompt(UUID.randomUUID().toString(), submitted, attachments.toList(), readyFiles.toList(), mode, editSeq).also {
+                                putBounded(unconfirmedPrompts, owner, it, MAX_UNCONFIRMED_PROMPTS)
+                            }
+                            val parts = listOfNotNull(submitted.takeIf { it.isNotBlank() }?.let { obj("type" to "text", "text" to it) }) +
+                                attachments.map { obj("type" to "image", "mediaType" to it.mediaType, "data" to it.data) } +
+                                readyFiles.map { obj("type" to "file", "receiptId" to it.receiptId) }
+                            val promptArgs = obj("sessionId" to id, "requestId" to pending.requestId, "mode" to pending.mode, "content" to parts).toMutableMap()
+                            if (pending.editMessageSeq != null) promptArgs["editMessageSeq"] = JsonPrimitive(pending.editMessageSeq)
+                            val receipt = connection.host("session.prompt", JsonObject(promptArgs)).objectValue()
                             val accepted = receipt["accepted"].flag() || (receipt.string("id").isNotBlank() && receipt.string("type") == "user/message")
                             check(accepted) { "未能确认消息发送，请同步后重试" }
                             if (unconfirmedPrompts[owner] === pending) unconfirmedPrompts.remove(owner)
@@ -2605,7 +2982,17 @@ class DshViewModel(
                         if (epoch == generation && chat.sessionId == id) {
                             if (chat.draft == submitted) saveDraft(id, "", immediate = true)
                             imageDrafts.remove(draftKey(id))
-                            update { copy(attachments = emptyList(), running = if (isSlash) running else true) }
+                            fileDrafts.remove(draftKey(id))
+                            update {
+                                copy(
+                                    attachments = emptyList(),
+                                    fileAttachments = emptyList(),
+                                    editingMessageSeq = null,
+                                    editingOriginalText = "",
+                                    nextPromptSuggestion = "",
+                                    running = if (isSlash) running else true,
+                                )
+                            }
                             loadHistory(connection, epoch, id)
                         }
                     }
@@ -2634,7 +3021,23 @@ class DshViewModel(
                         if (epoch == generation && chat.sessionId == id) update { copy(model = request.model, modelCurrentProvider = request.provider,
                             modelCurrentId = request.model, modelCurrentEffort = request.reasoningEffort) }
                     }
-                    "permission" -> { require(PERMISSIONS.any { it.id == request.id }); command(connection, id, "/permission ${request.id}") }
+                    "permission" -> {
+                        require(effectivePermissions().any { it.id == request.id })
+                        val presetResult = runCatching {
+                            connection.host("permissionPresets.set", obj("sessionId" to id, "preset" to request.id))
+                        }
+                        if (presetResult.isFailure) {
+                            val err = presetResult.exceptionOrNull()
+                            val msg = err?.message.orEmpty()
+                            val unsupported = msg.contains("不允许") || msg.contains("404") ||
+                                msg.contains("not found", ignoreCase = true) || msg.contains("no live session", ignoreCase = true)
+                            if (unsupported && PERMISSIONS.any { it.id == request.id }) {
+                                command(connection, id, "/permission ${request.id}")
+                            } else {
+                                throw err ?: IllegalStateException("切换权限失败")
+                            }
+                        }
+                    }
                     "plan" -> command(connection, id, "/plan")
                     "planOff" -> command(connection, id, "/plan off")
                     "slash" -> command(connection, id, request.line)
@@ -2665,10 +3068,460 @@ class DshViewModel(
     }
     internal fun attachmentOwner() = selectedServer to chat.sessionId
     internal fun removeImage(index: Int) { update { copy(attachments = attachments.filterIndexed { i, _ -> i != index }) } }
-    internal fun ensureAgentPresetsLoaded() {
+    internal fun removeFileAttachment(index: Int) {
+        update { copy(fileAttachments = fileAttachments.filterIndexed { i, _ -> i != index }) }
+    }
+    internal fun uploadFileAttachment(server: String, session: String, name: String, bytes: ByteArray) {
+        if (selectedServer != server || session != chat.sessionId || chat.readOnly.isNotBlank() || chat.offline) return
+        val connection = client ?: return
+        val epoch = generation
+        val revision = sessionRevision
+        val cleanName = name.ifBlank { "attachment" }
+        val localKey = "pending-${UUID.randomUUID()}"
+        val placeholder = NativeFileAttachment(receiptId = localKey, name = cleanName, sizeBytes = bytes.size.toLong(), uploading = true)
+        update { copy(fileAttachments = fileAttachments + placeholder) }
+        viewModelScope.launch {
+            try {
+                val encoded = withContext(Dispatchers.Default) { Base64.getEncoder().encodeToString(bytes) }
+                val res = connection.host(
+                    "fileUploads.upload",
+                    obj("args" to obj("agentId" to session, "request" to obj("data" to encoded, "name" to cleanName))),
+                ).objectValue()
+                val receiptId = res.string("receiptId")
+                require(receiptId.isNotBlank()) { "电脑端未返回文件上传凭据" }
+                if (epoch == generation && selectedServer == server && chat.sessionId == session && sessionRevision == revision) {
+                    update {
+                        copy(
+                            fileAttachments = fileAttachments.map { item ->
+                                if (item.receiptId == localKey) item.copy(receiptId = receiptId, uploading = false, error = "") else item
+                            },
+                        )
+                    }
+                    report("已添加文件 $cleanName")
+                }
+            } catch (failure: Throwable) {
+                if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
+                if (epoch == generation && selectedServer == server && chat.sessionId == session) {
+                    update { copy(fileAttachments = fileAttachments.filterNot { it.receiptId == localKey }) }
+                    report(formatRpcError(failure, "上传文件 $cleanName 失败"))
+                }
+            }
+        }
+    }
+    internal fun answerUserQuestion(answers: List<JsonObject>, cancelled: Boolean = false) {
+        val q = chat.question ?: return
+        val id = chat.sessionId
+        if (id.isBlank() || chat.offline || chat.busy || q.sessionId != id) return
+        update { copy(busy = true, banner = "") }
+        action { connection, epoch ->
+            try {
+                if (q.continued) {
+                    require(!cancelled && q.callId.isNotBlank()) { "当前问题已转入后台等待，请选择回答后提交" }
+                    connection.host(
+                        "userQuestions.answer",
+                        obj("args" to obj("agentId" to id, "callId" to q.callId, "answer" to obj("answers" to answers))),
+                    )
+                } else {
+                    require(q.rpcId.isNotBlank()) { "问答通道尚未就绪，请刷新后重试" }
+                    val replyValue = if (cancelled) obj("cancelled" to true) else obj("answers" to answers)
+                    connection.host("respond", obj("rpcId" to q.rpcId, "value" to replyValue))
+                }
+                if (epoch == generation && chat.sessionId == id) {
+                    liveQuestions.remove(id to q.requestId)
+                    resolvedQuestions.add(id to q.requestId)
+                    update { copy(question = pendingQuestion(id, null)) }
+                    loadHistory(connection, epoch, id)
+                }
+            } finally {
+                if (epoch == generation) update { copy(busy = false) }
+            }
+        }
+    }
+    internal fun startEditUserMessage(seq: Long, text: String) {
+        if (chat.running || chat.offline || chat.readOnly.isNotBlank() || chat.sessionId.isBlank()) return
+        val prev = chat.draft
+        saveDraft(chat.sessionId, text, immediate = true)
+        update { copy(editingMessageSeq = seq, editingOriginalText = prev, nextPromptSuggestion = "") }
+    }
+    internal fun cancelEditUserMessage() {
+        val original = chat.editingOriginalText
+        val sid = chat.sessionId
+        if (sid.isNotBlank()) saveDraft(sid, original, immediate = true)
+        update { copy(editingMessageSeq = null, editingOriginalText = "") }
+    }
+    private fun resetHostSettingsState() {
+        hostSettingsNamespaces = emptyList()
+        hostSettingsWritable = true
+        hostSettingsLoading = false
+        hostSettingsBusy = false
+        hostSettingsError = ""
+        hostSettingsNotice = ""
+        hostCredentials = emptyMap()
+    }
+    private fun onDesktopConfigChanged() {
+        val sid = chat.sessionId
+        if (!foreground || chat.offline || !catalogReady) return
+        refreshModelCatalogAsync(sid)
+        if (hostSettingsNamespaces.isNotEmpty() || panel == "settings") {
+            action { connection, epoch -> fetchHostSettings(connection, epoch) }
+        }
+    }
+    private fun parseHostSettingNamespace(raw: JsonObject): HostSettingNamespace? {
+        val ns = raw.string("ns")
+        if (ns.isBlank()) return null
+        return HostSettingNamespace(
+            ns = ns,
+            revision = raw["revision"].number()?.toLong() ?: 0L,
+            value = raw["value"].objectValue(),
+            base = raw["base"].objectValue(),
+            user = raw["user"].objectValue(),
+            schema = raw["schema"].objectValue(),
+            secrets = raw.objects("secrets"),
+        )
+    }
+    private fun hostLlmProvidersKey(ns: HostSettingNamespace?): String {
+        if (ns == null) return "providers"
+        val hasProviders = "providers" in ns.value || "providers" in ns.user || "providers" in ns.base
+        val hasProfiles = "profiles" in ns.value || "profiles" in ns.user || "profiles" in ns.base
+        return if (!hasProviders && hasProfiles) "profiles" else "providers"
+    }
+    private fun collectHostCredentialRefs(namespaces: List<HostSettingNamespace>): List<String> {
+        val refs = linkedSetOf<String>()
+        namespaces.forEach { ns ->
+            ns.secrets.forEach { secret ->
+                val ref = secret.string("ref").trim()
+                if (CREDENTIAL_REF_REGEX.matches(ref)) refs += ref
+            }
+            if (ns.ns == "llm-pi-ai") {
+                val dictKey = hostLlmProvidersKey(ns)
+                listOf(ns.value[dictKey].objectValue(), ns.user[dictKey].objectValue(), ns.base[dictKey].objectValue()).forEach { map ->
+                    map.entries.forEach { (route, entry) ->
+                        val ref = entry.objectValue().string("apiKeyEnv").trim()
+                        if (CREDENTIAL_REF_REGEX.matches(ref)) refs += ref
+                        val derived = "${route.uppercase().replace(Regex("[^A-Z0-9]+"), "_")}_API_KEY"
+                        if (route.isNotBlank() && CREDENTIAL_REF_REGEX.matches(derived)) refs += derived
+                    }
+                }
+            }
+        }
+        chat.modelCatalogFailures.forEach { failure ->
+            if (failure.id.isNotBlank()) {
+                val derived = "${failure.id.uppercase().replace(Regex("[^A-Z0-9]+"), "_")}_API_KEY"
+                if (CREDENTIAL_REF_REGEX.matches(derived)) refs += derived
+            }
+        }
+        return refs.take(64)
+    }
+    private suspend fun fetchHostSettings(connection: MobileSessionTransport, epoch: Long) {
+        val described = connection.host("settings.describe", obj("args" to obj())).objectValue()
+        if (epoch != generation) return
+        val writable = (described["writable"] as? JsonPrimitive)?.booleanOrNull ?: true
+        val namespaces = described.objects("namespaces").mapNotNull(::parseHostSettingNamespace)
+        val refs = collectHostCredentialRefs(namespaces)
+        val credMap = if (refs.isEmpty()) {
+            emptyMap()
+        } else {
+            runCatching {
+                connection.host("credentials.describe", obj("args" to obj("refs" to refs))).objectValue()
+            }.onFailure { failure ->
+                if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
+            }.getOrNull()?.entries?.associate { (ref, rawState) ->
+                val entry = rawState.objectValue()
+                val credWritable = (entry["writable"] as? JsonPrimitive)?.booleanOrNull ?: true
+                ref to HostCredentialState(
+                    ref = ref,
+                    configured = entry["configured"].flag(),
+                    source = entry.string("source"),
+                    writable = credWritable,
+                )
+            } ?: emptyMap()
+        }
+        if (epoch != generation) return
+        hostSettingsWritable = writable
+        hostSettingsNamespaces = namespaces
+        hostCredentials = credMap
+        hostSettingsError = ""
+    }
+    internal fun loadHostSettings(force: Boolean = false) {
+        if (chat.offline || !catalogReady || client == null) return
+        if (!force && hostSettingsNamespaces.isNotEmpty()) return
+        if (hostSettingsLoading) return
+        hostSettingsLoading = true
+        hostSettingsError = ""
+        action { connection, epoch ->
+            try {
+                fetchHostSettings(connection, epoch)
+            } catch (failure: Throwable) {
+                if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
+                if (epoch == generation) hostSettingsError = formatRpcError(failure, "无法读取电脑端设置")
+            } finally {
+                if (epoch == generation) hostSettingsLoading = false
+            }
+        }
+    }
+    internal fun clearHostSettingsFeedback() {
+        hostSettingsError = ""
+        hostSettingsNotice = ""
+    }
+    private fun mutateHostSetting(
+        ns: String,
+        ops: List<JsonObject>,
+        notice: String,
+        refreshModels: Boolean = false,
+    ) {
+        if (hostSettingsBusy || chat.offline || !catalogReady || client == null) return
+        val target = hostSettingsNamespaces.find { it.ns == ns }
+        if (target == null) {
+            hostSettingsError = "设置项尚未加载，请先刷新"
+            return
+        }
+        hostSettingsBusy = true
+        hostSettingsError = ""
+        hostSettingsNotice = ""
+        action { connection, epoch ->
+            try {
+                val updated = connection.host(
+                    "settings.mutate",
+                    obj(
+                        "args" to obj(
+                            "ns" to ns,
+                            "expectedRevision" to target.revision,
+                            "ops" to ops,
+                        ),
+                    ),
+                ).objectValue()
+                if (epoch != generation) return@action
+                val parsed = parseHostSettingNamespace(updated)
+                if (parsed != null) {
+                    hostSettingsNamespaces = hostSettingsNamespaces.map { if (it.ns == parsed.ns) parsed else it }
+                } else {
+                    fetchHostSettings(connection, epoch)
+                }
+                if (epoch != generation) return@action
+                hostSettingsNotice = notice
+                if (refreshModels) {
+                    val sid = chat.sessionId
+                    if (sid.isNotBlank() && currentSession()?.origin != "subagent") fetchModelCatalog(connection, epoch, sid)
+                }
+            } catch (failure: Throwable) {
+                if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
+                if (epoch == generation) hostSettingsError = formatRpcError(failure, "保存电脑端设置失败")
+            } finally {
+                if (epoch == generation) hostSettingsBusy = false
+            }
+        }
+    }
+    internal fun saveHostDefaultPermission(preset: String) {
+        require(PERMISSIONS.any { it.id == preset })
+        mutateHostSetting(
+            ns = "permission",
+            ops = listOf(obj("op" to "set", "path" to listOf("defaultPreset"), "value" to preset)),
+            notice = "已更新电脑端默认权限",
+        )
+    }
+    internal fun saveHostCustomInstructions(text: String) {
+        val trimmed = text.trim().take(1500)
+        val op = if (trimmed.isEmpty()) {
+            obj("op" to "unset", "path" to listOf("customInstructions"))
+        } else {
+            obj("op" to "set", "path" to listOf("customInstructions"), "value" to trimmed)
+        }
+        mutateHostSetting(
+            ns = "ui-conversation",
+            ops = listOf(op),
+            notice = if (trimmed.isEmpty()) "已清空自定义指令" else "已保存自定义指令",
+        )
+    }
+    internal fun saveHostNextPrompt(enabled: Boolean) {
+        mutateHostSetting(
+            ns = "ui-conversation",
+            ops = listOf(obj("op" to "set", "path" to listOf("nextPrompt"), "value" to enabled)),
+            notice = "已更新智能后续提示设置",
+        )
+    }
+    internal fun saveHostVisualReplies(enabled: Boolean) {
+        mutateHostSetting(
+            ns = "visual-replies",
+            ops = listOf(obj("op" to "set", "path" to listOf("enabled"), "value" to enabled)),
+            notice = "已更新图文卡片设置",
+        )
+    }
+    internal fun saveHostDefaultModel(provider: String, model: String, reasoningEffort: String = "") {
+        val p = provider.trim()
+        val m = model.trim()
+        val e = reasoningEffort.trim()
+        val ops = if (p.isBlank() || m.isBlank()) {
+            listOf(
+                obj("op" to "unset", "path" to listOf("provider")),
+                obj("op" to "unset", "path" to listOf("model")),
+                obj("op" to "unset", "path" to listOf("reasoningEffort")),
+            )
+        } else {
+            buildList {
+                add(obj("op" to "set", "path" to listOf("provider"), "value" to p))
+                add(obj("op" to "set", "path" to listOf("model"), "value" to m))
+                if (e.isNotBlank()) add(obj("op" to "set", "path" to listOf("reasoningEffort"), "value" to e))
+                else add(obj("op" to "unset", "path" to listOf("reasoningEffort")))
+            }
+        }
+        mutateHostSetting(
+            ns = "agent-default-model",
+            ops = ops,
+            notice = if (p.isBlank() || m.isBlank()) "已恢复默认模型设置" else "已更新电脑端默认模型",
+            refreshModels = true,
+        )
+    }
+    internal fun saveHostDefaultAgentPreset(presetId: String) {
+        val clean = presetId.trim()
+        val op = if (clean.isEmpty()) {
+            obj("op" to "unset", "path" to listOf("selectedDefault"))
+        } else {
+            obj("op" to "set", "path" to listOf("selectedDefault"), "value" to clean)
+        }
+        mutateHostSetting(
+            ns = "agent-preset-registry",
+            ops = listOf(op),
+            notice = if (clean.isEmpty()) "已取消默认智能体预设" else "已设为电脑端默认预设",
+        )
+    }
+    internal fun saveHostProviderProfile(
+        routeId: String,
+        api: String,
+        baseUrl: String,
+        displayName: String,
+        apiKey: String,
+        models: List<JsonObject>,
+        clearApiKey: Boolean = false,
+        onSaved: () -> Unit = {},
+    ) {
+        if (hostSettingsBusy || chat.offline || !catalogReady || client == null) return
+        val cleanRoute = routeId.trim()
+        val nsObj = hostSettingsNamespaces.find { it.ns == "llm-pi-ai" }
+        if (nsObj == null) {
+            hostSettingsError = "尚未加载模型供应商设置，请先刷新"
+            return
+        }
+        val dictKey = hostLlmProvidersKey(nsObj)
+        val existingValue = nsObj.value[dictKey].objectValue()[cleanRoute].objectValue()
+        val existingUser = nsObj.user[dictKey].objectValue()[cleanRoute].objectValue()
+        val isNewRoute = existingValue.isEmpty() && existingUser.isEmpty()
+        if (cleanRoute.isBlank()) {
+            hostSettingsError = "请输入供应商路由名称"
+            return
+        }
+        if (isNewRoute && !PROVIDER_ROUTE_REGEX.matches(cleanRoute)) {
+            hostSettingsError = "路由标识须以小写字母开头，仅含小写字母、数字和连字符 -"
+            return
+        }
+        val cleanApi = api.trim()
+        val cleanBaseUrl = baseUrl.trim()
+        if (isNewRoute && cleanBaseUrl.isBlank()) {
+            hostSettingsError = "请输入接口地址 baseURL"
+            return
+        }
+        if (cleanBaseUrl.isNotBlank() && !cleanBaseUrl.startsWith("http://") && !cleanBaseUrl.startsWith("https://")) {
+            hostSettingsError = "接口地址必须以 http:// 或 https:// 开头"
+            return
+        }
+        val keyRef = existingUser.string("apiKeyEnv")
+            .ifBlank { existingValue.string("apiKeyEnv") }
+            .ifBlank { "${cleanRoute.uppercase().replace(Regex("[^A-Z0-9]+"), "_")}_API_KEY" }
+        val cleanKey = apiKey.trim()
+        val merged = existingUser.toMutableMap()
+        val cleanDisplayName = displayName.trim()
+        if (cleanDisplayName.isNotBlank()) merged["displayName"] = JsonPrimitive(cleanDisplayName)
+        else merged.remove("displayName")
+        if (cleanApi.isNotBlank()) merged["api"] = JsonPrimitive(cleanApi)
+        if (cleanBaseUrl.isNotBlank()) merged["baseURL"] = JsonPrimitive(cleanBaseUrl)
+        if (models.isNotEmpty()) merged["models"] = JsonArray(models)
+        val existingCredConfigured = hostCredentials[keyRef]?.configured == true
+        if (clearApiKey) {
+            if (existingValue.string("apiKeyEnv").isBlank()) merged.remove("apiKeyEnv")
+        } else if (cleanKey.isNotBlank() || existingUser.string("apiKeyEnv").isNotBlank() || existingValue.string("apiKeyEnv").isNotBlank() || existingCredConfigured) {
+            merged["apiKeyEnv"] = JsonPrimitive(keyRef)
+        }
+        if (merged.isEmpty()) {
+            hostSettingsError = "请至少填写接口协议、模型或 API Key"
+            return
+        }
+        hostSettingsBusy = true
+        hostSettingsError = ""
+        hostSettingsNotice = ""
+        action { connection, epoch ->
+            try {
+                connection.host(
+                    "settings.mutate",
+                    obj(
+                        "args" to obj(
+                            "ns" to "llm-pi-ai",
+                            "expectedRevision" to nsObj.revision,
+                            "ops" to listOf(
+                                obj(
+                                    "op" to "set",
+                                    "path" to listOf(dictKey, cleanRoute),
+                                    "value" to JsonObject(merged),
+                                ),
+                            ),
+                        ),
+                    ),
+                )
+                if (clearApiKey) {
+                    connection.host("credentials.unset", obj("args" to obj("ref" to keyRef)))
+                } else if (cleanKey.isNotBlank()) {
+                    connection.host("credentials.set", obj("args" to obj("ref" to keyRef, "value" to cleanKey)))
+                }
+                fetchHostSettings(connection, epoch)
+                if (epoch != generation) return@action
+                hostSettingsNotice = "已保存模型供应商 $cleanRoute"
+                val sid = chat.sessionId
+                if (sid.isNotBlank() && currentSession()?.origin != "subagent") fetchModelCatalog(connection, epoch, sid)
+                onSaved()
+            } catch (failure: Throwable) {
+                if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
+                if (epoch == generation) hostSettingsError = formatRpcError(failure, "保存模型供应商失败")
+            } finally {
+                if (epoch == generation) hostSettingsBusy = false
+            }
+        }
+    }
+    internal fun deleteHostProviderProfile(routeId: String, onDeleted: () -> Unit = {}) {
+        if (hostSettingsBusy || chat.offline || !catalogReady || client == null) return
+        val cleanRoute = routeId.trim()
+        val nsObj = hostSettingsNamespaces.find { it.ns == "llm-pi-ai" } ?: return
+        val dictKey = hostLlmProvidersKey(nsObj)
+        hostSettingsBusy = true
+        hostSettingsError = ""
+        hostSettingsNotice = ""
+        action { connection, epoch ->
+            try {
+                connection.host(
+                    "settings.mutate",
+                    obj(
+                        "args" to obj(
+                            "ns" to "llm-pi-ai",
+                            "expectedRevision" to nsObj.revision,
+                            "ops" to listOf(obj("op" to "unset", "path" to listOf(dictKey, cleanRoute))),
+                        ),
+                    ),
+                )
+                fetchHostSettings(connection, epoch)
+                if (epoch != generation) return@action
+                hostSettingsNotice = "已移除自定义供应商配置 $cleanRoute"
+                val sid = chat.sessionId
+                if (sid.isNotBlank() && currentSession()?.origin != "subagent") fetchModelCatalog(connection, epoch, sid)
+                onDeleted()
+            } catch (failure: Throwable) {
+                if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
+                if (epoch == generation) hostSettingsError = formatRpcError(failure, "删除供应商配置失败")
+            } finally {
+                if (epoch == generation) hostSettingsBusy = false
+            }
+        }
+    }
+    internal fun ensureAgentPresetsLoaded(force: Boolean = false) {
         val targetServer = selectedServer
         val connection = client ?: return
-        if (!foreground || targetServer.isBlank() || presetsLoadedServer == targetServer || chat.offline || !catalogReady) return
+        if (!foreground || targetServer.isBlank() || (!force && presetsLoadedServer == targetServer) || chat.offline || !catalogReady) return
         val epoch = generation
         viewModelScope.launch {
             val listed = runCatching {
@@ -2693,6 +3546,28 @@ class DshViewModel(
         ensureAgentPresetsLoaded()
     }
     internal fun createSession(workspaceId: String? = null, agentPreset: String = selectedAgentPresetId) = panelAction { connection, epoch ->
+        if (agentPreset.isBlank()) {
+            val targetWsId = workspaceId ?: currentSession()?.workspaceId.orEmpty()
+            val reusableCandidate = catalogBlankSessions.firstOrNull {
+                !it.archived && it.origin != "subagent" && (workspaceId == null || it.workspaceId == workspaceId) &&
+                    (workspaceId != null || targetWsId.isBlank() || it.workspaceId == targetWsId)
+            } ?: catalogBlankSessions.firstOrNull {
+                !it.archived && it.origin != "subagent" && workspaceId == null
+            }
+            if (reusableCandidate != null) {
+                val reuse = runCatching {
+                    connection.host("session.blankReuse", obj("sessionId" to reusableCandidate.id)).objectValue()
+                }.getOrNull()
+                if (reuse?.get("reusable")?.flag() == true) {
+                    if (epoch != generation) return@panelAction
+                    refreshCatalog(connection, epoch, keepSessionId = reusableCandidate.id)
+                    if (epoch != generation) return@panelAction
+                    panel = ""
+                    openSession(reusableCandidate.id)
+                    return@panelAction
+                }
+            }
+        }
         val payload = mutableMapOf<String, JsonElement>()
         if (workspaceId != null) payload["workspaceId"] = JsonPrimitive(workspaceId)
         if (agentPreset.isNotBlank()) payload["agentPreset"] = JsonPrimitive(agentPreset)
@@ -2702,6 +3577,17 @@ class DshViewModel(
         refreshCatalog(connection, epoch, keepSessionId = id)
         if (epoch != generation) return@panelAction
         panel = ""; openSession(id)
+    }
+    internal fun pinSession(row: NativeSession, pin: Boolean) = panelAction { connection, epoch ->
+        require(!row.archived) { "已归档会话不能置顶" }
+        connection.host(
+            if (pin) "workspace.pinSession" else "workspace.unpinSession",
+            obj("sessionId" to row.id),
+        )
+        if (epoch == generation) {
+            refreshCatalog(connection, epoch)
+            report(if (pin) "已置顶会话" else "已取消置顶")
+        }
     }
     internal fun openSubagentsPanel(parentId: String = chat.sessionId) {
         val resolvedParent = parentId.ifBlank { chat.sessionId }
@@ -2781,7 +3667,7 @@ class DshViewModel(
         }
     }
     internal fun moveSession(row: NativeSession, direction: Int) = panelAction { connection, epoch ->
-        val siblings = allSessions.filter { it.workspaceId == row.workspaceId && !it.archived }
+        val siblings = allSessions.filter { it.workspaceId == row.workspaceId && !it.archived && it.origin != "subagent" }
         val index = siblings.indexOfFirst { it.id == row.id }
         if (row.workspaceId.isBlank() || index + direction !in siblings.indices) return@panelAction
         val payload = if (direction < 0) obj("workspaceId" to row.workspaceId, "sessionId" to row.id, "beforeSessionId" to siblings[index - 1].id)
@@ -2794,6 +3680,110 @@ class DshViewModel(
         if (method == "workspace.rename") payload["title"] = JsonPrimitive(title)
         connection.host(method, JsonObject(payload))
         if (epoch == generation) refreshCatalog(connection, epoch)
+    }
+    internal fun moveWorkspace(workspace: NativeWorkspace, direction: Int) = panelAction { connection, epoch ->
+        val siblings = workspaces.filter { it.sidebarVisible }
+        val index = siblings.indexOfFirst { it.id == workspace.id }
+        if (index < 0 || index + direction !in siblings.indices) return@panelAction
+        val beforeId = when {
+            direction < 0 -> siblings[index - 1].id
+            index + 2 < siblings.size -> siblings[index + 2].id
+            else -> null
+        }
+        val payload = if (beforeId != null) {
+            obj("workspaceId" to workspace.id, "beforeWorkspaceId" to beforeId)
+        } else {
+            obj("workspaceId" to workspace.id)
+        }
+        connection.host("workspace.insertBefore", payload)
+        if (epoch == generation) {
+            refreshCatalog(connection, epoch)
+            report("已更新工作区顺序")
+        }
+    }
+    internal fun archiveSessions(sessionIds: List<String>) = panelAction { connection, epoch ->
+        val ids = sessionIds.distinct().filter { it.isNotBlank() }
+        if (ids.isEmpty()) return@panelAction
+        var count = 0
+        for (id in ids) {
+            connection.host("workspace.archiveSession", obj("sessionId" to id))
+            count++
+        }
+        if (epoch == generation) {
+            refreshCatalog(connection, epoch)
+            if (chat.sessionId in ids) {
+                val next = allSessions.firstOrNull { !it.archived && it.origin != "subagent" && it.id !in ids }
+                if (next != null) openSession(next.id)
+            }
+            report("已归档 $count 条会话")
+        }
+    }
+    internal fun loadMentionFiles(query: String = "", force: Boolean = false) {
+        val sid = chat.sessionId
+        if (sid.isBlank() || chat.offline || chat.loading) return
+        if (!force && query.isBlank() && mentionFilesSessionId == sid && mentionFiles.isNotEmpty() && mentionSessionsSessionId == sid) return
+        val connection = client ?: return
+        val epoch = generation
+        viewModelScope.launch {
+            val fileEntries = runCatching {
+                val res = connection.host(
+                    "fileReferences.list",
+                    obj("args" to obj("agentId" to sid, "query" to query)),
+                )
+                val items = when (res) {
+                    is JsonArray -> res.mapNotNull { it as? JsonObject }
+                    is JsonObject -> res.objects("items").ifEmpty { res.objects("candidates") }
+                    else -> emptyList()
+                }
+                items.mapNotNull { entry ->
+                    val path = entry.string("path").ifBlank { entry.string("name") }
+                    if (path.isBlank()) null
+                    else if (entry.string("kind") == "directory" || entry.string("type") == "directory") {
+                        if (path.endsWith("/")) path else "$path/"
+                    } else path
+                }
+            }.recoverCatching {
+                val res = connection.host(
+                    "workspaceFiles.list",
+                    obj("args" to obj("workspaceFileScopeId" to sid, "path" to ".")),
+                ).objectValue()
+                res.objects("entries").mapNotNull { entry ->
+                    val name = entry.string("name")
+                    if (name.isBlank()) null
+                    else if (entry.string("type") == "directory") "$name/" else name
+                }
+            }.getOrDefault(emptyList())
+            val sessionCandidates = runCatching {
+                val res = connection.host(
+                    "sessionReferenceResolver.candidates",
+                    obj("args" to obj("agentId" to sid, "query" to query)),
+                )
+                val items = when (res) {
+                    is JsonArray -> res.mapNotNull { it as? JsonObject }
+                    is JsonObject -> res.objects("items").ifEmpty { res.objects("candidates") }
+                    else -> emptyList()
+                }
+                items.mapNotNull { entry ->
+                    val targetId = entry.string("sessionId")
+                    if (targetId.isBlank()) null else NativeMentionSession(
+                        sessionId = targetId,
+                        label = entry.string("label").ifBlank { targetId },
+                        displayTitle = entry.string("displayTitle"),
+                        cwd = entry.string("cwd"),
+                        sameWorkspace = entry["sameWorkspace"].flag(),
+                        mention = entry.string("mention"),
+                    )
+                }
+            }.getOrNull()
+            if (epoch == generation && chat.sessionId == sid) {
+                mentionFilesSessionId = sid
+                mentionFiles = fileEntries
+                if (sessionCandidates != null) {
+                    mentionSessionsSessionId = sid
+                    mentionSessions = sessionCandidates
+                }
+            }
+        }
     }
     internal fun findSessions(query: String) = panelAction { connection, epoch ->
         val revision = panelRevision
@@ -2998,7 +3988,7 @@ class DshViewModel(
                     record["useTls"].flag(),
                     record.string("computerName").ifBlank { "我的电脑" },
                     record["savedAt"].number() ?: 0,
-                )
+                ).migrateRetiredRelay()
             }.getOrNull()
         }.filter { it.deviceId.isNotBlank() && it.deviceSecret.isNotBlank() && it.relayEndpoint.isNotBlank() && it.daemonPublicKeyB64.isNotBlank() }
         for (record in imported) {
@@ -3049,10 +4039,17 @@ class DshViewModel(
             "approval/asked", "approval/decided", "approval/requested", "approval/resolved",
             "question/asked", "question/decided", "question/requested", "question/resolved",
         )
+        private val PROVIDER_ROUTE_REGEX = Regex("^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")
+        private val CREDENTIAL_REF_REGEX = Regex("^[A-Za-z_][A-Za-z0-9_]*$")
         internal val PERMISSIONS = listOf(
             NativePermissionOption("read-only", "仅可查看", "仅读取文件与信息，不修改工作区或执行写入命令"),
-            NativePermissionOption("workspace-write", "可写入工作区", "允许在当前工作区读写文件，系统外操作需审批"),
+            NativePermissionOption("workspace-write", "工作区内修改", "允许在当前工作区读写文件，系统外操作需审批"),
             NativePermissionOption("danger-full-access", "完全权限", "跳过审批直接执行文件修改与命令，请谨慎使用"),
         )
+        private val PERMISSIONS_BY_ID = (PERMISSIONS + NativePermissionOption(
+            "auto",
+            "自动审核",
+            "自动识别低风险命令与目录操作并放行",
+        )).associateBy { it.id }
     }
 }

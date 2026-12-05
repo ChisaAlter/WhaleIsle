@@ -306,7 +306,7 @@ test('remote relay endpoint normalizes to host:port for ChisaCode transport', ()
     remoteRelayUrl: 'http://125.124.85.212:8411/x',
     remoteRelayToken: 'a'.repeat(32),
   });
-  assert.equal(defaultRelay.remoteRelayUrl, 'ayase.cn:443');
+  assert.equal(defaultRelay.remoteRelayUrl, 'relay.whaleisle.net:443');
   assert.equal(defaultRelay.remoteRelayUseTls, true);
   const blockedRelay = saveConfig({
     remoteEnabled: true,
@@ -314,7 +314,7 @@ test('remote relay endpoint normalizes to host:port for ChisaCode transport', ()
     remoteRelayUrl: 'https://app.chisacode.sh/x',
     remoteRelayToken: 'a'.repeat(32),
   });
-  assert.equal(blockedRelay.remoteRelayUrl, 'ayase.cn:443');
+  assert.equal(blockedRelay.remoteRelayUrl, 'relay.whaleisle.net:443');
   assert.equal(blockedRelay.remoteRelayUseTls, true);
   const httpsRelay = saveConfig({
     remoteEnabled: true,
@@ -330,7 +330,7 @@ test('remote relay endpoint normalizes to host:port for ChisaCode transport', ()
     remoteRelayToken: 'a'.repeat(32),
   });
   assert.equal(lanMode.remoteMode, 'lan');
-  assert.equal(lanMode.remoteRelayUrl, 'ayase.cn:443');
+  assert.equal(lanMode.remoteRelayUrl, 'relay.whaleisle.net:443');
   assert.equal(lanMode.remoteRelayUseTls, true);
   const pub = publicConfig(httpsRelay);
   assert.equal(pub.remoteAvailable, true);
@@ -347,6 +347,7 @@ test('remoteAppBaseUrl never backfills relay origin as SPA landing', () => {
 
   const saved = saveConfig({ remoteAppBaseUrl: '', remoteEnabled: true });
   assert.equal(saved.remoteAppBaseUrl, '');
+  assert.notEqual(saved.remoteAppBaseUrl, 'https://whaleisle.net');
   assert.notEqual(saved.remoteAppBaseUrl, 'https://ayase.cn');
 });
 
@@ -356,6 +357,7 @@ test('remoteAppBaseUrl override rejects relay port', () => {
   assert.equal(normalizeRemoteConfig({ remoteAppBaseUrl: 'http://125.124.85.212/dshd' }).remoteAppBaseUrl, 'http://125.124.85.212/dshd');
   assert.equal(normalizeRemoteConfig({ remoteAppBaseUrl: 'http://125.124.85.212:3389/dshd' }).remoteAppBaseUrl, '');
   assert.equal(normalizeRemoteConfig({ remoteAppBaseUrl: 'https://ayase.cn/dshd' }).remoteAppBaseUrl, '');
+  assert.equal(normalizeRemoteConfig({ remoteAppBaseUrl: 'https://whaleisle.net/mobile' }).remoteAppBaseUrl, '');
 });
 
 test('remote migration changes only the retired built-in relay', () => {
@@ -364,9 +366,17 @@ test('remote migration changes only the retired built-in relay', () => {
     remoteRelayUrl: '125.124.85.212:8411',
     remoteRelayUseTls: false,
   });
-  assert.equal(migrated.remoteRelayUrl, 'ayase.cn:443');
-  assert.equal(migrated.remoteRelayEndpoint, 'ayase.cn:443');
+  assert.equal(migrated.remoteRelayUrl, 'relay.whaleisle.net:443');
+  assert.equal(migrated.remoteRelayEndpoint, 'relay.whaleisle.net:443');
   assert.equal(migrated.remoteRelayUseTls, true);
+
+  const migratedAyase = normalizeRemoteConfig({
+    remoteRelayUrl: 'ayase.cn:443',
+    remoteRelayUseTls: false,
+  });
+  assert.equal(migratedAyase.remoteRelayUrl, 'relay.whaleisle.net:443');
+  assert.equal(migratedAyase.remoteRelayEndpoint, 'relay.whaleisle.net:443');
+  assert.equal(migratedAyase.remoteRelayUseTls, true);
 
   const custom = normalizeRemoteConfig({
     remoteRelayUrl: 'relay.example.com:443',

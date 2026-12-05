@@ -3,6 +3,7 @@ package ai.deepseek.harness.mobile
 import ai.deepseek.harness.mobile.ui.nativeAnchoredMenuBounds
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -58,5 +59,47 @@ class NativeAnchoredMenuTest {
             allowFlipBelow = true,
         )
         assertEquals(IntRect(12, 96, 232, 276), flippedBelow)
+    }
+
+    @Test fun alignStartAlignsLeftInLtrMirrorsInRtlAndClampsViewport() {
+        val anchor = IntRect(40, 600, 140, 648)
+        val viewport = IntRect(0, 24, 390, 820)
+        val ltr = nativeAnchoredMenuBounds(
+            anchor = anchor,
+            viewport = viewport,
+            contentSize = IntSize(220, 180),
+            gap = 8,
+            margin = 12,
+            layoutDirection = LayoutDirection.Ltr,
+            alignStart = true,
+        )
+        assertEquals(40, ltr.left)
+        assertEquals(260, ltr.right)
+        assertEquals(592, ltr.bottom)
+
+        val rtlAnchor = IntRect(250, 600, 350, 648)
+        val rtl = nativeAnchoredMenuBounds(
+            anchor = rtlAnchor,
+            viewport = viewport,
+            contentSize = IntSize(220, 180),
+            gap = 8,
+            margin = 12,
+            layoutDirection = LayoutDirection.Rtl,
+            alignStart = true,
+        )
+        assertEquals(350, rtl.right)
+        assertEquals(130, rtl.left)
+
+        val clamped = nativeAnchoredMenuBounds(
+            anchor = IntRect(290, 600, 360, 648),
+            viewport = viewport,
+            contentSize = IntSize(220, 180),
+            gap = 8,
+            margin = 12,
+            layoutDirection = LayoutDirection.Ltr,
+            alignStart = true,
+        )
+        assertEquals(378, clamped.right)
+        assertEquals(158, clamped.left)
     }
 }

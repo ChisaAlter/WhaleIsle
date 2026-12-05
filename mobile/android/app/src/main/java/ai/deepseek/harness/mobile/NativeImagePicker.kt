@@ -9,6 +9,7 @@ import android.graphics.Matrix
 import androidx.exifinterface.media.ExifInterface
 import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -230,13 +231,16 @@ internal class NativeImagePicker(
     private val currentOwner: () -> Pair<String, String>,
     private val onImage: (String, String, NativeImage) -> Unit,
     private val onError: (String) -> Unit,
+    private val onFile: (String, String, String, ByteArray) -> Unit = { _, _, _, _ -> },
 ) {
     private var owner: Pair<String, String>? = null
+    private var fileOwner: Pair<String, String>? = null
     private var captureFile: File? = null
     private var pendingCaptureUri: Uri? = null
     private var pendingCaptureOwner: Pair<String, String>? = null
     private var pendingCaptureFile: File? = null
     private val gallery = activity.registerForActivityResult(ActivityResultContracts.GetContent()) { uri -> consume(uri) }
+    private val documentPicker = activity.registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> consumeDocument(uri) }
     private val camera = activity.registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val uri = captureFile?.let { FileProvider.getUriForFile(activity, "${activity.packageName}.native-capture", it) }
         consume(if (ok) uri else null)
@@ -279,6 +283,7 @@ internal class NativeImagePicker(
         }
     }
     fun selectGallery() { owner = currentOwner(); gallery.launch("image/*") }
+    fun selectFile() { fileOwner = currentOwner(); documentPicker.launch(arrayOf("*/*")) }
     fun takePhoto() {
         owner = currentOwner()
         if (ContextCompat.checkSelfPermission(activity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) launchCamera()
@@ -346,6 +351,41 @@ internal class NativeImagePicker(
                 if (requestOwner == currentOwner()) onImage(requestOwner.first, requestOwner.second, image)
             } catch (error: Exception) { if (requestOwner == currentOwner()) onError(error.message ?: "读取图片失败") }
             finally { file?.delete() }
+        }
+    }
+    private fun consumeDocument(uri: Uri?) {
+        val requestOwner = fileOwner
+        fileOwner = null
+        if (uri == null || requestOwner == null || requestOwner != currentOwner()) return
+        activity.lifecycleScope.launch {
+            try {
+                val (fileName, bytes) = withContext(Dispatchers.IO) {
+                    val resolvedName = runCatching {
+                        activity.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                            val col = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            if (col >= 0 && cursor.moveToFirst()) cursor.getString(col).orEmpty() else ""
+                        }.orEmpty()
+                    }.getOrDefault("").ifBlank {
+                        uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { "attachment" } ?: "attachment"
+                    }
+                    val data = activity.contentResolver.openInputStream(uri)?.use { stream ->
+                        val output = ByteArrayOutputStream()
+                        val buffer = ByteArray(8192)
+                        while (true) {
+                            val count = stream.read(buffer)
+                            if (count < 0) break
+                            require(output.size() + count <= IMAGE_PICK_MAX_INPUT_BYTES) { "文件大小超过 10 MB 上限" }
+                            output.write(buffer, 0, count)
+                        }
+                        output.toByteArray()
+                    } ?: error("无法读取所选文件")
+                    require(data.isNotEmpty()) { "不能上传空文件" }
+                    resolvedName to data
+                }
+                if (requestOwner == currentOwner()) onFile(requestOwner.first, requestOwner.second, fileName, bytes)
+            } catch (error: Exception) {
+                if (requestOwner == currentOwner()) onError(error.message ?: "读取文件失败")
+            }
         }
     }
 }
