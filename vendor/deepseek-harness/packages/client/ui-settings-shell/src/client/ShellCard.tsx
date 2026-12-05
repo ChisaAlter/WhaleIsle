@@ -1,7 +1,7 @@
 /** The shell executor's settings page: the limits every command the agent runs is bound by. */
 
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
-import { SettingsForm, SettingsValueField } from '@deepseek-ai/dsh-client-ui-primitives'
+import { SettingsForm, SettingsGroup, SettingsValueField } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { formLabels } from './locales.ts'
 import type { ShellCardFace } from './shell-card-controller.ts'
@@ -24,32 +24,34 @@ export function ShellCard(props: ShellCardProps) {
   const disabled = !state.writable
   return (
     <SettingsForm labels={formLabels(t)} state={state} onSave={props.save} onDiscard={props.discard}>
-      <SettingsValueField
-        id="plugin-config-shell-timeout"
-        label={t('timeoutMs')}
-        hint={t('timeoutMsHint')}
-        overriddenLabel={t('overridden')}
-        resetLabel={t('reset')}
-        invalidLabel={t('invalidNumber')}
-        numeric
-        disabled={disabled}
-        {...state.timeoutMs}
-        onEdit={(text) => { props.edit('timeoutMs', text) }}
-        onReset={() => { props.resetField('timeoutMs') }}
-      />
-      <SettingsValueField
-        id="plugin-config-shell-output"
-        label={t('maxOutputBytes')}
-        hint={t('maxOutputBytesHint')}
-        overriddenLabel={t('overridden')}
-        resetLabel={t('reset')}
-        invalidLabel={t('invalidNumber')}
-        numeric
-        disabled={disabled}
-        {...state.maxOutputBytes}
-        onEdit={(text) => { props.edit('maxOutputBytes', text) }}
-        onReset={() => { props.resetField('maxOutputBytes') }}
-      />
+      <SettingsGroup>
+        <SettingsValueField
+          id="plugin-config-shell-timeout"
+          label={t('timeoutMs')}
+          hint={t('timeoutMsHint')}
+          overriddenLabel={t('overridden')}
+          resetLabel={t('reset')}
+          invalidLabel={t('invalidNumber')}
+          numeric
+          disabled={disabled}
+          {...state.timeoutMs}
+          onEdit={(text) => { props.edit('timeoutMs', text) }}
+          onReset={() => { props.resetField('timeoutMs') }}
+        />
+        <SettingsValueField
+          id="plugin-config-shell-output"
+          label={t('maxOutputBytes')}
+          hint={t('maxOutputBytesHint')}
+          overriddenLabel={t('overridden')}
+          resetLabel={t('reset')}
+          invalidLabel={t('invalidNumber')}
+          numeric
+          disabled={disabled}
+          {...state.maxOutputBytes}
+          onEdit={(text) => { props.edit('maxOutputBytes', text) }}
+          onReset={() => { props.resetField('maxOutputBytes') }}
+        />
+      </SettingsGroup>
     </SettingsForm>
   )
 }

@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { IconCheckCircleOutlineRegular, IconWarningOutlineRegular } from './icons/index.tsx'
+import { IconCheckCircleOutlineRegular, IconInfoOutline16, IconWarningOutlineRegular } from './icons/index.tsx'
 import { acquireToastStack, registerToastLayer } from './useModalLayer.ts'
 import css from './Toast.module.css'
 
@@ -49,10 +49,11 @@ const ACTION_HOLD_MS = 6000
  * @param props.onDone - called once the fade completes; unmount the toast here.
  * @returns the floating banner.
  */
-export function Toast({ text, icon, tone, anchor, holdMs: requestedHold = HOLD_MS, actions, onDone }: {
+export function Toast({ text, icon, tone, anchor: _anchor, holdMs: requestedHold = HOLD_MS, actions, onDone }: {
   text: string
   icon?: ReactNode
   tone?: 'success' | 'error' | 'warning' | undefined
+  /** Retained for caller compatibility; toasts always dock at bottom-right. */
   anchor?: HTMLElement | null
   /** Null asks for the longer hold of a notice with a recovery action. */
   holdMs?: number | null | undefined
@@ -96,20 +97,6 @@ export function Toast({ text, icon, tone, anchor, holdMs: requestedHold = HOLD_M
       setAnimationElapsed(elapsed.current)
     }
   }, [holdMs, visible])
-  // Anchor-centered placement re-measures on window resizes; the banner lives
-  // four seconds, so sub-window layout drift within that span stays out of
-  // scope.
-  const [left, setLeft] = useState<number | null>(null)
-  useLayoutEffect(() => {
-    if (anchor == null) return
-    const measure = (): void => {
-      const rect = anchor.getBoundingClientRect()
-      setLeft(rect.left + rect.width / 2)
-    }
-    measure()
-    window.addEventListener('resize', measure)
-    return () => { window.removeEventListener('resize', measure) }
-  }, [anchor])
   return <><span ref={owner} hidden data-dsh-toast-owner="" />{stack === null ? null : createPortal(
     <div
       ref={surface}
@@ -119,7 +106,6 @@ export function Toast({ text, icon, tone, anchor, holdMs: requestedHold = HOLD_M
       data-dsh-toast=""
       data-tone={tone}
       style={{
-        ...left === null ? {} : { left },
         '--dsh-toast-hold': `${String(holdMs)}ms`,
         '--dsh-toast-elapsed': `${String(animationElapsed)}ms`,
       } as CSSProperties}
@@ -130,18 +116,24 @@ export function Toast({ text, icon, tone, anchor, holdMs: requestedHold = HOLD_M
           ? <span className={`${css.icon} ${css.error}`} aria-hidden><IconWarningOutlineRegular size={14} /></span>
           : tone === 'warning'
             ? <span className={`${css.icon} ${css.warning}`} aria-hidden><IconWarningOutlineRegular size={14} /></span>
-            : icon !== undefined && <span className={css.icon} aria-hidden>{icon}</span>}
-      <span className={css.text}>
-        {text}
-        {actions?.map(action => (
-          <Fragment key={action.label}>
-            {action.prefix}
-            <button type="button" className={css.action} disabled={action.disabled} onClick={action.onClick}>
-              {action.label}
-            </button>
-          </Fragment>
-        ))}
-      </span>
+            : icon !== undefined
+              ? <span className={css.icon} aria-hidden>{icon}</span>
+              : <span className={`${css.icon} ${css.info}`} aria-hidden><IconInfoOutline16 size={14} /></span>}
+      <span className={css.text}>{text}</span>
+      {actions !== undefined && actions.length > 0 && (
+        <span className={css.actions}>
+          {actions.map(action => (
+            <Fragment key={action.label}>
+              {action.prefix !== undefined && action.prefix !== '' && (
+                <span className={css.visuallyHidden}>{action.prefix}</span>
+              )}
+              <button type="button" className={css.action} disabled={action.disabled} onClick={action.onClick}>
+                {action.label}
+              </button>
+            </Fragment>
+          ))}
+        </span>
+      )}
     </div>,
     stack,
   )}</>

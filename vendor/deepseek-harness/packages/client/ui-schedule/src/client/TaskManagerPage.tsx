@@ -207,11 +207,11 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
               <h1 ref={headingRef} tabIndex={-1}>{t('title')}</h1>
               <div className={css.creationActions}>
                 <span className={css.createGroup} role="group" aria-label={t('host.create')}>
-                  <Button variant="primary" size="sm" className={clsx(css.headerAction, css.createPrimary)} icon={<IconPlusOutlineRegular size={13} />}
+                  <Button variant="primary" size="sm" shape="pill" className={clsx(css.headerAction, css.createPrimary)} icon={<IconPlusOutlineRegular size={13} />}
                     onClick={onNewTask}>{t('new.action')}</Button>
                   <Menu open={createMenuOpen} onClose={() => { setCreateMenuOpen(false) }} align="end" portal autoFocus
                     listClassName={css.createMenu}
-                    anchor={<Button ref={createTriggerRef} variant="primary" size="sm" className={css.createMore} aria-label={t('host.createMethod')}
+                    anchor={<Button ref={createTriggerRef} variant="primary" size="sm" shape="pill" className={css.createMore} aria-label={t('host.createMethod')}
                       aria-haspopup="menu" aria-expanded={createMenuOpen} onClick={() => { setCreateMenuOpen(value => !value) }}>
                       <IconChevronDownOutlineRegular size={12} />
                     </Button>}>
@@ -290,7 +290,7 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
               {status === 'ready' && rows.length === 0 && <div className={css.empty} role="status">
                 <ScheduleEmptyIllustration className={css.emptyIllustration} />
                 <h2>{t(emptyTitle)}</h2>
-                <Button variant="outline" className={css.emptyAction} onClick={(event) => { createManually(event.currentTarget) }}>
+                <Button variant="outline" shape="pill" className={css.emptyAction} onClick={(event) => { createManually(event.currentTarget) }}>
                   {t('empty.action')}
                 </Button>
               </div>}

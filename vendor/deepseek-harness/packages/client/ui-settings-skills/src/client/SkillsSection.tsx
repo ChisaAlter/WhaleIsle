@@ -22,13 +22,19 @@ import {
   IconSearchOutline16,
   IconSkillOutline16,
   IconTrashOutline16,
+  IconWarningOutline16,
   Input,
   Menu,
   Modal,
   Pill,
+  SettingsGroup,
+  SettingsPage,
+  SettingsPageHeader,
   SettingsSelect,
+  SettingsTextarea,
   StateDot,
   Switch,
+  Tag,
   Toast,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -174,21 +180,23 @@ export function SkillsSection(props: SkillsSectionProps) {
   const [hubInstalling, setHubInstalling] = useState(false)
   const [hubInstalled, setHubInstalled] = useState<ReadonlySet<string>>(() => new Set())
   const [reading, setReading] = useState(false)
-  const [toast, setToast] = useState<{ seq: number; text: string }>()
+  const [toast, setToast] = useState<{ seq: number; text: string; tone?: 'error' | 'warning' | 'success' }>()
   const toastSeq = useRef(0)
-  const notify = useCallback((text: string): void => { setToast({ seq: ++toastSeq.current, text }) }, [])
-  useEffect(() => { if (editorError !== undefined) notify(editorError) }, [editorError, notify])
-  useEffect(() => { if (deleteError !== undefined) notify(deleteError) }, [deleteError, notify])
-  useEffect(() => { if (hubError !== undefined) notify(hubError) }, [hubError, notify])
-  useEffect(() => { if (refreshFailure) notify(t('refreshFailed')) }, [refreshFailure, t, notify])
-  useEffect(() => { if (view.status === 'error') notify(t('error')) }, [view.status, t, notify])
-  useEffect(() => { if (scopeFallback) notify(t('sessionCatalogUnavailable')) }, [scopeFallback, t, notify])
+  const notify = useCallback((text: string, tone?: 'error' | 'warning' | 'success'): void => {
+    setToast({ seq: ++toastSeq.current, text, ...tone === undefined ? {} : { tone } })
+  }, [])
+  useEffect(() => { if (editorError !== undefined) notify(editorError, 'error') }, [editorError, notify])
+  useEffect(() => { if (deleteError !== undefined) notify(deleteError, 'error') }, [deleteError, notify])
+  useEffect(() => { if (hubError !== undefined) notify(hubError, 'error') }, [hubError, notify])
+  useEffect(() => { if (refreshFailure) notify(t('refreshFailed'), 'error') }, [refreshFailure, t, notify])
+  useEffect(() => { if (scopeFallback) notify(t('sessionCatalogUnavailable'), 'warning') }, [scopeFallback, t, notify])
   const notice = toast === undefined ? null : <Toast
     key={toast.seq}
     text={toast.text}
+    tone={toast.tone}
     holdMs={null}
     dismissLabel={t('close')}
-    actions={view.status === 'error' || refreshFailure ? [{ label: t('retry'), onClick: () => { load(view.status === 'error') } }] : undefined}
+    actions={refreshFailure ? [{ label: t('retry'), onClick: () => { load(false) } }] : undefined}
     onDone={() => { setToast(undefined) }}
   />
 
@@ -253,15 +261,84 @@ export function SkillsSection(props: SkillsSectionProps) {
     return matchesSearch && matchesSource(skill, sourceFilter)
   })
 
+  const pageHeader = (
+    <SettingsPageHeader
+      title={t('title')}
+      description={t('intro')}
+      actions={view.status === 'ready' ? (
+        <>
+          <Button
+            size="sm"
+            variant="outline"
+            shape="pill"
+            icon={<IconSearchOutline16 />}
+            onClick={() => { setHubOpen(true); setHubError(undefined) }}
+          >
+            {t('hubOpen')}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            className={styles.iconAction}
+            icon={<IconPlusOutline16 />}
+            aria-label={t('add')}
+            title={t('add')}
+            onClick={() => { setEditor({ mode: 'create' }); setEditorError(undefined) }}
+          />
+          <Button
+            size="sm"
+            variant="outline"
+            className={styles.iconAction}
+            icon={<IconRefreshOutline16 />}
+            aria-label={t('refresh')}
+            title={t('refresh')}
+            disabled={reading}
+            loading={reading}
+            onClick={() => { load(false) }}
+          />
+        </>
+      ) : undefined}
+    />
+  )
+
   if (view.status === 'loading') {
-    return <div className={styles.section} aria-busy><StateDot state="ongoing" />{notice}</div>
+    return (
+      <SettingsPage className={styles.page}>
+        {notice}
+        {pageHeader}
+        <SettingsGroup>
+          <div className={styles.loadingCard} role="status" aria-live="polite" aria-busy="true">
+            <StateDot state="ongoing" size={16} />
+            <span className={styles.loadingText}>{t('loading')}</span>
+          </div>
+        </SettingsGroup>
+      </SettingsPage>
+    )
   }
   if (view.status === 'error') {
     return (
-      <div className={styles.section}>
+      <SettingsPage className={styles.page}>
         {notice}
-        <Button variant="outline" disabled={reading} loading={reading} onClick={() => { load(true) }}>{t('retry')}</Button>
-      </div>
+        {pageHeader}
+        <SettingsGroup>
+          <div className={styles.errorCard} role="alert">
+            <span className={styles.errorIcon} aria-hidden="true">
+              <IconWarningOutline16 />
+            </span>
+            <p className={styles.errorMessage}>{t('error')}</p>
+            <Button
+              variant="outline"
+              size="sm"
+              shape="pill"
+              disabled={reading}
+              loading={reading}
+              onClick={() => { load(true) }}
+            >
+              {t('retry')}
+            </Button>
+          </div>
+        </SettingsGroup>
+      </SettingsPage>
     )
   }
 
@@ -269,7 +346,7 @@ export function SkillsSection(props: SkillsSectionProps) {
     setPendingRows(current => ({ ...current, [key]: action }))
   }
   const setRowError = (_key: string, message: string | undefined): void => {
-    if (message !== undefined) notify(message)
+    if (message !== undefined) notify(message, 'error')
   }
   const cacheDetail = (key: string, detail: SkillInventoryDetail): void => {
     setDetails(current => ({ ...current, [key]: detail }))
@@ -405,14 +482,16 @@ export function SkillsSection(props: SkillsSectionProps) {
   const renderRow = (skill: SkillInventoryEntry) => {
     const key = skillKey(skill)
     const pending = pendingRows[key]
+    const readError = skill.readError
+    const unreadable = readError !== undefined
     return (
-      <li key={key} className={styles.row}>
+      <li key={key} className={styles.row} data-unreadable={unreadable ? '' : undefined}>
         <button
           type="button"
           className={styles.rowMain}
-          disabled={!skill.writable}
+          disabled={!skill.writable || unreadable}
           onClick={() => {
-            if (!skill.writable || pending !== undefined) return
+            if (!skill.writable || unreadable || pending !== undefined) return
             setEditorError(undefined)
             requestDetail(skill)
           }}
@@ -420,178 +499,180 @@ export function SkillsSection(props: SkillsSectionProps) {
           <span className={styles.skillIcon}>{pending === 'detail' ? <StateDot state="ongoing" /> : <IconSkillOutline16 />}</span>
           <span className={styles.summary}>
             <span className={styles.name}>{skill.name}</span>
-            <span className={styles.description}>{skill.description}</span>
+            {readError !== undefined
+              ? <span className={styles.errorDescription} title={readError}>{format(t('unreadableDetail'), { error: readError })}</span>
+              : <span className={styles.description}>{skill.description}</span>}
           </span>
         </button>
         <div className={styles.rowMeta}>
-          <Pill>{t(sourceLabel(skill.source))}</Pill>
+          {unreadable && <Tag tone="danger">{t('unreadableTag')}</Tag>}
+          <Tag tone="neutral">{t(sourceLabel(skill.source))}</Tag>
           {skill.directory !== undefined && (
             <Button
-              type="button"
+              variant="ghost"
+              size="sm"
               className={styles.iconButton}
+              icon={<IconFolderOpenOutline16 />}
               disabled={pending !== undefined}
               loading={pending === 'open'}
               aria-label={format(t('openDirectoryFor'), { name: skill.name })}
+              title={format(t('openDirectoryFor'), { name: skill.name })}
               onClick={() => { openDirectory(skill) }}
-            >
-              <IconFolderOpenOutline16 />
-            </Button>
+            />
           )}
           <Switch
             checked={skill.modelInvocable}
-            disabled={!skill.writable || pending === 'invocation'}
+            disabled={!skill.writable || unreadable || pending === 'invocation'}
             loading={pending === 'invocation'}
             aria-label={format(t('modelFor'), { name: skill.name })}
             onChange={(event: ChangeEvent<HTMLInputElement>) => {
               setInvocation(skill, event.target.checked, skill.userInvocable)
             }}
           />
-          {skill.writable && (
-            <button
-              type="button"
+          {skill.writable && !unreadable ? (
+            <Button
+              variant="ghost"
+              size="sm"
               className={styles.iconButton}
+              icon={<IconTrashOutline16 />}
               aria-label={format(t('removeFor'), { name: skill.name })}
+              title={format(t('removeFor'), { name: skill.name })}
               onClick={() => {
                 setDeleteError(undefined)
                 setDeleting(skill)
               }}
-            >
-              <IconTrashOutline16 />
-            </button>
+            />
+          ) : (
+            <span className={styles.actionSpacer} aria-hidden="true" />
           )}
         </div>
       </li>
     )
   }
 
+  const unreadableCount = view.snapshot.skills.filter(skill => skill.readError !== undefined).length
+
   return (
-    <div className={styles.section}>
+    <SettingsPage className={styles.page}>
       {notice}
-      <div className={styles.heading}>
-        <div>
-          <h2 className={styles.title}>{t('title')}</h2>
-          <p className={styles.intro}>{t('intro')}</p>
-        </div>
-        <div className={styles.headingActions}>
-          <Button
-            size="sm"
-            variant="outline"
-            icon={<IconSearchOutline16 />}
-            onClick={() => { setHubOpen(true); setHubError(undefined) }}
-          >
-            {t('hubOpen')}
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            className={styles.iconAction}
-            icon={<IconPlusOutline16 />}
-            aria-label={t('add')}
-            onClick={() => { setEditor({ mode: 'create' }); setEditorError(undefined) }}
-          />
-          <Button
-            size="sm"
-            variant="outline"
-            className={styles.iconAction}
-            icon={<IconRefreshOutline16 />}
-            aria-label={t('refresh')}
-            disabled={reading}
-            loading={reading}
-            onClick={() => { load(false) }}
-          />
-        </div>
-      </div>
+      {pageHeader}
 
       {cwd === undefined && <p className={styles.scopeNotice}>{t('projectCatalogUnavailable')}</p>}
+      {unreadableCount > 0 && (
+        <p className={styles.unreadableNotice} role="status">
+          {format(t('unreadableSummary'), { count: String(unreadableCount) })}
+        </p>
+      )}
 
-      <div className={styles.searchRow}>
-        <Input
-          className={styles.search}
-          type="search"
-          value={query}
-          icon={<IconSearchOutline16 />}
-          aria-label={t('searchLabel')}
-          placeholder={t('searchPlaceholder')}
-          onChange={(event) => { setQuery(event.target.value) }}
-        />
-        <SettingsSelect
-          align="end"
-          aria-label={t('sourceFilter')}
-          value={sourceFilter}
-          options={sourceOptions.map(([id, label]) => ({ id, label }))}
-          onChange={(id) => { setSourceFilter(id as SourceFilter) }}
-        />
+      <div className={styles.controls}>
+        <div className={styles.searchRow}>
+          <Input
+            className={styles.search}
+            type="search"
+            value={query}
+            icon={<IconSearchOutline16 />}
+            aria-label={t('searchLabel')}
+            placeholder={t('searchPlaceholder')}
+            onChange={(event) => { setQuery(event.target.value) }}
+          />
+          <SettingsSelect
+            align="end"
+            aria-label={t('sourceFilter')}
+            value={sourceFilter}
+            options={sourceOptions.map(([id, label]) => ({ id, label }))}
+            onChange={(id) => { setSourceFilter(id as SourceFilter) }}
+          />
+        </div>
+
+        <p className={styles.resultCount} aria-live="polite">
+          <span>{format(t('resultCount'), { count: String(filtered.length) })}</span>
+          {hasFilters && (
+            <Button
+              variant="ghost"
+              className={styles.clearFilters}
+              size="sm"
+              onClick={() => {
+                setQuery('')
+                setSourceFilter('all')
+              }}
+            >
+              {t('clearFilters')}
+            </Button>
+          )}
+        </p>
       </div>
 
-      <p className={styles.resultCount} aria-live="polite">
-        {format(t('resultCount'), { count: String(filtered.length) })}
-        {hasFilters && (
-          <Button
-            className={styles.clearFilters}
-            size="sm"
-            onClick={() => {
-              setQuery('')
-              setSourceFilter('all')
-            }}
-          >
-            {t('clearFilters')}
-          </Button>
-        )}
-      </p>
-
       {view.snapshot.skills.length === 0
-        ? <p className={styles.empty}>{t('empty')}</p>
+        ? (
+          <SettingsGroup>
+            <div className={styles.emptyCard}>
+              <IconSkillOutline16 />
+              <p className={styles.empty}>{t('empty')}</p>
+            </div>
+          </SettingsGroup>
+        )
         : filtered.length === 0
-          ? <p className={styles.empty}>{t('noResults')}</p>
+          ? (
+            <SettingsGroup>
+              <div className={styles.emptyCard}>
+                <IconSearchOutline16 />
+                <p className={styles.empty}>{t('noResults')}</p>
+              </div>
+            </SettingsGroup>
+          )
           : sections.length <= 1 && (sections[0]?.group === undefined)
             ? (
-              <ul className={styles.rows}>
-                {filtered.map(skill => renderRow(skill))}
-              </ul>
+              <SettingsGroup>
+                <ul className={styles.rows}>
+                  {filtered.map(skill => renderRow(skill))}
+                </ul>
+              </SettingsGroup>
             )
             : (
-              sections.map((section, index) => {
-                const groupKey = groupKeyOf(section)
-                const label = section.group ?? t('ungrouped')
-                const open = expanded[groupKey] ?? true
-                const writable = section.skills.filter(skill => skill.writable)
-                const hasWritable = writable.length > 0
-                const allEnabled = hasWritable && writable.every(skill => skill.modelInvocable)
-                const pendingGroup = groupPending[groupKey] === true
-                return (
-                  <section
-                    key={section.group ?? `ungrouped-${index}`}
-                    className={allEnabled ? styles.groupSection : `${styles.groupSection} ${styles.groupOff}`}
-                  >
-                    <div className={styles.groupHeaderRow}>
-                      <button
-                        type="button"
-                        className={styles.groupDisclosure}
-                        aria-expanded={open}
-                        onClick={() => { toggleGroup(section) }}
-                      >
-                        {open ? <IconChevronDownOutline14 /> : <IconChevronRightOutline14 />}
-                        <span className={styles.groupName}>{label}</span>
-                        <span className={styles.groupCount}>{format(t('groupCount'), { count: String(section.skills.length) })}</span>
-                      </button>
-                      <Switch
-                        checked={allEnabled}
-                        disabled={!hasWritable || pendingGroup}
-                        loading={pendingGroup}
-                        aria-label={format(t('groupToggleFor'), { group: label })}
-                        onChange={(event: ChangeEvent<HTMLInputElement>) => {
-                          setGroupInvocation(section, event.target.checked)
-                        }}
-                      />
-                    </div>
-                    {open && (
-                      <ul className={`${styles.rows} ${styles.treeRows}`}>
-                        {section.skills.map(skill => renderRow(skill))}
-                      </ul>
-                    )}
-                  </section>
-                )
-              })
+              <div className={styles.groupList}>
+                {sections.map((section, index) => {
+                  const groupKey = groupKeyOf(section)
+                  const label = section.group ?? t('ungrouped')
+                  const open = expanded[groupKey] ?? true
+                  const writable = section.skills.filter(skill => skill.writable)
+                  const hasWritable = writable.length > 0
+                  const allEnabled = hasWritable && writable.every(skill => skill.modelInvocable)
+                  const pendingGroup = groupPending[groupKey] === true
+                  return (
+                    <SettingsGroup
+                      key={section.group ?? `ungrouped-${index}`}
+                      className={allEnabled ? undefined : styles.groupOff}
+                    >
+                      <div className={styles.groupHeaderRow}>
+                        <button
+                          type="button"
+                          className={styles.groupDisclosure}
+                          aria-expanded={open}
+                          onClick={() => { toggleGroup(section) }}
+                        >
+                          {open ? <IconChevronDownOutline14 /> : <IconChevronRightOutline14 />}
+                          <span className={styles.groupName}>{label}</span>
+                          <span className={styles.groupCount}>{format(t('groupCount'), { count: String(section.skills.length) })}</span>
+                        </button>
+                        <Switch
+                          checked={allEnabled}
+                          disabled={!hasWritable || pendingGroup}
+                          loading={pendingGroup}
+                          aria-label={format(t('groupToggleFor'), { group: label })}
+                          onChange={(event: ChangeEvent<HTMLInputElement>) => {
+                            setGroupInvocation(section, event.target.checked)
+                          }}
+                        />
+                      </div>
+                      {open && (
+                        <ul className={styles.rows}>
+                          {section.skills.map(skill => renderRow(skill))}
+                        </ul>
+                      )}
+                    </SettingsGroup>
+                  )
+                })}
+              </div>
             )}
 
       <SkillEditor
@@ -785,7 +866,7 @@ export function SkillsSection(props: SkillsSectionProps) {
         )}
       >
       </Modal>
-    </div>
+    </SettingsPage>
   )
 }
 
@@ -954,6 +1035,9 @@ function SkillEditor({ open, creating, draft, cwd, groups, pending, t, onClose, 
     if (form.content.trim().length === 0) next.content = t('contentRequired')
     return next
   }
+  const missingRequired = form.name.trim().length === 0
+    || form.description.trim().length === 0
+    || form.content.trim().length === 0
 
   return (
     <Modal
@@ -968,7 +1052,7 @@ function SkillEditor({ open, creating, draft, cwd, groups, pending, t, onClose, 
           <Button disabled={pending} onClick={onClose}>{t('cancel')}</Button>
           <Button
             variant="primary"
-            disabled={pending}
+            disabled={pending || missingRequired}
             loading={pending}
             onClick={() => {
               const next = validate()
@@ -985,7 +1069,9 @@ function SkillEditor({ open, creating, draft, cwd, groups, pending, t, onClose, 
         </>
       )}
     >
-      {validationNotice !== undefined && <Toast text={validationNotice} holdMs={null} dismissLabel={t('close')} onDone={() => { setValidationNotice(undefined) }} />}
+      {validationNotice !== undefined && (
+        <Toast text={validationNotice} tone="error" holdMs={null} dismissLabel={t('close')} onDone={() => { setValidationNotice(undefined) }} />
+      )}
       <div className={styles.form}>
         {creating && (
           <fieldset className={styles.scopeField}>
@@ -1010,6 +1096,7 @@ function SkillEditor({ open, creating, draft, cwd, groups, pending, t, onClose, 
         <label className={styles.field}>
           <span className={styles.label}>{t('name')}</span>
           <Input
+            variant="form"
             value={form.name}
             aria-label={t('name')}
             disabled={!creating || pending}
@@ -1022,6 +1109,7 @@ function SkillEditor({ open, creating, draft, cwd, groups, pending, t, onClose, 
         <label className={styles.field}>
           <span className={styles.label}>{t('description')}</span>
           <Input
+            variant="form"
             value={form.description}
             aria-label={t('description')}
             disabled={pending}
@@ -1033,12 +1121,12 @@ function SkillEditor({ open, creating, draft, cwd, groups, pending, t, onClose, 
         </label>
         <label className={styles.field}>
           <span className={styles.label}>{t('whenToUse')}</span>
-          <textarea
+          <SettingsTextarea
             className={styles.whenTextarea}
             aria-label={t('whenToUse')}
             value={form.whenToUse ?? ''}
             disabled={pending}
-            onChange={(event) => { setField('whenToUse', event.target.value) }}
+            onChange={(event: ChangeEvent<HTMLTextAreaElement>) => { setField('whenToUse', event.target.value) }}
           />
         </label>
         <label className={styles.field}>
@@ -1053,14 +1141,15 @@ function SkillEditor({ open, creating, draft, cwd, groups, pending, t, onClose, 
         </label>
         <label className={styles.field}>
           <span className={styles.label}>{t('content')}</span>
-          <textarea
+          <SettingsTextarea
+            mono
             className={styles.textarea}
             aria-label={t('content')}
             value={form.content}
             disabled={pending}
             aria-invalid={errors.content !== undefined}
             aria-describedby={errors.content === undefined ? undefined : 'skill-content-error'}
-            onChange={(event) => { setField('content', event.target.value) }}
+            onChange={(event: ChangeEvent<HTMLTextAreaElement>) => { setField('content', event.target.value) }}
           />
           {errors.content !== undefined && <span id="skill-content-error" className={styles.fieldError}>{errors.content}</span>}
         </label>
@@ -1140,16 +1229,17 @@ function GroupTagPicker({ selected, disabled, groups, t, onChange }: {
               <div className={styles.tagRow}>
                 {selected.map(label => (
                   <span key={label} className={styles.tag}>
-                    <Pill active>{label}</Pill>
-                    <button
-                      type="button"
+                    <Tag tone="neutral">{label}</Tag>
+                    <Button
+                      variant="ghost"
+                      size="sm"
                       className={styles.tagRemove}
                       aria-label={format(t('groupRemoveFor'), { group: label })}
                       disabled={disabled}
                       onClick={() => { onChange(selected.filter(item => item !== label)) }}
                     >
                       ×
-                    </button>
+                    </Button>
                   </span>
                 ))}
               </div>
@@ -1157,6 +1247,7 @@ function GroupTagPicker({ selected, disabled, groups, t, onChange }: {
             <div className={styles.groupFieldRow}>
               <span ref={inputBoxRef} className={styles.groupInputBox}>
                 <Input
+                  variant="form"
                   className={styles.groupInput}
                   value={text}
                   aria-label={t('group')}
@@ -1172,17 +1263,17 @@ function GroupTagPicker({ selected, disabled, groups, t, onChange }: {
                   }}
                 />
               </span>
-              <button
-                type="button"
+              <Button
+                variant="outline"
+                size="sm"
                 className={styles.groupOptionsButton}
+                icon={<IconChevronDownOutline14 />}
                 aria-label={t('groupOptionsLabel')}
                 aria-haspopup="menu"
                 aria-expanded={open && !disabled}
                 disabled={disabled}
                 onClick={() => { setOpen(current => !current) }}
-              >
-                <IconChevronDownOutline14 />
-              </button>
+              />
             </div>
           </div>
         )}

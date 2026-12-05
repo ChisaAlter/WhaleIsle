@@ -47,6 +47,7 @@ export const zh = {
   'tab.guide.heading': '打开一个面板',
   'tab.guide.subtitle': '选择要在右侧栏显示的内容。',
   'tab.guide.more': '更多工具',
+  'tab.guide.moreSubtitle': '其他可用面板',
   'tab.unavailable': '这类内容还没有可用的查看方式。',
 } satisfies Record<string, string>
 
@@ -94,6 +95,7 @@ export const en = {
   'tab.guide.heading': 'Open a panel',
   'tab.guide.subtitle': 'Pick what shows in the right sidebar.',
   'tab.guide.more': 'More tools',
+  'tab.guide.moreSubtitle': 'Other available panels',
   'tab.unavailable': 'Nothing here can view this kind of content yet.',
 } satisfies Record<SidebarRightKey, string>
 
@@ -137,6 +139,7 @@ export const ja = {
   'dock.drop.bottom': '下に分割を追加',
   'tab.guide.title': '開始',
   'tab.guide.more': 'その他のツール',
+  'tab.guide.moreSubtitle': 'その他の利用可能なパネル',
   'tab.unavailable': 'この種類のコンテンツを表示できるものはまだありません。',
 } satisfies Record<keyof typeof en, string>
 
@@ -180,6 +183,7 @@ export const es = {
   'dock.drop.bottom': 'Agregar división inferior',
   'tab.guide.title': 'Empezar',
   'tab.guide.more': 'Más herramientas',
+  'tab.guide.moreSubtitle': 'Otros paneles disponibles',
   'tab.unavailable': 'Nada aquí puede ver este tipo de contenido todavía.',
 } satisfies Record<keyof typeof en, string>
 
@@ -223,6 +227,7 @@ export const fr = {
   'dock.drop.bottom': 'Ajouter une division inférieure',
   'tab.guide.title': 'Commencer',
   'tab.guide.more': "Plus d'outils",
+  'tab.guide.moreSubtitle': 'Autres panneaux disponibles',
   'tab.unavailable': 'Rien ici ne peut encore afficher ce type de contenu.',
 } satisfies Record<keyof typeof en, string>
 
@@ -266,6 +271,7 @@ export const de = {
   'dock.drop.bottom': 'Untere Teilung hinzufügen',
   'tab.guide.title': 'Starten',
   'tab.guide.more': 'Weitere Werkzeuge',
+  'tab.guide.moreSubtitle': 'Weitere verfügbare Panels',
   'tab.unavailable': 'Diese Art von Inhalten kann hier noch nicht angezeigt werden.',
 } satisfies Record<keyof typeof en, string>
 
@@ -309,6 +315,7 @@ export const ru = {
   'dock.drop.bottom': 'Добавить нижний разрез',
   'tab.guide.title': 'Старт',
   'tab.guide.more': 'Дополнительные инструменты',
+  'tab.guide.moreSubtitle': 'Другие доступные панели',
   'tab.unavailable': 'Ничто здесь пока не может просматривать такой контент.',
 } satisfies Record<keyof typeof en, string>
 
@@ -352,5 +359,6 @@ export const pt = {
   'dock.drop.bottom': 'Adicionar divisão inferior',
   'tab.guide.title': 'Começar',
   'tab.guide.more': 'Mais ferramentas',
+  'tab.guide.moreSubtitle': 'Outros painéis disponíveis',
   'tab.unavailable': 'Nada aqui pode visualizar esse tipo de conteúdo ainda.',
 } satisfies Record<keyof typeof en, string>

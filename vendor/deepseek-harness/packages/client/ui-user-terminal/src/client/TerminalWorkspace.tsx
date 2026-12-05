@@ -319,7 +319,7 @@ export function TerminalWorkspace({
 
   return (
     <aside ref={rootRef} className={css.root} data-terminal-owner={mode}>
-      {notice !== undefined && <Toast key={notice} text={notice} holdMs={null} dismissLabel={t('dismissFeedback')}
+      {notice !== undefined && <Toast key={notice} tone="error" text={notice} holdMs={null} dismissLabel={t('dismissFeedback')}
         onDone={() => { setNotice(undefined) }} actions={[{ label: t('action.new'), onClick: () => { void create('new') } }]} />}
       {mode === 'drawer' ? (
         <div
@@ -334,7 +334,11 @@ export function TerminalWorkspace({
         />
       ) : null}
 
-      {!hasTerminalSidebar ? actionBar(false) : null}
+      {!hasTerminalSidebar ? (
+        <div className={css.headerBar}>
+          {actionBar(false)}
+        </div>
+      ) : null}
 
       <div className={css.body}>
         {sessions.length === 0 ? (

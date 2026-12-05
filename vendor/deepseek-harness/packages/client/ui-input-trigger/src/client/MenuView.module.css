@@ -71,6 +71,11 @@
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
+/* Keep iconless rows in a mixed group (e.g. host extension commands) aligned with icon rows. */
+.viewport:has(.itemIcon) .item:not(:has(.itemIcon)) {
+  padding-left: 28px;
+}
+
 .sectionTitle {
   flex: none;
   min-height: 23px;

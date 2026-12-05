@@ -309,6 +309,12 @@ window.__ModuleLoader__.load({
       switchDiscardDesc: '当前项目设置有未保存的更改，切换项目将丢弃这些修改。',
       discardAndSwitch: '放弃并切换',
       keepEditing: '继续编辑',
+      settingsDiscardTitle: '放弃未保存的设置更改？',
+      settingsDiscardDesc: '当前项目名称或指令有未保存的更改，关闭设置将丢弃这些修改。',
+      discardAndClose: '放弃并关闭',
+      dirtyMessage: '有未保存的更改',
+      discardChanges: '放弃',
+      saveChanges: '保存更改',
       dispatchCard: '派发任务',
       dispatchPreparing: '正在派发…',
       dispatchOpenHint: '点击查看该执行者详情',
@@ -589,6 +595,12 @@ window.__ModuleLoader__.load({
       switchDiscardDesc: 'Project settings have unsaved edits. Switching projects will discard them.',
       discardAndSwitch: 'Discard and switch',
       keepEditing: 'Keep editing',
+      settingsDiscardTitle: 'Discard unsaved settings?',
+      settingsDiscardDesc: 'Project name or instructions have unsaved edits. Closing settings will discard them.',
+      discardAndClose: 'Discard and close',
+      dirtyMessage: 'Unsaved changes',
+      discardChanges: 'Discard',
+      saveChanges: 'Save changes',
       dispatchCard: 'Dispatched task',
       dispatchPreparing: 'Dispatching…',
       dispatchOpenHint: 'Click to inspect worker thread',
@@ -854,26 +866,29 @@ html[data-dsh-skin='codex'] .pj-card,html[data-dsh-skin='claude'] .pj-card{backd
 .pj-path-text{min-width:0;flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pj-switch-row{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:8px 0}
 .pj-switch-copy{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 auto}
-.pj-danger-zone{margin-top:8px;padding-top:16px;border-top:0.5px solid color-mix(in srgb,var(--dsw-alias-state-error-primary) 40%,var(--dsw-alias-border-l2));display:flex;flex-direction:column;gap:12px}
+.pj-danger-zone{margin-top:8px;padding:16px 0 12px;border-top:0.5px solid color-mix(in srgb,var(--dsw-alias-state-error-primary) 40%,var(--dsw-alias-border-l2));display:flex;flex-direction:column;gap:12px}
 .pj-danger-title{margin:0;font-size:14px;line-height:22px;font-weight:600;color:var(--dsw-alias-state-error-primary)}
 .pj-danger-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .pj-danger-btn{color:var(--dsw-alias-state-error-primary)}
 
 /* Two-Column Settings Shell (glass-native headless Modal) */
 .pj-settings-modal{width:min(780px,calc(100vw - 32px));height:min(680px,100%);max-height:100%;padding:0;overflow:hidden}
-.pj-settings-grid{display:grid;grid-template-columns:188px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);grid-template-areas:"title head" "nav body";width:100%;height:100%;min-height:0}
-.pj-settings-title{grid-area:title;margin:0;padding:16px 12px 12px 20px;font-size:16px;line-height:24px;font-weight:600;color:var(--dsw-alias-label-primary);border-right:0.5px solid var(--dsw-alias-border-l2);border-bottom:0.5px solid var(--dsw-alias-border-l1)}
-.pj-settings-head{grid-area:head;display:flex;align-items:center;justify-content:flex-end;padding:12px 14px;border-bottom:0.5px solid var(--dsw-alias-border-l1)}
+.pj-settings-grid{display:grid;grid-template-columns:188px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);grid-template-areas:"head head" "nav body";width:100%;height:100%;min-height:0}
+.pj-settings-head{grid-area:head;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px 12px 20px;border-bottom:0.5px solid var(--dsw-alias-border-l2)}
+.pj-settings-title{margin:0;font-size:16px;line-height:24px;font-weight:600;color:var(--dsw-alias-label-primary)}
 .pj-settings-nav{grid-area:nav;display:flex;flex-direction:column;gap:4px;padding:12px;border-right:0.5px solid var(--dsw-alias-border-l2);overflow-y:auto}
 .pj-settings-nav-btn{display:flex;align-items:center;gap:8px;width:100%;height:36px;padding:0 12px;border:0;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:13px;line-height:20px;font-weight:400;text-align:left;cursor:pointer}
 .pj-settings-nav-btn:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
 .pj-settings-nav-btn.pj-active{background:var(--dsw-alias-interactive-bg-active);color:var(--dsw-alias-label-primary);font-weight:500}
 .pj-page .pj-settings-nav-btn:focus-visible,.pj-settings-modal .pj-settings-nav-btn:focus-visible{outline:2px solid var(--dsw-alias-label-primary);outline-offset:-2px}
-.pj-settings-body{grid-area:body;min-width:0;min-height:0;overflow-y:auto;padding:16px 20px 24px;display:flex;flex-direction:column;gap:16px}
+.pj-settings-body{grid-area:body;min-width:0;min-height:0;overflow-y:auto;padding:16px 20px 44px;display:flex;flex-direction:column;gap:16px}
 .pj-section{display:flex;flex-direction:column;gap:12px;padding-bottom:16px;border-bottom:0.5px solid var(--dsw-alias-border-l2)}
 .pj-section:last-child{border-bottom:0;padding-bottom:0}
 .pj-section-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .pj-section-title{margin:0;font-size:14px;line-height:22px;font-weight:600;color:var(--dsw-alias-label-primary)}
+.pj-dirty-bar{position:sticky;bottom:0;z-index:5;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:10px 14px;border:0;border-radius:var(--dsw-radius-md);background:color-mix(in srgb,var(--dsw-alias-bg-layer-3) 94%,transparent);backdrop-filter:var(--dsw-menu-backdrop-filter);box-shadow:0 0 0 0.5px var(--dsw-alias-border-l2),var(--dsw-shadow-lv2)}
+.pj-dirty-status{display:inline-flex;align-items:center;gap:8px;min-width:0}
+.pj-dirty-msg{font-size:13px;line-height:20px;font-weight:500;color:var(--dsw-alias-label-primary)}
 
 /* Shared Memory List & Progress (transform-only GPU progress bar) */
 .pj-budget-bar{width:100%;height:4px;border-radius:var(--dsw-radius-xs);background:var(--dsw-alias-interactive-bg-hover);overflow:hidden}
@@ -891,16 +906,17 @@ html[data-dsh-skin='codex'] .pj-card,html[data-dsh-skin='claude'] .pj-card{backd
 
 /* Fallback switch & segmented control when primitives unavailable */
 .pj-switch-fallback{position:relative;display:inline-flex;align-items:center;width:36px;height:20px;padding:0;border:0;border-radius:14px;background:var(--dsw-alias-border-l3);cursor:pointer;flex:none;transition:background-color var(--ds-transition-duration-fast) var(--ds-ease-in-out)}
-.pj-switch-fallback[aria-checked='true']{background:var(--dsw-alias-state-business-primary)}
+.pj-switch-fallback[aria-checked='true']{background:var(--dsw-alias-brand-primary)}
 .pj-switch-fallback-thumb{position:absolute;left:2px;width:16px;height:16px;border-radius:50%;corner-shape:round;background:var(--dsw-alias-label-primary-foreground);transition:transform var(--ds-transition-duration-fast) var(--ds-ease-in-out)}
 .pj-switch-fallback[aria-checked='true'] .pj-switch-fallback-thumb{transform:translateX(16px)}
-.pj-seg-fallback{display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:2px;padding:2px;border:0;border-radius:var(--dsw-radius-sm);background:var(--dsw-specific-input-major);backdrop-filter:var(--dsw-menu-backdrop-filter);box-shadow:0 0 0 0.5px var(--dsw-alias-border-l2)}
-.pj-seg-fallback-btn{height:24px;padding:0 10px;border:0;border-radius:var(--dsw-radius-compact,6px);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;line-height:18px;font-weight:500;cursor:pointer}
+.pj-seg-control{height:36px;box-sizing:border-box;border-radius:var(--dsw-radius-sm);align-items:center}
+.pj-seg-fallback{height:36px;box-sizing:border-box;display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:2px;padding:4px;border:0;border-radius:var(--dsw-radius-sm);background:var(--dsw-specific-input-major);backdrop-filter:var(--dsw-menu-backdrop-filter);box-shadow:0 0 0 0.5px var(--dsw-alias-border-l2)}
+.pj-seg-fallback-btn{height:28px;padding:0 12px;border:0;border-radius:var(--dsw-radius-compact,6px);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:13px;line-height:20px;font-weight:500;cursor:pointer}
 .pj-seg-fallback-btn[aria-checked='true']{background:var(--dsw-alias-interactive-bg-active);color:var(--dsw-alias-label-primary)}
+html[data-dsh-skin='codex'] .pj-brief-card,html[data-dsh-skin='claude'] .pj-brief-card,html[data-dsh-skin='codex'] .pj-exec-overlay,html[data-dsh-skin='claude'] .pj-exec-overlay,html[data-dsh-skin='codex'] .pj-inline-form,html[data-dsh-skin='claude'] .pj-inline-form,html[data-dsh-skin='codex'] .pj-popover-menu,html[data-dsh-skin='claude'] .pj-popover-menu,html[data-dsh-skin='codex'] .pj-ctx-menu,html[data-dsh-skin='claude'] .pj-ctx-menu,html[data-dsh-skin='codex'] .pj-seg-fallback,html[data-dsh-skin='claude'] .pj-seg-fallback,html[data-dsh-skin='codex'] .pj-dirty-bar,html[data-dsh-skin='claude'] .pj-dirty-bar{backdrop-filter:none}
 
 @media (max-width: 640px){
-  .pj-settings-grid{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto minmax(0,1fr);grid-template-areas:"title head" "nav nav" "body body"}
-  .pj-settings-title{border-right:0}
+  .pj-settings-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr);grid-template-areas:"head" "nav" "body"}
   .pj-settings-nav{flex-direction:row;border-right:0;border-bottom:0.5px solid var(--dsw-alias-border-l2);padding:8px 12px}
   .pj-field-grid{grid-template-columns:minmax(0,1fr)}
 }
@@ -1477,9 +1493,17 @@ ${DISPATCH_SHARED_CSS}
       )
     }
 
+    /**
+     * @param {unknown} comp
+     * @returns {boolean}
+     */
+    function isComponentType(comp) {
+      return typeof comp === 'function' || (typeof comp === 'object' && comp !== null && '$$typeof' in comp)
+    }
+
     function SafeSegmentedControl({ id, value, options, onChange, label, disabled }) {
-      if (typeof Primitives.SegmentedControl === 'function') {
-        return h(Primitives.SegmentedControl, { id, value, options, onChange, label, disabled })
+      if (isComponentType(Primitives.SegmentedControl)) {
+        return h(Primitives.SegmentedControl, { id, value, options, onChange, label, disabled, className: 'pj-seg-control' })
       }
       return h(
         'div',
@@ -1503,7 +1527,7 @@ ${DISPATCH_SHARED_CSS}
     }
 
     function SafeSelect({ value, options, onChange, 'aria-label': ariaLabel, disabled, placeholder }) {
-      if (typeof Primitives.SettingsSelect === 'function') {
+      if (isComponentType(Primitives.SettingsSelect)) {
         return h(Primitives.SettingsSelect, {
           value: value || '',
           options,
@@ -1525,6 +1549,52 @@ ${DISPATCH_SHARED_CSS}
           onChange: (e) => onChange(e.target.value),
         },
         options.map((opt) => h('option', { key: opt.id, value: opt.id, disabled: opt.disabled }, opt.label)),
+      )
+    }
+
+    /**
+     * @param {{
+     *   dirty: boolean,
+     *   message?: string,
+     *   discardLabel?: string,
+     *   saveLabel?: string,
+     *   onDiscard?: () => void,
+     *   onSave?: () => void,
+     *   busy?: boolean,
+     *   disabled?: boolean,
+     *   saveDisabled?: boolean,
+     * }} props
+     */
+    function SafeDirtyBar({ dirty, message, discardLabel, saveLabel, onDiscard, onSave, busy, disabled, saveDisabled }) {
+      if (isComponentType(Primitives.SettingsDirtyBar)) {
+        return h(Primitives.SettingsDirtyBar, {
+          dirty,
+          message,
+          discardLabel,
+          saveLabel,
+          onDiscard,
+          onSave,
+          busy,
+          disabled,
+          saveDisabled,
+        })
+      }
+      if (!dirty) return null
+      return h(
+        'div',
+        { className: 'pj-dirty-bar', role: 'region', 'aria-label': message || saveLabel },
+        h(
+          'div',
+          { className: 'pj-dirty-status' },
+          h(UIStateDot, { state: 'warning' }),
+          h('span', { className: 'pj-dirty-msg' }, message),
+        ),
+        h(
+          'div',
+          { className: 'pj-head-actions' },
+          onDiscard && h(UIButton, { variant: 'ghost', size: 'sm', disabled: disabled || busy, onClick: onDiscard }, discardLabel),
+          h(UIButton, { variant: 'primary', size: 'sm', shape: 'pill', loading: busy, disabled: disabled || saveDisabled, onClick: onSave }, saveLabel),
+        ),
       )
     }
 
@@ -1565,14 +1635,14 @@ ${DISPATCH_SHARED_CSS}
     }
 
     function SafeFlipText({ text, className }) {
-      if (typeof Primitives.FlipText === 'function') {
+      if (isComponentType(Primitives.FlipText)) {
         return h(Primitives.FlipText, { text: String(text || ''), className })
       }
       return h('span', { className }, String(text || ''))
     }
 
     function SafeSwitch({ checked, onChange, label, disabled, title }) {
-      if (typeof Primitives.Switch === 'function') {
+      if (isComponentType(Primitives.Switch)) {
         return h(Primitives.Switch, { checked: Boolean(checked), onChange, label, disabled, title })
       }
       return h(
@@ -4051,6 +4121,7 @@ ${DISPATCH_SHARED_CSS}
       onNameChange,
       onGoalChange,
       onSaveBasics,
+      onDiscardBasics = /** @type {(() => void) | undefined} */ (undefined),
       onPatchProject,
       onChooseWorkspace,
       onClearWorkspace,
@@ -4080,6 +4151,7 @@ ${DISPATCH_SHARED_CSS}
       const pct = Math.min(100, Math.round((totalChars / Math.max(1, budget)) * 100))
 
       const handleClose = () => {
+        if (busy) return
         setArchiveArmed(false)
         onClose()
       }
@@ -4139,12 +4211,6 @@ ${DISPATCH_SHARED_CSS}
               'div',
               { className: 'pj-section-head' },
               h('h3', { className: 'pj-section-title' }, t('project')),
-              h(
-                'div',
-                { className: 'pj-head-actions' },
-                settingsDirty && h(UITag, { tone: 'warning' }, t('unsavedTag')),
-                h(UIButton, { variant: 'primary', size: 'sm', shape: 'pill', disabled: busy || !settingsDirty || !nameText.trim(), onClick: onSaveBasics }, t('save')),
-              ),
             ),
             h(
               'label',
@@ -4490,10 +4556,10 @@ ${DISPATCH_SHARED_CSS}
         children: h(
           'div',
           { className: 'pj-settings-grid' },
-          h('h2', { className: 'pj-settings-title' }, t('settings')),
           h(
             'div',
             { className: 'pj-settings-head' },
+            h('h2', { className: 'pj-settings-title' }, t('settings')),
             h(
               'button',
               { type: 'button', className: 'pj-icon-btn', 'aria-label': t('close'), onClick: handleClose },
@@ -4526,7 +4592,21 @@ ${DISPATCH_SHARED_CSS}
               h('span', null, t('memory')),
             ),
           ),
-          h('div', { className: 'pj-settings-body' }, group === 'memory' ? renderMemory() : renderGeneral()),
+          h(
+            'div',
+            { className: 'pj-settings-body' },
+            group === 'memory' ? renderMemory() : renderGeneral(),
+            h(SafeDirtyBar, {
+              dirty: settingsDirty,
+              message: t('dirtyMessage'),
+              discardLabel: t('discardChanges'),
+              saveLabel: t('saveChanges'),
+              onDiscard: onDiscardBasics,
+              onSave: onSaveBasics,
+              busy,
+              saveDisabled: !nameText.trim(),
+            }),
+          ),
         ),
       })
     }
@@ -5314,6 +5394,35 @@ ${DISPATCH_SHARED_CSS}
           return ''
         })
 
+      const handleDiscardBasics = () => {
+        settingsDirtyRef.current = false
+        setSettingsDirty(false)
+        if (project) {
+          setNameText(project.name || '')
+          setGoalText(project.goal || '')
+        }
+      }
+
+      const handleRequestCloseSettings = () => {
+        if (busy) return
+        if (settingsDirtyRef.current) {
+          setConfirmState({
+            title: t('settingsDiscardTitle'),
+            description: t('settingsDiscardDesc'),
+            tone: 'warning',
+            confirmLabel: t('discardAndClose'),
+            cancelLabel: t('keepEditing'),
+            onConfirm: () => {
+              setConfirmState(null)
+              handleDiscardBasics()
+              setShowSettings(false)
+            },
+          })
+          return
+        }
+        setShowSettings(false)
+      }
+
       const handleDeleteProject = (target, { archiveSessions }) =>
         void run(async () => {
           if (!target || !target.id) return ''
@@ -5902,6 +6011,7 @@ ${DISPATCH_SHARED_CSS}
             setGoalText(val)
           },
           onSaveBasics: handleSaveBasics,
+          onDiscardBasics: handleDiscardBasics,
           onPatchProject: handlePatchProject,
           onChooseWorkspace: () =>
             void run(async () => {
@@ -5917,7 +6027,7 @@ ${DISPATCH_SHARED_CSS}
           onRequestDeleteProject: (entry) => setDeleteTarget(entry),
           onOpenMemoryPreview: openMemoryPreview,
           onNewMemoryTopic: () => setMemoryEditor({ isNew: true, name: '', description: '', type: 'reference', text: '', loading: false }),
-          onClose: () => setShowSettings(false),
+          onClose: handleRequestCloseSettings,
           t,
         }),
         h(DeleteProjectModal, {

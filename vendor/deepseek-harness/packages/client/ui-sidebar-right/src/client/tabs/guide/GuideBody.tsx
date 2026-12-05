@@ -96,10 +96,10 @@ function EntryBox({ entry, described, onPick, shortcut }: {
 type GuideMoreMenuProps =
   Omit<SidebarRightGuideActionsOwnerProps, 'onDismiss'>
   & Pick<GuideBodyProps, 'renderSlot'>
-  & { readonly label: string }
+  & { readonly label: string; readonly subtitle: string }
 
 /** The guide's More card; its menu rows come from `sidebar.right.tab.guide.actions` and span at least the card width. */
-function GuideMoreMenu({ label, entries, onOpen, onPinnedChange, renderSlot }: GuideMoreMenuProps): ReactNode {
+function GuideMoreMenu({ label, subtitle, entries, onOpen, onPinnedChange, renderSlot }: GuideMoreMenuProps): ReactNode {
   const [open, setOpen] = useState(false)
   const onDismiss = (): void => { setOpen(false) }
   return (
@@ -109,7 +109,10 @@ function GuideMoreMenu({ label, entries, onOpen, onPinnedChange, renderSlot }: G
         <button type="button" className={css.entry} aria-label={label} aria-haspopup="menu" aria-expanded={open}
           onClick={() => { setOpen(value => !value) }}>
           <span className={css.entryIcon}><GuideMoreIcon /></span>
-          <span className={css.entryText}><span className={css.entryTitle}>{label}</span></span>
+          <span className={css.entryText}>
+            <span className={css.entryTitle}>{label}</span>
+            <span className={css.entryDescription}>{subtitle}</span>
+          </span>
         </button>
       )}>
       {renderSlot('sidebar.right.tab.guide.actions', { entries, onOpen, onPinnedChange, onDismiss })}
@@ -169,6 +172,7 @@ export function GuideBody({
         {hasEntryActions && (
           <GuideMoreMenu
             label={t('tab.guide.more')}
+            subtitle={t('tab.guide.moreSubtitle')}
             entries={entries.filter(entry => entry.kind !== FIXED_GUIDE_KIND)
               .map(entry => ({ id: guideEntryId(entry), label: entry.title(), pinned: !unpinned.includes(guideEntryId(entry)) }))}
             onOpen={(id) => {

@@ -36,9 +36,20 @@ export function useAnchoredMaxHeight(ref: RefObject<HTMLElement>, cap: number, s
     fit()
     window.addEventListener('resize', fit)
     window.addEventListener('scroll', fit, true)
+    let ro: ResizeObserver | undefined
+    if (typeof ResizeObserver === 'function') {
+      ro = new ResizeObserver(fit)
+      const targets = new Set<Element>([document.documentElement])
+      if (el.parentElement !== null) targets.add(el.parentElement)
+      if (el.offsetParent !== null) targets.add(el.offsetParent)
+      const composerCard = el.closest('[data-composer-card]')
+      if (composerCard !== null) targets.add(composerCard)
+      for (const target of targets) ro.observe(target)
+    }
     return () => {
       window.removeEventListener('resize', fit)
       window.removeEventListener('scroll', fit, true)
+      ro?.disconnect()
     }
   }, [ref, cap, signal, margin])
   return maxHeight

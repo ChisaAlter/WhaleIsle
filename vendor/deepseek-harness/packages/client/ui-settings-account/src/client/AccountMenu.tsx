@@ -63,8 +63,8 @@ export function AccountMenu({
   const beginSignIn = (): void => { setOpen(false); void start().catch(() => undefined) }
   const closeAction = useCallback((): void => { setSelectedAction(null); trigger.current?.focus() }, [])
   return <div className={css.root} data-inset={signedIn && wide}>
-    {signInNotice > 0 && <Toast key={signInNotice} text={t('modelSignInRequired')} onDone={() => { setSignInNotice(0) }} />}
-    {expiryNotice && <Toast text={t('sessionExpired')} onDone={() => { setExpiryNotice(false) }} />}
+    {signInNotice > 0 && <Toast key={signInNotice} tone="warning" text={t('modelSignInRequired')} onDone={() => { setSignInNotice(0) }} />}
+    {expiryNotice && <Toast tone="warning" text={t('sessionExpired')} onDone={() => { setExpiryNotice(false) }} />}
     <Menu open={open} side="top" portal autoFocus className={css.anchor} listClassName={signedIn ? undefined : css.signedOutMenu}
       anchor={<button ref={trigger} type="button" className={css.trigger} data-collapsed={!wide} data-signed-out={!signedIn} aria-label={t('menu')}
         aria-haspopup="menu" aria-expanded={open} onClick={() => { setOpen(value => !value) }}>

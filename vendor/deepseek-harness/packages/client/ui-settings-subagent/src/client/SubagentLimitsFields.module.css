@@ -2,10 +2,12 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
   gap: 16px;
+  padding: 14px 16px;
 }
 
 .limit {
   min-width: 0;
+  --dsh-settings-field-padding: 0;
 }
 
 .limit input {

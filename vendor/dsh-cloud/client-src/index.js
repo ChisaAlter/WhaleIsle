@@ -10,7 +10,7 @@ import { createDeepSeekAccountStore } from './deepseek-account-store.js';
 import { bootstrapCloudMultiplexer } from './multiplexer-boot.js';
 import { createCloudLauncher, createCloudNotices } from './CloudLauncher.js';
 import { createCloudAccountSection } from './CloudAccountSection.js';
-import { createModelSyncExtras } from './ModelSyncExtras.js';
+import { createModelSyncExtras, createCloudModelRoutingFooter } from './ModelSyncExtras.js';
 import {
   createHeroTargetSelector,
   createSessionHandoffActions,
@@ -55,6 +55,9 @@ export function apply(ctx) {
   ctx.effect(installCloudStyles, 'dsh-cloud: styles');
 
   let injectedConnection = null;
+  let injectedSessions = null;
+  let injectedUiWorkspace = null;
+  let injectedWorkspaces = null;
   const t = ctx.locale.bind(NS);
   const muxBridge = bootstrapCloudMultiplexer({
     cloudStore,
@@ -69,6 +72,24 @@ export function apply(ctx) {
         void muxBridge.sync();
         return () => { injectedConnection = null; };
       }, 'dsh-cloud: connection');
+    });
+    ctx.inject(['sessions'], (scope) => {
+      scope.effect(() => {
+        injectedSessions = scope.sessions || safeGetService(scope, 'sessions');
+        return () => { injectedSessions = null; };
+      }, 'dsh-cloud: sessions');
+    });
+    ctx.inject(['uiWorkspace'], (scope) => {
+      scope.effect(() => {
+        injectedUiWorkspace = scope.uiWorkspace || safeGetService(scope, 'uiWorkspace');
+        return () => { injectedUiWorkspace = null; };
+      }, 'dsh-cloud: uiWorkspace');
+    });
+    ctx.inject(['workspaces'], (scope) => {
+      scope.effect(() => {
+        injectedWorkspaces = scope.workspaces || safeGetService(scope, 'workspaces');
+        return () => { injectedWorkspaces = null; };
+      }, 'dsh-cloud: workspaces');
     });
     ctx.inject(['accountUi'], (scope) => {
       scope.effect(() => deepseekStore.bindAccountUi(scope.accountUi || safeGetService(scope, 'accountUi')), 'dsh-cloud: accountUi');
@@ -108,8 +129,16 @@ export function apply(ctx) {
     useDeepSeekState,
   });
   const ModelSyncExtras = createModelSyncExtras({ cloudStore, useCloudState });
+  const CloudModelRoutingFooter = createCloudModelRoutingFooter({ cloudStore, useCloudState });
   const CloudSessionRowBadge = createSessionRowBadge({ useCloudState });
-  const HeroTargetSelector = createHeroTargetSelector({ cloudStore, useCloudState });
+  const HeroTargetSelector = createHeroTargetSelector({
+    cloudStore,
+    useCloudState,
+    getConnection: () => injectedConnection || safeGetService(ctx, 'connection'),
+    getSessions: () => injectedSessions || safeGetService(ctx, 'sessions'),
+    getUiWorkspace: () => injectedUiWorkspace || safeGetService(ctx, 'uiWorkspace'),
+    getWorkspaces: () => injectedWorkspaces || safeGetService(ctx, 'workspaces'),
+  });
   const CloudSessionHeaderActions = createSessionHandoffActions({ cloudStore, useCloudState });
 
   ctx.effect(() => ctx.slots.inject('settings.launcher', () => {
@@ -144,6 +173,13 @@ export function apply(ctx) {
     locale: NS,
   }, ModelSyncExtras)), 'dsh-cloud: provider-card extras');
 
+  ctx.effect(() => ctx.slots.inject('settings.models.footer', () => ctx.slots.register({
+    name: 'settings.models.footer',
+    id: 'dsh-cloud-routing',
+    order: 10,
+    locale: NS,
+  }, CloudModelRoutingFooter)), 'dsh-cloud: models footer routing');
+
   ctx.effect(() => ctx.slots.inject('sidebar.session.row.badge', () => ctx.slots.register({
     name: 'sidebar.session.row.badge',
     id: 'dsh-cloud-session-badge',
@@ -177,6 +213,7 @@ export {
   createCloudNotices,
   createCloudAccountSection,
   createModelSyncExtras,
+  createCloudModelRoutingFooter,
   createSessionRowBadge,
   createHeroTargetSelector,
   createSessionHandoffActions,

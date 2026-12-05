@@ -3,7 +3,7 @@
   flex: none;
   align-items: center;
   gap: 3px;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   line-height: 16px;
   white-space: nowrap;

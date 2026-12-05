@@ -5,7 +5,7 @@ import type { SettingsFormLabels } from '@deepseek-ai/dsh-client-ui-primitives'
 /** Locale keys the page renders. */
 export type SubagentSettingsLocaleKey =
   | 'overridden' | 'reset' | 'readOnly' | 'unavailable'
-  | 'save' | 'saving' | 'saveFailed' | 'dismissFeedback' | 'discardDraft'
+  | 'save' | 'saving' | 'saveFailed' | 'dirty' | 'discard' | 'dismissFeedback' | 'discardDraft'
   | 'subagentTitle' | 'subagentDescription' | 'subagentLimitsTitle'
   | 'subagentMaxDepth'
   | 'subagentDepthHelpLabel' | 'subagentDepthHelp'
@@ -30,6 +30,8 @@ export const en: Record<SubagentSettingsLocaleKey, string> = {
   save: 'Save',
   saving: 'Saving…',
   saveFailed: 'The deployment did not accept these values; they were left for you to correct.',
+  dirty: 'You have unsaved changes',
+  discard: 'Discard',
   dismissFeedback: 'Dismiss',
   discardDraft: 'Discard changes',
   subagentTitle: 'Subagent',
@@ -71,6 +73,8 @@ export const zh: Record<SubagentSettingsLocaleKey, string> = {
   save: '保存',
   saving: '保存中…',
   saveFailed: '本部署没有接受这些值，已保留供你修改。',
+  dirty: '有未保存的更改',
+  discard: '放弃',
   dismissFeedback: '关闭提示',
   discardDraft: '放弃修改',
   subagentTitle: '子智能体',
@@ -109,7 +113,15 @@ export const zh: Record<SubagentSettingsLocaleKey, string> = {
  * @returns the labels the shared settings form renders.
  */
 export function formLabels(t: (key: SubagentSettingsLocaleKey) => string): SettingsFormLabels {
-  return { unavailable: t('unavailable'), readOnly: t('readOnly'), saveFailed: t('saveFailed'), save: t('save'), saving: t('saving') }
+  return {
+    unavailable: t('unavailable'),
+    readOnly: t('readOnly'),
+    saveFailed: t('saveFailed'),
+    save: t('save'),
+    saving: t('saving'),
+    dirty: t('dirty'),
+    discard: t('discard'),
+  }
 }
 
 /** Japanese copy, checked against the English keys. */
@@ -122,6 +134,8 @@ export const ja = {
   'save': '保存',
   'saving': '保存中…',
   'saveFailed': 'デプロイメントがこれらの値を受け付けませんでした。修正のため残されています。',
+  'dirty': '未保存の変更があります',
+  'discard': '破棄',
   'subagentTitle': 'サブエージェント',
   'subagentDescription': 'サブエージェントの再帰深度、数、モデルを設定します。',
   'subagentLimitsTitle': '制限',
@@ -162,6 +176,8 @@ export const es = {
   save: 'Guardar',
   saving: 'Guardando…',
   saveFailed: 'El despliegue no aceptó estos valores; quedaron para que usted los corrigiera.',
+  dirty: 'Tienes cambios sin guardar',
+  discard: 'Descartar',
   subagentTitle: 'Subagente',
   subagentDescription: 'Establezca la profundidad, el recuento y los modelos de recursividad del subagente.',
   subagentLimitsTitle: 'Límites',
@@ -202,6 +218,8 @@ export const fr = {
   save: 'Enregistrer',
   saving: 'Sauvegarde…',
   saveFailed: "Le déploiement n'a pas accepté ces valeurs ; ils vous ont été laissés à corriger.",
+  dirty: 'Vous avez des modifications non enregistrées',
+  discard: 'Ignorer',
   subagentTitle: 'Sous-agent',
   subagentDescription: 'Définissez la profondeur, le nombre et les modèles de récursion du sous-agent.',
   subagentLimitsTitle: 'Limites',
@@ -242,6 +260,8 @@ export const de = {
   save: 'Speichern',
   saving: 'Speichern…',
   saveFailed: 'Die Bereitstellung hat diese Werte nicht akzeptiert. Sie mussten sie korrigieren.',
+  dirty: 'Es gibt ungespeicherte Änderungen',
+  discard: 'Verwerfen',
   subagentTitle: 'Subagent',
   subagentDescription: 'Legen Sie die Rekursionstiefe, Anzahl und Modelle des Subagenten fest.',
   subagentLimitsTitle: 'Grenzen',
@@ -282,6 +302,8 @@ export const ru = {
   save: 'Сохранить',
   saving: 'Сохранение…',
   saveFailed: 'Развертывание не приняло эти значения; их оставили вам на исправление.',
+  dirty: 'Есть несохранённые изменения',
+  discard: 'Отменить',
   subagentTitle: 'Субагент',
   subagentDescription: 'Установите глубину рекурсии субагента, количество и модели.',
   subagentLimitsTitle: 'Пределы',
@@ -322,6 +344,8 @@ export const pt = {
   save: 'Salvar',
   saving: 'Salvando…',
   saveFailed: 'A implantação não aceitou esses valores; eles foram deixados para você corrigir.',
+  dirty: 'Há alterações não salvas',
+  discard: 'Descartar',
   subagentTitle: 'Subagente',
   subagentDescription: 'Defina a profundidade, a contagem e os modelos de recursão do subagente.',
   subagentLimitsTitle: 'Limites',

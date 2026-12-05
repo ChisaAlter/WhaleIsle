@@ -582,23 +582,23 @@ export function SidebarBotsSection({ wide = true, expandSidebar }: SidebarBotsSe
         </div>
 
         <div className="dsh-bots-header-actions">
-          <div
-            className="dsh-bots-header-action-slot"
-            data-open={showExpandAll ? 'true' : 'false'}
-            aria-hidden={showExpandAll ? undefined : true}
-          >
-            <div className="dsh-bots-header-action-slot-inner">
-              <button
-                type="button"
-                className="dsh-bots-icon-btn"
-                tabIndex={showExpandAll ? 0 : -1}
-                title={allCollapsed ? tr('bots.section.expandAll', 'Expand all bots') : tr('bots.section.collapseAll', 'Collapse all bots')}
-                onClick={() => botsStore.setAllBotsCollapsed(!allCollapsed)}
-              >
-                <IconChevronsUpDown size={15} />
-              </button>
+          {showExpandAll && (
+            <div
+              className="dsh-bots-header-action-slot"
+              data-open="true"
+            >
+              <div className="dsh-bots-header-action-slot-inner">
+                <button
+                  type="button"
+                  className="dsh-bots-icon-btn"
+                  title={allCollapsed ? tr('bots.section.expandAll', 'Expand all bots') : tr('bots.section.collapseAll', 'Collapse all bots')}
+                  onClick={() => botsStore.setAllBotsCollapsed(!allCollapsed)}
+                >
+                  <IconChevronsUpDown size={15} />
+                </button>
+              </div>
             </div>
-          </div>
+          )}
           <button
             type="button"
             className="dsh-bots-icon-btn"

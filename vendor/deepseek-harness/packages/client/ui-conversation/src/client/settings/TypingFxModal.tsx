@@ -2,7 +2,7 @@ import { useMinimalMode } from '@deepseek-ai/dsh-client-ui-primitives'
 /** Settings modal for the composer typing effect's bounded visual tuning. */
 import { useEffect, useState, type ChangeEvent, type CSSProperties } from 'react'
 import {
-  Button, IconCloseOutline16, Input, Modal, SettingsSelect, Toast, writeClipboard,
+  Button, Checkbox, IconCloseOutline16, Input, Modal, SettingsSelect, Toast, writeClipboard,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
 import {
@@ -17,6 +17,7 @@ import {
 import type { ConversationKey } from '../locales.ts'
 import fxCss from '../TypingFxLayer.module.css'
 import css from './BeamSettingsModal.module.css'
+import { sliderFillStyle } from './BeamSettingsModal.tsx'
 import previewCss from './TypingFxModal.module.css'
 
 /** Clipboard envelope identifier for typing-effect configuration exchange. */
@@ -290,7 +291,7 @@ export function TypingFxModal({ open, value, presets, onClose, onSave, t }: {
       contentClassName={css.contentScroll}
       footer={(
         <div className={css.footer}>
-          <Button variant="outline" disabled={saving} onClick={() => {
+          <Button variant="outline" shape="pill" disabled={saving} onClick={() => {
             setDraft(normalizeTypingFxStyle(DEFAULT_TYPING_FX_STYLE))
             setSelectedPreset('')
             setError(undefined)
@@ -298,14 +299,14 @@ export function TypingFxModal({ open, value, presets, onClose, onSave, t }: {
             {t('settings.typingFx.panel.reset')}
           </Button>
           <span className={css.footerSpacer} />
-          <Button variant="outline" disabled={saving} onClick={onClose}>{t('settings.typingFx.panel.cancel')}</Button>
-          <Button variant="primary" disabled={saving} loading={saving} onClick={() => { void save() }}>
+          <Button variant="outline" shape="pill" disabled={saving} onClick={onClose}>{t('settings.typingFx.panel.cancel')}</Button>
+          <Button variant="primary" shape="pill" disabled={saving} loading={saving} onClick={() => { void save() }}>
             {t('settings.typingFx.panel.save')}
           </Button>
         </div>
       )}
     >
-      {error !== undefined && <Toast text={error} holdMs={null} dismissLabel={t('settings.typingFx.panel.close')} onDone={() => { setError(undefined) }} />}
+      {error !== undefined && <Toast tone="error" text={error} holdMs={null} dismissLabel={t('settings.typingFx.panel.close')} onDone={() => { setError(undefined) }} />}
       <div className={css.body}>
         <div className={css.previewStage} aria-label={t('settings.typingFx.panel.preview')}>
           <div className={css.previewCard}>
@@ -341,6 +342,7 @@ export function TypingFxModal({ open, value, presets, onClose, onSave, t }: {
               min={MIN_TYPING_FX_SPEED}
               max={MAX_TYPING_FX_SPEED}
               step={10}
+              style={sliderFillStyle(draft.speed, MIN_TYPING_FX_SPEED, MAX_TYPING_FX_SPEED)}
               onChange={(event: ChangeEvent<HTMLInputElement>) => {
                 setDraft(current => ({ ...current, speed: Number(event.target.value) }))
               }}
@@ -367,17 +369,14 @@ export function TypingFxModal({ open, value, presets, onClose, onSave, t }: {
               }}
             />
           </div>
-          <label className={css.checkboxRow}>
-            <input
-              type="checkbox"
-              checked={draft.cursorBlink}
-              disabled={draft.cursor === 'native'}
-              onChange={(event: ChangeEvent<HTMLInputElement>) => {
-                setDraft(current => ({ ...current, cursorBlink: event.target.checked }))
-              }}
-            />
-            <span>{t('settings.typingFx.panel.blink')}</span>
-          </label>
+          <Checkbox
+            checked={draft.cursorBlink}
+            disabled={draft.cursor === 'native'}
+            label={t('settings.typingFx.panel.blink')}
+            onChange={(checked) => {
+              setDraft(current => ({ ...current, cursorBlink: checked }))
+            }}
+          />
         </section>
 
         <section className={css.section}>

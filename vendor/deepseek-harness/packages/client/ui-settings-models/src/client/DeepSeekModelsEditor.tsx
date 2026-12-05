@@ -216,7 +216,7 @@ export function DeepSeekModelsEditor(props: DeepSeekModelsEditorProps): ReactNod
         </div>
         {props.overridden
           ? (
-            <Button size="sm" shape="pill"
+            <Button size="sm" shape="pill" variant="ghost"
               className={styles['linkButton']}
               disabled={props.disabled}
               onClick={reset}

@@ -25,6 +25,7 @@ import {
   IconShield,
   IconTrash,
 } from './Icons';
+import { SettingsSelect, Switch } from './Primitives';
 
 export interface BotConnectorsTabProps {
   bot: BotRecord;
@@ -298,16 +299,12 @@ export function BotConnectorsTab({ bot, embedded = false }: BotConnectorsTabProp
               {zh ? '未单独绑定路由的渠道消息将自动回退到此队友。' : 'Unassigned IM messages fall back to this bot.'}
             </div>
           </div>
-          <button
-            type="button"
-            role="switch"
-            className="dsh-bots-switch"
-            aria-checked={Boolean(data?.imDefault)}
+          <Switch
+            checked={Boolean(data?.imDefault)}
+            label={zh ? '设为全局 IM 默认入口队友' : 'Global IM default bot'}
             disabled={saving || loading}
-            onClick={() => void updatePatch({ imDefault: !data?.imDefault })}
-          >
-            <span className="dsh-bots-switch-thumb" />
-          </button>
+            onChange={() => void updatePatch({ imDefault: !data?.imDefault })}
+          />
         </div>
 
         {channels.map((ch) => (
@@ -322,24 +319,24 @@ export function BotConnectorsTab({ bot, embedded = false }: BotConnectorsTabProp
               <div className="dsh-bots-muted">
                 {ch.configured
                   ? (zh ? '选择此渠道消息路由到的目标队友' : 'Select target bot for inbound messages')
-                  : (zh ? '请先在「设置 › 远程与 IM」完成通道凭证配置' : 'Configure channel credentials in Settings › Remote')}
+                  : (zh ? '请先在「设置 › 远程 › 消息渠道」完成通道凭据配置' : 'Configure channel credentials in Settings › Remote › Channels')}
               </div>
             </div>
-            <select
-              className="dsh-bots-pselect dsh-bots-route-select"
+            <SettingsSelect
               data-dsh-bots-channel-route={ch.kind}
               aria-label={zh ? `${ch.label} 路由目标队友` : `${ch.label} route target bot`}
+              variant="inline"
+              size="sm"
+              align="end"
+              fallbackClassName="dsh-bots-pselect dsh-bots-route-select"
               value={ch.routeBotId ?? ''}
               disabled={saving}
-              onChange={(e) => void handleSetRoute(ch.kind, e.target.value)}
-            >
-              <option value="">{zh ? '默认回退' : 'Default fallback'}</option>
-              {allBots.map((candidate) => (
-                <option key={candidate.id} value={candidate.id}>
-                  {candidate.name}
-                </option>
-              ))}
-            </select>
+              options={[
+                { id: '', label: zh ? '默认回退' : 'Default fallback' },
+                ...allBots.map((candidate) => ({ id: candidate.id, label: candidate.name })),
+              ]}
+              onChange={(next) => void handleSetRoute(ch.kind, next)}
+            />
           </div>
         ))}
       </div>
@@ -431,15 +428,11 @@ export function BotConnectorsTab({ bot, embedded = false }: BotConnectorsTabProp
                     </span>
                   </div>
                   <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                    <button
-                      type="button"
-                      role="switch"
-                      className="dsh-bots-switch"
-                      aria-checked={hook.enabled}
-                      onClick={() => void handleToggleWebhook(hook.id, !hook.enabled)}
-                    >
-                      <span className="dsh-bots-switch-thumb" />
-                    </button>
+                    <Switch
+                      checked={hook.enabled}
+                      label={hook.name}
+                      onChange={() => void handleToggleWebhook(hook.id, !hook.enabled)}
+                    />
                     <button
                       type="button"
                       className="dsh-bots-pbtn dsh-bots-pbtn-xs dsh-bots-pbtn-icon"

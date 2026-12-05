@@ -1423,7 +1423,7 @@ export function BotGroupRoomView() {
                                 avatarColor={bot?.avatarColor}
                                 name={displayName}
                                 size={22}
-                                radius={6}
+                                radius={8}
                                 paused={bot?.paused}
                               />
                               <span style={{ fontWeight: 600, fontSize: 12.5 }}>

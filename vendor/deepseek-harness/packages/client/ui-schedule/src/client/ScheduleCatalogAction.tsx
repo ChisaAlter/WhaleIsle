@@ -204,6 +204,7 @@ function SessionScheduleCatalog({
       {trigger}
       {catalog}
       {status === 'error' && !failureDismissed && <Toast
+        tone="error"
         text={t('list.error')}
         holdMs={null}
         dismissLabel={t('notice.dismiss')}

@@ -270,6 +270,15 @@ export class ModelsSettingsStore {
         && entry.settingsPath.length > 0
         && this.schema.hasPath(namespace.user, entry.settingsPath)
         && !this.schema.hasPath(namespace.base, entry.settingsPath)
+      const accountHasModels = entry.provider === 'deepseek-account' && namespace !== undefined
+        && this.schema.hasPath(namespace.user, [...entry.settingsPath, 'models'])
+      const accountUserOverrides = entry.provider === 'deepseek-account' && namespace !== undefined
+        ? this.schema.getPath(namespace.user, [...entry.settingsPath, 'modelOverrides'])
+        : undefined
+      const accountHasOverrides = typeof accountUserOverrides === 'object'
+        && accountUserOverrides !== null
+        && !Array.isArray(accountUserOverrides)
+        && Object.keys(accountUserOverrides).length > 0
       return {
         entry,
         configured,
@@ -277,9 +286,9 @@ export class ModelsSettingsStore {
         apiKeyEnv: entry.provider === 'deepseek-account' ? undefined : apiKeyEnvOf(namespace, entry.settingsPath, this.schema),
         credential: undefined,
         ...entry.provider !== 'deepseek-account' || namespace === undefined ? {} : {
-          accountManaged: [namespace.user, namespace.base].some(layer =>
-            this.schema.hasPath(layer, [...entry.settingsPath, 'models'])
-              || this.schema.hasPath(layer, [...entry.settingsPath, 'modelOverrides'])),
+          // Only user-owned models/overrides keep the account row visible when signed out;
+          // schema defaults populate base.modelOverrides = {} even with zero user config.
+          accountManaged: accountHasModels || accountHasOverrides,
         },
       }
     })

@@ -67,7 +67,7 @@ describe('Toast', () => {
     }
   })
 
-  it('centers over its anchor and re-measures on window resize', async () => {
+  it('accepts anchor for backwards compatibility without setting inline left placement', async () => {
     vi.useFakeTimers()
     try {
       const anchor = document.createElement('div')
@@ -75,17 +75,17 @@ describe('Toast', () => {
       anchor.getBoundingClientRect = () => ({ left: 100, width: 400 }) as DOMRect
       const view = render(<Toast text="anchored" anchor={anchor} onDone={vi.fn()} />)
       await settle()
-      expect(view.getByRole('alert').style.left).toBe('300px')
+      expect(view.getByRole('alert').style.left).toBe('')
       anchor.getBoundingClientRect = () => ({ left: 200, width: 400 }) as DOMRect
       fireEvent(window, new Event('resize'))
-      expect(view.getByRole('alert').style.left).toBe('400px')
+      expect(view.getByRole('alert').style.left).toBe('')
       anchor.remove()
     } finally {
       vi.useRealTimers()
     }
   })
 
-  it('flows prefixed actions inline as one sentence and hands each press to the owner', async () => {
+  it('renders action chip buttons alongside text and hands each press to the owner', async () => {
     vi.useFakeTimers()
     try {
       const undo = vi.fn()
@@ -103,10 +103,12 @@ describe('Toast', () => {
       )
       await settle()
       // The success tone brings the circled green check itself; no icon prop.
-      const glyph = view.getByRole('alert').querySelector('[aria-hidden]')
+      const banner = view.getByRole('alert')
+      const glyph = banner.querySelector('[aria-hidden]')
       expect(glyph?.className).toContain('success')
       expect(glyph?.querySelector('svg')).toBeTruthy()
-      expect(view.getByRole('alert').textContent).toBe('会话已归档，可撤销或筛选已归档会话')
+      expect(banner.textContent).toBe('会话已归档，可撤销或筛选已归档会话')
+      expect(banner.querySelector('[class*="actions"]')).toBeTruthy()
       fireEvent.click(view.getByRole('button', { name: '撤销' }))
       expect(undo).toHaveBeenCalledTimes(1)
       fireEvent.click(view.getByRole('button', { name: '筛选已归档会话' }))
@@ -116,13 +118,15 @@ describe('Toast', () => {
     }
   })
 
-  it('renders without an icon and cancels its timer on unmount', async () => {
+  it('renders the default neutral info badge when no tone or icon is passed and cancels timer on unmount', async () => {
     vi.useFakeTimers()
     try {
       const onDone = vi.fn()
       const view = render(<Toast text="plain" onDone={onDone} />)
       await settle()
-      expect(view.getByRole('alert').querySelector('[aria-hidden]')).toBeNull()
+      const glyph = view.getByRole('alert').querySelector('[aria-hidden]')
+      expect(glyph?.className).toContain('info')
+      expect(glyph?.querySelector('svg')).toBeTruthy()
       view.unmount()
       vi.advanceTimersByTime(10_000)
       expect(onDone).not.toHaveBeenCalled()
@@ -251,12 +255,19 @@ describe('Toast', () => {
     if (background !== null) expect(background.inert).toBe(false)
   })
 
-  it('keeps a tall dialog header and footer clear, and uses the space above a compact dialog', async () => {
+  it('avoids overlapping modal header/footer geometrically while docking bottom-right when clear', async () => {
     let headerTop = 96
+    let footerTop = 736
+    let modalHorizontalStart = 420
+    let modalHorizontalWidth = 480
     const measured = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      if (this.hasAttribute('data-dsh-modal-header')) return new DOMRect(290, headerTop, 380, 62)
-      if (this.hasAttribute('data-dsh-modal-footer')) return new DOMRect(290, 752, 380, 36)
+      if (this.hasAttribute('data-dsh-modal-header')) return new DOMRect(modalHorizontalStart, headerTop, modalHorizontalWidth, 62)
+      if (this.hasAttribute('data-dsh-modal-footer')) return new DOMRect(modalHorizontalStart, footerTop, modalHorizontalWidth, 36)
+      if (this.hasAttribute('data-dsh-toast')) return new DOMRect(580, 680, 420, 64)
       return new DOMRect()
+    })
+    const height = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute('data-dsh-toast-stack') ? 64 : 0
     })
     try {
       render(<section><Modal open title="Add connection" closeLabel="Close connection" onClose={() => {}}
@@ -265,26 +276,55 @@ describe('Toast', () => {
       await settle()
       const notice = screen.getByRole('alert')
       const stack = notice.parentElement!
-      const top = Number.parseFloat(stack.style.top)
+      const bottomEdge = window.innerHeight - Number.parseFloat(stack.style.bottom)
       const limit = Number.parseFloat(stack.style.maxHeight)
-      expect(top).toBeGreaterThan(158)
-      expect(top + limit).toBeLessThan(752)
+      expect(bottomEdge).toBeLessThanOrEqual(footerTop - 8)
+      expect(bottomEdge - limit).toBeGreaterThanOrEqual(headerTop + 62 + 8)
       expect(screen.getByRole('button', { name: 'Close connection' })).toHaveProperty('disabled', false)
       expect(screen.getByRole('button', { name: 'Cancel connection' })).toHaveProperty('disabled', false)
-      headerTop = 360
+      headerTop = 640
+      footerTop = 716
       fireEvent(window, new Event('resize'))
       await settle()
-      const resizedTop = Number.parseFloat(stack.style.top)
+      const resizedBottom = window.innerHeight - Number.parseFloat(stack.style.bottom)
       const resizedLimit = Number.parseFloat(stack.style.maxHeight)
-      expect(resizedTop).toBeLessThan(headerTop)
-      expect(resizedTop + resizedLimit).toBeLessThan(headerTop)
-    } finally { measured.mockRestore() }
+      expect(resizedBottom).toBeLessThanOrEqual(headerTop - 8)
+      expect(resizedBottom - resizedLimit).toBeGreaterThanOrEqual(24)
+      modalHorizontalStart = 20
+      modalHorizontalWidth = 220
+      fireEvent(window, new Event('resize'))
+      await settle()
+      expect(stack.style.top).toBe('')
+      expect(stack.style.bottom).toBe('')
+    } finally { measured.mockRestore(); height.mockRestore() }
   })
 
-  it('keeps simultaneous result and conflict notices above a custom dialog header and search', async () => {
+  it('prefers a usable side gutter over squeezing toast below renderedHeight into a 4px vertical sliver', async () => {
+    const measured = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      // At 1024x768, dialog rect [36..748] leaves only a 4px vertical band [24, 28], while right gutter is 1024 - 20 - (820 + 8) = 176px.
+      if (this.getAttribute('role') === 'dialog') return new DOMRect(204, 36, 616, 712)
+      if (this.hasAttribute('data-dsh-toast')) return new DOMRect(584, 684, 420, 64)
+      return new DOMRect()
+    })
+    const height = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute('data-dsh-toast-stack') ? 64 : 0
+    })
+    try {
+      render(<section><Modal open headless title="Tall dialog" onClose={() => {}}><input aria-label="Dialog field" /></Modal>
+      <Toast text="Notification" holdMs={null} onDone={() => {}} actions={[{ label: 'Dismiss', onClick: () => {} }]} /></section>)
+      await settle()
+      const stack = screen.getByRole('alert').parentElement!
+      expect(stack.dataset.dshAvoidGutter).toBe('')
+      expect(stack.style.width).toBe('176px')
+      expect(stack.style.maxHeight).toBe('724px')
+    } finally { measured.mockRestore(); height.mockRestore() }
+  })
+
+  it('keeps simultaneous notices free of custom dialog header overlap and adjusts on height resize', async () => {
     let contentHeight = 100
     const measured = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      if (this.hasAttribute('data-dsh-modal-header')) return new DOMRect(480, 156, 480, 106)
+      if (this.hasAttribute('data-dsh-modal-header')) return new DOMRect(480, 620, 480, 140)
+      if (this.hasAttribute('data-dsh-toast')) return new DOMRect(580, 768 - contentHeight - 20, 420, contentHeight)
       return new DOMRect()
     })
     const height = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {
@@ -300,16 +340,16 @@ describe('Toast', () => {
       await settle()
       const notices = screen.getAllByRole('alert')
       const stack = notices[0]!.parentElement!
-      const top = Number.parseFloat(stack.style.top)
-      expect(top).toBeGreaterThanOrEqual(48)
-      expect(top + stack.scrollHeight).toBeLessThan(156)
-      expect(Number.parseFloat(stack.style.maxHeight)).toBeGreaterThanOrEqual(stack.scrollHeight)
+      const bottomEdge = window.innerHeight - Number.parseFloat(stack.style.bottom)
+      const limit = Number.parseFloat(stack.style.maxHeight)
+      expect(bottomEdge).toBeLessThanOrEqual(620 - 8)
+      expect(limit).toBeGreaterThanOrEqual(contentHeight)
       expect(notices.every(notice => !notice.inert)).toBe(true)
       expect(screen.getByRole('textbox', { name: 'Search shortcuts' })).toBeTruthy()
       contentHeight = 180
       fireEvent(window, new Event('resize'))
       await settle()
-      expect(Number.parseFloat(stack.style.top)).toBeGreaterThan(262)
+      expect(window.innerHeight - Number.parseFloat(stack.style.bottom)).toBeLessThanOrEqual(620 - 8)
       expect(Number.parseFloat(stack.style.maxHeight)).toBeGreaterThanOrEqual(contentHeight)
     } finally { measured.mockRestore(); height.mockRestore() }
   })

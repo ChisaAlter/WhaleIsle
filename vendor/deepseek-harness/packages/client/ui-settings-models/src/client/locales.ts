@@ -3,10 +3,11 @@
 /** English strings (the key-set source of truth for this pair). */
 export const en = {
   nav: 'Models',
-  deepSeekAccount: 'DeepSeek Account',
+  deepSeekAccount: 'DeepSeek Account Models',
   title: 'Models',
   intro: 'Connect accounts and configure model providers.',
   edit: 'Edit',
+  collapse: 'Collapse',
   editProvider: 'Edit {provider}',
   remove: 'Delete',
   removeProvider: 'Delete {provider}',
@@ -267,6 +268,12 @@ export const en = {
   summaryApiKeyAuth: 'API key',
   summaryNoKey: 'No key',
   advancedOptionsTitle: 'Advanced',
+  sectionAccounts: 'Accounts & Subscriptions',
+  sectionProviders: 'Model Providers',
+  sectionRouting: 'Auxiliary & Routing',
+  summaryAccountManaged: 'Account catalog',
+  summaryAccountCustomized: '{count} overrides',
+  summaryOAuthAuth: 'OAuth',
 }
 
 /** The settings.models namespace key union. */
@@ -275,10 +282,11 @@ export type ModelsKey = keyof typeof en
 /** Chinese strings (same keys as {@link en}). */
 export const zh: { [Key in keyof typeof en]: string } = {
   nav: '模型',
-  deepSeekAccount: 'DeepSeek 账号',
+  deepSeekAccount: 'DeepSeek 账号模型目录',
   title: '模型',
   intro: '连接账号或配置模型提供商。',
   edit: '编辑',
+  collapse: '收起',
   editProvider: '编辑 {provider}',
   remove: '删除',
   removeProvider: '删除 {provider}',
@@ -540,13 +548,19 @@ export const zh: { [Key in keyof typeof en]: string } = {
   summaryApiKeyAuth: 'API 密钥',
   summaryNoKey: '未设密钥',
   advancedOptionsTitle: '高级配置',
+  sectionAccounts: '账号与订阅',
+  sectionProviders: '模型提供商',
+  sectionRouting: '辅助与路由',
+  summaryAccountManaged: '账号目录管理',
+  summaryAccountCustomized: '{count} 项模型覆盖',
+  summaryOAuthAuth: 'OAuth 已登录',
 }
 
 /** Japanese copy, checked against the English keys. */
 export const ja = {
   ...en,
   'nav': 'モデル',
-  'deepSeekAccount': 'DeepSeekアカウント',
+  'deepSeekAccount': 'DeepSeekアカウントモデル',
   'title': 'モデル',
   'intro': 'アカウントを接続するか、モデルプロバイダーを設定します。',
   'edit': '編集',
@@ -732,13 +746,19 @@ export const ja = {
   'oauthSigningOut': 'サインアウト中…',
   'oauthApiKeyPrecedence': '保存済みのAPIキーがChatGPTサインインより優先されます。サブスクリプション枠を使用するにはAPIキーを削除して適用してください。',
   'oauthApiKeyPrecedenceGeneric': '保存済みのAPIキーがこのOAuthサインインより優先されます。OAuthを使用するにはAPIキーを削除して適用してください。',
+  'sectionAccounts': 'アカウントとサブスクリプション',
+  'sectionProviders': 'モデルプロバイダー',
+  'sectionRouting': '補助機能とルーティング',
+  'summaryAccountManaged': 'アカウント管理カタログ',
+  'summaryAccountCustomized': '{count}件の上書き',
+  'summaryOAuthAuth': 'OAuth接続済み',
 } satisfies Record<keyof typeof en, string>
 
 /** Spanish dictionary, checked against the English keys. */
 export const es = {
   ...en,
   nav: 'Modelos',
-  deepSeekAccount: 'Cuenta DeepSeek',
+  deepSeekAccount: 'Modelos de cuenta DeepSeek',
   title: 'Modelos',
   intro: 'Conecta cuentas o configura proveedores de modelos.',
   edit: 'Editar',
@@ -924,13 +944,19 @@ export const es = {
   oauthSigningOut: 'Cerrando sesión…',
   oauthApiKeyPrecedence: 'Una clave API guardada tiene prioridad sobre el inicio de sesión con ChatGPT. Borra la clave API y aplica los cambios para usar la suscripción.',
   oauthApiKeyPrecedenceGeneric: 'Una clave API guardada tiene prioridad sobre este inicio de sesión OAuth. Borra la clave API y aplica los cambios para usar OAuth.',
+  sectionAccounts: 'Cuentas y suscripciones',
+  sectionProviders: 'Proveedores de modelos',
+  sectionRouting: 'Auxiliar y enrutamiento',
+  summaryAccountManaged: 'Catálogo de cuenta',
+  summaryAccountCustomized: '{count} ajustes',
+  summaryOAuthAuth: 'OAuth',
 } satisfies Record<keyof typeof en, string>
 
 /** French dictionary, checked against the English keys. */
 export const fr = {
   ...en,
   nav: 'Modèles',
-  deepSeekAccount: 'Compte DeepSeek',
+  deepSeekAccount: 'Modèles du compte DeepSeek',
   title: 'Modèles',
   intro: 'Connectez des comptes ou configurez des fournisseurs de modèles.',
   edit: 'Modifier',
@@ -1116,13 +1142,19 @@ export const fr = {
   oauthSigningOut: 'Déconnexion…',
   oauthApiKeyPrecedence: 'Une clé API enregistrée est prioritaire sur votre connexion ChatGPT. Effacez la clé API et appliquez pour utiliser votre abonnement.',
   oauthApiKeyPrecedenceGeneric: 'Une clé API enregistrée est prioritaire sur cette connexion OAuth. Effacez la clé API et appliquez pour utiliser OAuth.',
+  sectionAccounts: 'Comptes et abonnements',
+  sectionProviders: 'Fournisseurs de modèles',
+  sectionRouting: 'Auxiliaire et routage',
+  summaryAccountManaged: 'Catalogue du compte',
+  summaryAccountCustomized: '{count} surcharges',
+  summaryOAuthAuth: 'OAuth',
 } satisfies Record<keyof typeof en, string>
 
 /** German dictionary, checked against the English keys. */
 export const de = {
   ...en,
   nav: 'Modelle',
-  deepSeekAccount: 'DeepSeek-Konto',
+  deepSeekAccount: 'DeepSeek-Kontomodelle',
   title: 'Modelle',
   intro: 'Verbinden Sie Konten oder konfigurieren Sie Modellanbieter.',
   edit: 'Bearbeiten',
@@ -1308,13 +1340,19 @@ export const de = {
   oauthSigningOut: 'Abmeldung…',
   oauthApiKeyPrecedence: 'Ein gespeicherter API-Schlüssel hat Vorrang vor der ChatGPT-Anmeldung. Löschen Sie den API-Schlüssel und speichern Sie, um das Abo zu nutzen.',
   oauthApiKeyPrecedenceGeneric: 'Ein gespeicherter API-Schlüssel hat Vorrang vor dieser OAuth-Anmeldung. Löschen Sie den API-Schlüssel und speichern Sie, um OAuth zu nutzen.',
+  sectionAccounts: 'Konten & Abonnements',
+  sectionProviders: 'Modellanbieter',
+  sectionRouting: 'Hilfsfunktionen & Routing',
+  summaryAccountManaged: 'Kontokatalog',
+  summaryAccountCustomized: '{count} Überschreibungen',
+  summaryOAuthAuth: 'OAuth',
 } satisfies Record<keyof typeof en, string>
 
 /** Russian dictionary, checked against the English keys. */
 export const ru = {
   ...en,
   nav: 'Модели',
-  deepSeekAccount: 'DeepSeek Аккаунт',
+  deepSeekAccount: 'Модели аккаунта DeepSeek',
   title: 'Модели',
   intro: 'Подключайте аккаунты или настраивайте поставщиков моделей.',
   edit: 'Редактировать',
@@ -1500,13 +1538,19 @@ export const ru = {
   oauthSigningOut: 'Выход…',
   oauthApiKeyPrecedence: 'Сохраненный ключ API имеет приоритет над входом через ChatGPT. Очистите ключ API и сохраните изменения, чтобы использовать подписку.',
   oauthApiKeyPrecedenceGeneric: 'Сохраненный ключ API имеет приоритет над этим входом OAuth. Очистите ключ API и сохраните изменения, чтобы использовать OAuth.',
+  sectionAccounts: 'Аккаунты и подписки',
+  sectionProviders: 'Провайдеры моделей',
+  sectionRouting: 'Дополнительно и маршрутизация',
+  summaryAccountManaged: 'Каталог аккаунта',
+  summaryAccountCustomized: 'Переопределений: {count}',
+  summaryOAuthAuth: 'OAuth',
 } satisfies Record<keyof typeof en, string>
 
 /** Portuguese dictionary, checked against the English keys. */
 export const pt = {
   ...en,
   nav: 'Modelos',
-  deepSeekAccount: 'DeepSeek Conta',
+  deepSeekAccount: 'Modelos da conta DeepSeek',
   title: 'Modelos',
   intro: 'Conecte contas ou configure provedores de modelos.',
   edit: 'Editar',
@@ -1692,4 +1736,10 @@ export const pt = {
   oauthSigningOut: 'Saindo…',
   oauthApiKeyPrecedence: 'Uma chave de API salva tem prioridade sobre o login do ChatGPT. Limpe a chave de API e aplique para usar os créditos da assinatura.',
   oauthApiKeyPrecedenceGeneric: 'Uma chave de API salva tem prioridade sobre este login OAuth. Limpe a chave de API e aplique para usar OAuth.',
+  sectionAccounts: 'Contas e assinaturas',
+  sectionProviders: 'Provedores de modelos',
+  sectionRouting: 'Auxiliar e roteamento',
+  summaryAccountManaged: 'Catálogo da conta',
+  summaryAccountCustomized: '{count} substituições',
+  summaryOAuthAuth: 'OAuth',
 } satisfies Record<keyof typeof en, string>

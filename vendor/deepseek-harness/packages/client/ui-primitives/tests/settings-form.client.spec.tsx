@@ -14,6 +14,8 @@ const labels = {
   saveFailed: 'Not accepted.',
   save: 'Save',
   saving: 'Saving…',
+  dirty: 'Unsaved changes',
+  discard: 'Discard',
 }
 
 const settled: SettingsFormShell = { available: true, writable: true, dirty: false, invalid: false, saving: false, failed: false }
@@ -36,14 +38,18 @@ it('says the namespace is not served in place of the controls', () => {
   expect(screen.queryByLabelText('Field')).toBeNull()
 })
 
-it('keeps the save inert until something is staged, then saves on click', () => {
+it('shows the sticky dirty bar only when staged, then saves or discards on click', () => {
   const { onSave } = renderForm()
-  expect(screen.getByRole('button', { name: labels.save })).toHaveProperty('disabled', true)
+  expect(screen.queryByRole('button', { name: labels.save })).toBeNull()
+  expect(screen.queryByRole('button', { name: labels.discard })).toBeNull()
   cleanup()
 
   const dirty = renderForm({ dirty: true })
   fireEvent.click(screen.getByRole('button', { name: labels.save }))
   expect(dirty.onSave).toHaveBeenCalledOnce()
+  expect(dirty.onDiscard).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: labels.discard }))
+  expect(dirty.onDiscard).toHaveBeenCalledOnce()
   expect(onSave).not.toHaveBeenCalled()
 })
 

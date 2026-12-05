@@ -12,12 +12,22 @@ import {
   shouldShowModelSubId,
 } from '../client-src/utils.js';
 import { handlePickerKeyDown, computeMenuPos, resolveOverlayTopMargin } from '../client-src/picker-data.js';
-import { PICKER_CSS } from '../client-src/styles-picker.js';
+import { SETTINGS_CSS } from '../client-src/styles-settings.js';
+import { PICKER_CSS, DELEGATION_CSS } from '../client-src/styles-picker.js';
+import { zh as zhLocale, en as enLocale } from '../client-src/locale.js';
 import { injectCss } from '../client-src/styles.js';
+import {
+  buildDraftForAgent,
+  computeAgentDirty,
+  findDirtyCredMethodId,
+  mergeCleanDraftFromAgent,
+  saveApiKeyCredentials,
+  saveRuntimeAndEnv,
+} from '../client-src/settings-actions.js';
 
 const bundleSource = fs.readFileSync(new URL('../client/client.js', import.meta.url), 'utf8');
 
-function mountClientBundle({ states = [], effects = [] } = {}) {
+function mountClientBundle({ states = [], effects = [], extraPrimitives = {} } = {}) {
   let loaded;
   let stateCursor = 0;
   const h = (type, props, ...children) => ({ type, props: props || {}, children });
@@ -55,6 +65,7 @@ function mountClientBundle({ states = [], effects = [] } = {}) {
     IconPlusOutlineRegular: 'IconPlus',
     IconRefreshOutlineRegular: 'IconRefresh',
     IconTrashOutlineRegular: 'IconTrash',
+    ...extraPrimitives,
   };
   const styleNodes = [];
   const doc = {
@@ -120,6 +131,13 @@ function collectNodes(tree) {
   if (!tree || typeof tree !== 'object') return [];
   if (Array.isArray(tree)) return tree.flatMap(collectNodes);
   return [tree, ...collectNodes(tree.children)];
+}
+
+function expandTree(node) {
+  if (!node || typeof node !== 'object') return node;
+  if (Array.isArray(node)) return node.map(expandTree);
+  if (typeof node.type === 'function') return expandTree(node.type(node.props));
+  return { ...node, children: expandTree(node.children) };
 }
 
 test('sanitizeAgentId and deriveUniqueAgentId handle pure Chinese names, duplicates, and 48-char cap', () => {
@@ -706,4 +724,328 @@ test('shouldShowModelSubId suppresses slugified duplicate IDs in picker rows whi
     .filter((n) => n.props?.className === 'dsh-acp-ms-option-sub')
     .flatMap((n) => n.children);
   assert.deepEqual(subBadges, ['gpt-5-4-none']);
+});
+
+test('Wave 2 UI overhaul: SettingsDirtyBar, flattened cards, full-width profileDir, empty command hide, pill buttons, Input, StarIcon SVG, and Toast tone/holdMs', async () => {
+  // 1. CSS invariants: single-layer cards (hairline border-l1 dividers), no raw-input, --ds-font-family-code, full-width profileDir
+  assert.match(SETTINGS_CSS, /\.dsh-acp-subagent-row\s*\{[^}]*border-top:\s*0\.5px solid var\(--dsw-alias-border-l1\);[^}]*background:\s*transparent;/s);
+  assert.doesNotMatch(SETTINGS_CSS, /\.dsh-acp-subagent-row\s*\{[^}]*border:\s*0\.5px solid/s);
+  assert.match(SETTINGS_CSS, /\.dsh-acp-account-box\s*\{[^}]*border-top:\s*0\.5px solid var\(--dsw-alias-border-l1\);[^}]*background:\s*transparent;/s);
+  assert.doesNotMatch(SETTINGS_CSS, /\.dsh-acp-account-box\s*\{[^}]*border:\s*0\.5px solid/s);
+  assert.match(SETTINGS_CSS, /\.dsh-acp-models-list\s*\{[^}]*border-top:\s*0\.5px solid var\(--dsw-alias-border-l1\);/s);
+  assert.doesNotMatch(SETTINGS_CSS, /\.dsh-acp-models-list\s*\{[^}]*border:\s*0\.5px solid/s);
+  assert.match(SETTINGS_CSS, /\.dsh-acp-field-full\s*\{\s*grid-column:\s*1\s*\/\s*-1;\s*\}/);
+  assert.doesNotMatch(SETTINGS_CSS, /dsh-acp-raw-input/);
+  assert.doesNotMatch(SETTINGS_CSS, /--dsw-font-family-mono/);
+  assert.match(SETTINGS_CSS, /--ds-font-family-code/);
+  assert.doesNotMatch(DELEGATION_CSS, /border-radius:\s*6px/);
+
+  // 2. Dirty state + clean merge + save helpers
+  const baseAgent = {
+    id: 'claude-code',
+    name: 'Claude Code',
+    badge: 'Anthropic',
+    command: '',
+    binaryFound: true,
+    enabled: true,
+    permissionPolicy: 'ask',
+    env: { ANTHROPIC_API_KEY: 'sk-***123' },
+    models: [{ id: 'claude-sonnet-4-6', name: 'Claude Sonnet 4.6', favorite: true }],
+    account: {
+      authenticated: false,
+      authMethod: 'api-key',
+      availableMethods: [
+        { id: 'oauth', label: 'OAuth', description: 'Browser' },
+        { id: 'api-key', label: 'API Key', description: 'Key', fields: [{ key: 'ANTHROPIC_API_KEY', label: 'API Key', secret: true }] },
+      ],
+    },
+    authFlow: {
+      phase: 'waiting',
+      authorizationUrl: 'https://example.com/auth',
+      interaction: {
+        type: 'browser',
+        url: 'https://example.com/auth',
+        acceptsCallback: true,
+      },
+    },
+  };
+  const init = buildDraftForAgent(baseAgent);
+  assert.equal(computeAgentDirty({ selectedAgent: baseAgent, credDraft: init.credDraft, runtimeDraft: init.runtimeDraft }).isDirty, false);
+  assert.equal(
+    computeAgentDirty({
+      selectedAgent: baseAgent,
+      credDraft: { ...init.credDraft, ANTHROPIC_API_KEY: 'sk-new' },
+      runtimeDraft: init.runtimeDraft,
+    }).credsDirty,
+    true,
+  );
+  assert.equal(
+    computeAgentDirty({
+      selectedAgent: baseAgent,
+      credDraft: init.credDraft,
+      runtimeDraft: { ...init.runtimeDraft, profileDir: '/tmp/work' },
+    }).runtimeDirty,
+    true,
+  );
+  assert.equal(
+    findDirtyCredMethodId(baseAgent.account.availableMethods, 'oauth', { ANTHROPIC_API_KEY: 'sk-new' }, baseAgent),
+    'api-key',
+  );
+
+  // Clean draft syncs on logout without turning dirty
+  let mergedCreds = init.credDraft;
+  let mergedRuntime = init.runtimeDraft;
+  const envBaselineRef = { current: init.envBaseline };
+  mergeCleanDraftFromAgent({
+    prevAgent: baseAgent,
+    nextAgent: { ...baseAgent, env: {} },
+    credDraft: init.credDraft,
+    runtimeDraft: init.runtimeDraft,
+    envBaselineRef,
+    setCredDraft: (v) => { mergedCreds = v; },
+    setRuntimeDraft: (v) => { mergedRuntime = typeof v === 'function' ? v(mergedRuntime) : v; },
+  });
+  assert.equal(mergedCreds.ANTHROPIC_API_KEY, '');
+  assert.equal(mergedRuntime.envRows.length, 0);
+
+  // saveRuntimeAndEnv + saveApiKeyCredentials resync drafts from saved catalog
+  let currentRuntime = { ...init.runtimeDraft, name: 'Claude Work', profileDir: '  /tmp/p  ' };
+  let currentCreds = { ANTHROPIC_API_KEY: 'sk-fresh' };
+  const rpcLog = [];
+  const savedRuntimeOk = await saveRuntimeAndEnv({
+    selectedAgent: baseAgent,
+    runtimeDraft: currentRuntime,
+    envBaselineRef,
+    setRuntimeDraft: (v) => { currentRuntime = typeof v === 'function' ? v(currentRuntime) : v; },
+    setCredDraft: undefined,
+    rpc: async (ep, payload) => {
+      rpcLog.push([ep, payload]);
+      return { agents: [{ ...baseAgent, name: 'Claude Work', profileDir: '/tmp/p' }] };
+    },
+    t: (k) => k,
+  });
+  assert.equal(savedRuntimeOk, true);
+  assert.equal(currentRuntime.profileDir, '/tmp/p');
+  const savedCredsOk = await saveApiKeyCredentials({
+    selectedAgent: { ...baseAgent, name: 'Claude Work', profileDir: '/tmp/p' },
+    activeAuthMethod: 'api-key',
+    credDraft: currentCreds,
+    setCredDraft: (v) => { currentCreds = v; },
+    setRuntimeDraft: (v) => { currentRuntime = typeof v === 'function' ? v(currentRuntime) : v; },
+    envBaselineRef,
+    rpc: async (ep, payload) => {
+      rpcLog.push([ep, payload]);
+      return {
+        catalog: {
+          agents: [{ ...baseAgent, name: 'Claude Work', profileDir: '/tmp/p', env: { ANTHROPIC_API_KEY: 'sk-f***esh' } }],
+        },
+      };
+    },
+    t: (k) => k,
+  });
+  assert.equal(savedCredsOk, true);
+  assert.equal(currentCreds.ANTHROPIC_API_KEY, 'sk-f***esh');
+  assert.equal(rpcLog[0][0], 'agent/save');
+  assert.equal(rpcLog[1][0], 'agent/login');
+  assert.equal(rpcLog[1][1].onlySaveCredentials, true);
+
+  // 3. Render AgentsSettingsSection (clean state: no dirty bar, no inline save buttons, no empty $ cmd bar, SVG star, pill buttons, Input variant=form)
+  const catalog = { agents: [baseAgent] };
+  const cleanStates = [catalog, 'claude-code', false];
+  const mountedClean = mountClientBundle({ states: cleanStates });
+  const settingsComp = mountedClean.registered.get('settings.section').component;
+  const cleanTree = expandTree(settingsComp({ rpc: async () => catalog, t: (k) => k }));
+  const cleanNodes = collectNodes(cleanTree);
+
+  assert.equal(cleanNodes.some((n) => n.props?.className === 'dsh-acp-cmd-bar'), false, 'empty command must hide $ preview box');
+  assert.equal(cleanNodes.some((n) => n.props?.className === 'dsh-acp-dirty-bar'), false, 'clean state hides dirty bar');
+  assert.equal(cleanNodes.some((n) => JSON.stringify(n.children || []).includes('action.saveRuntime')), false);
+  assert.equal(cleanNodes.some((n) => JSON.stringify(n.children || []).includes('action.saveCredentials')), false);
+  assert.equal(cleanNodes.some((n) => n.type === 'input'), false, 'auth form must not render raw <input>');
+  assert.ok(cleanNodes.some((n) => n.type === 'HostInput' && n.props?.variant === 'form'), 'auth form must use HostInput variant=form');
+  assert.ok(cleanNodes.some((n) => n.props?.className === 'dsh-acp-field dsh-acp-field-full'), 'profileDir field must span full grid width');
+
+  const hostButtons = cleanNodes.filter((n) => n.type === 'HostButton');
+  assert.ok(hostButtons.length > 0);
+  for (const btn of hostButtons) {
+    assert.equal(btn.props?.shape, 'pill', 'every button must use capsule pill shape');
+  }
+
+  const starBtn = cleanNodes.find((n) => n.props?.className === 'dsh-acp-star-btn');
+  assert.ok(starBtn);
+  assert.ok(collectNodes(starBtn).some((n) => n.type === 'svg' && n.props?.stroke === 'currentColor'), 'favorite star must be currentColor SVG');
+  assert.doesNotMatch(JSON.stringify(cleanTree), /[★☆]/, 'Unicode stars must not appear in rendered settings UI');
+
+  // 4. Dirty state renders SettingsDirtyBar (host primitive when provided, native fallback otherwise), plus cmd-bar when populated and terminal/credentials HostInput
+  const cmdAgent = {
+    ...baseAgent,
+    command: 'claude',
+    authFlow: {
+      phase: 'waiting',
+      interaction: { type: 'terminal', output: 'Enter code:' },
+    },
+  };
+  const dirtyStates = [
+    { agents: [cmdAgent] }, // 0: catalog
+    'claude-code', // 1: selectedId
+    false, // 2: loading
+    '', // 3: busyAction
+    { error: true, text: 'save failed', seq: 1 }, // 4: banner
+    null, // 5: probeAuthAction
+    null, // 6: savedFlash
+    false, // 7: revealEmail
+    false, // 8: copiedUrl
+    'api-key', // 9: activeAuthMethod
+    { ANTHROPIC_API_KEY: 'sk-edited' }, // 10: credDraft
+    { key: '', values: {} }, // 11: flowCredState
+    { key: '', value: '' }, // 12: callbackState
+    '', // 13: modelQuery
+    '', // 14: newModelInput
+    { ...init.runtimeDraft, profileDir: '/tmp/edited' }, // 15: runtimeDraft
+    '', // 16: terminalDraft
+    false, // 17: confirmDelete
+    { baseAgentId: 'claude-code', name: '', command: '', showMore: false, registryQuery: '', error: null }, // 18: addModal
+    null, // 19: registryAgents
+  ];
+
+  const mountedHostDirty = mountClientBundle({
+    states: [...dirtyStates],
+    extraPrimitives: { SettingsDirtyBar: 'HostSettingsDirtyBar' },
+  });
+  const dirtyTree = expandTree(mountedHostDirty.registered.get('settings.section').component({ rpc: async () => catalog, t: (k) => k }));
+  const dirtyNodes = collectNodes(dirtyTree);
+  const cmdBar = dirtyNodes.find((n) => n.props?.className === 'dsh-acp-cmd-bar');
+  assert.ok(cmdBar, 'populated command must render $ preview box');
+  assert.equal(cmdBar.children.join(''), '$ claude');
+  assert.equal(dirtyNodes.some((n) => n.type === 'input'), false, 'terminal auth form must not render raw <input>');
+  assert.ok(
+    dirtyNodes.some((n) => n.type === 'HostInput' && n.props?.variant === 'form' && n.props?.placeholder === 'login.terminalPh'),
+    'terminal auth form must use HostInput variant=form',
+  );
+  const dirtyBar = dirtyNodes.find((n) => n.type === 'HostSettingsDirtyBar');
+  assert.ok(dirtyBar, 'Host SettingsDirtyBar must be wired via primitives');
+  assert.equal(dirtyBar.props.dirty, true);
+  assert.equal(dirtyBar.props.discardLabel, 'dirty.discard');
+  assert.equal(dirtyBar.props.saveLabel, 'dirty.save');
+
+  const showMoreBtn = dirtyNodes.find((n) => typeof n.props?.className === 'string' && n.props.className.includes('dsh-acp-showmore'));
+  assert.ok(showMoreBtn);
+  assert.equal(showMoreBtn.type, 'HostButton', 'showmore must be HostButton primitive');
+  assert.equal(showMoreBtn.props.shape, 'pill');
+
+  const settingsToast = dirtyNodes.find((n) => n.type === 'Toast');
+  assert.ok(settingsToast);
+  assert.equal(settingsToast.props.tone, 'error');
+  assert.equal(settingsToast.props.holdMs, null);
+
+  // Credentials auth flow form also uses HostInput variant=form
+  const credsFlowAgent = {
+    ...baseAgent,
+    authFlow: {
+      phase: 'waiting',
+      interaction: { type: 'credentials', fields: [{ name: 'token', label: 'Token', secret: true }] },
+    },
+  };
+  const credsFlowStates = [...dirtyStates];
+  credsFlowStates[0] = { agents: [credsFlowAgent] };
+  const mountedCredsFlow = mountClientBundle({ states: credsFlowStates });
+  const credsFlowTree = expandTree(mountedCredsFlow.registered.get('settings.section').component({ rpc: async () => catalog, t: (k) => k }));
+  const credsFlowNodes = collectNodes(credsFlowTree);
+  assert.equal(credsFlowNodes.some((n) => n.type === 'input'), false, 'credentials auth flow must not render raw <input>');
+  assert.ok(credsFlowNodes.some((n) => n.props?.className === 'dsh-acp-dirty-bar'), 'fallback dirty bar must render on standard host');
+
+  // 5. Picker Toast tone/holdMs & star SVG
+  const pickerStates = [
+    true, 'acp:claude-code', [baseAgent], '', null, false,
+    { seq: 1, text: 'switch failed', catalog: false },
+    { selection: { provider: 'acp:claude-code', model: 'claude-sonnet-4-6' }, category: { id: 'acp:claude-code', isExternal: true, enabled: true } },
+    null, null, null, null,
+  ];
+  const mountedPicker = mountClientBundle({ states: pickerStates });
+  const selector = mountedPicker.registered.get('conversation.input.model').component;
+  const wrappedPicker = selector({
+    sessionId: 's1',
+    available: true,
+    directory: { subscribe: () => () => {}, getSnapshot: () => ({ status: 'ready', groups: [], failures: [], pending: null }) },
+    load: async () => {},
+    select: async () => ({ ok: true }),
+    rpc: async () => ({ agents: [] }),
+    openAgentSettings: () => true,
+    t: (k) => k,
+    renderHostOptions: () => [],
+  });
+  mountedPicker.resetCursor();
+  const pickerTree = expandTree(wrappedPicker.type(wrappedPicker.props));
+  const pickerNodes = collectNodes(pickerTree);
+  const pickerToast = pickerNodes.find((n) => n.type === 'Toast');
+  assert.ok(pickerToast);
+  assert.equal(pickerToast.props.tone, 'error');
+  assert.equal(pickerToast.props.holdMs, null);
+  const favSpan = pickerNodes.find((n) => n.props?.className === 'dsh-acp-ms-fav-star');
+  assert.ok(favSpan);
+  assert.ok(collectNodes(favSpan).some((n) => n.type === 'svg' && n.props?.stroke === 'currentColor'));
+  assert.doesNotMatch(JSON.stringify(pickerTree), /[★☆]/);
+});
+
+test('dsh-acp locale parity, built-in preset English localization, nav consistency, dirty padding, and compact model toolbar', () => {
+  assert.deepEqual(Object.keys(zhLocale).sort(), Object.keys(enLocale).sort(), 'zh and en locale keys must match');
+  for (const [key, value] of Object.entries(enLocale)) {
+    assert.doesNotMatch(value, /[\u4e00-\u9fff]/, `en locale key "${key}" must not leak Chinese characters`);
+  }
+  assert.equal(zhLocale.nav, zhLocale['page.title']);
+  assert.equal(enLocale.nav, enLocale['page.title']);
+  assert.match(enLocale['preset.desc.claude-code'], /OAuth & API Key \/ custom Base URL/);
+  assert.ok(zhLocale['models.addPh'].length <= 24, 'zh add-model placeholder stays compact across 1024px and 1440px');
+  assert.ok(enLocale['models.addPh'].length <= 28, 'en add-model placeholder stays compact across 1024px and 1440px');
+
+  const baseAgent = {
+    id: 'claude-code-2',
+    baseAgentId: 'claude-code',
+    name: 'Claude Code #2',
+    badge: 'Anthropic',
+    description: 'Anthropic Claude Code (ACP registry: claude-acp)，支持 Claude OAuth 登录与 API Key / 自定义 Base URL',
+    enabled: true,
+    allowAsSubagent: false,
+    binaryFound: true,
+    command: 'claude',
+    args: [],
+    env: {},
+    models: [],
+    account: { authenticated: true, availableMethods: [{ id: 'oauth', label: 'OAuth', description: 'Browser' }] },
+  };
+  const catalog = { agents: [baseAgent] };
+  const tEn = (k, vars) => {
+    let text = enLocale[k] ?? k;
+    for (const [name, val] of Object.entries(vars || {})) text = text.replaceAll(`{${name}}`, val);
+    return text;
+  };
+  const mountedClean = mountClientBundle({ states: [catalog, 'claude-code-2', false] });
+  const cleanTree = expandTree(mountedClean.registered.get('settings.section').component({ rpc: async () => catalog, t: tEn }));
+  const cleanNodes = collectNodes(cleanTree);
+  const cleanDetail = cleanNodes.find((n) => n.props?.className === 'dsh-acp-detail');
+  assert.equal(cleanDetail?.props?.['data-dirty'], 'false');
+  const cardDesc = cleanNodes.find((n) => n.props?.className === 'dsh-acp-card-desc');
+  assert.equal(cardDesc.children.join(''), enLocale['preset.desc.claude-code']);
+  assert.doesNotMatch(cardDesc.children.join(''), /[\u4e00-\u9fff]/);
+
+  const init = buildDraftForAgent(baseAgent);
+  const dirtyStates = [
+    catalog, 'claude-code-2', false, '', null, null, null, false, false, 'oauth',
+    init.credDraft, { key: '', values: {} }, { key: '', value: '' }, '', '',
+    { ...init.runtimeDraft, envRows: [{ _rowId: 'r1', key: 'API_BASE', value: 'https://example.com' }] },
+    '', false, { baseAgentId: 'claude-code', name: '', command: '', showMore: false, registryQuery: '', error: null }, null,
+  ];
+  const mountedDirty = mountClientBundle({
+    states: dirtyStates,
+    extraPrimitives: { SettingsDirtyBar: 'HostSettingsDirtyBar' },
+  });
+  const dirtyTree = expandTree(mountedDirty.registered.get('settings.section').component({ rpc: async () => catalog, t: tEn }));
+  const dirtyNodes = collectNodes(dirtyTree);
+  const dirtyDetail = dirtyNodes.find((n) => n.props?.className === 'dsh-acp-detail');
+  assert.equal(dirtyDetail?.props?.['data-dirty'], 'true');
+  assert.ok(dirtyNodes.some((n) => n.type === 'HostSettingsDirtyBar' && n.props?.dirty === true));
+
+  assert.match(SETTINGS_CSS, /\.dsh-acp-detail\[data-dirty="true"\]\s*\{[^}]*padding-bottom:\s*64px/);
+  assert.match(SETTINGS_CSS, /\.dsh-acp-env-row\s*\{[^}]*scroll-margin-bottom:\s*88px/);
+  assert.match(SETTINGS_CSS, /\.dsh-acp-models-toolbar\s*\{[^}]*display:\s*grid/);
 });

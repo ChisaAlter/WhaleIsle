@@ -208,6 +208,7 @@ export function AgentPresetSeat({
       {toast !== null && (
         <Toast
           key={toast.seq}
+          tone="error"
           text={t('switchRefused', { name: presetDisplayText(toast.error.preset, t).name, reason: toast.error.reason })}
           icon={<IconWarningOutlineRegular />}
           holdMs={REFUSAL_HOLD_MS}

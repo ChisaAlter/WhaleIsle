@@ -66,7 +66,7 @@ export function WelcomeNotice(props: WelcomeNoticeProps): ReactNode {
       <div className={css.copy}>
         {paragraphs.map(paragraph => <p key={paragraph}>{paragraph}</p>)}
       </div>
-      {state.error === null || errorDismissed ? null : <Toast key={acknowledgeSequence} text={t('welcomeError')} holdMs={9000} onDone={() => { setErrorDismissed(true) }} />}
+      {state.error === null || errorDismissed ? null : <Toast key={acknowledgeSequence} tone="error" text={t('welcomeError')} holdMs={9000} onDone={() => { setErrorDismissed(true) }} />}
       <div className={css.actions}>
         <Button
           variant="primary"

@@ -152,7 +152,7 @@ function resolveEvidenceHref(link: WorkItemLink): string | null {
   return null;
 }
 
-function formatUsd(value: number | undefined | null): string {
+function formatCost(value: number | undefined | null): string {
   const num = typeof value === 'number' && Number.isFinite(value) ? value : 0;
   return `$${num.toFixed(num > 0 && num < 0.01 ? 4 : 2)}`;
 }
@@ -867,7 +867,7 @@ export function BotActivityTab({ bot, filterOpen }: BotActivityTabProps) {
       >
         <div className="dsh-bots-row-left" style={{ gap: 6 }}>
           <span className="dsh-bots-muted">{zh ? '今日费用' : 'Today'}</span>
-          <strong className="dsh-bots-num">{formatUsd(budgetUsage?.costUsd)}</strong>
+          <strong className="dsh-bots-num">{formatCost(budgetUsage?.costUsd)}</strong>
           {budgetUsage?.isOffPeak !== undefined && (
             <span className={`dsh-bots-badge ${budgetUsage.isOffPeak ? 'dsh-bots-badge-success' : 'dsh-bots-badge-warn'}`}>
               {budgetUsage.isOffPeak ? (zh ? '谷段' : 'Off-peak') : (zh ? '峰段' : 'Peak')}

@@ -116,6 +116,7 @@ describe('BrowserBody', () => {
           loadUrl: vi.fn(), goBack: vi.fn(), goForward: vi.fn(), reload: vi.fn(), dispose: async () => {} },
       }
     } })
+    expect(mounted.view.getByRole('alert').getAttribute('data-tone')).toBe('error')
     expect(mounted.view.getByRole('alert').textContent).toContain('DNS failure')
     expect(mounted.view.getByRole('alert').textContent).toContain('-105')
     act(() => { state.set({ ...state.getSnapshot(), error: { code: -105, description: undefined } }) })
@@ -156,6 +157,7 @@ describe('BrowserBody', () => {
     const protectedMark = disableSandbox.querySelector('svg path:last-child')?.getAttribute('d')
     fireEvent.click(disableSandbox)
     await waitFor(() => { expect(mounted.view.container.querySelector('iframe')?.getAttribute('sandbox')).toBeNull() })
+    expect(mounted.view.getByRole('alert').getAttribute('data-tone')).toBe('warning')
     expect(mounted.view.getByRole('alert').textContent).toBe(zh['sandbox.warning'])
     const enableSandbox = mounted.view.getByRole('button', { name: zh['sandbox.enable'] })
     expect(enableSandbox.querySelector('svg path:last-child')?.getAttribute('d')).not.toBe(protectedMark)

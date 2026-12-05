@@ -13,7 +13,7 @@
 // `flat` is this plugin's own marker, restored here and ignored by the
 // harness, which is why an OFF save must persist BOTH columns (see
 // `BillingSettingsModal` and `repairFlatEntries`).
-import { priceText, type ResolvedModelPrice, type SessionCostModelPrice } from '../shared/pricing.ts'
+import { MAX_PRICE, priceText, type ResolvedModelPrice, type SessionCostModelPrice } from '../shared/pricing.ts'
 
 /** One model's editable state: the 高峰 row, the main row, and the switch that decides what is billed. */
 export interface PriceBuffer {
@@ -104,4 +104,50 @@ export function seedPriceBuffer(
     ? { hit: priceText(custom.idle.inputCacheHit), miss: priceText(custom.idle.inputCacheMiss), out: priceText(custom.idle.output) }
     : { hit: priceText(custom.inputCacheHit / 2), miss: priceText(custom.inputCacheMiss / 2), out: priceText(custom.output / 2) }
   return { ...peak, idleChecked: true, idleHit: idle.hit, idleMiss: idle.miss, idleOut: idle.out }
+}
+
+/** Whether a single price input represents a valid finite non-negative number within MAX_PRICE. */
+export function validPriceInput(value: string): boolean {
+  const trimmed = value.trim()
+  if (trimmed === '') return false
+  const n = Number(trimmed)
+  return Number.isFinite(n) && n >= 0 && n <= MAX_PRICE
+}
+
+/** Whether every active price field in `buffer` passes `validPriceInput`. */
+export function isPriceBufferValid(buffer: PriceBuffer): boolean {
+  if (!validPriceInput(buffer.idleHit) || !validPriceInput(buffer.idleMiss) || !validPriceInput(buffer.idleOut)) {
+    return false
+  }
+  if (!buffer.idleChecked) return true
+  return validPriceInput(buffer.hit) && validPriceInput(buffer.miss) && validPriceInput(buffer.out)
+}
+
+function samePriceInput(a: string, b: string): boolean {
+  const ta = a.trim()
+  const tb = b.trim()
+  if (ta === tb) return true
+  if (ta === '' || tb === '') return false
+  const na = Number(ta)
+  const nb = Number(tb)
+  return Number.isFinite(na) && Number.isFinite(nb) && na === nb
+}
+
+/** Whether `buffer` differs from the selected model's seeded `baseline`. */
+export function isPriceBufferModified(buffer: PriceBuffer, baseline: PriceBuffer | null): boolean {
+  if (baseline === null) return false
+  if (buffer.idleChecked !== baseline.idleChecked) return true
+  if (
+    !samePriceInput(buffer.idleHit, baseline.idleHit)
+    || !samePriceInput(buffer.idleMiss, baseline.idleMiss)
+    || !samePriceInput(buffer.idleOut, baseline.idleOut)
+  ) {
+    return true
+  }
+  if (!buffer.idleChecked) return false
+  return (
+    !samePriceInput(buffer.hit, baseline.hit)
+    || !samePriceInput(buffer.miss, baseline.miss)
+    || !samePriceInput(buffer.out, baseline.out)
+  )
 }

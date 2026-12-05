@@ -2004,12 +2004,14 @@ describe('Mock detail metrics shared with the task list', () => {
     )
     // The Plugins toolbar's Add-plugin capsule, repeated by the creation action.
     expect(rule('creationActions')).toMatch(/gap:\s*16px;/)
-    // The New action and the bulk cleanup share this capsule geometry.
+    // The New action keeps compact 32px height while inheriting pill capsule geometry from Button.
     const headerAction = rule('headerAction')
     expect(headerAction).toMatch(/height:\s*32px;/)
     expect(headerAction).toMatch(/font-size:\s*13px;/)
     expect(headerAction).toMatch(/padding:\s*0 12px;/)
-    expect(headerAction).toMatch(/border-radius:\s*var\(--dsw-radius-md\);/)
+    expect(headerAction).not.toMatch(/border-radius:/)
+    expect(rule('createPrimary')).toMatch(/border-top-right-radius:\s*0;/)
+    expect(rule('createMore')).toMatch(/border-top-left-radius:\s*0;/)
     const headingTitle = /\.pageHeading h1\s*\{([^}]*)\}/.exec(stylesheet)?.[1] ?? ''
     // The first-level title step is the Plugins page's `pageTitle`, not the
     // mock's larger page heading; the equality case below pins that pair.

@@ -56,7 +56,7 @@ export class ForwardManager {
     client.on('close', this.onClose)
     for (const d of this.defs) {
       if (d.autoStart && d.direction === 'local' && !this.servers.has(d.id)
-        && (!d.machineId || !this.machineId || d.machineId === this.machineId)) {
+        && (!d.machineId || (Boolean(this.machineId) && d.machineId === this.machineId))) {
         this.start(d).catch((error) => { console.warn('[vendor/dsh-remote/lib/forwards.js] background operation failed', error); })
       }
     }

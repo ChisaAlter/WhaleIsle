@@ -1,7 +1,7 @@
 /** Remote settings section: localized tabs around gateway + channels pages. */
 
 import { useEffect, useId, useState, type ReactNode } from 'react'
-import { SegmentedTabs, type SegmentedTab } from '@deepseek-ai/dsh-client-ui-primitives'
+import { SegmentedTabs, SettingsPage, SettingsPageHeader, type SegmentedTab } from '@deepseek-ai/dsh-client-ui-primitives'
 import type {
   HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime,
 } from '@deepseek-ai/dsh-client-ui-slots'
@@ -61,39 +61,38 @@ export function RemoteSettingsSection({ t, renderSlot, useTabs, close }: RemoteS
 
   return (
     <div className={css.section} data-dsh-remote-settings="">
-      <div className={css.header}>
-        <h2 className={css.heading}>{t('title')}</h2>
-        <p className={css.intro}>{t('intro')}</p>
-      </div>
-      {tabItems === null || active === undefined ? <p className={css.empty}>{t('empty')}</p> : (
-        <>
-          <SegmentedTabs
-            size="sm"
-            label={t('tabs')}
-            items={tabItems}
-            value={active}
-            onChange={setActiveId}
-            className={css.tabs}
-          />
-          {rows
-            .filter(row => row.id === active || visitedIds.has(row.id))
-            .map((row) => {
-              const selected = row.id === active
-              return (
-                <div
-                  key={row.id}
-                  id={`${tabsId}-panel-${row.id}`}
-                  className={css.panel}
-                  role="tabpanel"
-                  aria-labelledby={`${tabsId}-tab-${row.id}`}
-                  hidden={!selected}
-                >
-                  {renderSlot('settings.remote.tab', { close }, { only: row.id })}
-                </div>
-              )
-            })}
-        </>
-      )}
+      <SettingsPage maxWidth="none" className={css.page}>
+        <SettingsPageHeader title={t('title')} description={t('intro')} />
+        {tabItems === null || active === undefined ? <p className={css.empty}>{t('empty')}</p> : (
+          <>
+            <SegmentedTabs
+              size="sm"
+              label={t('tabs')}
+              items={tabItems}
+              value={active}
+              onChange={setActiveId}
+              className={css.tabs}
+            />
+            {rows
+              .filter(row => row.id === active || visitedIds.has(row.id))
+              .map((row) => {
+                const selected = row.id === active
+                return (
+                  <div
+                    key={row.id}
+                    id={`${tabsId}-panel-${row.id}`}
+                    className={css.panel}
+                    role="tabpanel"
+                    aria-labelledby={`${tabsId}-tab-${row.id}`}
+                    hidden={!selected}
+                  >
+                    {renderSlot('settings.remote.tab', { close }, { only: row.id })}
+                  </div>
+                )
+              })}
+          </>
+        )}
+      </SettingsPage>
     </div>
   )
 }

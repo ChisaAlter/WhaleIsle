@@ -74,10 +74,10 @@
   color: var(--dsw-alias-label-primary);
   font: inherit;
   text-align: center;
-  background: var(--dsw-alias-bg-layer-2);
+  background: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-1));
   --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
-  border: none;
+  border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--dsl-guide-entry-radius);
   cursor: pointer;
   min-width: 0;

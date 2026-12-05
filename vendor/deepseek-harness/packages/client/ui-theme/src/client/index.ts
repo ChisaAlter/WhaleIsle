@@ -20,10 +20,8 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { AppearanceSectionInjected } from './AppearanceSection.tsx'
 import { AppearanceSection } from './AppearanceSection.tsx'
-import type { FontSettingsInjected } from './FontSettingsGroup.tsx'
-import { FontSettingsGroup } from './FontSettingsGroup.tsx'
 import { applyAppearanceDocumentExtras } from '../appearance-apply.ts'
-import { createAppearanceRowStore, createFontRowStore } from './settings-store.ts'
+import { createAppearanceRowStore } from './settings-store.ts'
 import { ICON_SYMBOLS, type IconSymbolId } from '@deepseek-ai/dsh-client-ui-primitives'
 import { installIconSprite, type IconReplacements } from './icon-sprite.ts'
 import { installThemeStyles } from './styles.ts'
@@ -921,7 +919,7 @@ export class ThemeRuntime {
    * Persist typography extras.
    * @param patch - one or more font fields.
    */
-  setTypography(patch: Partial<Pick<ThemeSettings, 'fontFamilySans' | 'fontFamilyCode' | 'fontSizeInterface' | 'fontSizeCode' | 'fontFamilyComposer' | 'fontFamilyTerminal'>>): void {
+  setTypography(patch: Partial<Pick<ThemeSettings, 'fontFamilySans' | 'fontFamilyCode' | 'fontSizeInterface' | 'fontSizeCode' | 'fontFamilyComposer' | 'fontFamilyTerminal' | 'terminalFontSize'>>): void {
     this.settings = { ...this.settings, ...patch }
     this.fontSizes = sectionFontSizes(this.settings)
     this.fontFamilies = durableFontFamilies(this.settings)
@@ -1014,7 +1012,7 @@ export class ThemeRuntime {
       id: family.id,
       colorScheme: mode,
       skin: family.skin ?? DEFAULT_THEME_SKIN,
-      tokens: family.id === DEFAULT_FAMILY_ID ? {} : deriveThemeTokens(family[mode]),
+      tokens: family.id === DEFAULT_FAMILY_ID ? {} : deriveThemeTokens(family[mode], mode),
     }
     const skinWallpaperImage = family.wallpaper ?? ''
     const effectiveWallpaperImage = this.settings.wallpaperImage !== ''
@@ -1404,11 +1402,8 @@ export function apply(ctx: ClientContext): void {
 
   const store = createAppearanceRowStore()
   let bound: BoundActions<typeof store> | undefined
-  const fontSizeStore = createFontRowStore()
-  let fontSizeBound: BoundActions<typeof fontSizeStore> | undefined
   const sync = (snapshot: ThemeSnapshot): void => {
     bound?.sync(snapshot, snapshot.revision)
-    fontSizeBound?.sync(snapshot.fontSizes, snapshot.fontFamilies, snapshot.revision)
   }
   ctx.on('theme/change', sync)
   const t = ctx.locale.bind(SETTINGS_NS)
@@ -1452,21 +1447,4 @@ export function apply(ctx: ClientContext): void {
     locale: SETTINGS_NS,
     inject: injected,
   }, AppearanceSection))
-
-  const fontSizeInjected = (actions: BoundActions<typeof fontSizeStore>): FontSettingsInjected => {
-    fontSizeBound = actions
-    sync(theme.getTheme())
-    return {
-      setFontSize: (role, px) => { theme.setFontSize(role, px) },
-      setFontFamily: (role, value) => { theme.setFontFamily(role, value) },
-    }
-  }
-  ctx.slots.inject('settings.appearance.item', () => ctx.slots.register({
-    name: 'settings.appearance.item',
-    id: 'font-size',
-    order: 5,
-    store: fontSizeStore,
-    locale: SETTINGS_NS,
-    inject: fontSizeInjected,
-  }, FontSettingsGroup))
 }

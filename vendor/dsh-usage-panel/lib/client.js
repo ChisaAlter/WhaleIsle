@@ -136,10 +136,13 @@ window.__ModuleLoader__.load({
       "status.repairRefreshFailed": "\u5DF2\u4FEE\u590D\u5E76\u6062\u590D {count} \u6761\u4E8B\u4EF6\uFF08\u539F\u4EF6\u5DF2\u5907\u4EFD\uFF09\uFF1B\u7EDF\u8BA1\u5237\u65B0\u5931\u8D25\uFF0C\u8BF7\u5237\u65B0\u91CD\u8BD5",
       "status.repairStill": "\u4FEE\u590D\u5DF2\u751F\u6548(\u6587\u4EF6\u5DF2\u91CD\u5199);\u82E5\u63D0\u793A\u4ECD\u663E\u793A,\u8BF7\u91CD\u542F dsh \u6E05\u9664\u5BBF\u4E3B\u5185\u5B58\u72B6\u6001",
       "status.repairFailed": "\u4FEE\u590D\u5931\u8D25\uFF1A{msg}",
-      "source.magpie": "\u603B\u8BA1\u53E3\u5F84\uFF1AMagpie \u7F51\u5173\u7528\u91CF\uFF08{calls} \u6B21\u8C03\u7528 \xB7 {from} \u2013 {to} UTC\uFF09\xB7 \u8F93\u5165+\u8F93\u51FA",
+      "source.magpie": "\u603B\u8BA1\u53E3\u5F84\uFF1AMagpie \u7F51\u5173\u8D26\u672C\uFF08{calls} \u6B21\u8C03\u7528\uFF0C{from} \u2013 {to} UTC\uFF0C\u8F93\u5165+\u8F93\u51FA\uFF09\uFF1B\u4F1A\u8BDD\u4E0E\u9879\u76EE\u660E\u7EC6\u6309\u672C\u5730\u65E5\u5FD7\u7EDF\u8BA1",
+      "source.magpieEmpty": "Magpie \u7F51\u5173\u8D26\u672C\u5DF2\u8BB0\u5F55 {calls} \u6B21\u8C03\u7528\uFF08{from} \u2013 {to} UTC\uFF0C\u8F93\u5165+\u8F93\u51FA\uFF09\uFF1B\u672C\u5730\u4F1A\u8BDD\u660E\u7EC6\u6309\u672C\u673A\u65E5\u5FD7\u7EDF\u8BA1\uFF08\u5F53\u524D 0 \u6761\uFF09",
       "source.logs": "\u603B\u8BA1\u53E3\u5F84\uFF1A\u4F1A\u8BDD\u65E5\u5FD7\uFF08\u8F93\u5165+\u8F93\u51FA\uFF0Cfork \u7EE7\u627F\u524D\u7F00\u5DF2\u53BB\u91CD\uFF09",
       "empty.title": "\u6682\u65E0\u7EDF\u8BA1\u6570\u636E",
-      "empty.hint": "\u5F00\u59CB\u4F7F\u7528 DeepSeek Harness \u540E\uFF0C\u8FD9\u91CC\u4F1A\u5C55\u793A Token \u6D88\u8017\u60C5\u51B5",
+      "empty.hint": "\u5F00\u59CB\u4F7F\u7528 Wisle \u540E\uFF0C\u8FD9\u91CC\u4F1A\u5C55\u793A Token \u6D88\u8017\u60C5\u51B5",
+      "empty.localTitle": "\u6682\u65E0\u672C\u5730\u4F1A\u8BDD\u7EDF\u8BA1\u6570\u636E",
+      "empty.localHint": "\u4E0A\u65B9 Magpie \u7F51\u5173\u8D26\u672C\u5DF2\u8BB0\u5F55 {calls} \u6B21\u8C03\u7528\uFF1B\u5F53\u524D\u6570\u636E\u76EE\u5F55\u5C1A\u672A\u4EA7\u751F Wisle \u4F1A\u8BDD\u65E5\u5FD7\uFF0C\u5F00\u59CB\u4F7F\u7528 Wisle \u540E\u8FD9\u91CC\u4F1A\u5C55\u793A\u672C\u5730\u4F1A\u8BDD\u4E0E\u9879\u76EE\u660E\u7EC6\u3002",
       "error.title": "\u7EDF\u8BA1\u9762\u677F\u5D29\u6E83\u4E86",
       "error.reset": "\u6E05\u7A7A\u7F13\u5B58\u5E76\u91CD\u8BD5",
       "error.detail": "\u9519\u8BEF\u4FE1\u606F\uFF1A{msg}",
@@ -164,7 +167,7 @@ window.__ModuleLoader__.load({
       "billing.modelsTitle": "\u6A21\u578B\u9009\u62E9",
       "billing.providerLabel": "\u4F9B\u5E94\u5546",
       "billing.modelLabel": "\u6A21\u578B",
-      "billing.commit": "\u6DFB\u52A0/\u66F4\u65B0",
+      "billing.commit": "\u5E94\u7528\u5F53\u524D\u6A21\u578B",
       "billing.updated": "\u5DF2\u66F4\u65B0\uFF1A{model}",
       "billing.configuredTitle": "\u5DF2\u914D\u7F6E\u4EF7\u683C",
       "billing.badgeOfficial": "\u5B98\u65B9",
@@ -188,6 +191,7 @@ window.__ModuleLoader__.load({
       "billing.idleToggle": "\u5CF0\u8C37\u8BA1\u4EF7",
       "billing.periodPeak": "\u9AD8\u5CF0\u4EF7\u683C",
       "billing.periodIdle": "\u7A7A\u95F2\u4EF7\u683C",
+      "billing.priceUnit": "\u5143 / \u767E\u4E07 tokens",
       "billing.addModel": "\u6DFB\u52A0",
       "billing.addModelPlaceholder": "\u624B\u52A8\u8F93\u5165\u6A21\u578B ID",
       "billing.saveError": "\u4FDD\u5B58\u5931\u8D25\uFF1A{msg}",
@@ -272,7 +276,7 @@ window.__ModuleLoader__.load({
       "refresh.title": "Fetch the latest statistics",
       "status.loading": "Scanning session logs\u2026",
       "status.loading.hint": "Opening or refreshing reads session logs; a large history can take some time",
-      "status.fresh": "Updated at {time} \xB7 UTC",
+      "status.fresh": "Updated at {time}",
       "status.stale": "Updated at {time} \xB7 refreshing in background\u2026",
       "status.fallback": "Showing cached data (last refresh failed at {time})",
       "status.error": "Failed to load: {msg}",
@@ -283,10 +287,13 @@ window.__ModuleLoader__.load({
       "status.repairRefreshFailed": "Repaired and restored {count} events (original backed up); statistics failed to refresh. Please refresh again.",
       "status.repairStill": "Repair is durable; if the hint persists, restart dsh to clear host in-memory state",
       "status.repairFailed": "Repair failed: {msg}",
-      "source.magpie": "Totals: Magpie gateway ledger ({calls} calls \xB7 {from} \u2013 {to} UTC) \xB7 input + output",
+      "source.magpie": "Totals: Magpie gateway ledger ({calls} calls, {from} \u2013 {to} UTC, input + output); session & project breakdown from local logs",
+      "source.magpieEmpty": "Magpie gateway ledger: {calls} calls ({from} \u2013 {to} UTC, input + output); local session breakdown uses on-disk logs (0 sessions)",
       "source.logs": "Totals: session logs (input + output, fork prefix excluded)",
       "empty.title": "No statistics yet",
-      "empty.hint": "Start using DeepSeek Harness and token usage will show up here",
+      "empty.hint": "Start using Wisle and token usage will show up here",
+      "empty.localTitle": "No local session statistics yet",
+      "empty.localHint": "The Magpie gateway ledger above has {calls} recorded calls, while this data directory has no local Wisle session logs yet. Start using Wisle to see local session and project breakdowns here.",
       "error.title": "The usage panel crashed",
       "error.reset": "Clear cache and retry",
       "error.detail": "Error: {msg}",
@@ -311,7 +318,7 @@ window.__ModuleLoader__.load({
       "billing.modelsTitle": "Model selection",
       "billing.providerLabel": "Provider",
       "billing.modelLabel": "Model",
-      "billing.commit": "Add / update",
+      "billing.commit": "Apply to model",
       "billing.updated": "Updated: {model}",
       "billing.configuredTitle": "Configured prices",
       "billing.badgeOfficial": "Official",
@@ -333,6 +340,7 @@ window.__ModuleLoader__.load({
       "billing.idleToggle": "Peak/valley",
       "billing.periodPeak": "Peak prices",
       "billing.periodIdle": "Off-peak prices",
+      "billing.priceUnit": "CNY / 1M tokens",
       "billing.idle": "Explicit off-peak price",
       "billing.idleShort": "Off-peak",
       "billing.addModel": "Add",
@@ -422,8 +430,8 @@ window.__ModuleLoader__.load({
     // src/client/styles.ts
     var STYLE_ID = "dsh-usage-panel/styles";
     var CSS = [
-      ".dsw-ust-root{position:relative;display:flex;flex-direction:column;gap:16px;padding:16px 20px 28px;min-width:0;container-type:inline-size}",
-      ".dsw-ust-tooltip{position:fixed;left:0;top:0;transform:translate(-50%,-110%);background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-primary);padding:8px 12px;border-radius:var(--dsw-radius-sm);font-size:12px;line-height:18px;white-space:nowrap;pointer-events:none;box-shadow:var(--dsw-shadow-lv2);opacity:0;transition:opacity var(--ds-transition-duration-fast) var(--ds-ease-in-out);z-index:9999}",
+      ".dsw-ust-root{position:relative;display:flex;flex-direction:column;gap:16px;padding:0;min-width:0;container-type:inline-size}",
+      ".dsw-ust-tooltip{position:fixed;left:0;top:0;transform:translate(-50%,-110%);background:var(--dsw-alias-bg-layer-1);border:0.5px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-primary);padding:8px 12px;border-radius:var(--dsw-radius-sm);font-size:12px;line-height:18px;white-space:nowrap;pointer-events:none;box-shadow:var(--dsw-shadow-lv2);opacity:0;transition:opacity var(--ds-transition-duration-fast) var(--ds-ease-in-out);z-index:9999}",
       ".dsw-ust-tooltip.show{opacity:1}",
       ".dsw-ust-tooltip-title{font-size:12px;line-height:18px;font-weight:600;color:var(--dsw-alias-label-primary);margin-bottom:4px;white-space:nowrap}",
       ".dsw-ust-tooltip-row{display:flex;align-items:center;gap:8px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);white-space:nowrap}",
@@ -431,11 +439,12 @@ window.__ModuleLoader__.load({
       ".dsw-ust-tooltip-row .dsw-ust-tooltip-label{flex:1;color:var(--dsw-alias-label-primary)}",
       ".dsw-ust-tooltip-row .dsw-ust-tooltip-value{color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums}",
       ".dsw-ust-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}",
-      ".dsw-ust-settings{display:flex;flex-direction:column;margin-top:8px}",
-      ".dsw-ust-head h2{margin:0;font-size:16px;line-height:24px;font-weight:600;color:var(--dsw-alias-label-primary)}",
+      ".dsw-ust-settings{display:flex;flex-direction:column;min-width:0;background:var(--dsw-alias-settings-card-fill,var(--dsw-alias-bg-layer-1));border:0.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md);padding:0 16px;overflow:hidden}",
+      ".dsw-ust-settings:empty{display:none}",
+      '.dsw-ust-settings>[data-slot="settings.usage.item"]>:last-child,.dsw-ust-settings>:last-child{border-bottom:none}',
+      ".dsw-ust-head h2{margin:0;font-size:18px;line-height:26px;font-weight:600;color:var(--dsw-alias-label-primary)}",
       ".dsw-ust-head-title{display:flex;align-items:flex-start;gap:8px;min-width:0}",
-      ".dsw-ust-page-icon{flex-shrink:0;margin-top:4px;color:var(--dsw-alias-label-secondary)}",
-      ".dsw-ust-sub{margin-top:4px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}",
+      ".dsw-ust-sub{margin-top:4px;font-size:13px;line-height:20px;color:var(--dsw-alias-label-secondary)}",
       ".dsw-ust-source{margin-top:2px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);opacity:.85}",
       ".dsw-ust-repair{display:flex;flex-direction:column;align-items:flex-start;gap:4px;margin-top:4px;font-size:12px;line-height:18px;color:var(--dsw-alias-state-warn-primary)}",
       ".dsw-ust-repair-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}",
@@ -443,7 +452,7 @@ window.__ModuleLoader__.load({
       ".dsw-ust-repair .dsw-ust-more{height:18px;margin:0;padding:0 4px}",
       ".dsw-ust-repair-msg{color:var(--dsw-alias-label-secondary);max-width:560px;line-height:18px}",
       ".dsw-ust-head-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}",
-      ".dsw-ust-card{background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-sm);padding:16px;min-width:0}",
+      ".dsw-ust-card{background:var(--dsw-alias-settings-card-fill,var(--dsw-alias-bg-layer-1));border:0.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md);padding:16px;min-width:0}",
       ".dsw-ust-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;flex-wrap:wrap}",
       ".dsw-ust-card h3{margin:0 0 12px;font-size:14px;line-height:22px;font-weight:600;color:var(--dsw-alias-label-primary)}",
       ".dsw-ust-card-head h3{margin:0}",
@@ -454,12 +463,12 @@ window.__ModuleLoader__.load({
       ".dsw-ust-kpi:nth-child(n+3){grid-column:span 2}",
       "@container (max-width:460px){.dsw-ust-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.dsw-ust-kpi:nth-child(n){grid-column:span 1}}",
       "@container (max-width:320px){.dsw-ust-kpis{grid-template-columns:minmax(0,1fr)}}",
-      ".dsw-ust-kpi{background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-sm);padding:12px 16px;min-width:0}",
+      ".dsw-ust-kpi{background:var(--dsw-alias-settings-card-fill,var(--dsw-alias-bg-layer-1));border:0.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md);padding:12px 16px;min-width:0}",
       ".dsw-ust-kpi .l{font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}",
       ".dsw-ust-kpi .v{margin-top:8px;font-size:16px;line-height:24px;font-weight:700;color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums;word-break:break-all}",
       ".dsw-ust-kpi .v-sm{font-size:14px;line-height:22px}",
       ".dsw-ust-kpi .d{margin-top:4px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}",
-      ".dsw-ust-range{display:inline-flex;border:1px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-sm);overflow:hidden;flex-shrink:0}",
+      ".dsw-ust-range{display:inline-flex;border:0.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-sm);overflow:hidden;flex-shrink:0}",
       ".dsw-ust-range button{border:none;background:transparent;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px;padding:4px 12px;cursor:pointer}",
       ".dsw-ust-range button:hover{color:var(--dsw-alias-label-primary)}",
       ".dsw-ust-range button.on{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font-weight:600}",
@@ -480,12 +489,12 @@ window.__ModuleLoader__.load({
       ".dsw-ust-mhead .h-rate{width:56px;text-align:right}",
       ".dsw-ust-mrate{width:56px;text-align:right;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums;white-space:nowrap;flex-shrink:0}",
       ".dsw-ust-mrow{display:flex;align-items:center;gap:8px;padding:8px 4px;font-size:12px;line-height:18px;min-width:0}",
-      ".dsw-ust-mrow+.dsw-ust-mrow{border-top:1px solid var(--dsw-alias-border-l1)}",
+      ".dsw-ust-mrow+.dsw-ust-mrow{border-top:0.5px solid var(--dsw-alias-border-l1)}",
       ".dsw-ust-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}",
       ".dsw-ust-mname{flex:1;color:var(--dsw-alias-label-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}",
       ".dsw-ust-mtokens{color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums}",
       ".dsw-ust-mpct{width:52px;text-align:right;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}",
-      ".dsw-ust-empty{background:var(--dsw-alias-bg-layer-1);border:1px dashed var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-sm);padding:32px 20px;text-align:center;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}",
+      ".dsw-ust-empty{display:flex;flex-direction:column;align-items:center;gap:10px;background:var(--dsw-alias-settings-card-fill,var(--dsw-alias-bg-layer-1));border:0.5px dashed var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md);padding:32px 20px;text-align:center;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}",
       ".dsw-ust-empty-title{font-size:14px;line-height:22px;font-weight:600;color:var(--dsw-alias-label-primary);margin-bottom:4px}",
       ".dsw-ust-heat-card{overflow:hidden}",
       ".dsw-ust-graph-wrap{overflow-x:auto;padding-bottom:2px}",
@@ -495,7 +504,7 @@ window.__ModuleLoader__.load({
       ".dsw-ust-graph-weekdays{grid-area:weekdays;display:grid;grid-template-rows:repeat(7,12px);row-gap:3px;width:20px}",
       ".dsw-ust-graph-weekdays>span{font-size:10px;line-height:12px;color:var(--dsw-alias-label-tertiary);overflow:hidden;white-space:nowrap}",
       ".dsw-ust-graph-cells{grid-area:cells;display:grid;grid-template-rows:repeat(7,12px);grid-auto-columns:12px;grid-auto-flow:column;gap:3px}",
-      ".dsw-ust-graph-day,.dsw-ust-graph-pad{width:12px;height:12px;border-radius:3px}",
+      ".dsw-ust-graph-day,.dsw-ust-graph-pad{width:12px;height:12px;border-radius:var(--dsw-radius-xs)}",
       ".dsw-ust-graph-day{display:block;padding:0;border:0;cursor:pointer;transition:opacity var(--ds-transition-duration-fast) var(--ds-ease-in-out),box-shadow var(--ds-transition-duration-fast) var(--ds-ease-in-out)}",
       ".dsw-ust-graph-pad{display:block;visibility:hidden}",
       ".dsw-ust-graph-day.is-outside{opacity:.3}",
@@ -513,17 +522,16 @@ window.__ModuleLoader__.load({
       ".dsw-ust-h3{background:color-mix(in srgb, var(--dsw-static-deepseek-500) 74%, var(--dsw-alias-bg-layer-1))}",
       ".dsw-ust-h4{background:var(--dsw-static-deepseek-500)}",
       ".dsw-ust-heat-legend{display:flex;align-items:center;gap:4px;margin-left:auto;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);flex-shrink:0}",
-      ".dsw-ust-heat-swatch{width:12px;height:12px;border-radius:3px;display:inline-block}",
+      ".dsw-ust-heat-swatch{width:12px;height:12px;border-radius:var(--dsw-radius-xs);display:inline-block}",
       ".dsw-ust-bar-seg{transform-origin:bottom;transform-box:fill-box;animation:dsw-ust-bar-grow .9s cubic-bezier(.16,1,.3,1) both}",
       ".dsw-ust-donut-seg{transform-box:fill-box;transform-origin:center;animation:dsw-ust-donut-spin .9s cubic-bezier(.16,1,.3,1) both}",
       "@keyframes dsw-ust-bar-grow{from{transform:scaleY(0)}to{transform:scaleY(1)}}",
       "@keyframes dsw-ust-donut-spin{from{transform:rotate(-90deg)}to{transform:rotate(270deg)}}",
       "@media (prefers-reduced-motion:reduce){.dsw-ust-bar-seg,.dsw-ust-donut-seg{animation:none}}",
       ".dsw-ust-srow{display:flex;align-items:center;gap:12px;padding:8px 4px;font-size:12px;line-height:18px;min-width:0}",
-      ".dsw-ust-srow+.dsw-ust-srow{border-top:1px solid var(--dsw-alias-border-l1)}",
+      ".dsw-ust-srow+.dsw-ust-srow{border-top:0.5px solid var(--dsw-alias-border-l1)}",
       ".dsw-ust-table-head{display:flex;align-items:center;gap:12px;padding:4px 4px 6px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary)}",
       ".dsw-ust-sort{display:inline-flex;align-items:center;gap:6px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}",
-      ".dsw-ust-sort select{padding:2px 6px;border-radius:var(--dsw-radius-xs);border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font-size:12px;line-height:18px}",
       "button.dsw-ust-more{display:block;height:22px;margin:10px auto 0;border:none;background:transparent;color:var(--dsw-alias-state-business-primary);font-size:12px;line-height:18px;cursor:pointer;padding:2px 8px}",
       ".dsw-ust-more:disabled{opacity:0.5;cursor:default}",
       // Rank-column widths shared by the session/project tables (fixed header).
@@ -544,13 +552,13 @@ window.__ModuleLoader__.load({
       ".dsw-ust-srank{width:20px;flex-shrink:0;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums;font-size:12px}",
       ".dsw-ust-sname{flex:1;color:var(--dsw-alias-label-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}",
       ".dsw-ust-smeta{font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);white-space:nowrap;flex-shrink:0}",
-      ".dsw-ust-stag{font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-xs);padding:0 8px;flex-shrink:0}",
+      ".dsw-ust-stag{font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);border:0.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-xs);padding:0 8px;flex-shrink:0}",
       ".dsw-ust-stag.sub{color:var(--dsw-alias-state-business-primary);border-color:color-mix(in srgb, var(--dsw-alias-state-business-primary) 45%, transparent)}",
       ".dsw-ust-stokens{color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums;white-space:nowrap;flex-shrink:0}",
       ".dsw-ust-scost{color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums;white-space:nowrap;flex-shrink:0}",
       ".dsw-ust-scost.is-unpriced{color:var(--dsw-alias-label-tertiary)}",
       ".dsw-ust-prow{display:flex;align-items:center;gap:12px;padding:8px 4px;font-size:12px;line-height:18px;min-width:0}",
-      ".dsw-ust-prow+.dsw-ust-prow{border-top:1px solid var(--dsw-alias-border-l1)}",
+      ".dsw-ust-prow+.dsw-ust-prow{border-top:0.5px solid var(--dsw-alias-border-l1)}",
       ".dsw-ust-pbar{flex:1;height:8px;border-radius:var(--dsw-radius-xs);background:var(--dsw-alias-bg-layer-2);overflow:hidden;min-width:60px}",
       ".dsw-ust-pbar i{display:block;height:100%;border-radius:var(--dsw-radius-xs);background:var(--dsw-static-deepseek-500)}",
       ".dsw-ust-pname{width:140px;color:var(--dsw-alias-label-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex-shrink:0}",
@@ -559,29 +567,28 @@ window.__ModuleLoader__.load({
       // The official Modal card is 380px wide with overflow:hidden and no content
       // scroll — widen the card and make the content column scroll so the form is
       // never clipped (real issue: the select form was cut off on both axes).
-      ".dsw-ust-modal{width:min(620px,calc(100vw - 48px))}",
+      '[role="dialog"].dsw-ust-modal{width:min(580px,calc(100vw - 48px));max-width:calc(100vw - 48px);max-height:100%}',
       ".dsw-ust-modal-content{max-height:calc(100vh - 180px);overflow-y:auto}",
-      ".dsw-ust-bill-loading{color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px;padding:8px 0}",
+      ".dsw-ust-bill-loading{display:flex;flex-direction:column;align-items:flex-start;gap:8px;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px;padding:8px 0}",
       ".dsw-ust-bill{display:flex;flex-direction:column;gap:14px;width:100%;min-width:0}",
-      ".dsw-ust-bill-switch-inline input{accent-color:var(--dsw-static-deepseek-500)}",
       // Model-level 峰谷计价 toggle: inline in the pick row, right-aligned, no note.
-      ".dsw-ust-bill-switch-inline{display:inline-flex;align-items:center;justify-content:flex-end;gap:8px;margin-left:auto;flex-shrink:0;font-size:12px;line-height:18px;color:var(--dsw-alias-label-primary);cursor:pointer}",
+      ".dsw-ust-bill-switch-inline{display:inline-flex;align-items:center;justify-content:flex-end;gap:8px;margin-left:auto;flex-shrink:0;min-height:30px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-primary);cursor:pointer}",
       // The model-area 峰谷计价 toggle: right-aligned inside the pick row, text first.
       ".dsw-ust-bill-pick .dsw-ust-bill-idle{margin-left:auto;width:auto;flex-shrink:0}",
       ".dsw-ust-bill-tip{font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary)}",
       ".dsw-ust-bill-none{color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}",
-      ".dsw-ust-bill-section{border:1px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-sm);padding:10px 12px;display:flex;flex-direction:column;gap:8px}",
+      ".dsw-ust-bill-section{border:0.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md);padding:12px 14px;display:flex;flex-direction:column;gap:10px}",
       ".dsw-ust-bill-section-head{display:flex;align-items:center;justify-content:space-between;gap:12px}",
       ".dsw-ust-bill-section-head h4{margin:0;font-size:12px;line-height:18px;font-weight:600;color:var(--dsw-alias-label-primary)}",
       ".dsw-ust-bill-pick{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;width:100%}",
-      ".dsw-ust-bill-select{display:flex;flex-direction:column;gap:2px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);flex:1 1 160px;min-width:120px}",
-      ".dsw-ust-bill-select select{padding:3px 8px;border-radius:var(--dsw-radius-xs);border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font-size:12px;line-height:18px;width:100%;min-width:0}",
-      "button.dsw-ust-bill-commit{height:26px;margin-left:auto;flex-shrink:0;border:1px solid var(--dsw-static-deepseek-500);background:color-mix(in srgb, var(--dsw-static-deepseek-500) 12%, transparent);color:var(--dsw-alias-label-primary);border-radius:var(--dsw-radius-sm);font-size:12px;line-height:18px;padding:3px 12px;cursor:pointer;font-weight:600}",
-      ".dsw-ust-bill-commit:disabled{opacity:0.45;cursor:default}",
-      ".dsw-ust-bill-commit-row{display:flex;justify-content:flex-end;margin-top:2px}",
-      ".dsw-ust-bill-prices{display:grid;grid-template-columns:56px repeat(3,minmax(0,1fr));gap:10px;align-items:center;max-width:520px}",
-      "@media (max-width:520px){.dsw-ust-bill-prices{grid-template-columns:1fr}}",
-      ".dsw-ust-bill-prices.is-idle{padding-top:6px;border-top:1px dashed var(--dsw-alias-border-l2)}",
+      ".dsw-ust-bill-select{display:flex;flex-direction:column;gap:4px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);flex:1 1 160px;min-width:120px}",
+      ".dsw-ust-bill-commit-row{display:flex;justify-content:flex-end;margin-top:4px;padding-top:8px;border-top:0.5px solid var(--dsw-alias-border-l1)}",
+      ".dsw-ust-bill-period-block{display:flex;flex-direction:column;gap:6px;min-width:0}",
+      ".dsw-ust-bill-period-head{display:flex;align-items:baseline;justify-content:space-between;gap:4px 12px;flex-wrap:wrap}",
+      ".dsw-ust-bill-unit{font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary)}",
+      ".dsw-ust-bill-period-block.is-peak{padding-top:10px;border-top:0.5px dashed var(--dsw-alias-border-l2)}",
+      ".dsw-ust-bill-prices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:start;width:100%;min-width:0}",
+      "@media (max-width:480px){.dsw-ust-bill-prices{grid-template-columns:1fr}}",
       ".dsw-ust-bill-period{font-size:12px;line-height:18px;font-weight:600;color:var(--dsw-alias-label-secondary)}",
       ".dsw-ust-bill-period.is-peak{color:var(--dsw-alias-state-error-primary)}",
       ".dsw-ust-bill-period.is-idle{color:var(--dsw-alias-state-success-primary)}",
@@ -589,31 +596,28 @@ window.__ModuleLoader__.load({
       ".dsw-ust-bill-editor-note{font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary)}",
       ".dsw-ust-bill-configured{display:flex;flex-direction:column;gap:2px;max-height:220px;overflow-y:auto;padding-right:4px}",
       ".dsw-ust-bill-configured-row{display:flex;align-items:center;gap:12px;padding:4px 2px;font-size:12px;line-height:18px}",
-      ".dsw-ust-bill-configured-row+.dsw-ust-bill-configured-row{border-top:1px solid var(--dsw-alias-border-l1)}",
+      ".dsw-ust-bill-configured-row+.dsw-ust-bill-configured-row{border-top:0.5px solid var(--dsw-alias-border-l1)}",
       ".dsw-ust-bill-configured-model{flex:1;color:var(--dsw-alias-label-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}",
-      ".dsw-ust-bill-configured-badge{flex-shrink:0;font-size:12px;line-height:18px;border-radius:var(--dsw-radius-xs);padding:0 6px;border:1px solid var(--dsw-alias-border-l2)}",
+      ".dsw-ust-bill-configured-badge{flex-shrink:0;font-size:12px;line-height:18px;border-radius:var(--dsw-radius-xs);padding:0 6px;border:0.5px solid var(--dsw-alias-border-l2)}",
       ".dsw-ust-bill-configured-badge.is-official{color:var(--dsw-alias-state-success-primary);border-color:color-mix(in srgb, var(--dsw-alias-state-success-primary) 45%, transparent)}",
       ".dsw-ust-bill-configured-badge.is-custom{color:var(--dsw-alias-state-business-primary);border-color:color-mix(in srgb, var(--dsw-alias-state-business-primary) 45%, transparent)}",
       ".dsw-ust-bill-configured-values{color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums;white-space:nowrap}",
       ".dsw-ust-bill-link{border:none;background:transparent;color:var(--dsw-alias-state-business-primary);font-size:12px;line-height:18px;padding:2px 4px;cursor:pointer}",
       ".dsw-ust-bill-link.danger{color:var(--dsw-alias-state-error-primary)}",
-      ".dsw-ust-bill-input{display:flex;align-items:center;gap:4px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}",
-      ".dsw-ust-bill-input input{width:72px;padding:2px 6px;border-radius:var(--dsw-radius-xs);border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font-size:12px;line-height:18px;font-variant-numeric:tabular-nums}",
-      ".dsw-ust-bill-input input.is-bad{border-color:var(--dsw-alias-state-error-primary)}",
+      ".dsw-ust-bill-input{display:flex;flex-direction:column;align-items:stretch;gap:4px;min-width:0;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}",
+      ".dsw-ust-bill-input-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+      ".dsw-ust-bill-input-field{width:100%;min-width:0}",
+      ".dsw-ust-bill-input-field input{font-variant-numeric:tabular-nums}",
       ".dsw-ust-bill-idle{display:inline-flex;align-items:center;gap:5px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);cursor:pointer}",
       ".dsw-ust-bill-idle-inputs{display:inline-flex;gap:6px;align-items:center}",
       ".dsw-ust-bill-flat{display:inline-flex;align-items:center;gap:5px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);cursor:pointer}",
       ".dsw-ust-bill-add{display:flex;align-items:center;gap:6px;margin-top:2px}",
-      ".dsw-ust-bill-add input{flex:1;min-width:120px;padding:2px 6px;border-radius:var(--dsw-radius-xs);border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font-size:12px;line-height:18px}",
-      ".dsw-ust-bill-add button{border:1px solid var(--dsw-alias-border-l1);background:transparent;color:var(--dsw-alias-label-secondary);border-radius:var(--dsw-radius-xs);font-size:12px;line-height:18px;padding:2px 10px;cursor:pointer}",
+      ".dsw-ust-bill-add input{flex:1;min-width:120px;padding:3px 8px;border-radius:var(--dsw-radius-sm);border:0.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font-size:12px;line-height:18px}",
+      ".dsw-ust-bill-add button{border:0.5px solid var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-secondary);border-radius:var(--dsw-radius-sm);font-size:12px;line-height:18px;padding:2px 10px;cursor:pointer}",
       ".dsw-ust-bill-add button:hover{color:var(--dsw-alias-label-primary)}",
       ".dsw-ust-bill-error{font-size:12px;line-height:18px;color:var(--dsw-alias-state-error-primary)}",
       ".dsw-ust-bill-error.is-ok{color:var(--dsw-alias-state-success-primary)}",
-      ".dsw-ust-bill-footer{display:flex;justify-content:flex-end;gap:8px}",
-      ".dsw-ust-bill-cancel{border:1px solid var(--dsw-alias-border-l1);background:transparent;color:var(--dsw-alias-label-secondary);border-radius:var(--dsw-radius-sm);font-size:12px;line-height:18px;padding:4px 12px;cursor:pointer}",
-      ".dsw-ust-bill-cancel:disabled{opacity:0.5;cursor:default}",
-      "button.dsw-ust-bill-save{height:26px;border:none;background:var(--dsw-alias-button-primary-fill, var(--dsw-static-deepseek-500));color:var(--dsw-alias-label-primary-foreground, var(--dsw-alias-label-on-color));border-radius:var(--dsw-radius-sm);font-size:12px;line-height:18px;padding:4px 12px;cursor:pointer;font-weight:600}",
-      ".dsw-ust-bill-save:disabled{opacity:0.5;cursor:default}"
+      ".dsw-ust-bill-footer{display:flex;justify-content:flex-end;gap:8px}"
     ].join("\n");
 
     // src/client/StatsSection.tsx
@@ -1115,6 +1119,7 @@ window.__ModuleLoader__.load({
       }
       return customPrices[model];
     }
+    var MAX_PRICE = 1e6;
     function formatCost(cents) {
       return "\xA5" + (Math.max(0, Math.round(cents)) / 100).toFixed(2);
     }
@@ -1485,6 +1490,7 @@ window.__ModuleLoader__.load({
 
     // src/client/components/SessionsCard.tsx
     var import_react6 = require("react");
+    var import_dsh_client_ui_primitives2 = require("@deepseek-ai/dsh-client-ui-primitives");
 
     // src/client/components/MoreRankModal.tsx
     var import_react5 = require("react");
@@ -1542,7 +1548,22 @@ window.__ModuleLoader__.load({
         resetAndFetch(sort);
       }, [open]);
       const title = kind === "sessions" ? t("sessions.title") : t("projects.title");
-      const body = loadError !== null && (kind === "sessions" ? sessions.length === 0 : projects.length === 0) ? /* @__PURE__ */ React5.createElement("div", { className: "dsw-ust-bill-loading" }, /* @__PURE__ */ React5.createElement("div", null, t("billing.loadError", { msg: loadError })), /* @__PURE__ */ React5.createElement("button", { type: "button", className: "dsw-ust-bill-cancel", onClick: () => resetAndFetch(sort) }, t("billing.retry"))) : /* @__PURE__ */ React5.createElement("div", { className: "dsw-ust-more-modal" }, /* @__PURE__ */ React5.createElement("div", { className: "dsw-ust-card-head" }, /* @__PURE__ */ React5.createElement("span", { className: "dsw-ust-card-sub" }, t("sessions.sub")), /* @__PURE__ */ React5.createElement("label", { className: "dsw-ust-sort" }, /* @__PURE__ */ React5.createElement("span", null, t("sort.by")), /* @__PURE__ */ React5.createElement("select", { value: sort, disabled: loading || loadingMore, onChange: (e) => resetAndFetch(e.target.value) }, /* @__PURE__ */ React5.createElement("option", { value: "tokens" }, t("sort.tokens")), /* @__PURE__ */ React5.createElement("option", { value: "cost" }, t("sort.cost"))))), /* @__PURE__ */ React5.createElement("div", { className: "dsw-ust-table-head" }, /* @__PURE__ */ React5.createElement("span", { className: "dsw-ust-th-rank" }, "#"), kind === "sessions" ? /* @__PURE__ */ React5.createElement(React5.Fragment, null, /* @__PURE__ */ React5.createElement("span", { className: "dsw-ust-th-session" }, t("sessions.hSession")), /* @__PURE__ */ React5.createElement("span", { className: "dsw-ust-th-type" }, t("sessions.hType")), /* @__PURE__ */ React5.createElement("span", { className: "dsw-ust-th-date" }, t("sessions.hActive")), /* @__PURE__ */ React5.createElement("span", { className: "dsw-ust-th-cost" }, t("sessions.hCost")), /* @__PURE__ */ React5.createElement("span", { className: "dsw-ust-th-tokens" }, t("sessions.hTokens"))) : /* @__PURE__ */ React5.createElement(React5.Fragment, null, /* @__PURE__ */ React5.createElement("span", { className: "dsw-ust-th-session" }, t("projects.hProject")), /* @__PURE__ */ React5.createElement("span", { className: "dsw-ust-th-cost" }, t("projects.hCost")), /* @__PURE__ */ React5.createElement("span", { className: "dsw-ust-th-tokens" }, t("projects.hTokens")))), loading ? /* @__PURE__ */ React5.createElement("div", { className: "dsw-ust-empty" }, t("projects.loading")) : kind === "sessions" ? sessions.map((s, i) => {
+      const body = loadError !== null && (kind === "sessions" ? sessions.length === 0 : projects.length === 0) ? /* @__PURE__ */ React5.createElement("div", { className: "dsw-ust-bill-loading" }, /* @__PURE__ */ React5.createElement("div", null, t("billing.loadError", { msg: loadError })), /* @__PURE__ */ React5.createElement(import_dsh_client_ui_primitives.Button, { variant: "outline", size: "sm", onClick: () => resetAndFetch(sort) }, t("billing.retry"))) : /* @__PURE__ */ React5.createElement("div", { className: "dsw-ust-more-modal" }, /* @__PURE__ */ React5.createElement("div", { className: "dsw-ust-card-head" }, /* @__PURE__ */ React5.createElement("span", { className: "dsw-ust-card-sub" }, t("sessions.sub")), /* @__PURE__ */ React5.createElement("div", { className: "dsw-ust-sort" }, /* @__PURE__ */ React5.createElement("span", null, t("sort.by")), /* @__PURE__ */ React5.createElement(
+        import_dsh_client_ui_primitives.SettingsSelect,
+        {
+          variant: "inline",
+          size: "sm",
+          align: "end",
+          "aria-label": t("sort.by"),
+          value: sort,
+          disabled: loading || loadingMore,
+          options: [
+            { id: "tokens", label: t("sort.tokens") },
+            { id: "cost", label: t("sort.cost") }
+          ],
+          onChange: (id) => resetAndFetch(id)
+        }
+      ))), /* @__PURE__ */ React5.createElement("div", { className: "dsw-ust-table-head" }, /* @__PURE__ */ React5.createElement("span", { className: "dsw-ust-th-rank" }, "#"), kind === "sessions" ? /* @__PURE__ */ React5.createElement(React5.Fragment, null, /* @__PURE__ */ React5.createElement("span", { className: "dsw-ust-th-session" }, t("sessions.hSession")), /* @__PURE__ */ React5.createElement("span", { className: "dsw-ust-th-type" }, t("sessions.hType")), /* @__PURE__ */ React5.createElement("span", { className: "dsw-ust-th-date" }, t("sessions.hActive")), /* @__PURE__ */ React5.createElement("span", { className: "dsw-ust-th-cost" }, t("sessions.hCost")), /* @__PURE__ */ React5.createElement("span", { className: "dsw-ust-th-tokens" }, t("sessions.hTokens"))) : /* @__PURE__ */ React5.createElement(React5.Fragment, null, /* @__PURE__ */ React5.createElement("span", { className: "dsw-ust-th-session" }, t("projects.hProject")), /* @__PURE__ */ React5.createElement("span", { className: "dsw-ust-th-cost" }, t("projects.hCost")), /* @__PURE__ */ React5.createElement("span", { className: "dsw-ust-th-tokens" }, t("projects.hTokens")))), loading ? /* @__PURE__ */ React5.createElement("div", { className: "dsw-ust-empty" }, t("projects.loading")) : kind === "sessions" ? sessions.map((s, i) => {
         const d = new Date(s.lastActive);
         const date = d.getUTCFullYear() + "-" + String(d.getUTCMonth() + 1).padStart(2, "0") + "-" + String(d.getUTCDate()).padStart(2, "0");
         const cents = billing === null ? null : sumCostCents(s.models.map((m) => costCentsFor(m.cost, m.provider, m.model, billing.prices, billing.peakValleyEnabled)));
@@ -1567,6 +1588,7 @@ window.__ModuleLoader__.load({
         {
           key: appendError.id,
           text: appendError.text,
+          tone: "error",
           holdMs: null,
           dismissLabel: t("billing.close"),
           actions: [{ label: t("billing.retry"), onClick: () => fetchPage(kind === "sessions" ? sessions.length : projects.length, sort, true) }],
@@ -1584,7 +1606,21 @@ window.__ModuleLoader__.load({
       const [sort, setSort] = (0, import_react6.useState)("tokens");
       const [moreOpen, setMoreOpen] = (0, import_react6.useState)(false);
       const rows = sessions;
-      return /* @__PURE__ */ React6.createElement("div", { className: "dsw-ust-card" }, /* @__PURE__ */ React6.createElement("div", { className: "dsw-ust-card-head" }, /* @__PURE__ */ React6.createElement("div", { className: "dsw-ust-card-title" }, /* @__PURE__ */ React6.createElement("h3", null, t("sessions.title")), /* @__PURE__ */ React6.createElement("span", { className: "dsw-ust-card-sub" }, t("sessions.sub"))), /* @__PURE__ */ React6.createElement("label", { className: "dsw-ust-sort" }, /* @__PURE__ */ React6.createElement("span", null, t("sort.by")), /* @__PURE__ */ React6.createElement("select", { value: sort, onChange: (e) => setSort(e.target.value) }, /* @__PURE__ */ React6.createElement("option", { value: "tokens" }, t("sort.tokens")), /* @__PURE__ */ React6.createElement("option", { value: "cost" }, t("sort.cost"))))), /* @__PURE__ */ React6.createElement("div", { className: "dsw-ust-table-head" }, /* @__PURE__ */ React6.createElement("span", { className: "dsw-ust-th-rank" }, "#"), /* @__PURE__ */ React6.createElement("span", { className: "dsw-ust-th-session" }, t("sessions.hSession")), /* @__PURE__ */ React6.createElement("span", { className: "dsw-ust-th-type" }, t("sessions.hType")), /* @__PURE__ */ React6.createElement("span", { className: "dsw-ust-th-date" }, t("sessions.hActive")), /* @__PURE__ */ React6.createElement("span", { className: "dsw-ust-th-cost" }, t("sessions.hCost")), /* @__PURE__ */ React6.createElement("span", { className: "dsw-ust-th-tokens" }, t("sessions.hTokens"))), rows.map((s, i) => {
+      return /* @__PURE__ */ React6.createElement("div", { className: "dsw-ust-card" }, /* @__PURE__ */ React6.createElement("div", { className: "dsw-ust-card-head" }, /* @__PURE__ */ React6.createElement("div", { className: "dsw-ust-card-title" }, /* @__PURE__ */ React6.createElement("h3", null, t("sessions.title")), /* @__PURE__ */ React6.createElement("span", { className: "dsw-ust-card-sub" }, t("sessions.sub"))), /* @__PURE__ */ React6.createElement("div", { className: "dsw-ust-sort" }, /* @__PURE__ */ React6.createElement("span", null, t("sort.by")), /* @__PURE__ */ React6.createElement(
+        import_dsh_client_ui_primitives2.SettingsSelect,
+        {
+          variant: "inline",
+          size: "sm",
+          align: "end",
+          "aria-label": t("sort.by"),
+          value: sort,
+          options: [
+            { id: "tokens", label: t("sort.tokens") },
+            { id: "cost", label: t("sort.cost") }
+          ],
+          onChange: (id) => setSort(id)
+        }
+      ))), /* @__PURE__ */ React6.createElement("div", { className: "dsw-ust-table-head" }, /* @__PURE__ */ React6.createElement("span", { className: "dsw-ust-th-rank" }, "#"), /* @__PURE__ */ React6.createElement("span", { className: "dsw-ust-th-session" }, t("sessions.hSession")), /* @__PURE__ */ React6.createElement("span", { className: "dsw-ust-th-type" }, t("sessions.hType")), /* @__PURE__ */ React6.createElement("span", { className: "dsw-ust-th-date" }, t("sessions.hActive")), /* @__PURE__ */ React6.createElement("span", { className: "dsw-ust-th-cost" }, t("sessions.hCost")), /* @__PURE__ */ React6.createElement("span", { className: "dsw-ust-th-tokens" }, t("sessions.hTokens"))), rows.map((s, i) => {
         const d = new Date(s.lastActive);
         const date = d.getUTCFullYear() + "-" + String(d.getUTCMonth() + 1).padStart(2, "0") + "-" + String(d.getUTCDate()).padStart(2, "0");
         const cents = billing === null ? null : sumCostCents(s.models.map((m) => costCentsFor(m.cost, m.provider, m.model, billing.prices, billing.peakValleyEnabled)));
@@ -1594,6 +1630,7 @@ window.__ModuleLoader__.load({
 
     // src/client/components/ProjectRankCard.tsx
     var import_react7 = require("react");
+    var import_dsh_client_ui_primitives3 = require("@deepseek-ai/dsh-client-ui-primitives");
     var React7 = __toESM(require("react"), 1);
     function ProjectRankCard({ i18n, rpc }) {
       const t = i18n.t;
@@ -1623,7 +1660,21 @@ window.__ModuleLoader__.load({
         }, 5e3);
         return () => clearInterval(timer);
       }, [loadError, sort]);
-      return /* @__PURE__ */ React7.createElement("div", { className: "dsw-ust-card" }, /* @__PURE__ */ React7.createElement("div", { className: "dsw-ust-card-head" }, /* @__PURE__ */ React7.createElement("div", { className: "dsw-ust-card-title" }, /* @__PURE__ */ React7.createElement("h3", null, t("projects.title")), /* @__PURE__ */ React7.createElement("span", { className: "dsw-ust-card-sub" }, t("projects.sub"))), /* @__PURE__ */ React7.createElement("label", { className: "dsw-ust-sort" }, /* @__PURE__ */ React7.createElement("span", null, t("sort.by")), /* @__PURE__ */ React7.createElement("select", { value: sort, onChange: (e) => setSort(e.target.value) }, /* @__PURE__ */ React7.createElement("option", { value: "tokens" }, t("sort.tokens")), /* @__PURE__ */ React7.createElement("option", { value: "cost" }, t("sort.cost"))))), /* @__PURE__ */ React7.createElement("div", { className: "dsw-ust-table-head" }, /* @__PURE__ */ React7.createElement("span", { className: "dsw-ust-th-rank" }, "#"), /* @__PURE__ */ React7.createElement("span", { className: "dsw-ust-th-session" }, t("projects.hProject")), /* @__PURE__ */ React7.createElement("span", { className: "dsw-ust-th-cost" }, t("projects.hCost")), /* @__PURE__ */ React7.createElement("span", { className: "dsw-ust-th-tokens" }, t("projects.hTokens"))), loadError !== null && rows.length === 0 ? /* @__PURE__ */ React7.createElement("div", { className: "dsw-ust-bill-loading" }, /* @__PURE__ */ React7.createElement("div", null, t("billing.loadError", { msg: loadError })), /* @__PURE__ */ React7.createElement("button", { type: "button", className: "dsw-ust-bill-cancel", onClick: () => fetchFirst(sort) }, t("billing.retry"))) : loading && rows.length === 0 ? /* @__PURE__ */ React7.createElement("div", { className: "dsw-ust-empty" }, t("projects.loading")) : rows.length === 0 ? /* @__PURE__ */ React7.createElement("div", { className: "dsw-ust-empty" }, t("projects.empty")) : rows.map((row, i) => {
+      return /* @__PURE__ */ React7.createElement("div", { className: "dsw-ust-card" }, /* @__PURE__ */ React7.createElement("div", { className: "dsw-ust-card-head" }, /* @__PURE__ */ React7.createElement("div", { className: "dsw-ust-card-title" }, /* @__PURE__ */ React7.createElement("h3", null, t("projects.title")), /* @__PURE__ */ React7.createElement("span", { className: "dsw-ust-card-sub" }, t("projects.sub"))), /* @__PURE__ */ React7.createElement("div", { className: "dsw-ust-sort" }, /* @__PURE__ */ React7.createElement("span", null, t("sort.by")), /* @__PURE__ */ React7.createElement(
+        import_dsh_client_ui_primitives3.SettingsSelect,
+        {
+          variant: "inline",
+          size: "sm",
+          align: "end",
+          "aria-label": t("sort.by"),
+          value: sort,
+          options: [
+            { id: "tokens", label: t("sort.tokens") },
+            { id: "cost", label: t("sort.cost") }
+          ],
+          onChange: (id) => setSort(id)
+        }
+      ))), /* @__PURE__ */ React7.createElement("div", { className: "dsw-ust-table-head" }, /* @__PURE__ */ React7.createElement("span", { className: "dsw-ust-th-rank" }, "#"), /* @__PURE__ */ React7.createElement("span", { className: "dsw-ust-th-session" }, t("projects.hProject")), /* @__PURE__ */ React7.createElement("span", { className: "dsw-ust-th-cost" }, t("projects.hCost")), /* @__PURE__ */ React7.createElement("span", { className: "dsw-ust-th-tokens" }, t("projects.hTokens"))), loadError !== null && rows.length === 0 ? /* @__PURE__ */ React7.createElement("div", { className: "dsw-ust-bill-loading" }, /* @__PURE__ */ React7.createElement("div", null, t("billing.loadError", { msg: loadError })), /* @__PURE__ */ React7.createElement(import_dsh_client_ui_primitives3.Button, { variant: "outline", size: "sm", onClick: () => fetchFirst(sort) }, t("billing.retry"))) : loading && rows.length === 0 ? /* @__PURE__ */ React7.createElement("div", { className: "dsw-ust-empty" }, t("projects.loading")) : rows.length === 0 ? /* @__PURE__ */ React7.createElement("div", { className: "dsw-ust-empty" }, t("projects.empty")) : rows.map((row, i) => {
         const cents = billing === null ? null : totalCostCents(row.models, billing.prices, billing.peakValleyEnabled);
         return /* @__PURE__ */ React7.createElement("div", { key: i, className: "dsw-ust-srow" }, /* @__PURE__ */ React7.createElement("span", { className: "dsw-ust-srank" }, i + 1), /* @__PURE__ */ React7.createElement("span", { className: "dsw-ust-sname", title: row.project ?? "" }, row.name), /* @__PURE__ */ React7.createElement("span", { className: "dsw-ust-scost" + (cents === null ? " is-unpriced" : ""), title: cents === null ? t("sessions.cost.none") : t("strip.estimate") }, cents === null ? "\u2014" : formatCost(cents)), /* @__PURE__ */ React7.createElement("span", { className: "dsw-ust-stokens" }, fmtTokens(row.totals.total, locale)));
       }), /* @__PURE__ */ React7.createElement("button", { type: "button", className: "dsw-ust-more", onClick: () => setMoreOpen(true), disabled: rows.length === 0 }, t("sessions.more")), /* @__PURE__ */ React7.createElement(MoreRankModal, { kind: "projects", i18n, rpc, open: moreOpen, onClose: () => setMoreOpen(false) }));
@@ -1697,7 +1748,7 @@ window.__ModuleLoader__.load({
 
     // src/client/components/ExportMenu.tsx
     var import_react8 = require("react");
-    var import_dsh_client_ui_primitives2 = require("@deepseek-ai/dsh-client-ui-primitives");
+    var import_dsh_client_ui_primitives4 = require("@deepseek-ai/dsh-client-ui-primitives");
 
     // src/client/export.ts
     function csvCell(value) {
@@ -1825,12 +1876,12 @@ window.__ModuleLoader__.load({
         }
       };
       return /* @__PURE__ */ React10.createElement(React10.Fragment, null, /* @__PURE__ */ React10.createElement(
-        import_dsh_client_ui_primitives2.Menu,
+        import_dsh_client_ui_primitives4.Menu,
         {
           open,
           align: "end",
           portal: true,
-          anchor: /* @__PURE__ */ React10.createElement(import_dsh_client_ui_primitives2.Button, { variant: "outline", size: "sm", onClick: () => setOpen((v) => !v) }, t("export.button")),
+          anchor: /* @__PURE__ */ React10.createElement(import_dsh_client_ui_primitives4.Button, { variant: "outline", size: "sm", onClick: () => setOpen((v) => !v) }, t("export.button")),
           items: [
             { id: "json", label: t("export.json") },
             { id: "daily", label: t("export.daily") },
@@ -1842,7 +1893,7 @@ window.__ModuleLoader__.load({
           onClose: () => setOpen(false)
         }
       ), failure !== null && /* @__PURE__ */ React10.createElement(
-        import_dsh_client_ui_primitives2.Toast,
+        import_dsh_client_ui_primitives4.Toast,
         {
           key: failure.id,
           text: failure.text,
@@ -1855,7 +1906,7 @@ window.__ModuleLoader__.load({
 
     // src/client/BillingSettingsModal.tsx
     var React11 = __toESM(require("react"), 1);
-    var import_dsh_client_ui_primitives3 = require("@deepseek-ai/dsh-client-ui-primitives");
+    var import_dsh_client_ui_primitives5 = require("@deepseek-ai/dsh-client-ui-primitives");
 
     // src/client/billing-buffer.ts
     var EMPTY_BUFFER = {
@@ -1891,15 +1942,41 @@ window.__ModuleLoader__.load({
       const idle = custom.idle !== void 0 ? { hit: priceText(custom.idle.inputCacheHit), miss: priceText(custom.idle.inputCacheMiss), out: priceText(custom.idle.output) } : { hit: priceText(custom.inputCacheHit / 2), miss: priceText(custom.inputCacheMiss / 2), out: priceText(custom.output / 2) };
       return { ...peak, idleChecked: true, idleHit: idle.hit, idleMiss: idle.miss, idleOut: idle.out };
     }
+    function validPriceInput(value) {
+      const trimmed = value.trim();
+      if (trimmed === "") return false;
+      const n = Number(trimmed);
+      return Number.isFinite(n) && n >= 0 && n <= MAX_PRICE;
+    }
+    function isPriceBufferValid(buffer) {
+      if (!validPriceInput(buffer.idleHit) || !validPriceInput(buffer.idleMiss) || !validPriceInput(buffer.idleOut)) {
+        return false;
+      }
+      if (!buffer.idleChecked) return true;
+      return validPriceInput(buffer.hit) && validPriceInput(buffer.miss) && validPriceInput(buffer.out);
+    }
+    function samePriceInput(a, b) {
+      const ta = a.trim();
+      const tb = b.trim();
+      if (ta === tb) return true;
+      if (ta === "" || tb === "") return false;
+      const na = Number(ta);
+      const nb = Number(tb);
+      return Number.isFinite(na) && Number.isFinite(nb) && na === nb;
+    }
+    function isPriceBufferModified(buffer, baseline) {
+      if (baseline === null) return false;
+      if (buffer.idleChecked !== baseline.idleChecked) return true;
+      if (!samePriceInput(buffer.idleHit, baseline.idleHit) || !samePriceInput(buffer.idleMiss, baseline.idleMiss) || !samePriceInput(buffer.idleOut, baseline.idleOut)) {
+        return true;
+      }
+      if (!buffer.idleChecked) return false;
+      return !samePriceInput(buffer.hit, baseline.hit) || !samePriceInput(buffer.miss, baseline.miss) || !samePriceInput(buffer.out, baseline.out);
+    }
 
     // src/client/BillingSettingsModal.tsx
     function rowKey(provider, model) {
       return compositePriceKey(provider, model);
-    }
-    function validPrice(value) {
-      if (value.trim() === "") return false;
-      const n = Number(value);
-      return Number.isFinite(n) && n >= 0;
     }
     function defaultPrice(provider, model) {
       return resolveModelPrice(provider, model, {});
@@ -1936,6 +2013,7 @@ window.__ModuleLoader__.load({
       const [loadError, setLoadError] = React11.useState(null);
       const [loadNonce, setLoadNonce] = React11.useState(0);
       const [savingAction, setSavingAction] = React11.useState(null);
+      const userEditedRef = React11.useRef(false);
       const saving = savingAction !== null;
       const showFeedback = (text, success = false) => {
         setFeedback({ id: ++feedbackId.current, text, success });
@@ -1945,6 +2023,7 @@ window.__ModuleLoader__.load({
         if (!open) return;
         let disposed = false;
         const snapshot2 = currentBilling();
+        userEditedRef.current = false;
         setLoadError(null);
         setFeedback(null);
         setValidationAttempted(false);
@@ -2002,7 +2081,13 @@ window.__ModuleLoader__.load({
         const option = providerOptions.find((p) => p.provider === providerId);
         return option ? option.models : [];
       }, [providerOptions, providerId]);
+      const baselineBuffer = React11.useMemo(() => {
+        if (settings === null || modelName === "") return null;
+        const custom = settings.prices[rowKey(providerId, modelName)] ?? settings.prices[modelName];
+        return seedPriceBuffer(custom, defaultPrice(providerId, modelName));
+      }, [settings, providerId, modelName]);
       const selectModel = (provider, model) => {
+        userEditedRef.current = false;
         setProviderId(provider);
         setModelName(model);
         setFeedback(null);
@@ -2011,12 +2096,17 @@ window.__ModuleLoader__.load({
         setBuffer(seedPriceBuffer(custom, defaultPrice(provider, model)));
       };
       React11.useEffect(() => {
-        if (!open || modelName !== "" || providerId === "") return;
+        if (!open || baselineBuffer === null || userEditedRef.current) return;
+        setBuffer(baselineBuffer);
+      }, [open, baselineBuffer]);
+      React11.useEffect(() => {
+        if (!open || settings === null || modelName !== "" || providerId === "") return;
         const first = providerModels[0];
         if (first === void 0) return;
         selectModel(providerId, first);
-      }, [open, modelName, providerId, providerModels]);
+      }, [open, settings, modelName, providerId, providerModels]);
       const toggleIdle = (checked) => {
+        userEditedRef.current = true;
         setFeedback(null);
         if (!checked) {
           setBuffer({ ...buffer, idleChecked: false });
@@ -2033,6 +2123,7 @@ window.__ModuleLoader__.load({
       };
       const switchProvider = (provider) => {
         const first = providerOptions.find((p) => p.provider === provider)?.models[0];
+        userEditedRef.current = false;
         setFeedback(null);
         setValidationAttempted(false);
         if (first === void 0) {
@@ -2044,27 +2135,15 @@ window.__ModuleLoader__.load({
         selectModel(provider, first);
       };
       const commitModel = (close) => {
-        if (settings === null || saving) return;
+        if (settings === null || saving || modelName === "") return;
         setFeedback(null);
-        if (modelName === "") {
-          if (!close) return;
-          setSavingAction("save");
-          callBillingSet(rpc, settings).then((saved) => {
-            publishBilling(saved);
-            setSettings(saved);
-            onClose();
-          }).catch((err) => {
-            showFeedback(t("billing.saveError", { msg: String(err?.message ?? err) }));
-          }).finally(() => setSavingAction(null));
-          return;
-        }
         const key = rowKey(providerId, modelName);
         setValidationAttempted(true);
-        if (buffer.idleChecked && (!validPrice(buffer.hit) || !validPrice(buffer.miss) || !validPrice(buffer.out))) {
+        if (buffer.idleChecked && (!validPriceInput(buffer.hit) || !validPriceInput(buffer.miss) || !validPriceInput(buffer.out))) {
           showFeedback(t("billing.err.invalidPrice", { key: modelName }));
           return;
         }
-        if (!validPrice(buffer.idleHit) || !validPrice(buffer.idleMiss) || !validPrice(buffer.idleOut)) {
+        if (!validPriceInput(buffer.idleHit) || !validPriceInput(buffer.idleMiss) || !validPriceInput(buffer.idleOut)) {
           showFeedback(t(buffer.idleChecked ? "billing.err.invalidIdle" : "billing.err.invalidSingle", { key: modelName }));
           return;
         }
@@ -2093,6 +2172,7 @@ window.__ModuleLoader__.load({
         }
         setSavingAction(close ? "save" : "commit");
         callBillingSet(rpc, { ...settings, prices }).then((saved) => {
+          userEditedRef.current = false;
           publishBilling(saved);
           setSettings(saved);
           if (close) onClose();
@@ -2106,36 +2186,68 @@ window.__ModuleLoader__.load({
       const peakValley = settings?.peakValleyEnabled !== false;
       const idleInvalidReason = t(buffer.idleChecked ? "billing.err.invalidIdle" : "billing.err.invalidSingle", { key: modelName });
       const peakInvalidReason = t("billing.err.invalidPrice", { key: modelName });
+      const canCommit = !saving && !loading && settings !== null && modelName !== "" && isPriceBufferValid(buffer) && isPriceBufferModified(buffer, baselineBuffer);
       const editPrice = (field, value) => {
+        userEditedRef.current = true;
         setFeedback(null);
         setBuffer({ ...buffer, [field]: value });
       };
-      const body = loadError !== null ? /* @__PURE__ */ React11.createElement("div", { className: "dsw-ust-bill-loading" }, /* @__PURE__ */ React11.createElement("div", null, t("billing.loadError", { msg: loadError })), /* @__PURE__ */ React11.createElement("button", { type: "button", onClick: bumpLoad, className: "dsw-ust-bill-cancel" }, t("billing.retry"))) : loading || settings === null ? /* @__PURE__ */ React11.createElement("div", { className: "dsw-ust-bill-loading" }, t("billing.loading")) : /* @__PURE__ */ React11.createElement("div", { className: "dsw-ust-bill" }, /* @__PURE__ */ React11.createElement("section", { className: "dsw-ust-bill-section" }, /* @__PURE__ */ React11.createElement("div", { className: "dsw-ust-bill-section-head" }, /* @__PURE__ */ React11.createElement("h4", null, t("billing.modelsTitle"))), /* @__PURE__ */ React11.createElement("div", { className: "dsw-ust-bill-pick" }, /* @__PURE__ */ React11.createElement("label", { className: "dsw-ust-bill-select" }, /* @__PURE__ */ React11.createElement("span", null, t("billing.providerLabel")), /* @__PURE__ */ React11.createElement(
-        "select",
+      const body = loadError !== null ? /* @__PURE__ */ React11.createElement("div", { className: "dsw-ust-bill-loading" }, /* @__PURE__ */ React11.createElement("div", null, t("billing.loadError", { msg: loadError })), /* @__PURE__ */ React11.createElement(import_dsh_client_ui_primitives5.Button, { variant: "outline", size: "sm", onClick: bumpLoad }, t("billing.retry"))) : loading || settings === null ? /* @__PURE__ */ React11.createElement("div", { className: "dsw-ust-bill-loading" }, t("billing.loading")) : /* @__PURE__ */ React11.createElement("div", { className: "dsw-ust-bill" }, /* @__PURE__ */ React11.createElement("section", { className: "dsw-ust-bill-section" }, /* @__PURE__ */ React11.createElement("div", { className: "dsw-ust-bill-section-head" }, /* @__PURE__ */ React11.createElement("h4", null, t("billing.modelsTitle"))), /* @__PURE__ */ React11.createElement("div", { className: "dsw-ust-bill-pick" }, /* @__PURE__ */ React11.createElement("div", { className: "dsw-ust-bill-select" }, /* @__PURE__ */ React11.createElement("span", null, t("billing.providerLabel")), /* @__PURE__ */ React11.createElement(
+        import_dsh_client_ui_primitives5.SettingsSelect,
         {
+          variant: "block",
+          size: "sm",
+          "aria-label": t("billing.providerLabel"),
           value: providerId,
           disabled: saving,
-          onChange: (e) => switchProvider(e.target.value)
-        },
-        providerOptions.map((option) => /* @__PURE__ */ React11.createElement("option", { key: option.provider, value: option.provider }, option.providerName))
-      )), /* @__PURE__ */ React11.createElement("label", { className: "dsw-ust-bill-select" }, /* @__PURE__ */ React11.createElement("span", null, t("billing.modelLabel")), /* @__PURE__ */ React11.createElement(
-        "select",
+          options: providerOptions.map((option) => ({ id: option.provider, label: option.providerName })),
+          onChange: (id) => switchProvider(id)
+        }
+      )), /* @__PURE__ */ React11.createElement("div", { className: "dsw-ust-bill-select" }, /* @__PURE__ */ React11.createElement("span", null, t("billing.modelLabel")), /* @__PURE__ */ React11.createElement(
+        import_dsh_client_ui_primitives5.SettingsSelect,
         {
+          variant: "block",
+          size: "sm",
+          "aria-label": t("billing.modelLabel"),
           value: modelName,
           disabled: saving,
-          onChange: (e) => selectModel(providerId, e.target.value)
-        },
-        providerModels.map((model) => /* @__PURE__ */ React11.createElement("option", { key: model, value: model }, model))
-      )), peakValley && /* @__PURE__ */ React11.createElement("label", { className: "dsw-ust-bill-switch-inline" }, /* @__PURE__ */ React11.createElement("span", null, t("billing.idleToggle")), /* @__PURE__ */ React11.createElement(
-        import_dsh_client_ui_primitives3.Switch,
-        {
-          checked: buffer.idleChecked,
-          disabled: saving,
-          onChange: (e) => toggleIdle(e.target.checked)
+          options: providerModels.map((model) => ({ id: model, label: model })),
+          onChange: (id) => selectModel(providerId, id)
         }
-      ))), /* @__PURE__ */ React11.createElement("div", { className: "dsw-ust-bill-prices", "data-period": "idle" }, /* @__PURE__ */ React11.createElement("span", { className: buffer.idleChecked ? "dsw-ust-bill-period is-idle" : "dsw-ust-bill-period" }, buffer.idleChecked ? t("billing.periodIdle") : t("billing.periodSingle")), /* @__PURE__ */ React11.createElement(PriceInput, { label: t("billing.hit"), value: buffer.idleHit, onChange: (v) => editPrice("idleHit", v), validationAttempted, invalidReason: idleInvalidReason, disabled: saving }), /* @__PURE__ */ React11.createElement(PriceInput, { label: t("billing.miss"), value: buffer.idleMiss, onChange: (v) => editPrice("idleMiss", v), validationAttempted, invalidReason: idleInvalidReason, disabled: saving }), /* @__PURE__ */ React11.createElement(PriceInput, { label: t("billing.out"), value: buffer.idleOut, onChange: (v) => editPrice("idleOut", v), validationAttempted, invalidReason: idleInvalidReason, disabled: saving })), buffer.idleChecked && /* @__PURE__ */ React11.createElement("div", { className: "dsw-ust-bill-prices" }, /* @__PURE__ */ React11.createElement("span", { className: "dsw-ust-bill-period is-peak" }, t("billing.periodPeak")), /* @__PURE__ */ React11.createElement(PriceInput, { label: t("billing.hit"), value: buffer.hit, onChange: (v) => editPrice("hit", v), validationAttempted, invalidReason: peakInvalidReason, disabled: saving }), /* @__PURE__ */ React11.createElement(PriceInput, { label: t("billing.miss"), value: buffer.miss, onChange: (v) => editPrice("miss", v), validationAttempted, invalidReason: peakInvalidReason, disabled: saving }), /* @__PURE__ */ React11.createElement(PriceInput, { label: t("billing.out"), value: buffer.out, onChange: (v) => editPrice("out", v), validationAttempted, invalidReason: peakInvalidReason, disabled: saving })), /* @__PURE__ */ React11.createElement("div", { className: "dsw-ust-bill-commit-row" }, /* @__PURE__ */ React11.createElement(import_dsh_client_ui_primitives3.Button, { size: "sm", className: "dsw-ust-bill-commit", onClick: addUpdate, disabled: saving || modelName === "", loading: savingAction === "commit" }, t("billing.commit")))));
+      )), peakValley && /* @__PURE__ */ React11.createElement(
+        "div",
+        {
+          className: "dsw-ust-bill-switch-inline",
+          onClick: () => {
+            if (!saving) toggleIdle(!buffer.idleChecked);
+          }
+        },
+        /* @__PURE__ */ React11.createElement("span", null, t("billing.idleToggle")),
+        /* @__PURE__ */ React11.createElement("span", { onClick: (e) => e.stopPropagation() }, /* @__PURE__ */ React11.createElement(
+          import_dsh_client_ui_primitives5.Switch,
+          {
+            label: t("billing.idleToggle"),
+            checked: buffer.idleChecked,
+            disabled: saving,
+            onChange: (checked) => toggleIdle(checked)
+          }
+        ))
+      )), /* @__PURE__ */ React11.createElement("div", { className: "dsw-ust-bill-period-block" }, /* @__PURE__ */ React11.createElement("div", { className: "dsw-ust-bill-period-head" }, /* @__PURE__ */ React11.createElement("span", { className: buffer.idleChecked ? "dsw-ust-bill-period is-idle" : "dsw-ust-bill-period" }, buffer.idleChecked ? t("billing.periodIdle") : t("billing.periodSingle")), /* @__PURE__ */ React11.createElement("span", { className: "dsw-ust-bill-unit" }, t("billing.priceUnit"))), /* @__PURE__ */ React11.createElement("div", { className: "dsw-ust-bill-prices", "data-period": "idle" }, /* @__PURE__ */ React11.createElement(PriceInput, { label: t("billing.hit"), value: buffer.idleHit, onChange: (v) => editPrice("idleHit", v), validationAttempted, invalidReason: idleInvalidReason, disabled: saving }), /* @__PURE__ */ React11.createElement(PriceInput, { label: t("billing.miss"), value: buffer.idleMiss, onChange: (v) => editPrice("idleMiss", v), validationAttempted, invalidReason: idleInvalidReason, disabled: saving }), /* @__PURE__ */ React11.createElement(PriceInput, { label: t("billing.out"), value: buffer.idleOut, onChange: (v) => editPrice("idleOut", v), validationAttempted, invalidReason: idleInvalidReason, disabled: saving }))), buffer.idleChecked && /* @__PURE__ */ React11.createElement("div", { className: "dsw-ust-bill-period-block is-peak" }, /* @__PURE__ */ React11.createElement("div", { className: "dsw-ust-bill-period-head" }, /* @__PURE__ */ React11.createElement("span", { className: "dsw-ust-bill-period is-peak" }, t("billing.periodPeak")), /* @__PURE__ */ React11.createElement("span", { className: "dsw-ust-bill-unit" }, t("billing.priceUnit"))), /* @__PURE__ */ React11.createElement("div", { className: "dsw-ust-bill-prices", "data-period": "peak" }, /* @__PURE__ */ React11.createElement(PriceInput, { label: t("billing.hit"), value: buffer.hit, onChange: (v) => editPrice("hit", v), validationAttempted, invalidReason: peakInvalidReason, disabled: saving }), /* @__PURE__ */ React11.createElement(PriceInput, { label: t("billing.miss"), value: buffer.miss, onChange: (v) => editPrice("miss", v), validationAttempted, invalidReason: peakInvalidReason, disabled: saving }), /* @__PURE__ */ React11.createElement(PriceInput, { label: t("billing.out"), value: buffer.out, onChange: (v) => editPrice("out", v), validationAttempted, invalidReason: peakInvalidReason, disabled: saving }))), /* @__PURE__ */ React11.createElement("div", { className: "dsw-ust-bill-commit-row" }, /* @__PURE__ */ React11.createElement(
+        import_dsh_client_ui_primitives5.Button,
+        {
+          variant: "outline",
+          size: "sm",
+          shape: "pill",
+          className: "dsw-ust-bill-commit",
+          onClick: addUpdate,
+          disabled: !canCommit,
+          loading: savingAction === "commit",
+          feedback: savingAction === "commit" ? t("billing.saving") : void 0
+        },
+        t("billing.commit")
+      ))));
       return /* @__PURE__ */ React11.createElement(React11.Fragment, null, /* @__PURE__ */ React11.createElement(
-        import_dsh_client_ui_primitives3.Modal,
+        import_dsh_client_ui_primitives5.Modal,
         {
           open,
           onClose: () => {
@@ -2145,15 +2257,27 @@ window.__ModuleLoader__.load({
           closeLabel: t("billing.close"),
           className: "dsw-ust-modal",
           contentClassName: "dsw-ust-modal-content",
-          footer: /* @__PURE__ */ React11.createElement("div", { className: "dsw-ust-bill-footer" }, /* @__PURE__ */ React11.createElement("button", { type: "button", className: "dsw-ust-bill-cancel", onClick: onClose, disabled: saving }, t("billing.close")), /* @__PURE__ */ React11.createElement(import_dsh_client_ui_primitives3.Button, { size: "sm", className: "dsw-ust-bill-save", onClick: save, disabled: saving || loading, loading: savingAction === "save" }, t("billing.save")))
+          footer: /* @__PURE__ */ React11.createElement("div", { className: "dsw-ust-bill-footer" }, /* @__PURE__ */ React11.createElement(import_dsh_client_ui_primitives5.Button, { variant: "ghost", size: "sm", shape: "pill", onClick: onClose, disabled: saving }, t("billing.close")), /* @__PURE__ */ React11.createElement(
+            import_dsh_client_ui_primitives5.Button,
+            {
+              variant: "primary",
+              size: "sm",
+              shape: "pill",
+              onClick: save,
+              disabled: !canCommit,
+              loading: savingAction === "save",
+              feedback: savingAction === "save" ? t("billing.saving") : void 0
+            },
+            t("billing.save")
+          ))
         },
         body
       ), open && feedback !== null && feedback.id !== dismissedFeedbackId && /* @__PURE__ */ React11.createElement(
-        import_dsh_client_ui_primitives3.Toast,
+        import_dsh_client_ui_primitives5.Toast,
         {
           key: feedback.id,
           text: feedback.text,
-          tone: feedback.success ? "success" : void 0,
+          tone: feedback.success ? "success" : "error",
           holdMs: feedback.success ? void 0 : null,
           dismissLabel: t("billing.close"),
           onDone: () => setDismissedFeedbackId(feedback.id)
@@ -2161,16 +2285,17 @@ window.__ModuleLoader__.load({
       ));
     }
     function PriceInput({ label, value, onChange, validationAttempted, invalidReason, disabled }) {
-      const invalid = (validationAttempted || value !== "") && !validPrice(value);
-      return /* @__PURE__ */ React11.createElement("label", { className: "dsw-ust-bill-input" }, /* @__PURE__ */ React11.createElement("span", null, label), /* @__PURE__ */ React11.createElement(
-        "input",
+      const invalid = (validationAttempted || value !== "") && !validPriceInput(value);
+      return /* @__PURE__ */ React11.createElement("label", { className: "dsw-ust-bill-input" }, /* @__PURE__ */ React11.createElement("span", { className: "dsw-ust-bill-input-label" }, label), /* @__PURE__ */ React11.createElement(
+        import_dsh_client_ui_primitives5.Input,
         {
+          variant: "form",
           value,
           disabled,
           inputMode: "decimal",
           placeholder: "0.00",
           onChange: (e) => onChange(e.target.value),
-          className: invalid ? "is-bad" : value === "" ? "" : "is-ok",
+          className: "dsw-ust-bill-input-field",
           "aria-invalid": invalid,
           title: invalid ? invalidReason : void 0
         }
@@ -2178,14 +2303,14 @@ window.__ModuleLoader__.load({
     }
 
     // src/client/StatsSection.tsx
-    var import_dsh_client_ui_primitives4 = require("@deepseek-ai/dsh-client-ui-primitives");
+    var import_dsh_client_ui_primitives6 = require("@deepseek-ai/dsh-client-ui-primitives");
     var React12 = __toESM(require("react"), 1);
-    function sourceNote(overview, t) {
+    function sourceNote(overview, t, emptyLocalSessions) {
       const coverage = overview.coverage;
       const magpie = coverage ? coverage.magpie : void 0;
       if (coverage && coverage.source === "magpie" && magpie) {
         return {
-          text: t("source.magpie", {
+          text: t(emptyLocalSessions ? "source.magpieEmpty" : "source.magpie", {
             calls: magpie.calls,
             from: magpie.from === null ? "\u2014" : dayKeyUTC(magpie.from),
             to: magpie.to === null ? "\u2014" : dayKeyUTC(magpie.to)
@@ -2286,14 +2411,16 @@ window.__ModuleLoader__.load({
       } else if (error) {
         subText = t("status.error", { msg: error });
       }
-      const source = data ? sourceNote(data, t) : null;
+      const emptyLocalSessions = data !== null && isUsageEmpty(data);
+      const source = data ? sourceNote(data, t, emptyLocalSessions) : null;
       let body;
       if (!data && !error) {
         body = /* @__PURE__ */ React12.createElement("div", { className: "dsw-ust-empty" }, /* @__PURE__ */ React12.createElement("div", { className: "dsw-ust-empty-title" }, t("status.loading")), /* @__PURE__ */ React12.createElement("div", null, t("status.loading.hint")));
       } else if (error && !data) {
-        body = /* @__PURE__ */ React12.createElement("div", { className: "dsw-ust-empty", role: "alert" }, /* @__PURE__ */ React12.createElement("div", null, t("status.error", { msg: error })), /* @__PURE__ */ React12.createElement(import_dsh_client_ui_primitives4.Button, { size: "sm", variant: "ghost", onClick: () => load(true), disabled: loading, loading }, t("billing.retry")));
+        body = /* @__PURE__ */ React12.createElement("div", { className: "dsw-ust-empty", role: "alert" }, /* @__PURE__ */ React12.createElement("div", null, t("status.error", { msg: error })), /* @__PURE__ */ React12.createElement(import_dsh_client_ui_primitives6.Button, { size: "sm", variant: "outline", onClick: () => load(true), disabled: loading, loading }, t("billing.retry")));
       } else if (data && isUsageEmpty(data)) {
-        body = /* @__PURE__ */ React12.createElement("div", { className: "dsw-ust-empty" }, /* @__PURE__ */ React12.createElement("div", { className: "dsw-ust-empty-title" }, t("empty.title")), /* @__PURE__ */ React12.createElement("div", null, t("empty.hint")));
+        const magpieCalls = data.coverage.source === "magpie" ? data.coverage.magpie?.calls : void 0;
+        body = /* @__PURE__ */ React12.createElement("div", { className: "dsw-ust-empty" }, /* @__PURE__ */ React12.createElement("div", { className: "dsw-ust-empty-title" }, magpieCalls ? t("empty.localTitle") : t("empty.title")), /* @__PURE__ */ React12.createElement("div", null, magpieCalls ? t("empty.localHint", { calls: magpieCalls }) : t("empty.hint")));
       } else {
         const overview = data;
         const modelProviders = Object.fromEntries(overview.allTime.byModel.map((m) => [m.model, m.provider]));
@@ -2309,8 +2436,20 @@ window.__ModuleLoader__.load({
           }
         ), /* @__PURE__ */ React12.createElement(BarChart, { days, byModel: recentByModel, i18n, onTip: setBarTip }), /* @__PURE__ */ React12.createElement(SessionsCard, { sessions: overview.topSessions, i18n, rpc }), !loading && freshness === "fresh" && /* @__PURE__ */ React12.createElement(ProjectRankCard, { key: overview.updatedAt, i18n, rpc }), /* @__PURE__ */ React12.createElement(ProvidersCard, { providers: overview.providers, i18n }), /* @__PURE__ */ React12.createElement(ModelDonut, { byModel: allTime.byModel, total: allTimeTotal, i18n, onTip: setDonutTip }));
       }
-      return /* @__PURE__ */ React12.createElement("div", { className: "dsw-ust-root" }, /* @__PURE__ */ React12.createElement(Tooltip, { tip: barTip }), /* @__PURE__ */ React12.createElement(Tooltip, { tip: donutTip }), /* @__PURE__ */ React12.createElement(Tooltip, { tip: heatTip }), /* @__PURE__ */ React12.createElement("div", { className: "dsw-ust-head" }, /* @__PURE__ */ React12.createElement("div", { className: "dsw-ust-head-title" }, /* @__PURE__ */ React12.createElement("svg", { className: "dsw-ust-page-icon", width: 16, height: 16, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round", "aria-hidden": "true" }, /* @__PURE__ */ React12.createElement("path", { d: "M3 13V9.5" }), /* @__PURE__ */ React12.createElement("path", { d: "M8 13V5.5" }), /* @__PURE__ */ React12.createElement("path", { d: "M13 13V3" }), /* @__PURE__ */ React12.createElement("path", { d: "M2 13.5h12" })), /* @__PURE__ */ React12.createElement("div", null, /* @__PURE__ */ React12.createElement("h2", null, t("nav.label")), subText ? /* @__PURE__ */ React12.createElement("div", { className: "dsw-ust-sub" }, subText) : null, source ? /* @__PURE__ */ React12.createElement("div", { className: "dsw-ust-source", title: source.title }, source.text) : null, data && data.coverage.failedSessionIds.length > 0 && /* @__PURE__ */ React12.createElement("div", { className: "dsw-ust-repair" }, /* @__PURE__ */ React12.createElement("div", { className: "dsw-ust-repair-row" }, /* @__PURE__ */ React12.createElement("span", { className: "dsw-ust-repair-hint" }, t("status.repairHint", { count: data.coverage.failedSessionIds.length })), /* @__PURE__ */ React12.createElement(import_dsh_client_ui_primitives4.Button, { size: "sm", className: "dsw-ust-more", onClick: repairFirst, disabled: repairing, loading: repairing }, t("status.repair")))))), /* @__PURE__ */ React12.createElement("div", { className: "dsw-ust-head-actions" }, data ? /* @__PURE__ */ React12.createElement(ExportMenu, { overview: data, i18n, rpc }) : null, /* @__PURE__ */ React12.createElement(
-        import_dsh_client_ui_primitives4.Button,
+      return /* @__PURE__ */ React12.createElement("div", { className: "dsw-ust-root" }, /* @__PURE__ */ React12.createElement(Tooltip, { tip: barTip }), /* @__PURE__ */ React12.createElement(Tooltip, { tip: donutTip }), /* @__PURE__ */ React12.createElement(Tooltip, { tip: heatTip }), /* @__PURE__ */ React12.createElement("div", { className: "dsw-ust-head" }, /* @__PURE__ */ React12.createElement("div", { className: "dsw-ust-head-title" }, /* @__PURE__ */ React12.createElement("div", null, /* @__PURE__ */ React12.createElement("h2", null, t("nav.label")), subText ? /* @__PURE__ */ React12.createElement("div", { className: "dsw-ust-sub" }, subText) : null, source ? /* @__PURE__ */ React12.createElement("div", { className: "dsw-ust-source", title: source.title }, source.text) : null, data && data.coverage.failedSessionIds.length > 0 && /* @__PURE__ */ React12.createElement("div", { className: "dsw-ust-repair" }, /* @__PURE__ */ React12.createElement("div", { className: "dsw-ust-repair-row" }, /* @__PURE__ */ React12.createElement("span", { className: "dsw-ust-repair-hint" }, t("status.repairHint", { count: data.coverage.failedSessionIds.length })), /* @__PURE__ */ React12.createElement(
+        import_dsh_client_ui_primitives6.Button,
+        {
+          size: "sm",
+          className: "dsw-ust-more",
+          onClick: repairFirst,
+          disabled: repairing,
+          loading: repairing,
+          feedback: repairing ? t("status.repairLoading") : void 0,
+          "aria-label": repairing ? t("status.repairLoading") : t("status.repair")
+        },
+        t("status.repair")
+      ))))), /* @__PURE__ */ React12.createElement("div", { className: "dsw-ust-head-actions" }, data ? /* @__PURE__ */ React12.createElement(ExportMenu, { overview: data, i18n, rpc }) : null, /* @__PURE__ */ React12.createElement(
+        import_dsh_client_ui_primitives6.Button,
         {
           variant: "outline",
           size: "sm",
@@ -2320,23 +2459,25 @@ window.__ModuleLoader__.load({
         },
         t("billing.button")
       ), /* @__PURE__ */ React12.createElement(
-        import_dsh_client_ui_primitives4.Button,
+        import_dsh_client_ui_primitives6.Button,
         {
           variant: "outline",
           size: "sm",
           onClick: () => load(true),
           disabled: loading,
           loading,
+          feedback: loading ? t("refresh.loading") : void 0,
+          "aria-label": loading ? t("refresh.loading") : t("refresh.button"),
           title: t("refresh.title"),
           icon: /* @__PURE__ */ React12.createElement("svg", { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" }, /* @__PURE__ */ React12.createElement("path", { d: "M21 12a9 9 0 1 1-2.64-6.36" }), /* @__PURE__ */ React12.createElement("polyline", { points: "21 3 21 9 15 9" }))
         },
         t("refresh.button")
       ))), settingsRows ? /* @__PURE__ */ React12.createElement("div", { className: "dsw-ust-settings" }, settingsRows) : null, body, /* @__PURE__ */ React12.createElement(BillingSettingsModal, { rpc, i18n, open: billingOpen, onClose: () => setBillingOpen(false) }), repairFeedback !== null && /* @__PURE__ */ React12.createElement(
-        import_dsh_client_ui_primitives4.Toast,
+        import_dsh_client_ui_primitives6.Toast,
         {
           key: repairFeedback.id,
           text: repairFeedback.text,
-          tone: repairFeedback.success ? "success" : void 0,
+          tone: repairFeedback.success ? "success" : "error",
           holdMs: repairFeedback.success ? void 0 : null,
           dismissLabel: t("billing.close"),
           onDone: () => setRepairFeedback(null)

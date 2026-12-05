@@ -411,12 +411,12 @@ export function UpdateDialog({ update, title, t, onRun, onClose, onToggleOutput 
       className={css.updateDialog as string}
       footer={update.phase === 'confirm' ? (
         <>
-          <Button variant="outline" onClick={onClose}>{t('cancel')}</Button>
-          <Button variant="primary" onClick={onRun}>{t('update')}</Button>
+          <Button variant="outline" shape="pill" onClick={onClose}>{t('cancel')}</Button>
+          <Button variant="primary" shape="pill" onClick={onRun}>{t('update')}</Button>
         </>
       ) : running
-        ? <Button variant="outline" disabled>{t('updateRunning')}</Button>
-        : <Button variant="primary" onClick={onClose}>{t('updateFinish')}</Button>}
+        ? <Button variant="outline" shape="pill" disabled>{t('updateRunning')}</Button>
+        : <Button variant="primary" shape="pill" onClick={onClose}>{t('updateFinish')}</Button>}
     >
       <div className={css.updateBody} data-plugin-update={update.phase}>
         {update.phase === 'confirm' ? (

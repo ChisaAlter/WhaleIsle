@@ -265,7 +265,7 @@ window.__ModuleLoader__.load({
   height: 24px;
   padding: 0 6px 0 8px;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--dsw-radius-sm);
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   font: inherit;
@@ -286,7 +286,7 @@ window.__ModuleLoader__.load({
   height: 22px;
   padding: 0;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--dsw-radius-sm);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   cursor: pointer;
@@ -407,7 +407,7 @@ window.__ModuleLoader__.load({
   height: 26px;
   padding: 0 8px;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--dsw-radius-sm);
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   font: inherit;
@@ -424,7 +424,7 @@ window.__ModuleLoader__.load({
   gap: 6px;
   margin: 0 0 6px;
   padding: 6px 8px;
-  border-radius: 6px;
+  border-radius: var(--dsw-radius-sm);
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-state-error-primary);
   font-size: 12px;

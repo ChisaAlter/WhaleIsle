@@ -11,7 +11,7 @@
  */
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Button } from '../Button.tsx'
+import { SettingsDirtyBar, SettingsPage } from '../settings-layout/SettingsLayout.tsx'
 import { Toast } from '../Toast.tsx'
 import type { SettingsFormShell } from './form-model.ts'
 import css from './SettingsForm.module.css'
@@ -28,6 +28,10 @@ export interface SettingsFormLabels {
   save: string
   /** The save control while a save is crossing the wire. */
   saving: string
+  /** Status message shown in the sticky bar while edits are staged. */
+  dirty?: string | undefined
+  /** Discard action shown alongside Save in the sticky dirty bar. */
+  discard?: string | undefined
 }
 
 /** Form chrome shared by every settings page. */
@@ -38,7 +42,7 @@ export interface SettingsFormProps {
   state: SettingsFormShell
   /** Write every staged edit. */
   onSave: () => void
-  /** Drop every staged edit; the form calls it when it leaves the page. */
+  /** Drop every staged edit; called from the sticky dirty bar and on unmount. */
   onDiscard: () => void
   /** The plugin's controls. */
   children: ReactNode
@@ -58,25 +62,25 @@ export function SettingsForm(props: SettingsFormProps) {
   useEffect(() => () => { discard.current() }, [])
   if (!state.available) return <p className={css.unavailable} role="status">{labels.unavailable}</p>
   const blocked = !state.dirty || state.invalid || state.saving
+  const showDirtyBar = state.dirty || state.saving || state.failed || state.invalid
   return (
-    <div className={css.form}>
+    <SettingsPage className={css.form}>
       {!state.writable ? <p className={css.readOnly} role="status">{labels.readOnly}</p> : null}
       {props.children}
-      <div className={css.footer}>
-        {state.failed && !dismissedFailure ? <Toast text={labels.saveFailed} holdMs={6000}
-          onDone={() => { setDismissedFailure(true) }} /> : null}
-        <Button
-          variant="primary"
-          size="sm"
-          className={css.save}
-          disabled={blocked}
-          loading={state.saving}
-          aria-label={state.saving ? labels.saving : labels.save}
-          onClick={props.onSave}
-        >
-          {labels.save}
-        </Button>
-      </div>
-    </div>
+      {state.failed && !dismissedFailure ? <Toast tone="error" text={labels.saveFailed} holdMs={6000}
+        onDone={() => { setDismissedFailure(true) }} /> : null}
+      <SettingsDirtyBar
+        visible={showDirtyBar}
+        dirty={state.dirty}
+        message={labels.dirty}
+        discardLabel={labels.discard}
+        saveLabel={labels.save}
+        saveAriaLabel={state.saving ? labels.saving : labels.save}
+        onDiscard={props.onDiscard}
+        onSave={props.onSave}
+        busy={state.saving}
+        saveDisabled={blocked}
+      />
+    </SettingsPage>
   )
 }

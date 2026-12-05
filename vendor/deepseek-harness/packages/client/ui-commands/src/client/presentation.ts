@@ -4,7 +4,7 @@ import type { InputTriggerCandidate } from '@deepseek-ai/dsh-client-ui-input-tri
 import {
   IconCompactOutlineRegular, IconDownloadOutlineRegular,
   IconGoalOutlineRegular, IconPaperPlaneOutlineRegular, IconPlanOutlineRegular,
-  PermissionIconFullAccessRegular,
+  IconRemoteConnectionOutlineRegular, PermissionIconFullAccessRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { IconProps } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-locale/client'
@@ -61,6 +61,20 @@ export function builtinRowFace(
   const name = builtinCommandName(descriptor)
   const face = name === undefined ? undefined : HOST_FACES.get(name)
   return face === undefined ? undefined : { label: t(face.label), description: t(face.description), icon: face.icon }
+}
+
+const EXTENSION_COMMAND_ICONS: ReadonlyMap<string, ComponentType<IconProps>> = new Map([
+  ['remote', IconRemoteConnectionOutlineRegular],
+  ['remote-forget-key', IconRemoteConnectionOutlineRegular],
+  ['remote-ignore', IconRemoteConnectionOutlineRegular],
+])
+
+/**
+ * Default menu glyph for known Host extension commands registered without a
+ * first-party client face, so rows like `/remote` stay aligned in the menu.
+ */
+export function extensionRowIcon(descriptor: CommandDescriptor): ComponentType<IconProps> | undefined {
+  return descriptor.definitionId === undefined ? EXTENSION_COMMAND_ICONS.get(descriptor.name) : undefined
 }
 
 /**

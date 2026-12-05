@@ -503,7 +503,11 @@ class CloudBackedCredentialProvider {
     }
     const session = this.requireSession();
     const effectiveSpaceId = payload.scope === 'space'
-      ? normalizeNonEmptyId(payload.spaceId || session.activeSpaceId, 'spaceId', 256)
+      ? normalizeNonEmptyId(
+        payload.enabled ? payload.spaceId : (payload.spaceId || session.activeSpaceId),
+        'spaceId',
+        256,
+      )
       : null;
 
     return payload.enabled

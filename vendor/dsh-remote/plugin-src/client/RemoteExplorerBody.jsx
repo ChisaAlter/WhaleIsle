@@ -1,5 +1,15 @@
 import * as React from 'react'
-import { Button, FileTypeIcon, Input, Menu, Modal, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
+import {
+  Button,
+  FileTypeIcon,
+  IconChevronDownOutline14,
+  IconChevronRightOutline14,
+  IconRefreshOutline16,
+  Input,
+  Menu,
+  Modal,
+  StateDot,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import { parentRemotePath, remoteApi, remoteFileAddress } from './api.js'
 import { RemoteFeedback } from './Feedback.jsx'
 
@@ -196,7 +206,7 @@ export function RemoteExplorerBody({ useTabInfo, sessionId, useSessions, t }) {
           onClick={() => { if (it.type === 'dir') toggleDir(it.path); else openFile(it.path) }}
           onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, item: it }) }}
         >
-          <span className="dshr-treeToggle">{it.type === 'dir' ? (data[it.path] && data[it.path].loading ? <span className="dshr-miniSpinner" aria-hidden="true" /> : expanded.has(it.path) ? '▾' : '▸') : ''}</span>
+          <span className="dshr-treeToggle">{it.type === 'dir' ? (data[it.path] && data[it.path].loading ? <span className="dshr-miniSpinner" aria-hidden="true" /> : expanded.has(it.path) ? <IconChevronDownOutline14 size={12} /> : <IconChevronRightOutline14 size={12} />) : ''}</span>
           {it.type === 'dir' ? <FileTypeIcon kind="folder" size={14} /> : <FileTypeIcon path={it.name} size={14} />}
           <span className="dshr-treeName">{it.name}</span>
           {copied === it.path ? <span className="dshr-treeBadge">{t('explorer.copied')}</span> : null}
@@ -225,10 +235,12 @@ export function RemoteExplorerBody({ useTabInfo, sessionId, useSessions, t }) {
     <>
     <RemoteFeedback error={err} message={message} onClearMessage={() => setMessage('')} t={t} actions={retryDir ? [{ label: t('explorer.retry'), disabled: !!busy || !!(data[retryDir] && data[retryDir].loading), onClick: () => loadDir(retryDir) }] : undefined} />
     <div className="dshr-tree">
-      <div className="dshr-row" style={{ padding: '4px 6px', borderBottom: '1px solid var(--dsw-alias-border-l2)', marginBottom: 4 }}>
+      <div className="dshr-row" style={{ padding: '4px 6px', borderBottom: '0.5px solid var(--dsw-alias-border-l2)', marginBottom: 4 }}>
         <StateDot state={!busy && rootLevel && rootLevel.entries ? 'done' : 'ongoing'} size={8} />
         <span className="dshr-mono dshr-ellipsis dshr-secondary" style={{ fontSize: 12 }} title={mirrorDir ? `${root}\n${mirrorDir}` : root}>{root}</span>
-        <Button variant="ghost" size="sm" className="dshr-iconBtn" title={t('picker.refresh')} aria-label={t('picker.refresh')} onClick={() => { setErr(''); loadDir(root) }} disabled={!!busy || !!(rootLevel && rootLevel.loading)} loading={!!(rootLevel && rootLevel.loading)}>⟳</Button>
+        <Button variant="ghost" size="sm" className="dshr-iconBtn" title={t('picker.refresh')} aria-label={t('picker.refresh')} onClick={() => { setErr(''); loadDir(root) }} disabled={!!busy || !!(rootLevel && rootLevel.loading)} loading={!!(rootLevel && rootLevel.loading)}>
+          <IconRefreshOutline16 size={14} />
+        </Button>
       </div>
       {rootLevel && rootLevel.missing ? <div className="dshr-caption" style={{ padding: '4px 6px' }}>{t('explorer.missing')}</div> : null}
       <button
@@ -236,7 +248,7 @@ export function RemoteExplorerBody({ useTabInfo, sessionId, useSessions, t }) {
         onClick={() => toggleDir(root)}
         onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, item: { type: 'dir', path: root, name: root } }) }}
       >
-        <span className="dshr-treeToggle">{expanded.has(root) ? '▾' : '▸'}</span>
+        <span className="dshr-treeToggle">{expanded.has(root) ? <IconChevronDownOutline14 size={12} /> : <IconChevronRightOutline14 size={12} />}</span>
         <FileTypeIcon kind="folder" size={14} />
         <span className="dshr-treeName" style={{ fontWeight: 600 }}>{t('explorer.root')}</span>
       </button>
@@ -259,13 +271,14 @@ export function RemoteExplorerBody({ useTabInfo, sessionId, useSessions, t }) {
         closeLabel={t('common.close')}
         footer={(
           <React.Fragment>
-            <Button variant="ghost" size="sm" onClick={() => setNamePrompt(null)} disabled={!!busy}>{t('form.cancel')}</Button>
-            <Button variant="primary" size="sm" onClick={confirmName} disabled={!!busy || !nameDraft.trim()} loading={busy === 'rename' || busy === 'mkdir'}>{t('form.save')}</Button>
+            <Button variant="ghost" size="sm" shape="pill" onClick={() => setNamePrompt(null)} disabled={!!busy}>{t('form.cancel')}</Button>
+            <Button variant="primary" size="sm" shape="pill" onClick={confirmName} disabled={!!busy || !nameDraft.trim()} loading={busy === 'rename' || busy === 'mkdir'}>{t('form.save')}</Button>
           </React.Fragment>
         )}
       >
         <RemoteFeedback error={nameError} t={t} actions={[{ label: t('explorer.retry'), disabled: !!busy || !nameDraft.trim(), onClick: confirmName }]} />
         <Input
+          variant="form"
           value={nameDraft} onChange={(e) => setNameDraft(e.target.value)}
           placeholder={t('explorer.newName')} disabled={!!busy} data-modal-autofocus
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); confirmName() } }}

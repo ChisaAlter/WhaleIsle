@@ -35,6 +35,9 @@ const Button = React.forwardRef(function Button({ children, kind = 'secondary', 
   return h(ActionButton, {
     ...props,
     ref,
+    variant: kind === 'primary' ? 'primary' : 'outline',
+    size: className.includes('dim-cardAction') ? 'sm' : 'md',
+    shape: 'pill',
     type: 'button',
     className: `ddt-button ${className}`.trim(),
     'data-kind': kind,
@@ -52,12 +55,12 @@ function checkedTime(value) {
   }
 }
 
-function Heading({ totals, adding, busy, onAdd, onCredential, credentialOpen, addButtonRef }) {
+function Heading({ totals, adding, busy, primaryAction, onAdd, onCredential, credentialOpen, addButtonRef }) {
   return h('div', { className: 'ddt-heading' },
     h('div', { className: 'ddt-tools' },
       h('div', { className: 'dim-bindActions' },
         h(Button, {
-          kind: 'primary',
+          kind: primaryAction ? 'primary' : 'secondary',
           className: 'dim-scanButton',
           onClick: onAdd,
           disabled: adding || busy,
@@ -90,7 +93,7 @@ function EmptyView({ busy, onStart }) {
         h('div', { className: 'ddt-stateLabel dim-stateLabel' },
           h('span', { className: 'ddt-dot dim-stateDot' }), h('span', null, '尚未绑定 QQ 机器人')),
         h('h3', null, '使用手机 QQ 扫码创建并绑定机器人'),
-        h('p', null, '扫码由腾讯官方页面完成，不需要手动填写 AppID 或 AppSecret。扫码成功后，机器人会自动连接 DeepSeek Harness。'),
+        h('p', null, '扫码由腾讯官方页面完成，不需要手动填写 AppID 或 AppSecret。扫码成功后，机器人会自动连接 Wisle。'),
         h('div', { className: 'ddt-actions dim-viewActions' },
           h(Button, { kind: 'primary', onClick: onStart, disabled: busy, loading: busy, },
             '生成 QQ 二维码'))),
@@ -121,7 +124,7 @@ function QrPanel({ provision, now, busy, onRefresh, onCancel }) {
           h('span', { className: 'ddt-dot dim-stateDot', 'data-tone': 'warning' }),
           h('span', null, refreshing ? '正在刷新二维码' : '等待手机 QQ 扫码')),
         h('h3', null, '使用手机 QQ 完成机器人绑定'),
-        h('p', null, '腾讯页面会创建或绑定一个 QQ 机器人，并把连接凭据安全交给本机 Harness Host。'),
+        h('p', null, '腾讯页面会创建或绑定一个 QQ 机器人，并把连接凭据安全交给本机 Wisle。'),
         h('ol', { className: 'ddt-steps dim-steps' },
           h('li', null, '打开手机 QQ，扫描左侧二维码'),
           h('li', null, '在腾讯授权页面确认创建或绑定机器人'),
@@ -151,7 +154,7 @@ function ProvisionView({ provision, busy, onRetry, onClose }) {
 
 function RemoveConfirmation({ account, busy, error, feedbackSequence, onConfirm, onCancel }) {
   return h(ConfirmDialog, { className: 'ddt-confirm dim-confirm', role: 'alertdialog', onClose: onCancel, busy: Boolean(busy), error, feedbackSequence },
-    h('strong', null, `从 DeepSeek Harness 移除“${account.bot.name}”？`),
+    h('strong', null, `从 Wisle 移除“${account.bot.name}”？`),
     h('p', null, '这会停止消息连接，并删除本机保存的应用凭据、机器人配置及会话映射。腾讯平台中的机器人不会被自动删除。'),
     h('div', { className: 'ddt-actions dim-viewActions' },
       h(Button, { onClick: onCancel, disabled: busy }, '保留机器人'),
@@ -527,6 +530,7 @@ export function QqSettingsTab({ rpcCall }) {
       totals: model.totals,
       adding: Boolean(provision),
       busy,
+      primaryAction: !credentialOpen && !provision && model.bots.length > 0,
       onAdd: () => void startProvisioning(),
       onCredential: () => { setCredentialOpen((value) => !value); setCredentialError(null); },
       credentialOpen,

@@ -18,7 +18,7 @@ import type { ChangeEvent, CSSProperties, KeyboardEvent, MouseEvent, PointerEven
 import clsx from 'clsx'
 import { COMMAND_PRIORITY_HIGH, KEY_TAB_COMMAND } from 'lexical'
 import {
-  Button, focusWithoutRing, IconTriangleRightFillRegular, IconCloseOutline16, IconPlusOutline16, IconWarningOutline16, isMobileDevice, Toast, Tooltip,
+  Button, focusWithoutRing, IconTriangleRightFillRegular, IconCloseOutline16, IconPlusOutline16, isMobileDevice, Toast, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 // Type-only: the `plan` projection key merge (the TodoDock posture — the
 // composer reads a host-computed value; the domain owns the key).
@@ -613,8 +613,8 @@ export const InputBar = memo(function InputBar({
       {toast !== null && (
         <Toast
           key={toast.seq}
+          tone={toast.level === 'error' ? 'error' : undefined}
           text={toast.text}
-          icon={toast.level === 'error' ? <IconWarningOutline16 /> : undefined}
           holdMs={toast.level === 'info' ? null : undefined}
           dismissLabel={t('input.dismissNotice')}
           anchor={cardRef.current}

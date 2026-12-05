@@ -2,8 +2,10 @@
  * Custom-theme editor: name, three seed colors per half, contrast, and
  * optional alias-token overrides.
  */
-import { useState } from 'react'
-import { Button, Input } from '@deepseek-ai/dsh-client-ui-primitives'
+import { useEffect, useRef, useState } from 'react'
+import {
+  Button, Input, focusWithoutRing, foregroundModalSurfaces, observeComposition,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ThemeFamily, ThemeSeeds } from '../theme-family.ts'
 import type { ThemeKey } from './locales.ts'
 import { sliderFillStyle } from './slider.ts'
@@ -53,8 +55,47 @@ export function ThemeEditor({
   onCancel: () => void
 }) {
   const [advanced, setAdvanced] = useState(false)
+  const editorRef = useRef<HTMLDivElement>(null)
+  const previousFocusRef = useRef<HTMLElement | null>(null)
+  const onCancelRef = useRef(onCancel)
+  onCancelRef.current = onCancel
+
+  // Intercept Escape in capture phase before the enclosing Settings modal's
+  // bubble-phase document listener so Escape discards the draft and clears
+  // live preview instead of closing the whole Settings sheet.
+  useEffect(() => {
+    const element = editorRef.current
+    if (element === null) return
+    const doc = element.ownerDocument
+    previousFocusRef.current = doc.activeElement instanceof HTMLElement && !element.contains(doc.activeElement)
+      ? doc.activeElement
+      : null
+    const composition = observeComposition(doc)
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.repeat) return
+      if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+      if (composition.guards(event)) return
+      if (element.closest('[aria-hidden="true"], [inert], [hidden]') !== null) return
+      const foreground = foregroundModalSurfaces(doc).at(-1)
+      if (foreground !== undefined && !foreground.contains(element)) return
+      event.preventDefault()
+      event.stopPropagation()
+      event.stopImmediatePropagation?.()
+      const restoreTarget = previousFocusRef.current
+      if (element.contains(doc.activeElement) && restoreTarget instanceof HTMLElement && restoreTarget.isConnected) {
+        focusWithoutRing(restoreTarget)
+      }
+      onCancelRef.current()
+    }
+    doc.addEventListener('keydown', onKeyDown, true)
+    return () => {
+      composition.dispose()
+      doc.removeEventListener('keydown', onKeyDown, true)
+    }
+  }, [])
+
   return (
-    <div className={css.editor}>
+    <div ref={editorRef} className={css.editor}>
       <p className={css.hint}>
         {t(resolvedMode === 'dark' ? 'editor.previewHintDark' : 'editor.previewHintLight')}
         {' '}
@@ -88,7 +129,7 @@ export function ThemeEditor({
       </button>
       <div className={css.editorActions}>
         <Button type="button" variant="outline" onClick={onCancel}>{t('editor.cancel')}</Button>
-        <Button type="button" onClick={onSave}>{t('editor.save')}</Button>
+        <Button type="button" variant="primary" onClick={onSave}>{t('editor.save')}</Button>
       </div>
     </div>
   )

@@ -47,7 +47,6 @@ export function AcpAgentsRow({ t }: AcpAgentsRowProps) {
       <div className={css.rowText}>
         <div className={css.title}>{t('acpAgents.title')}</div>
         <div className={css.desc}>{t('acpAgents.description')}</div>
-        <div className={css.hint}>{t('acpAgents.restartHint')}</div>
       </div>
       <Switch
         label={t('acpAgents.title')}

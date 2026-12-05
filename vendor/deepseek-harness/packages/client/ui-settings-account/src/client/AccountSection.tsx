@@ -149,7 +149,7 @@ export function AccountSection({ t, useAccount, useTheme, start, cancel, openPla
     : attempt?.phase === 'expired' ? t('expired')
       : active ? t(attempt.phase === 'initializing' ? 'initializing' : attempt.phase === 'waiting-browser' ? 'waiting' : 'completing')
         : signedIn ? profile?.contact ?? t(details?.profile === undefined ? 'loading' : 'profileUnavailable') : t('signInDescription')
-  const failureNotice = failed && failureVisible ? <Toast text={t('failed')} holdMs={null} dismissLabel={t('close')}
+  const failureNotice = failed && failureVisible ? <Toast tone="error" text={t('failed')} holdMs={null} dismissLabel={t('close')}
     onDone={() => { setFailureVisible(false) }} /> : null
   if (!signedIn && !active) return (
     <section className={css.signedOut} aria-label={t('nav')}>

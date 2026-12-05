@@ -1,6 +1,6 @@
 /** Desktop-market discovery controls, catalog details, and operation history. */
 import { useEffect, useState, type ReactNode } from 'react'
-import { Button, Menu, Modal, MarkdownText, Toast, IconRefreshOutline16, IconChevronDownOutline14, IconChevronLeftOutline14, IconChevronRightOutline14, IconDownloadOutline16 } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Modal, MarkdownText, SettingsSelect, Toast, IconRefreshOutline16, IconChevronLeftOutline14, IconChevronRightOutline14, IconDownloadOutline16 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { MarketSectionProps } from './MarketSection.tsx'
 import type { MarketItem, MarketOperation, MarketplaceDetails } from './desktop-shell.ts'
 import type { MarketLocaleKey } from './locales.ts'
@@ -23,22 +23,25 @@ export function marketHttpsUrl(value: string): string | null {
 }
 
 /**
- * Render a choice using the baseline menu.
+ * Render a choice using the shared capsule SettingsSelect control.
  * @param props - localized option keys, selected id and change callback.
- * @returns the trigger and anchored menu.
+ * @returns the selector control.
  */
 export function MarketChoice({ labelKey, value, options, onChange, t }: {
   labelKey: MarketLocaleKey; value: string; options: { id: string; labelKey: MarketLocaleKey }[]
   onChange: (value: string) => void; t: T
 }): ReactNode {
-  const [open, setOpen] = useState(false)
-  return <Menu open={open} onClose={() => { setOpen(false) }} selectedId={value}
-    anchor={<Button size="sm" variant="outline" aria-label={t(labelKey)} aria-haspopup="menu" aria-expanded={open}
-      icon={<IconChevronDownOutline14 />} onClick={() => { setOpen(!open) }}>
-      {t(options.find(option => option.id === value)!.labelKey)}
-    </Button>}
-    items={options.map(option => ({ id: option.id, label: t(option.labelKey) }))}
-    onSelect={id => { onChange(id); setOpen(false) }} />
+  return (
+    <SettingsSelect
+      size="sm"
+      variant="inline"
+      align="end"
+      aria-label={t(labelKey)}
+      value={value}
+      options={options.map(option => ({ id: option.id, label: t(option.labelKey) }))}
+      onChange={onChange}
+    />
+  )
 }
 
 /**

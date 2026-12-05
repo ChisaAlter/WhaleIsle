@@ -10,7 +10,12 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const require = createRequire(import.meta.url);
-const { nodeDistSha256, verifyNodeDistArchive, downloadSelfContainedNode } = require('./after-pack.js');
+const {
+  collectFiles,
+  nodeDistSha256,
+  verifyNodeDistArchive,
+  downloadSelfContainedNode,
+} = require('./after-pack.js');
 
 const version = '99.0.0';
 const tuple = `node-v${version}-${process.platform}-${process.arch}`;
@@ -102,4 +107,42 @@ test('a tampered archive is never extracted into the installer cache', async (t)
   );
   assert.equal(existsSync(join(cacheDir, tuple, 'bin', 'node')), false);
   assert.deepEqual(readdirSync(cacheDir), []);
+});
+
+test('collectFiles preserves shipped runtime skill markdown while stripping ordinary docs', async (t) => {
+  const dir = await tempDir(t, 'after-pack-skill-md-');
+  const root = join(dir, 'harness');
+  const dest = join(dir, 'dest');
+  const kept = [
+    'plugin-recommendations/skills/official-plugins.md',
+    'creation-recommendations/skills/personalized-pages.md',
+    'agent-preset/skills/dsh-doc/SKILL.md',
+    'sandbox-windows-acl/assets/diagnose-windows-sandbox-acl/SKILL.md',
+    'feishu/skills/feishu/SKILL.md',
+    'agent-presets/standard/guide.md',
+  ];
+  const stripped = [
+    'README.md',
+    'CHANGELOG.md',
+    'docs/guide.md',
+    'plugin-recommendations/README.md',
+    'feishu/docs/notes.md',
+  ];
+  mkdirSync(root, { recursive: true });
+  writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'harness' }));
+  for (const rel of [...kept, ...stripped]) {
+    const file = join(root, rel);
+    mkdirSync(join(file, '..'), { recursive: true });
+    writeFileSync(file, '# Title\n\nPlain body without legal notice.\n');
+  }
+
+  const collected = new Set(
+    collectFiles(root, dest).map((item) => item.src.slice(root.length + 1).replaceAll('\\', '/')),
+  );
+  for (const rel of kept) {
+    assert.equal(collected.has(rel), true, `expected runtime skill markdown to be kept: ${rel}`);
+  }
+  for (const rel of stripped) {
+    assert.equal(collected.has(rel), false, `expected non-runtime markdown to be stripped: ${rel}`);
+  }
 });

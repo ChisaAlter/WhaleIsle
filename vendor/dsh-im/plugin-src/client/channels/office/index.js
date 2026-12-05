@@ -1,6 +1,5 @@
 import * as React from 'react';
-import { Button as PrimitiveButton } from '@deepseek-ai/dsh-client-ui-primitives';
-import { FeedbackToast } from '../../feedback.js';
+import { ActionButton, FeedbackToast } from '../../feedback.js';
 
 import { h } from '../../i18n.js';
 import {
@@ -11,8 +10,18 @@ import {
   unwrapOfficeRpc,
 } from './api.js';
 
+const DEVICE_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{2,63}$/i;
+
 function Button({ children, kind = 'secondary', ...props }) {
-  return h(PrimitiveButton, { ...props, variant: kind === 'primary' ? 'primary' : 'outline', type: 'button', className: 'ddt-button', 'data-kind': kind }, children);
+  return h(ActionButton, {
+    ...props,
+    variant: kind === 'primary' ? 'primary' : 'outline',
+    size: 'md',
+    shape: 'pill',
+    type: 'button',
+    className: 'ddt-button',
+    'data-kind': kind,
+  }, children);
 }
 
 function mapText(value) {
@@ -52,7 +61,7 @@ export function OfficeSettingsTab({ rpcCall, initialStatus }) {
   const [error, setError] = React.useState('');
   const [notice, setNotice] = React.useState('');
   const [form, setForm] = React.useState({
-    baseUrl: '', deviceId: 'local-harness', deviceToken: '',
+    baseUrl: '', deviceId: 'local-wisle', deviceToken: '',
     maxConcurrency: '1', heartbeatSeconds: '30', workspaces: '', instructionPresets: '',
   });
 
@@ -110,6 +119,32 @@ export function OfficeSettingsTab({ rpcCall, initialStatus }) {
   const hooks = React.useMemo(() => {
     try { return officeHookUrls(form.baseUrl); } catch { return {}; }
   }, [form.baseUrl]);
+  const trimmedBaseUrl = form.baseUrl.trim();
+  const trimmedDeviceId = form.deviceId.trim();
+  const trimmedDeviceToken = form.deviceToken.trim();
+  const sameConfiguredTarget = Boolean(
+    model.configured && model.config
+    && trimmedBaseUrl === (model.config.baseUrl ?? '')
+    && trimmedDeviceId === (model.config.deviceId ?? ''),
+  );
+  const hasToken = (sameConfiguredTarget && model.tokenConfigured) || trimmedDeviceToken.length > 0;
+  const baseUrlValid = trimmedBaseUrl.length > 0 && Object.keys(hooks).length > 0;
+  const deviceIdValid = DEVICE_ID_PATTERN.test(trimmedDeviceId);
+  const maxConcurrency = Number(form.maxConcurrency);
+  const heartbeatSeconds = Number(form.heartbeatSeconds);
+  const timingValid = form.maxConcurrency.trim() !== ''
+    && Number.isInteger(maxConcurrency) && maxConcurrency >= 1 && maxConcurrency <= 4
+    && form.heartbeatSeconds.trim() !== ''
+    && Number.isInteger(heartbeatSeconds) && heartbeatSeconds >= 10 && heartbeatSeconds <= 300;
+  const valid = baseUrlValid && deviceIdValid && hasToken && timingValid;
+  const dirty = !model.configured || !model.config
+    || trimmedBaseUrl !== (model.config.baseUrl ?? '')
+    || trimmedDeviceId !== (model.config.deviceId ?? '')
+    || form.deviceToken.trim() !== ''
+    || form.maxConcurrency.trim() !== String(model.config.maxConcurrency)
+    || form.heartbeatSeconds.trim() !== String(model.config.heartbeatSeconds)
+    || form.workspaces !== mapText(model.config.workspaces)
+    || form.instructionPresets !== mapText(model.config.instructionPresets);
   const health = model.health ?? {};
   const feedbackError = error || health.error?.message;
 
@@ -119,7 +154,7 @@ export function OfficeSettingsTab({ rpcCall, initialStatus }) {
     h('div', { className: 'dof-hero' },
       h('div', { className: 'dof-heroCopy' },
         h('h3', null, 'AI Office Connector'),
-        h('p', null, '本机主动连接公网 Office；Harness 不开放端口。协议 Hook 固定为 ', OFFICE_PROTOCOL_VERSION, '。')),
+        h('p', null, '本机主动连接公网 Office；Wisle 不开放端口。协议 Hook 固定为 ', OFFICE_PROTOCOL_VERSION, '。')),
       h('span', { className: 'dof-status', 'data-connected': String(model.connected) },
         h('span', { className: 'dof-dot' }), stateLabel(model))),
     model.configured ? h('div', { className: 'dof-metrics' },
@@ -135,7 +170,7 @@ export function OfficeSettingsTab({ rpcCall, initialStatus }) {
         h('label', { className: 'dof-field', 'data-wide': 'true' }, 'Office Base URL',
           h('input', { value: form.baseUrl, placeholder: 'https://office.example.com', onChange: (event) => setForm({ ...form, baseUrl: event.target.value }) })),
         h('label', { className: 'dof-field' }, 'Device ID',
-          h('input', { value: form.deviceId, placeholder: 'local-harness', onChange: (event) => setForm({ ...form, deviceId: event.target.value }) })),
+          h('input', { value: form.deviceId, placeholder: 'local-wisle', onChange: (event) => setForm({ ...form, deviceId: event.target.value }) })),
         h('label', { className: 'dof-field' }, 'Device Token',
           h('input', { type: 'password', value: form.deviceToken, placeholder: model.tokenConfigured ? '已安全保存；留空保持不变' : '粘贴 Office 一次性凭据', autoComplete: 'new-password', onChange: (event) => setForm({ ...form, deviceToken: event.target.value }) })),
         h('label', { className: 'dof-field' }, '最大并发',
@@ -150,9 +185,9 @@ export function OfficeSettingsTab({ rpcCall, initialStatus }) {
           h('small', null, '每行 alias=指令；新增 preset 不需要改 Office 代码。'))),
       feedbackError
         ? h(FeedbackToast, { text: feedbackError, tone: 'error', sequence: feedbackSequence })
-        : notice ? h(FeedbackToast, { text: notice, holdMs: 6000 }) : null,
+        : notice ? h(FeedbackToast, { text: notice, tone: 'success', holdMs: 6000, sequence: feedbackSequence }) : null,
       h('div', { className: 'dof-actions' },
-        h(Button, { kind: 'primary', disabled: Boolean(busy), onClick: () => void run('save', () => invoke(OFFICE_RPC_ENDPOINTS.configure, {
+        h(Button, { kind: 'primary', disabled: Boolean(busy) || !valid || !dirty, onClick: () => void run('save', () => invoke(OFFICE_RPC_ENDPOINTS.configure, {
           baseUrl: form.baseUrl,
           deviceId: form.deviceId,
           ...(form.deviceToken ? { deviceToken: form.deviceToken } : {}),
@@ -168,5 +203,5 @@ export function OfficeSettingsTab({ rpcCall, initialStatus }) {
       h('div', { className: 'dof-cardTitle' }, h('h4', null, '协议 Hook 预览'), h('span', null, '由 Base URL 自动派生，不单独填写')),
       h('div', { className: 'dof-hooks' },
         [['SSE', hooks.stream], ['Heartbeat', hooks.heartbeat], ['Job', hooks.job], ['Result', hooks.result]].map(([label, url]) => h('div', { className: 'dof-hook', key: label }, h('strong', null, label), h('code', null, url ?? 'Base URL 无效'))))),
-    h('p', { className: 'dof-notice' }, 'Office Hook 尚未部署时，配置会安全保存并自动重试；出现 HTTP 404 代表协议端点待上线，不代表 Harness 故障。'));
+    h('p', { className: 'dof-notice' }, 'Office Hook 尚未部署时，配置会安全保存并自动重试；出现 HTTP 404 代表协议端点待上线，不代表 Wisle 故障。'));
 }

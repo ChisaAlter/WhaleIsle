@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, typ
 import { sessionWorkingDirectory } from '@deepseek-ai/dsh-api-session-controller/types'
 import {
   Button, DEFAULT_PROGRESSIVE_CHUNK_LINES, DisclosureRow, IconCodeOutline16, IconCompareSplitOutlineRegular,
-  IconNowrapFillRegular, IconRefreshOutline16, IconWarningOutline16, IconWrapFillRegular, languageForPath,
+  IconNowrapFillRegular, IconRefreshOutline16, IconWrapFillRegular, languageForPath,
   Menu, Modal, ReviewDiff, Toast, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ReviewHunk, ReviewLineCommentTarget, ReviewNote } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -700,7 +700,7 @@ export function DiffPanel({
         )}
       />
       {notification !== null && <Toast key={notification.id} text={notification.text}
-        icon={<IconWarningOutline16 />} holdMs={null} dismissLabel={t('feedback.close')}
+        tone="error" holdMs={null} dismissLabel={t('feedback.close')}
         actions={[{ label: t('retry'), onClick: notification.retry }]}
         onDone={() => { setNotification(null) }} />}
     </div>

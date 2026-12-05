@@ -13,6 +13,7 @@ import { callProjectPage } from '../api.ts'
 import { useBillingSettings } from '../hooks.ts'
 import type { RpcLike } from '../ctx.ts'
 import type { I18n } from '../locales.ts'
+import { Button, SettingsSelect } from '@deepseek-ai/dsh-client-ui-primitives'
 import { MoreRankModal } from './MoreRankModal.tsx'
 import * as React from 'react'
 
@@ -67,13 +68,21 @@ export function ProjectRankCard({ i18n, rpc }: ProjectRankCardProps): JSX.Elemen
           <h3>{t('projects.title')}</h3>
           <span className="dsw-ust-card-sub">{t('projects.sub')}</span>
         </div>
-        <label className="dsw-ust-sort">
+        <div className="dsw-ust-sort">
           <span>{t('sort.by')}</span>
-          <select value={sort} onChange={(e) => setSort(e.target.value as 'tokens' | 'cost')}>
-            <option value="tokens">{t('sort.tokens')}</option>
-            <option value="cost">{t('sort.cost')}</option>
-          </select>
-        </label>
+          <SettingsSelect
+            variant="inline"
+            size="sm"
+            align="end"
+            aria-label={t('sort.by')}
+            value={sort}
+            options={[
+              { id: 'tokens', label: t('sort.tokens') },
+              { id: 'cost', label: t('sort.cost') },
+            ]}
+            onChange={(id) => setSort(id as 'tokens' | 'cost')}
+          />
+        </div>
       </div>
       <div className="dsw-ust-table-head">
         <span className="dsw-ust-th-rank">#</span>
@@ -84,9 +93,9 @@ export function ProjectRankCard({ i18n, rpc }: ProjectRankCardProps): JSX.Elemen
       {loadError !== null && rows.length === 0 ? (
         <div className="dsw-ust-bill-loading">
           <div>{t('billing.loadError', { msg: loadError })}</div>
-          <button type="button" className="dsw-ust-bill-cancel" onClick={() => fetchFirst(sort)}>
+          <Button variant="outline" size="sm" onClick={() => fetchFirst(sort)}>
             {t('billing.retry')}
-          </button>
+          </Button>
         </div>
       ) : loading && rows.length === 0 ? (
         <div className="dsw-ust-empty">{t('projects.loading')}</div>

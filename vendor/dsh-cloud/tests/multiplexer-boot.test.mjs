@@ -46,7 +46,15 @@ function createMockCloudApi(initialState) {
         return { ok: true };
       },
       async confirmForeignDevice(payload) { calls.push(['confirmForeignDevice', payload]); return { ok: true }; },
-      async listDevices(opts) { calls.push(['listDevices', opts]); return { localDevices: [], serverDevices: [] }; },
+      async listDevices(opts) {
+        calls.push(['listDevices', opts]);
+        return {
+          localDevices: Array.isArray(state.localDevices) ? state.localDevices : [],
+          serverDevices: Array.isArray(state.serverDevices)
+            ? state.serverDevices
+            : (Array.isArray(state.devices) ? state.devices : []),
+        };
+      },
       async revokeDevice(payload) { calls.push(['revokeDevice', payload]); return { ok: true }; },
       async setTrustMode(payload) { calls.push(['setTrustMode', payload]); return { ok: true }; },
       async grantStanding(payload) { calls.push(['grantStanding', payload]); return { ok: true }; },
@@ -475,6 +483,217 @@ test('multiplexer-boot uses credentials:include + Harness envelopes + shared /ap
   ac.abort();
   await eventsIter.return?.();
   await followIter.return?.();
+  boot.dispose();
+  store.dispose();
+});
+
+test('multiplexer-boot routes cloud-local-target to explicit targetDeviceId when selected', async () => {
+  const mock = createMockCloudApi({
+    signedIn: true,
+    serverMode: 'official',
+    serverOrigin: 'https://wisle.example',
+    user: { id: 'u-1' },
+    activeSpaceId: 'sp-alpha',
+    spaces: [{ spaceId: 'sp-alpha', name: 'Alpha' }],
+    deviceState: { state: 'active', canConnect: true, deviceId: 'dev-local-99', reason: null },
+    devices: [
+      { deviceId: 'dev-local-99', isCurrent: true, online: true },
+      { deviceId: 'dev-remote-42', isCurrent: false, online: true },
+    ],
+    trustMode: { mode: 'enforce', effectiveMode: 'enforce', sealIntact: true, tamperDetected: false, lockedToEnforce: false, canDowngrade: true, canIssueStandingGrant: true, reason: null },
+    standingGrants: [],
+    tunnelConnected: true,
+    activeTunnelTasks: [],
+    proxyBaseUrl: 'http://127.0.0.1:41900',
+  });
+  const store = createCloudStore({ cloudApi: mock.api });
+  await store.start();
+  let capturedPayload = null;
+  const fakeWin = { __DSH_TRANSPORT__: { loadBundle: () => {}, rpc: { call: async () => ({ ok: true }), open: () => (async function* () {})() } } };
+  const boot = bootstrapCloudMultiplexer({
+    cloudApi: mock.api,
+    cloudStore: store,
+    windowObj: fakeWin,
+    createLocalBackend: () => createFakeStreamBackend(null, () => ({ ok: true })),
+    createCloudBackend: (spaceId) => createFakeStreamBackend(spaceId, (_ep, payload) => {
+      capturedPayload = payload;
+      return { ok: true, value: { sessionId: 'cld-dev-1' } };
+    }),
+  });
+  await boot.sync();
+
+  store.setExecutionTarget('cloud-local-target', { targetDeviceId: 'dev-remote-42' });
+  await fakeWin.__DSH_TRANSPORT__.rpc.call('/api', 'session/create', { args: {} });
+  assert.deepEqual(capturedPayload.args.executionTarget, { kind: 'local-daemon', deviceId: 'dev-remote-42' });
+
+  store.setExecutionTarget('local');
+  assert.equal(store.getSnapshot().targetDeviceId, '');
+
+  boot.dispose();
+  store.dispose();
+});
+
+test('multiplexer-boot clears stale targetDeviceId and reverts to local across node, account, and Space switches', async () => {
+  const sentPayloads = [];
+  const mock = createMockCloudApi({
+    signedIn: true,
+    serverMode: 'official',
+    serverOrigin: 'https://official.example',
+    user: { id: 'u-1' },
+    activeSpaceId: 'sp-alpha',
+    spaces: [{ spaceId: 'sp-alpha', name: 'Alpha' }, { spaceId: 'sp-beta', name: 'Beta' }],
+    deviceState: { state: 'active', canConnect: true, deviceId: 'dev-local-1', reason: null },
+    devices: [
+      { deviceId: 'dev-local-1', isCurrent: true, online: true },
+      { deviceId: 'dev-from-official', isCurrent: false, online: true },
+    ],
+    trustMode: { mode: 'enforce', effectiveMode: 'enforce', sealIntact: true, tamperDetected: false, lockedToEnforce: false, canDowngrade: true, canIssueStandingGrant: true, reason: null },
+    standingGrants: [],
+    tunnelConnected: true,
+    activeTunnelTasks: [],
+    proxyBaseUrl: 'http://127.0.0.1:41901/spaces/sp-alpha',
+  });
+  const store = createCloudStore({ cloudApi: mock.api });
+  await store.start();
+  const fakeWin = { __DSH_TRANSPORT__: { loadBundle: () => {}, rpc: { call: async () => ({ ok: true }), open: () => (async function* () {})() } } };
+  const boot = bootstrapCloudMultiplexer({
+    cloudApi: mock.api,
+    cloudStore: store,
+    windowObj: fakeWin,
+    createLocalBackend: () => createFakeStreamBackend(null, (_ep, payload) => {
+      sentPayloads.push({ backend: 'local', payload });
+      return { ok: true, value: { sessionId: 'loc-s1' } };
+    }),
+    createCloudBackend: (spaceId) => createFakeStreamBackend(spaceId, (_ep, payload) => {
+      sentPayloads.push({ backend: 'cloud', spaceId, payload });
+      return { ok: true, value: { sessionId: 'cld-s1' } };
+    }),
+  });
+  await boot.sync();
+
+  store.setExecutionTarget('cloud-local-target', { targetDeviceId: 'dev-from-official' });
+  assert.equal(store.getSnapshot().targetDeviceId, 'dev-from-official');
+
+  // Switch federated node origin -> must clear executionTarget & targetDeviceId immediately
+  mock.emit({
+    serverMode: 'self-hosted',
+    serverOrigin: 'https://node-two.example',
+    activeSpaceId: 'sp-node2',
+    proxyBaseUrl: 'http://127.0.0.1:41902/spaces/sp-node2',
+  });
+  assert.equal(store.getSnapshot().executionTarget, 'local');
+  assert.equal(store.getSnapshot().targetDeviceId, '');
+  await fakeWin.__DSH_TRANSPORT__.rpc.call('/api', 'session/create', { args: {} });
+  assert.equal(sentPayloads[sentPayloads.length - 1].backend, 'local');
+  assert.equal(sentPayloads[sentPayloads.length - 1].payload?.args?.executionTarget, undefined);
+
+  // Switch Space -> must clear previous Space's targetDeviceId as well
+  mock.emit({
+    serverDevices: [
+      { deviceId: 'dev-local-1', isCurrent: true, online: true },
+      { deviceId: 'dev-node2-peer', isCurrent: false, online: true },
+    ],
+  });
+  await store.refreshDetails();
+  store.setExecutionTarget('cloud-local-target', { targetDeviceId: 'dev-node2-peer' });
+  assert.equal(store.getSnapshot().targetDeviceId, 'dev-node2-peer');
+  mock.emit({
+    activeSpaceId: 'sp-node2-other',
+    proxyBaseUrl: 'http://127.0.0.1:41902/spaces/sp-node2-other',
+  });
+  assert.equal(store.getSnapshot().executionTarget, 'local');
+  assert.equal(store.getSnapshot().targetDeviceId, '');
+
+  // Empty serverDevices with historical localDevices must NEVER allow cloud-local-target to Space A device
+  mock.emit({
+    localDevices: [{ deviceId: 'dev-from-official', isCurrent: false, online: true }],
+    serverDevices: [],
+  });
+  await store.refreshDetails();
+  store.setExecutionTarget('cloud-local-target', { targetDeviceId: 'dev-from-official' });
+  assert.equal(store.getSnapshot().executionTarget, 'local');
+  assert.equal(store.getSnapshot().targetDeviceId, '');
+  await fakeWin.__DSH_TRANSPORT__.rpc.call('/api', 'session/create', { args: {} });
+  assert.equal(sentPayloads[sentPayloads.length - 1].backend, 'local');
+
+  // Refreshing device list without previously selected remote clears stale targetDeviceId
+  mock.emit({
+    serverDevices: [
+      { deviceId: 'dev-local-1', isCurrent: true, online: true },
+      { deviceId: 'dev-ghost', isCurrent: false, online: true },
+    ],
+  });
+  await store.refreshDetails();
+  store.setExecutionTarget('cloud-local-target', { targetDeviceId: 'dev-ghost' });
+  assert.equal(store.getSnapshot().executionTarget, 'cloud-local-target');
+  assert.equal(store.getSnapshot().targetDeviceId, 'dev-ghost');
+  mock.emit({
+    serverDevices: [{ deviceId: 'dev-local-1', isCurrent: true, online: true }],
+  });
+  await store.refreshDetails();
+  assert.equal(store.getSnapshot().executionTarget, 'local');
+  assert.equal(store.getSnapshot().targetDeviceId, '');
+
+  boot.dispose();
+  store.dispose();
+});
+
+test('multiplexer-boot honors per-call local workspace override and inferred local backend without mutating global executionTarget', async () => {
+  const calls = [];
+  const state = {
+    signedIn: true,
+    serverMode: 'official',
+    serverOrigin: 'https://wisle.test',
+    user: { id: 'u-boot' },
+    activeSpaceId: 'sp-alpha',
+    spaces: [{ spaceId: 'sp-alpha', name: 'Alpha' }],
+    deviceState: { state: 'active', canConnect: true, deviceId: 'dev-local', reason: null },
+    serverDevices: [{ deviceId: 'dev-local', isCurrent: true }, { deviceId: 'dev-remote', isCurrent: false, online: true }],
+    proxyBaseUrl: 'http://127.0.0.1:43120/cloud-proxy',
+  };
+  const mock = createMockCloudApi(state);
+  const store = createCloudStore({ cloudApi: mock.api });
+  await store.start();
+  const fakeWin = { __DSH_TRANSPORT__: { loadBundle: () => {}, rpc: { call: async () => ({ ok: true }), open: () => (async function* () {})() } } };
+  const boot = bootstrapCloudMultiplexer({
+    cloudApi: mock.api,
+    cloudStore: store,
+    windowObj: fakeWin,
+    createLocalBackend: () => createFakeStreamBackend(null, (ep) => {
+      calls.push(['local', ep]);
+      if (ep === 'workspace/create') return { ok: true, value: { workspace: { workspaceId: 'lw-local', path: 'D:\\app' } } };
+      return { ok: true, value: { sessionId: 'loc-session' } };
+    }),
+    createCloudBackend: (spaceId) => createFakeStreamBackend(spaceId, (ep) => {
+      calls.push(['cloud', ep]);
+      if (ep === 'workspace/create') return { ok: true, value: { workspace: { workspaceId: 'cw-cloud', path: '/app' } } };
+      return { ok: true, value: { sessionId: 'cld-session', executionTarget: { kind: 'local-daemon', deviceId: 'dev-remote' }, targetMode: 'local-target' } };
+    }),
+  });
+  await boot.sync();
+
+  store.setExecutionTarget('cloud-sandbox');
+  // 1) Explicit scoped override forces workspace/create to local while global executionTarget remains cloud-sandbox.
+  const wsRes = await store.runWithCreateTarget(
+    { backend: 'local', mode: 'local', endpoint: 'workspace/create', path: 'D:\\app' },
+    () => fakeWin.__DSH_TRANSPORT__.rpc.call('/api', 'workspace/create', { args: { request: { path: 'D:\\app' } } }),
+  );
+  assert.equal(wsRes.ok, true);
+  assert.equal(wsRes.value.workspace.workspaceId, 'lw-local');
+  assert.equal(store.getSnapshot().executionTarget, 'cloud-sandbox');
+
+  // 2) Creating a session inside a registered local workspace routes locally even while global executionTarget is cloud-sandbox.
+  const localSes = await fakeWin.__DSH_TRANSPORT__.rpc.call('/api', 'session/create', { args: { request: { workspaceId: 'lw-local' } } });
+  assert.equal(localSes.ok, true);
+  assert.equal(localSes.value.sessionId, 'loc-session');
+
+  // 3) Wrapped rpc records targetDeviceId in sessionTargetMeta for cloud-local-target responses.
+  store.setExecutionTarget('cloud-local-target', { targetDeviceId: 'dev-remote' });
+  const cldSes = await fakeWin.__DSH_TRANSPORT__.rpc.call('/api', 'session/create', { args: { request: {} } });
+  assert.equal(cldSes.value.sessionId, 'cloud:sp-alpha:cld-session');
+  assert.equal(store.getSnapshot().sessionTargets['cloud:sp-alpha:cld-session'], 'cloud-local-target');
+  assert.equal(store.getSnapshot().sessionTargetMeta['cloud:sp-alpha:cld-session']?.deviceId, 'dev-remote');
+
   boot.dispose();
   store.dispose();
 });

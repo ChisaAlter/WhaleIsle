@@ -4,13 +4,34 @@ import {
   Input,
   Switch,
   SettingsSelect,
-  IconCheckOutlineRegular,
   IconPlusOutline16,
   IconRefreshOutline16,
   IconTrashOutline16,
+  StarIcon,
 } from './primitives.js';
 import { createEnvRow } from './settings-actions.js';
 import { joinArgsText, shouldShowModelSubId, unwrapSwitchChecked } from './utils.js';
+
+const BUILTIN_PRESET_DESC_KEYS = {
+  'claude-code': 'preset.desc.claude-code',
+  codex: 'preset.desc.codex',
+  antigravity: 'preset.desc.antigravity',
+  devin: 'preset.desc.devin',
+};
+
+function resolveAgentDescription(selectedAgent, t) {
+  const key = BUILTIN_PRESET_DESC_KEYS[selectedAgent?.baseAgentId || selectedAgent?.id];
+  if (key) {
+    const localized = t(key);
+    if (localized && localized !== key) return localized;
+  }
+  return selectedAgent?.description || '';
+}
+
+function scrollEnvRowClearOfDirtyBar(node) {
+  if (typeof requestAnimationFrame !== 'function' || !node?.scrollIntoView) return;
+  requestAnimationFrame(() => node.scrollIntoView({ block: 'nearest' }));
+}
 
 function resolveAgentStatusBadge(selectedAgent, account, t) {
   if (!selectedAgent.binaryFound) return t('status.missing');
@@ -46,14 +67,21 @@ function renderSubagentToggleRow({ selectedAgent, busyAction, onToggleSubagent, 
   );
 }
 
-export function renderOverviewHeaderCard({ selectedAgent, account, busyAction, onTestAndSync, onAddAccount, onOpenConfirmDelete, onToggleSubagent, t }) {
+function formatCommandPreview(selectedAgent) {
   const joinedArgs = joinArgsText(selectedAgent.args);
-  const cmdTitle = selectedAgent.binaryPath
-    ? `${selectedAgent.binaryPath} ${joinedArgs}`
-    : `$ ${selectedAgent.command} ${joinedArgs}`;
-  const cmdDisplay = selectedAgent.binaryPath
-    ? `$ ${selectedAgent.command} ${joinedArgs} \u00b7 ${selectedAgent.binaryPath}`
-    : `$ ${selectedAgent.command} ${joinedArgs}`;
+  const rawCommand = String(selectedAgent.command || '').trim();
+  const binaryPath = String(selectedAgent.binaryPath || '').trim();
+  const cmdParts = [rawCommand, joinedArgs].filter(Boolean).join(' ');
+  if (!cmdParts && !binaryPath) return null;
+  const cmdLine = cmdParts ? `$ ${cmdParts}` : `$ ${binaryPath}`;
+  return {
+    title: binaryPath ? [binaryPath, joinedArgs].filter(Boolean).join(' ') : cmdLine,
+    display: binaryPath && cmdParts ? `${cmdLine} \u00b7 ${binaryPath}` : cmdLine,
+  };
+}
+
+export function renderOverviewHeaderCard({ selectedAgent, account, busyAction, onTestAndSync, onAddAccount, onOpenConfirmDelete, onToggleSubagent, t }) {
+  const commandPreview = formatCommandPreview(selectedAgent);
   const statusBadge = resolveAgentStatusBadge(selectedAgent, account, t);
 
   return h(
@@ -84,10 +112,10 @@ export function renderOverviewHeaderCard({ selectedAgent, account, busyAction, o
             ? h('span', { className: 'dsh-acp-badge', 'data-tone': 'success' }, t('status.acpAuthed'))
             : null,
         ),
-        h('p', { className: 'dsh-acp-card-desc' }, selectedAgent.description || ''),
+        h('p', { className: 'dsh-acp-card-desc' }, resolveAgentDescription(selectedAgent, t)),
       ),
     ),
-    h('div', { className: 'dsh-acp-cmd-bar', title: cmdTitle }, cmdDisplay),
+    commandPreview ? h('div', { className: 'dsh-acp-cmd-bar', title: commandPreview.title }, commandPreview.display) : null,
     renderSubagentToggleRow({ selectedAgent, busyAction, onToggleSubagent, t }),
     h(
       'div',
@@ -100,6 +128,7 @@ export function renderOverviewHeaderCard({ selectedAgent, account, busyAction, o
           {
             variant: 'outline',
             size: 'sm',
+            shape: 'pill',
             loading: busyAction === `test:${selectedAgent.id}`,
             onClick: () => void onTestAndSync(selectedAgent),
           },
@@ -111,6 +140,7 @@ export function renderOverviewHeaderCard({ selectedAgent, account, busyAction, o
               {
                 variant: 'outline',
                 size: 'sm',
+                shape: 'pill',
                 icon: h(IconPlusOutline16, { size: 14 }),
                 onClick: onAddAccount,
               },
@@ -126,6 +156,7 @@ export function renderOverviewHeaderCard({ selectedAgent, account, busyAction, o
           {
             variant: 'outline',
             size: 'sm',
+            shape: 'pill',
             icon: h(IconTrashOutline16, { size: 14 }),
             onClick: onOpenConfirmDelete,
           },
@@ -158,7 +189,7 @@ function renderModelRow({ model, onToggleFavorite, onToggleVisible, t }) {
           'aria-pressed': Boolean(model.favorite),
           onClick: () => void onToggleFavorite(model.id),
         },
-        model.favorite ? '★' : '☆',
+        h(StarIcon, { filled: Boolean(model.favorite), size: 14 }),
       ),
       h('span', { className: 'dsh-acp-model-name' }, model.name || model.id),
       shouldShowModelSubId(model.name, model.id) ? h('span', { className: 'dsh-acp-model-id' }, model.id) : null,
@@ -219,18 +250,19 @@ export function renderModelsManagerCard({
             className: 'dsh-acp-actions-slot',
             style: { visibility: (selectedAgent.hiddenModels || []).length > 0 ? 'visible' : 'hidden' },
           },
-          h(Button, { variant: 'outline', size: 'sm', onClick: () => void onSetAllHidden([]) }, t('models.showAll')),
+          h(Button, { variant: 'outline', size: 'sm', shape: 'pill', onClick: () => void onSetAllHidden([]) }, t('models.showAll')),
         ),
         h(
           'span',
           { className: 'dsh-acp-actions-slot', style: { visibility: enabledCount > 0 ? 'visible' : 'hidden' } },
-          h(Button, { variant: 'outline', size: 'sm', onClick: () => void onSetAllHidden(allModels.map((m) => m.id)) }, t('models.hideAll')),
+          h(Button, { variant: 'outline', size: 'sm', shape: 'pill', onClick: () => void onSetAllHidden(allModels.map((m) => m.id)) }, t('models.hideAll')),
         ),
         h(
           Button,
           {
             variant: 'outline',
             size: 'sm',
+            shape: 'pill',
             icon: h(IconRefreshOutline16, { size: 14 }),
             loading: busyAction === `test:${selectedAgent.id}`,
             onClick: () => void onTestAndSync(selectedAgent),
@@ -275,6 +307,7 @@ export function renderModelsManagerCard({
         {
           variant: 'outline',
           size: 'sm',
+          shape: 'pill',
           icon: h(IconPlusOutline16, { size: 14 }),
           disabled: !newModelInput.trim(),
           onClick: () => void onAddCustomModel(),
@@ -292,11 +325,12 @@ export function renderModelsManagerCard({
   );
 }
 
-function renderEnvRowsEditor({ runtimeDraft, setRuntimeDraft, t }) {
-  const updateRow = (idx, patch) => {
+function renderEnvRowsEditor({ runtimeDraft, setRuntimeDraft, isDirty, onEnterSave, t }) {
+  const updateRow = (idx, patch, target) => {
     const nextRows = [...runtimeDraft.envRows];
     nextRows[idx] = { ...nextRows[idx], ...patch };
     setRuntimeDraft({ ...runtimeDraft, envRows: nextRows });
+    if (!isDirty) scrollEnvRowClearOfDirtyBar(target?.closest?.('.dsh-acp-env-row'));
   };
   return h(
     'div',
@@ -310,8 +344,18 @@ function renderEnvRowsEditor({ runtimeDraft, setRuntimeDraft, t }) {
         {
           variant: 'outline',
           size: 'sm',
+          shape: 'pill',
           icon: h(IconPlusOutline16, { size: 14 }),
-          onClick: () => setRuntimeDraft({ ...runtimeDraft, envRows: [...runtimeDraft.envRows, createEnvRow()] }),
+          onClick: (e) => {
+            const card = e?.currentTarget?.closest?.('.dsh-acp-card');
+            setRuntimeDraft({ ...runtimeDraft, envRows: [...runtimeDraft.envRows, createEnvRow()] });
+            if (typeof requestAnimationFrame === 'function' && card?.querySelectorAll) {
+              requestAnimationFrame(() => {
+                const rows = card.querySelectorAll('.dsh-acp-env-row');
+                rows?.[rows.length - 1]?.scrollIntoView?.({ block: 'nearest' });
+              });
+            }
+          },
         },
         t('env.addRow'),
       ),
@@ -331,7 +375,8 @@ function renderEnvRowsEditor({ runtimeDraft, setRuntimeDraft, t }) {
                 value: row.key,
                 placeholder: t('env.keyPh'),
                 'aria-label': t('env.keyPh'),
-                onChange: (e) => updateRow(idx, { key: e.target.value }),
+                onChange: (e) => updateRow(idx, { key: e.target.value }, e.currentTarget),
+                onKeyDown: onEnterSave,
               }),
               h(Input, {
                 variant: 'form',
@@ -339,19 +384,20 @@ function renderEnvRowsEditor({ runtimeDraft, setRuntimeDraft, t }) {
                 value: row.value,
                 placeholder: t('env.valPh'),
                 'aria-label': t('env.valPh'),
-                onChange: (e) => updateRow(idx, { value: e.target.value }),
+                onChange: (e) => updateRow(idx, { value: e.target.value }, e.currentTarget),
+                onKeyDown: onEnterSave,
               }),
               h(
                 Button,
                 {
                   variant: 'outline',
                   size: 'sm',
+                  shape: 'pill',
                   title: t('env.removeRow'),
                   'aria-label': t('env.removeRow'),
                   icon: h(IconTrashOutline16, { size: 14 }),
                   onClick: () => setRuntimeDraft({ ...runtimeDraft, envRows: runtimeDraft.envRows.filter((_, i) => i !== idx) }),
                 },
-                '',
               ),
             ),
           ),
@@ -364,10 +410,9 @@ export function renderRuntimeEnvCard({
   runtimeDraft,
   setRuntimeDraft,
   permissionOptions,
-  savedFlash,
-  busyAction,
   idPrefix,
-  onSaveRuntimeAndEnv,
+  isDirty,
+  onSavePending,
   t,
 }) {
   const nameId = `${idPrefix}-runtime-name`;
@@ -376,6 +421,12 @@ export function renderRuntimeEnvCard({
   const argsId = `${idPrefix}-runtime-args`;
   const profileDirId = `${idPrefix}-runtime-profile-dir`;
   const permissionId = `${idPrefix}-runtime-permission`;
+  const onEnterSave = (e) => {
+    if (e.key === 'Enter' && !e.nativeEvent?.isComposing && isDirty) {
+      e.preventDefault();
+      void onSavePending?.();
+    }
+  };
 
   return h(
     'div',
@@ -397,7 +448,13 @@ export function renderRuntimeEnvCard({
         'div',
         { className: 'dsh-acp-field' },
         h('label', { className: 'dsh-acp-field-label', htmlFor: nameId }, t('field.name')),
-        h(Input, { id: nameId, variant: 'form', value: runtimeDraft.name, onChange: (e) => setRuntimeDraft({ ...runtimeDraft, name: e.target.value }) }),
+        h(Input, {
+          id: nameId,
+          variant: 'form',
+          value: runtimeDraft.name,
+          onChange: (e) => setRuntimeDraft({ ...runtimeDraft, name: e.target.value }),
+          onKeyDown: onEnterSave,
+        }),
       ),
       h(
         'div',
@@ -408,23 +465,36 @@ export function renderRuntimeEnvCard({
           variant: 'form',
           value: runtimeDraft.command ?? selectedAgent?.command ?? '',
           onChange: (e) => setRuntimeDraft({ ...runtimeDraft, command: e.target.value }),
+          onKeyDown: onEnterSave,
         }),
       ),
       h(
         'div',
         { className: 'dsh-acp-field' },
         h('label', { className: 'dsh-acp-field-label', htmlFor: badgeId }, t('field.badge')),
-        h(Input, { id: badgeId, variant: 'form', value: runtimeDraft.badge, onChange: (e) => setRuntimeDraft({ ...runtimeDraft, badge: e.target.value }) }),
+        h(Input, {
+          id: badgeId,
+          variant: 'form',
+          value: runtimeDraft.badge,
+          onChange: (e) => setRuntimeDraft({ ...runtimeDraft, badge: e.target.value }),
+          onKeyDown: onEnterSave,
+        }),
       ),
       h(
         'div',
         { className: 'dsh-acp-field' },
         h('label', { className: 'dsh-acp-field-label', htmlFor: argsId }, t('field.args')),
-        h(Input, { id: argsId, variant: 'form', value: runtimeDraft.argsText, onChange: (e) => setRuntimeDraft({ ...runtimeDraft, argsText: e.target.value }) }),
+        h(Input, {
+          id: argsId,
+          variant: 'form',
+          value: runtimeDraft.argsText,
+          onChange: (e) => setRuntimeDraft({ ...runtimeDraft, argsText: e.target.value }),
+          onKeyDown: onEnterSave,
+        }),
       ),
       h(
         'div',
-        { className: 'dsh-acp-field' },
+        { className: 'dsh-acp-field dsh-acp-field-full' },
         h('label', { className: 'dsh-acp-field-label', htmlFor: profileDirId }, t('field.profileDir')),
         h(Input, {
           id: profileDirId,
@@ -432,6 +502,7 @@ export function renderRuntimeEnvCard({
           value: runtimeDraft.profileDir,
           placeholder: t('field.profileDirPh'),
           onChange: (e) => setRuntimeDraft({ ...runtimeDraft, profileDir: e.target.value }),
+          onKeyDown: onEnterSave,
         }),
       ),
     ),
@@ -448,21 +519,6 @@ export function renderRuntimeEnvCard({
         onChange: (val) => setRuntimeDraft({ ...runtimeDraft, permissionPolicy: val }),
       }),
     ),
-    renderEnvRowsEditor({ runtimeDraft, setRuntimeDraft, t }),
-    h(
-      'div',
-      { style: { display: 'flex', justifyContent: 'flex-end', marginTop: '4px' } },
-      h(
-        Button,
-        {
-          variant: 'primary',
-          size: 'sm',
-          icon: savedFlash === 'save-runtime' ? h(IconCheckOutlineRegular, { size: 14 }) : undefined,
-          loading: busyAction === 'save',
-          onClick: () => void onSaveRuntimeAndEnv(),
-        },
-        savedFlash === 'save-runtime' ? t('action.savedDone') : t('action.saveRuntime'),
-      ),
-    ),
+    renderEnvRowsEditor({ runtimeDraft, setRuntimeDraft, isDirty, onEnterSave, t }),
   );
 }

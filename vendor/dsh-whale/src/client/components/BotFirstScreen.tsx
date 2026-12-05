@@ -318,7 +318,7 @@ export function BotFirstScreen({ bot, className, onDismiss }: BotFirstScreenProp
       </div>
 
       <BotDisclosure open={!collapsed}>
-        <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--dsw-alias-border-l1)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div style={{ marginTop: 10, paddingTop: 10, borderTop: '0.5px solid var(--dsw-alias-border-l1)', display: 'flex', flexDirection: 'column', gap: 8 }}>
           {steps.map((step) => {
             const state = stepStateOf(currentStep, step.id, status);
             return (

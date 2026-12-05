@@ -100,7 +100,7 @@
   gap: 10px;
   padding: 10px 12px;
   border-radius: var(--dsw-radius-md);
-  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 30%, transparent);
+  border: 0.5px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 30%, transparent);
   background: var(--dsw-alias-interactive-bg-hover-danger);
   color: var(--dsw-alias-state-error-primary);
   font-size: 12px;
@@ -173,7 +173,7 @@
   padding: 0 8px 0 4px;
   border-radius: 999px;
   corner-shape: round;
-  border: 1px solid var(--dsw-alias-border-l2);
+  border: 0.5px solid var(--dsw-alias-border-l2);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font-family: inherit;
@@ -244,7 +244,7 @@
   justify-content: space-between;
   gap: 8px;
   padding: 8px 12px;
-  border-bottom: 1px solid var(--dsw-alias-border-l1);
+  border-bottom: 0.5px solid var(--dsw-alias-border-l1);
   background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 50%, transparent);
 }
 
@@ -295,7 +295,7 @@
   padding: 0 10px 0 8px;
   border-radius: var(--dsw-radius-button-sm);
   corner-shape: round;
-  border: 1px solid var(--dsw-alias-border-l2);
+  border: 0.5px solid var(--dsw-alias-border-l2);
   background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 65%, transparent);
   color: var(--dsw-alias-label-primary);
   font-family: inherit;
@@ -367,7 +367,7 @@
   padding: 5px;
   box-sizing: border-box;
   border-radius: var(--dsw-radius-md);
-  border: 1px solid var(--dsw-alias-border-l2);
+  border: 0.5px solid var(--dsw-alias-border-l2);
   background: var(--dsw-specific-menu);
   backdrop-filter: var(--dsw-menu-backdrop-filter);
   box-shadow: var(--dsw-shadow-lv3);
@@ -423,7 +423,7 @@
   padding: 0 14px;
   border-radius: 999px;
   corner-shape: round;
-  border: 1px solid var(--dsw-alias-border-l2);
+  border: 0.5px solid var(--dsw-alias-border-l2);
   background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 75%, transparent);
   backdrop-filter: var(--dsw-menu-backdrop-filter);
   color: var(--dsw-alias-label-secondary);
@@ -459,7 +459,7 @@
   padding: 0 14px;
   border-radius: 999px;
   corner-shape: round;
-  border: 1px solid var(--dsw-alias-border-l2);
+  border: 0.5px solid var(--dsw-alias-border-l2);
   background: var(--dsw-specific-menu);
   backdrop-filter: var(--dsw-menu-backdrop-filter);
   box-shadow: var(--dsw-shadow-lv2);
@@ -657,7 +657,7 @@
 
 .dsh-bots-md hr {
   border: none;
-  border-top: 1px solid var(--dsw-alias-border-l1);
+  border-top: 0.5px solid var(--dsw-alias-border-l1);
   margin: 4px 0;
 }
 
@@ -847,7 +847,7 @@
   height: 22px;
   padding: 0 8px;
   border-radius: var(--dsw-radius-sm);
-  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 35%, transparent);
+  border: 0.5px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 35%, transparent);
   background: var(--dsw-alias-bg-layer-2);
   color: var(--dsw-alias-state-error-primary);
   font-family: inherit;
@@ -891,7 +891,7 @@
   padding: 10px 12px;
   box-sizing: border-box;
   border-radius: var(--dsw-radius-md);
-  border: 1px solid var(--dsw-alias-border-l2);
+  border: 0.5px solid var(--dsw-alias-border-l2);
   background: var(--dsw-specific-menu);
   backdrop-filter: var(--dsw-menu-backdrop-filter);
   box-shadow: var(--dsw-shadow-lv3);
@@ -955,7 +955,7 @@
 .dsh-bots-inline-confirm {
   padding: 8px 10px;
   border-radius: var(--dsw-radius-sm);
-  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary) 35%, transparent);
+  border: 0.5px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary) 35%, transparent);
   background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 10%, var(--dsw-alias-bg-layer-1));
   display: flex;
   flex-direction: column;
@@ -971,7 +971,7 @@
   gap: 10px;
   padding: 10px 12px;
   border-radius: var(--dsw-radius-md);
-  border: 1px solid var(--dsw-alias-border-l1);
+  border: 0.5px solid var(--dsw-alias-border-l1);
   background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 65%, transparent);
 }
 
@@ -1001,7 +1001,7 @@
   padding: 9px 10px;
   box-sizing: border-box;
   border-radius: var(--dsw-radius-inset);
-  border: 1px solid var(--dsw-alias-border-l2);
+  border: 0.5px solid var(--dsw-alias-border-l2);
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font-family: inherit;

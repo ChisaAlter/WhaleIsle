@@ -8,7 +8,7 @@ import { installRemoteStyles } from './styles.js'
 import { RemoteSettingsSection } from './RemoteSettingsSection.jsx'
 import { RemoteFlowPane } from './RemoteFlowPane.jsx'
 import { RemoteExplorerBody } from './RemoteExplorerBody.jsx'
-import { RemoteExplorerTitle } from './RemoteExplorerTitle.jsx'
+import { RemoteExplorerTitle, RemoteGuideIcon } from './RemoteExplorerTitle.jsx'
 import { RemoteFileBody } from './RemoteFileBody.jsx'
 import { RemoteFileTitle } from './RemoteFileTitle.jsx'
 
@@ -38,11 +38,26 @@ export function apply(ctx) {
     locale: NS,
   }, RemoteSettingsSection)), 'dsh-remote: settings section')
 
+  const getSettingsNav = () => {
+    const nav = ctx.get('settingsNavigation')
+    return nav && typeof nav.open === 'function' ? nav : null
+  }
+
   // Each picker parent declares its own remote child hole; the same pane
   // occupies both (owner conversation is identical by contract).
   for (const key of REMOTE_FLOW_SLOTS) {
     ctx.effect(() => ctx.slots.inject(key, () => ctx.slots.register(
-      { name: key, locale: NS },
+      {
+        name: key,
+        locale: NS,
+        inject: () => ({
+          canOpenSettings: () => Boolean(getSettingsNav()),
+          onOpenSettings: () => {
+            const nav = getSettingsNav()
+            if (nav) nav.open('remote-workspace')
+          },
+        }),
+      },
       RemoteFlowPane,
     )), 'dsh-remote: remote flow ' + key)
   }
@@ -57,7 +72,13 @@ export function apply(ctx) {
       id: REMOTE_EXPLORER_ID,
       kind: REMOTE_EXPLORER_ID,
       title: () => t('explorer.tabTitle'),
-      guide: [{ id: 'remote', order: 55, title: () => t('explorer.tabTitle') }],
+      guide: [{
+        id: 'remote',
+        order: 55,
+        title: () => t('explorer.tabTitle'),
+        description: () => t('explorer.guideDescription'),
+        icon: RemoteGuideIcon,
+      }],
     }), 'dsh-remote: explorer tab type')
     inner.effect(() => tabs.register({
       id: REMOTE_FILE_ID,

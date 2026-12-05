@@ -349,12 +349,13 @@ export function ConversationContent(props: ConversationContentProps) {
   // Workspace membership. Membership alone is not enough: a blank Session
   // whose Workspace was deleted from the sidebar is also unaccounted, and that
   // one must fall back to "Choose workspace", never unlock the composer.
+  const cloudSession = sessionId !== undefined && sessionId.startsWith('cloud:')
   const noDirectorySession = sessionId !== undefined
     && !presentationOwned
     && workspaces.phase === 'ready'
     && sessionWorkspace === undefined
-    && workspaces.scratchCwd !== undefined
-    && cwd === workspaces.scratchCwd
+    && ((workspaces.scratchCwd !== undefined && cwd === workspaces.scratchCwd)
+      || (cloudSession && (cwd === undefined || cwd === '')))
 
   // Clear the pending pick once the session lands in it, or when the picked
   // workspace disappears from a ready list (deleted from the sidebar).
@@ -442,9 +443,11 @@ export function ConversationContent(props: ConversationContentProps) {
     ?? (sessionId === undefined
       ? undefined
       : sessionWorkspace?.title
-        ?? (workspaces.phase === 'ready' || cwd === undefined || cwd === ''
-          ? undefined
-          : workspaceLabel(cwd)))
+        ?? (cloudSession && cwd !== undefined && cwd !== ''
+          ? workspaceLabel(cwd)
+          : (workspaces.phase === 'ready' || cwd === undefined || cwd === ''
+            ? undefined
+            : workspaceLabel(cwd))))
   const chipTitle = storedChipTitle === undefined
     ? undefined
     : workspaceDisplayTitle(storedChipTitle, t('workspace.defaultName'))
@@ -481,8 +484,13 @@ export function ConversationContent(props: ConversationContentProps) {
         },
         onClose: () => { setPickerOpen(false) },
       })}
+      <div className={css.heroOptions}>
+        {renderSlot('conversation.hero.options', {
+          openWithDraft,
+          onOpenWorkspacePicker: () => { setPickerOpen(true) },
+        })}
+      </div>
       {renderSlot('conversation.hero.agentPreset', {})}
-      {sessionId === undefined ? null : <div className={css.heroOptions}>{renderSlot('conversation.hero.options', { openWithDraft })}</div>}
     </div>
   )
 

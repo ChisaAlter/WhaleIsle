@@ -9,7 +9,7 @@
   padding: 0 2px 0 0;
   height: 22px;
   border-radius: var(--dsw-radius-xs);
-  background: var(--dsw-alias-fill-tsp-secondary);
+  background: var(--dsw-alias-interactive-bg-hover);
   font-size: 12px;
   line-height: 22px;
   color: var(--dsw-alias-label-tertiary);

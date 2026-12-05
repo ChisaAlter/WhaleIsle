@@ -142,8 +142,8 @@ const FORK_FILE_MARKERS = [
   // Ordinary Team and Session ownership are not changed by this feature.
   // SettingsSelect: official Menu pill for every settings value dropdown.
   { file: 'packages/client/ui-primitives/src/index.ts', includes: ['export { SettingsSelect }', 'ReviewDiff'] },
-  { file: 'packages/client/ui-settings-mcp/src/client/McpSection.tsx', includes: ['SettingsSelect'] },
-  { file: 'packages/client/ui-settings-skills/src/client/SkillsSection.tsx', includes: ['SettingsSelect'] },
+  { file: 'packages/client/ui-settings-mcp/src/client/McpSection.tsx', includes: ['SettingsSelect', 'joinValidationErrors', 'cleanErrorText', 'dangerAction', 'editorModal'] },
+  { file: 'packages/client/ui-settings-skills/src/client/SkillsSection.tsx', includes: ['SettingsSelect', 'actionSpacer', 'missingRequired'] },
   { file: 'packages/client/ui-settings-general/src/client/CloseBehaviorRow.tsx', includes: ['SettingsSelect'] },
   { file: 'packages/client/ui-settings-general/src/client/AutoStartDesktopRow.tsx', includes: ['SettingsSelect'] },
   { file: 'packages/client/ui-settings-general/src/client/HarnessRestartRow.tsx', includes: ['SettingsSelect'] },
@@ -151,30 +151,30 @@ const FORK_FILE_MARKERS = [
   { file: 'packages/client/ui-settings-general/src/client/SettingsRoot.module.css', includes: ['.navCell.active', '--dsw-specific-sidebar-nav-item-active-accent', '.navIcon {\n  flex: none;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  width: 16px;\n  height: 16px;'] },
   // Remote workspace (SSH) toggle: desktop-only Interface row + config field
   // + dictionaries riding the upstream settings-general files.
-  { file: 'packages/client/ui-settings-general/src/client/RemoteWorkspaceRow.tsx', includes: ['remoteWorkspaceEnabled'] },
-  { file: 'packages/client/ui-settings-general/src/client/RemoteWorkspaceRow.module.css', includes: [] },
+  { file: 'packages/client/ui-settings-general/src/client/RemoteWorkspaceRow.tsx', includes: ['remoteWorkspaceEnabled'], excludes: ['restartHint'] },
+  { file: 'packages/client/ui-settings-general/src/client/RemoteWorkspaceRow.module.css', includes: ['padding: 14px 0;', 'font-weight: 500;'], excludes: ['.hint'] },
   { file: 'packages/client/ui-settings-general/src/client/index.ts', includes: ['RemoteWorkspaceRow'] },
   { file: 'packages/client/ui-settings-general/src/client/locales.ts', includes: ['remoteWorkspace.title'] },
   { file: 'packages/client/ui-settings-general/src/client/desktop-shell.ts', includes: ['remoteWorkspaceEnabled'] },
   // Message channels (dsh-im) toggle: same desktop-only built-in row family,
   // sharing the settings.features.item section with remote-workspace.
-  { file: 'packages/client/ui-settings-general/src/client/DshImRow.tsx', includes: ['dshImEnabled'] },
-  { file: 'packages/client/ui-settings-general/src/client/DshImRow.module.css', includes: [] },
+  { file: 'packages/client/ui-settings-general/src/client/DshImRow.tsx', includes: ['dshImEnabled'], excludes: ['restartHint'] },
+  { file: 'packages/client/ui-settings-general/src/client/DshImRow.module.css', includes: ['padding: 14px 0;', 'font-weight: 500;'], excludes: ['.hint'] },
   { file: 'packages/client/ui-settings-general/src/client/index.ts', includes: ['DshImRow'] },
   { file: 'packages/client/ui-settings-general/src/client/locales.ts', includes: ['dshIm.title'] },
   { file: 'packages/client/ui-settings-general/src/client/desktop-shell.ts', includes: ['dshImEnabled'] },
   // External ACP agents (dsh-acp-agents) master switch (default off): same
   // desktop-only built-in row family in settings.features.item.
-  { file: 'packages/client/ui-settings-general/src/client/AcpAgentsRow.tsx', includes: ['acpAgentsEnabled'] },
-  { file: 'packages/client/ui-settings-general/src/client/AcpAgentsRow.module.css', includes: [] },
+  { file: 'packages/client/ui-settings-general/src/client/AcpAgentsRow.tsx', includes: ['acpAgentsEnabled'], excludes: ['restartHint'] },
+  { file: 'packages/client/ui-settings-general/src/client/AcpAgentsRow.module.css', includes: ['padding: 14px 0;', 'font-weight: 500;'], excludes: ['.hint'] },
   { file: 'packages/client/ui-settings-general/src/client/index.ts', includes: ['AcpAgentsRow'] },
   { file: 'packages/client/ui-settings-general/src/client/locales.ts', includes: ['acpAgents.title'] },
   { file: 'packages/client/ui-settings-general/src/client/desktop-shell.ts', includes: ['acpAgentsEnabled'] },
   // Project toggle (default off) with its help tip, in the same Interface section.
-  { file: 'packages/client/ui-settings-general/src/client/ProjectRow.tsx', includes: ['projectEnabled', "t('project.help')"] },
-  { file: 'packages/client/ui-settings-general/src/client/ProjectRow.module.css', includes: [] },
+  { file: 'packages/client/ui-settings-general/src/client/ProjectRow.tsx', includes: ['projectEnabled', "t('project.help')"], excludes: ['restartHint'] },
+  { file: 'packages/client/ui-settings-general/src/client/ProjectRow.module.css', includes: ['padding: 14px 0;', 'font-weight: 500;'], excludes: ['.hint'] },
   { file: 'packages/client/ui-settings-general/src/client/index.ts', includes: ['ProjectRow', 'leaveProjectLead', 'ApprovalPopupRow'] },
-  { file: 'packages/client/ui-settings-general/src/client/locales.ts', includes: ['project.help', 'approvalPopup.title'] },
+  { file: 'packages/client/ui-settings-general/src/client/locales.ts', includes: ['project.help', 'approvalPopup.title', 'Wisle 后台服务', 'Appearance & behavior', 'under Whale'], excludes: ['切换后会自动重启 Harness', 'Desktop appearance & behavior', 'dsh-im'] },
   { file: 'packages/client/ui-settings-general/src/client/desktop-shell.ts', includes: ['projectEnabled', 'restartCancelled', 'approvalPopupEnabled'] },
   // Minimized approval popup toggle in General settings.
   { file: 'packages/client/ui-settings-general/src/client/ApprovalPopupRow.tsx', includes: ['approvalPopupEnabled', "t('approvalPopup.title')"] },
@@ -203,7 +203,7 @@ const FORK_FILE_MARKERS = [
   { file: 'packages/client/ui-theme/src/index.ts', includes: ['skinWallpaperEnabled', 'windowAcrylic'] },
   { file: 'packages/client/ui-theme/src/client/index.ts', includes: ['DEFAULT_THEME_SKIN', 'skin: family.skin', 'skinWallpaperEnabled', 'setWindowAcrylic'] },
   { file: 'packages/client/ui-theme/src/client/settings-store.ts', includes: ['skinWallpaperImage', 'skinWallpaperEnabled', 'windowAcrylic'] },
-  { file: 'packages/client/ui-theme/src/client/locales.ts', includes: ['wallpaper.skin', 'glass.windowAcrylic'] },
+  { file: 'packages/client/ui-theme/src/client/locales.ts', includes: ['wallpaper.skin', 'glass.windowAcrylic', "'library.advanced': '高级变量'", "'library.advanced': 'Advanced variables'", "'family.midnight': 'Midnight'", "'family.contrast': 'Contrast'"], excludes: ["'library.advanced': '高级 token'", "'library.advanced': 'Advanced tokens'"] },
   { file: 'packages/client/ui-theme/src/boot-theme.ts', includes: ['lightSkin', "data-dsh-skin", 'windowAcrylic', 'data-window-material-supported'] },
   { file: 'packages/client/ui-theme/src/client/styles.ts', includes: ['skins.css'] },
   { file: 'packages/client/ui-theme/src/styles/base.css', includes: ['--dsh-bubble-radius'] },
@@ -346,7 +346,7 @@ const FORK_FILE_MARKERS = [
   // menus, disclosure bodies, the compact hover card, and the tooltip.
   { file: 'packages/client/ui-model-selection/src/client/ModelSelect.tsx', includes: ['<FlipText className={css.triggerLabel} text={modelLabel} />', '<FlipText className={css.triggerEffort} text={effortLabel} />'] },
   { file: 'packages/client/ui-model-selection/src/client/ModelSelect.module.css', includes: ["/* FlipText's recipe root is inline-grid;", ".triggerLabel[data-dsh-motion='flip'],", ".triggerEffort[data-dsh-motion='flip'] {", 'display: var(--dsh-composer-model-text-display, inline-grid);'] },
-  { file: 'packages/client/ui-chat/src/client/settings/PreferenceRow.tsx', includes: ['<FlipText className={css.selectorLabel} text={selectedLabel} />'] },
+  { file: 'packages/client/ui-chat/src/client/settings/PreferenceRow.tsx', includes: ['<SettingsSelect'] },
   { file: 'packages/client/ui-primitives/src/Menu.tsx', includes: ['const { mounted, state } = usePresence(open)', "data-dsh-motion={contextual ? undefined : 'popover'}", 'data-state={contextual ? undefined : state}'] },
   { file: 'packages/client/ui-primitives/src/DisclosureRow.tsx', includes: ['const { mounted, state } = usePresence(open)', 'data-dsh-motion="fade"', 'data-state={state}'] },
   { file: 'packages/client/ui-input-trigger/src/client/MenuView.tsx', includes: ['const lastOpen = useRef(state)', 'lastOpenCrumbs', 'lastOpen.current = state', 'const view = state.open ? state : lastOpen.current', 'const { mounted, state: motionState } = usePresence(state.open)', 'data-dsh-motion="popover"', 'data-state={motionState}'] },
@@ -529,7 +529,7 @@ const FORK_FILE_MARKERS = [
   { file: 'packages/client/ui-conversation/src/client/settings/TypingFxModal.tsx', includes: ["'dsh-typing-fx'", 'data-typing-fx-root'] },
   { file: 'packages/client/ui-conversation/src/client/settings/TypingFxModal.module.css', includes: [] },
   { file: 'packages/client/ui-conversation/src/client/apply.ts', includes: ['TypingFxRow', "'settings.appearance.item'", 'typingFx: submissionPolicy.typingFx'] },
-  { file: 'packages/client/ui-conversation/src/client/locales.ts', includes: ["'settings.typingFx.title'"] },
+  { file: 'packages/client/ui-conversation/src/client/locales.ts', includes: ["'settings.typingFx.title'", "'settings.peakValley.title': '官方峰谷时段'"], excludes: ["'settings.peakValley.title': '官方峰谷时',"] },
   { file: 'packages/client/ui-conversation/tests/typing-fx.client.spec.ts', includes: ['diffInsertedText'] },
   { file: 'packages/client/ui-conversation/tests/typing-fx-layer.client.spec.tsx', includes: ['TypingFxLayer', 'data-typing-fx-echo'] },
   { file: 'packages/client/ui-conversation/tests/typing-fx-row.client.spec.tsx', includes: ['TypingFxRow'] },

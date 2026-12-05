@@ -1,16 +1,12 @@
 /**
- * The web search and fetch settings page: one section per capability, each
- * with a provider menu and its explanation. The selected provider's settings
- * below the menu sit in one gray panel: the result count and billing for the
- * DeepSeek Search API, billing for the DeepSeek Fetch API, and the key,
- * endpoint, and search limit for legacy Messages search. A provider with no
- * settings here shows no panel.
+ * The web search and fetch settings page: one section card per capability,
+ * each with a provider selector and the selected provider's settings rows.
  */
 
-import { useRef, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import {
-  Button, IconChevronDownOutlineRegular, Menu, SettingsForm, SettingsSecretField, SettingsValueField, Tag,
+  Button, SettingsForm, SettingsGroup, SettingsSecretField, SettingsSelect, SettingsValueField, Tag,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { formLabels, type WebSearchSettingsLocaleKey } from './locales.ts'
@@ -69,8 +65,11 @@ export function WebSearchCard(props: WebSearchCardProps) {
   const searchAuto = search.auto && search.selected === AUTO_ID
   return (
     <SettingsForm labels={formLabels(t)} state={state} onSave={props.save} onDiscard={props.discard}>
-      <section className={styles.section} aria-labelledby="plugin-config-web-search-section">
-        <h4 id="plugin-config-web-search-section" className={styles.sectionTitle}>{t('searchSection')}</h4>
+      <SettingsGroup
+        className={styles.section}
+        aria-labelledby="plugin-config-web-search-section"
+        title={<h4 id="plugin-config-web-search-section" className={styles.sectionTitle}>{t('searchSection')}</h4>}
+      >
         <ProviderSelect id="plugin-config-web-search-provider" labelledBy="plugin-config-web-search-section" t={t}
           section={search} disabled={menuDisabled} field="searchProvider" onSelect={props.selectProvider}
           providersFailed={state.providersFailed} onRetry={props.retryProviders}
@@ -79,7 +78,7 @@ export function WebSearchCard(props: WebSearchCardProps) {
             ? <a className={styles.link} href={t('searchGuideUrl')} target="_blank" rel="noopener noreferrer">{t('searchGuide')}</a>
             : search.kind === 'plugin' ? t('pluginProviderHint') : undefined} />
         {search.kind === 'deepseek' && (
-          <div className={styles.panel}>
+          <>
             <SettingsValueField id="plugin-config-web-search-count" label={t('count')} hint={t('countHint')} numeric
               overriddenLabel={t('overridden')} resetLabel={t('reset')} invalidLabel={t('invalidCount')} disabled={disabled}
               {...state.count}
@@ -88,10 +87,10 @@ export function WebSearchCard(props: WebSearchCardProps) {
               <BillingField capability="search" t={t} billing={state.searchBilling} disabled={disabled}
                 onSelect={props.selectBilling} resolveText={props.resolveText} />
             )}
-          </div>
+          </>
         )}
         {search.kind === 'legacy' && state.legacyKey !== undefined && (
-          <div className={styles.panel}>
+          <>
             <SettingsSecretField id="plugin-config-web-search-key" label={t('credential')}
               hint={t('legacyKeyHint', { ref: state.legacyKey.ref })}
               // The credentials domain accepts a key even when the settings document
@@ -112,80 +111,29 @@ export function WebSearchCard(props: WebSearchCardProps) {
               overriddenLabel={t('overridden')} resetLabel={t('reset')} invalidLabel={t('invalidMaxUses')} disabled={disabled}
               {...state.maxUses}
               onEdit={(text) => { props.edit('maxUses', text) }} onReset={() => { props.resetField('maxUses') }} />
-          </div>
+          </>
         )}
-      </section>
-      <section className={styles.section} aria-labelledby="plugin-config-web-fetch-section">
-        <h4 id="plugin-config-web-fetch-section" className={styles.sectionTitle}>{t('fetchSection')}</h4>
+      </SettingsGroup>
+      <SettingsGroup
+        className={styles.section}
+        aria-labelledby="plugin-config-web-fetch-section"
+        title={<h4 id="plugin-config-web-fetch-section" className={styles.sectionTitle}>{t('fetchSection')}</h4>}
+      >
         <ProviderSelect id="plugin-config-web-fetch-provider" labelledBy="plugin-config-web-fetch-section" t={t}
           section={fetch} disabled={menuDisabled} field="fetchProvider" onSelect={props.selectProvider}
           providersFailed={state.providersFailed} onRetry={props.retryProviders}
           description={describe(fetch)} hint={fetch.kind === 'plugin' ? t('pluginProviderHint') : undefined} />
         {state.fetchBilling !== undefined && (
-          <div className={styles.panel}>
-            <BillingField capability="fetch" t={t} billing={state.fetchBilling} disabled={disabled}
-              onSelect={props.selectBilling} resolveText={props.resolveText} />
-          </div>
+          <BillingField capability="fetch" t={t} billing={state.fetchBilling} disabled={disabled}
+            onSelect={props.selectBilling} resolveText={props.resolveText} />
         )}
-      </section>
+      </SettingsGroup>
     </SettingsForm>
   )
 }
 
 /** Menu id of the automatic-selection entry, matching a selection that names no provider. */
 const AUTO_ID = ''
-
-/**
- * A menu button that shows its current value and opens a list of choices.
- * Its accessible name is the element `labelledBy` names followed by the current
- * value, so the label does not replace the value.
- * @param props - the control id, the id of the element naming it, the entries, the current entry and its
- * label, the lock state, and the selection callback.
- * @returns the anchored menu.
- */
-function Dropdown(props: {
-  id: string
-  /** Id of the element whose text names the menu. */
-  labelledBy: string
-  items: readonly { id: string; label: string }[]
-  selectedId: string
-  /** The label the button shows for the current value. */
-  valueLabel: string
-  disabled: boolean
-  /** Called with a newly chosen entry; choosing the current one calls nothing. */
-  onSelect: (id: string) => void
-}) {
-  const [open, setOpen] = useState(false)
-  const trigger = useRef<HTMLButtonElement>(null)
-  // A disabled menu stays closed even if it was open when the lock arrived.
-  const shown = open && !props.disabled
-  const valueId = `${props.id}-value`
-  const anchor = (
-    <button ref={trigger} id={props.id} type="button" className={styles.selector}
-      aria-haspopup="menu" aria-expanded={shown} aria-labelledby={`${props.labelledBy} ${valueId}`} disabled={props.disabled}
-      onClick={() => { setOpen(value => !value) }}>
-      <span id={valueId} className={styles.selectorLabel}>{props.valueLabel}</span>
-      <IconChevronDownOutlineRegular className={styles.chevron} />
-    </button>
-  )
-  return (
-    <Menu
-      open={shown}
-      onClose={() => { setOpen(false) }}
-      items={props.items}
-      selectedId={props.selectedId}
-      onSelect={(id) => {
-        trigger.current?.focus({ preventScroll: true })
-        setOpen(false)
-        if (id !== props.selectedId) props.onSelect(id)
-      }}
-      portal
-      autoFocus
-      minWidthFromAnchor
-      anchor={anchor}
-    />
-  )
-}
 
 /** Dictionary names of each billing and its explanation, in menu order. */
 const BILLING_COPY = {
@@ -229,12 +177,20 @@ function BillingField(props: {
           </Tag>
         )}
       </div>
-      <Dropdown id={id} labelledBy={labelId} items={BILLINGS.map(mode => ({ id: mode, label: t(BILLING_COPY[mode].nameKey) }))}
-        selectedId={billing.value} valueLabel={t(BILLING_COPY[billing.value].nameKey)}
+      <SettingsSelect
+        id={id}
+        aria-labelledby={`${labelId} ${id}-value`}
+        valueId={`${id}-value`}
+        variant="block"
+        options={BILLINGS.map(mode => ({ id: mode, label: t(BILLING_COPY[mode].nameKey) }))}
+        value={billing.value}
         disabled={props.disabled || billing.advancedOverride.length > 0}
         // The menu offers only BILLINGS entries, so the fallback never applies.
         /* v8 ignore next */
-        onSelect={(mode) => { props.onSelect(capability, BILLINGS.find(entry => entry === mode) ?? billing.value) }} />
+        onChange={(mode) => {
+          if (mode !== billing.value) props.onSelect(capability, BILLINGS.find(entry => entry === mode) ?? billing.value)
+        }}
+      />
       <p className={styles.hint}>{t(BILLING_COPY[billing.value].hintKey)}</p>
     </div>
   )
@@ -249,7 +205,7 @@ function ReadFailure(props: { message: string; retry: string; onRetry: () => voi
   return (
     <div className={styles.notice} role="status">
       <span>{props.message}</span>
-      <Button variant="outline" size="sm" onClick={props.onRetry}>{props.retry}</Button>
+      <Button variant="outline" size="sm" shape="pill" onClick={props.onRetry}>{props.retry}</Button>
     </div>
   )
 }
@@ -278,16 +234,25 @@ function ProviderSelect(props: {
   onRetry: WebSearchCardFace['retryProviders']
 }) {
   const { t, section } = props
-  const current = section.options.find(option => option.id === section.selected)
   const items = [
     ...section.auto ? [{ id: AUTO_ID, label: t('providerAuto') }] : [],
     ...section.options.map(option => ({ id: option.id, label: providerLabel(t, option) })),
   ]
   return (
     <div className={styles.field}>
-      <Dropdown id={props.id} labelledBy={props.labelledBy} items={items} selectedId={section.selected}
-        valueLabel={current === undefined ? t('providerAuto') : providerLabel(t, current)} disabled={props.disabled}
-        onSelect={(id) => { props.onSelect(props.field, id) }} />
+      <SettingsSelect
+        id={props.id}
+        aria-labelledby={`${props.labelledBy} ${props.id}-value`}
+        valueId={`${props.id}-value`}
+        variant="block"
+        options={items}
+        value={section.selected}
+        placeholder={t('providerAuto')}
+        disabled={props.disabled}
+        onChange={(id) => {
+          if (id !== section.selected) props.onSelect(props.field, id)
+        }}
+      />
       {props.description !== undefined && <p className={styles.hint}>{props.description}</p>}
       {props.hint !== undefined && <p className={styles.hint}>{props.hint}</p>}
       {props.providersFailed && <ReadFailure message={t('providersFailed')} retry={t('retry')} onRetry={props.onRetry} />}

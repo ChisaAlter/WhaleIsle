@@ -12,6 +12,11 @@ test('approval-popup.html narrows img-src and adds base-uri, form-action, and ob
   assert.match(html, /base-uri 'none'/);
   assert.match(html, /form-action 'none'/);
   assert.match(html, /object-src 'none'/);
+  assert.doesNotMatch(html, /[‹›×]/);
+  assert.match(html, /id="prev-btn"[^>]*><svg\b/);
+  assert.match(html, /id="next-btn"[^>]*><svg\b/);
+  assert.match(html, /id="dismiss-btn"[^>]*><svg\b/);
+  assert.match(html, /class="toast-icon"/);
 });
 
 test('approval-popup.js validates subject.icon against harnessOrigin/bitmap data URI and syncs colorScheme', () => {

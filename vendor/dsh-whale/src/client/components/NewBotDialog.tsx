@@ -49,6 +49,7 @@ import {
   IconX,
   IconZap,
 } from './Icons';
+import { Input, SettingsSelect, SettingsTextarea, Switch } from './Primitives';
 
 export interface NewBotDialogProps {
   open: boolean;
@@ -479,7 +480,7 @@ export function NewBotDialog({ open, draft, onClose }: NewBotDialogProps) {
           aria-label={tr('bots.common.close', zh ? '关闭' : 'Close')}
           disabled={submitting}
           onClick={() => { if (!submitting) onClose(); }}
-          style={{ position: 'absolute', top: 12, right: 12, background: 'var(--dsw-alias-bg-layer-2)' }}
+          style={{ position: 'absolute', top: 12, right: 12 }}
         >
           <IconX size={16} />
         </button>
@@ -517,27 +518,19 @@ export function NewBotDialog({ open, draft, onClose }: NewBotDialogProps) {
             </button>
 
             <div style={{ flex: '1 1 auto', minWidth: 0, paddingBottom: 4 }}>
-              <input
+              <Input
                 ref={nameRef}
+                variant="form"
                 type="text"
                 value={name}
                 maxLength={NAME_MAX}
                 placeholder={tr('bots.new.namePlaceholder', 'Name your bot')}
                 onChange={(e) => setName(e.target.value)}
-                style={{
-                  width: '100%',
-                  border: 0,
-                  outline: 'none',
-                  background: 'transparent',
-                  color: 'var(--dsw-alias-label-primary)',
-                  fontSize: 18,
-                  lineHeight: '26px',
-                  fontWeight: 600,
-                  fontFamily: 'inherit',
-                }}
+                className="dsh-bots-new-name-input"
+                fallbackClassName="dsh-bots-input dsh-bots-new-name-input"
               />
               {template && (
-                <div style={{ fontSize: 12, lineHeight: '18px', color: 'var(--dsw-alias-label-tertiary)', marginTop: 2 }}>
+                <div style={{ fontSize: 12, lineHeight: '18px', color: 'var(--dsw-alias-label-secondary)', marginTop: 4 }}>
                   {zh ? `基于模板：${template.name}` : `From template: ${template.name}`}
                 </div>
               )}
@@ -572,12 +565,12 @@ export function NewBotDialog({ open, draft, onClose }: NewBotDialogProps) {
                   {tr('bots.new.purposeLabel', 'Identity')}
                 </label>
                 {purpose.length >= 160 && (
-                  <span style={{ fontSize: 11, lineHeight: '14px', color: 'var(--dsw-alias-label-tertiary)' }}>
+                  <span style={{ fontSize: 11, lineHeight: '14px', color: 'var(--dsw-alias-label-secondary)' }}>
                     {purpose.length}/{PURPOSE_MAX}
                   </span>
                 )}
               </div>
-              <textarea
+              <SettingsTextarea
                 ref={purposeRef}
                 className="dsh-bots-textarea"
                 rows={2}
@@ -598,32 +591,32 @@ export function NewBotDialog({ open, draft, onClose }: NewBotDialogProps) {
                   <label className="dsh-bots-field-label">
                     {zh ? '模型' : 'Model'}
                   </label>
-                  <select
-                    className="dsh-bots-select"
+                  <SettingsSelect
+                    aria-label={zh ? '模型' : 'Model'}
+                    variant="block"
+                    size="md"
+                    align="start"
+                    fallbackClassName="dsh-bots-select"
                     value={selectedModel}
-                    onChange={(e) => setSelectedModel(e.target.value)}
-                  >
-                    {models.map((model) => (
-                      <option key={model.id} value={model.id}>
-                        {model.label}
-                      </option>
-                    ))}
-                  </select>
+                    options={models.map((model) => ({ id: model.id, label: model.label }))}
+                    onChange={(next) => setSelectedModel(next)}
+                  />
                 </div>
                 {activeModelObj?.reasoningEfforts && activeModelObj.reasoningEfforts.length > 0 && (
                   <div>
                     <label className="dsh-bots-field-label">
                       {zh ? '推理强度' : 'Effort'}
                     </label>
-                    <select
-                      className="dsh-bots-select"
+                    <SettingsSelect
+                      aria-label={zh ? '推理强度' : 'Effort'}
+                      variant="block"
+                      size="md"
+                      align="start"
+                      fallbackClassName="dsh-bots-select"
                       value={reasoningEffort}
-                      onChange={(e) => setReasoningEffort(e.target.value)}
-                    >
-                      {activeModelObj.reasoningEfforts.map((effort) => (
-                        <option key={effort} value={effort}>{effort}</option>
-                      ))}
-                    </select>
+                      options={activeModelObj.reasoningEfforts.map((effort) => ({ id: effort, label: effort }))}
+                      onChange={(next) => setReasoningEffort(next)}
+                    />
                   </div>
                 )}
               </div>
@@ -719,15 +712,11 @@ export function NewBotDialog({ open, draft, onClose }: NewBotDialogProps) {
                         <div className="dsh-bots-tpl-popover" role="dialog" aria-label={zh ? '模板定时任务' : 'Template schedules'}>
                           <div className="dsh-bots-row">
                             <span className="dsh-bots-tpl-popover-title">{zh ? '随模板创建定时（默认暂停）' : 'Create schedules (paused)'}</span>
-                            <button
-                              type="button"
-                              role="switch"
-                              className="dsh-bots-switch"
-                              aria-checked={includeSchedules}
-                              onClick={() => setIncludeSchedules((prev) => !prev)}
-                            >
-                              <span className="dsh-bots-switch-thumb" />
-                            </button>
+                            <Switch
+                              checked={includeSchedules}
+                              label={zh ? '随模板创建定时（默认暂停）' : 'Create schedules (paused)'}
+                              onChange={(next) => setIncludeSchedules(next)}
+                            />
                           </div>
                           {templateSchedules.map((sched, i) => (
                             <div key={sched.id ?? i} className="dsh-bots-tpl-popover-detail">
@@ -762,15 +751,11 @@ export function NewBotDialog({ open, draft, onClose }: NewBotDialogProps) {
                         <div className="dsh-bots-tpl-popover" role="dialog" aria-label={zh ? '模板事件监听' : 'Template events'}>
                           <div className="dsh-bots-row">
                             <span className="dsh-bots-tpl-popover-title">{zh ? '保留事件触发建议' : 'Include event triggers'}</span>
-                            <button
-                              type="button"
-                              role="switch"
-                              className="dsh-bots-switch"
-                              aria-checked={includeEvents}
-                              onClick={() => setIncludeEvents((prev) => !prev)}
-                            >
-                              <span className="dsh-bots-switch-thumb" />
-                            </button>
+                            <Switch
+                              checked={includeEvents}
+                              label={zh ? '保留事件触发建议' : 'Include event triggers'}
+                              onChange={(next) => setIncludeEvents(next)}
+                            />
                           </div>
                           {templateEvents.map((ev, i) => (
                             <div key={ev.id ?? i} className="dsh-bots-tpl-popover-detail">

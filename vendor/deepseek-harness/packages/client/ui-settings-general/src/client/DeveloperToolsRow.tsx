@@ -24,7 +24,7 @@ export function DeveloperToolsRow({ useDeveloperTools, setEnabled, t }:
   const [notice, setNotice] = useState<{ id: number; text: string } | null>(null)
   const noticeId = useRef(0)
   return <div className={css.row}>
-    <div>
+    <div className={css.rowText}>
       <div className={css.title}>{t('developerTools.title')}</div>
       <div className={css.description}>{t('developerTools.description')}</div>
     </div>
@@ -39,6 +39,6 @@ export function DeveloperToolsRow({ useDeveloperTools, setEnabled, t }:
           setNotice({ id: ++noticeId.current, text: t('developerTools.error') })
         }).finally(() => { setBusy(false) })
       }} />
-    {notice !== null && <Toast key={notice.id} text={notice.text} onDone={() => { setNotice(null) }} />}
+    {notice !== null && <Toast key={notice.id} text={notice.text} tone="error" onDone={() => { setNotice(null) }} />}
   </div>
 }

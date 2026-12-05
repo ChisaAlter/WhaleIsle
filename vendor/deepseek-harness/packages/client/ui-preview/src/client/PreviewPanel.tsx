@@ -245,7 +245,8 @@ export function PreviewPanel({
   const [url, setUrl] = useState('')
   const [draft, setDraft] = useState('')
   const [previewId, setPreviewId] = useState<string | null>(null)
-  const [message, setMessage] = useState<string | null>(null)
+  const [message, setMessage] = useState<{ text: string; tone?: 'error' | 'warning' | 'success' } | null>(null)
+  const showError = (text: string): void => { setMessage({ text, tone: 'error' }) }
   const [pendingAction, setPendingAction] = useState<string | null>(null)
   const pendingActionRef = useRef<string | null>(null)
   const [canGoBack, setCanGoBack] = useState(false)
@@ -287,7 +288,7 @@ export function PreviewPanel({
     pendingActionRef.current = id
     setPendingAction(id)
     setMessage(null)
-    void work().catch(() => { setMessage(t('operationFailed')) }).finally(() => {
+    void work().catch(() => { showError(t('operationFailed')) }).finally(() => {
       pendingActionRef.current = null
       setPendingAction(null)
     })
@@ -439,7 +440,7 @@ export function PreviewPanel({
 
   const applyNav = (result: PreviewNavState): void => {
     if (!result.ok) {
-      setMessage(result.message ?? t('operationFailed'))
+      showError(result.message ?? t('operationFailed'))
       return
     }
     setMessage(null)
@@ -478,7 +479,7 @@ export function PreviewPanel({
       trimmed = normalizePreviewUrl(next)
     } catch (error) {
       if (error instanceof PreviewUrlNormalizationError && error.reason === 'empty') return
-      setMessage(t('rejected'))
+      showError(t('rejected'))
       return
     }
     const bounds = guestBoundsForHost(
@@ -590,11 +591,11 @@ export function PreviewPanel({
   const onMoreSelect = (id: string): void => {
     setMoreOpen(false)
     if (id === 'clearCookies') {
-      runAction(id, () => previewClearCookies().then(result => { if (!result.ok) setMessage(t('operationFailed')) }))
+      runAction(id, () => previewClearCookies().then(result => { if (!result.ok) showError(t('operationFailed')) }))
       return
     }
     if (id === 'clearCache') {
-      runAction(id, () => previewClearCache().then(result => { if (!result.ok) setMessage(t('operationFailed')) }))
+      runAction(id, () => previewClearCache().then(result => { if (!result.ok) showError(t('operationFailed')) }))
       return
     }
     /* v8 ignore next -- More disables guest actions while no preview is open. */
@@ -604,19 +605,19 @@ export function PreviewPanel({
       return
     }
     if (id === 'devtools') {
-      runAction(id, () => previewOpenDevTools(previewId).then(result => { if (!result.ok) setMessage(t('operationFailed')) }))
+      runAction(id, () => previewOpenDevTools(previewId).then(result => { if (!result.ok) showError(t('operationFailed')) }))
       return
     }
     if (id === 'pip') {
       if (pipOpen) {
         runAction(id, () => previewClosePictureInPicture().then((result) => {
           if (result.ok) setPipOpen(false)
-          else setMessage(t('operationFailed'))
+          else showError(t('operationFailed'))
         }))
       } else {
         runAction(id, () => previewOpenPictureInPicture(previewId).then((result) => {
           if (result.ok) setPipOpen(true)
-          else setMessage(t('operationFailed'))
+          else showError(t('operationFailed'))
         }))
       }
       return
@@ -638,14 +639,14 @@ export function PreviewPanel({
       const theme = readPreviewAnnotationTheme()
       void previewSetAnnotationTheme?.(previewId, theme)
       runAction(id, () => previewPickElement(previewId).then((result) => {
-        if (!result.ok) { if (result.message !== undefined && result.message !== 'cancelled') setMessage(result.message); return }
+        if (!result.ok) { if (result.message !== undefined && result.message !== 'cancelled') showError(result.message); return }
         const markdown = formatPickedAnnotationMarkdown(result)
         if (appendComposerText !== undefined && sessionId !== undefined) {
           const wrote = appendComposerText(sessionId, markdown)
           if (wrote !== false) return
         }
         const selector = result.annotation?.elements?.[0]?.element?.selector
-        setMessage(selector !== undefined && selector.length > 0 ? selector : markdown)
+        setMessage({ text: selector !== undefined && selector.length > 0 ? selector : markdown, tone: 'success' })
       }))
       return
     }
@@ -657,19 +658,19 @@ export function PreviewPanel({
         previewSaveRecording,
       }
       runAction(id, () => (recording ? stopBrowserRecording(previewId) : startBrowserRecording(previewId, bridge))
-        .then((result) => { if (result.ok) setRecording(on => !on); else setMessage(result.message ?? t('operationFailed')) }))
+        .then((result) => { if (result.ok) setRecording(on => !on); else showError(result.message ?? t('operationFailed')) }))
       return
     }
     if (id === 'screenshot') {
       runAction(id, () => previewCaptureScreenshot(previewId).then(async (result) => {
         if (!result.ok) {
-          setMessage(result.message ?? t('operationFailed'))
+          showError(result.message ?? t('operationFailed'))
           return
         }
         /* v8 ignore next -- persist always returns path on ok. */
         if (typeof result.path !== 'string') return
         const revealed = await previewRevealArtifact(result.path)
-        if (!revealed.ok) setMessage(revealed.message ?? t('operationFailed'))
+        if (!revealed.ok) showError(revealed.message ?? t('operationFailed'))
       }))
       return
     }
@@ -797,8 +798,16 @@ export function PreviewPanel({
               )}
             />
           </form>
-          {active && (message !== null || unreachableNotice) && <Toast key={message ?? 'unreachable'} text={message ?? t('unreachable')} holdMs={null} dismissLabel={t('dismissFeedback')}
-            onDone={() => { setMessage(null); setUnreachableNotice(false) }} />}
+          {active && (message !== null || unreachableNotice) && (
+            <Toast
+              key={message?.text ?? 'unreachable'}
+              text={message?.text ?? t('unreachable')}
+              tone={message !== null ? message.tone : 'warning'}
+              holdMs={null}
+              dismissLabel={t('dismissFeedback')}
+              onDone={() => { setMessage(null); setUnreachableNotice(false) }}
+            />
+          )}
           {previewId === null ? <p className={css.message}>{t('empty')}</p> : null}
           {servers.length > 0 ? (
             <div className={css.discovered}>

@@ -5,11 +5,11 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { botFallback, parseBotAvatar } from '../../shared/bot-avatar.js';
 import {
   DEFAULT_BOT_AVATAR_COLOR,
+  isDarkBotAvatarColor,
   isTransparentBotAvatarColor,
   normalizeBotAvatarColor,
 } from '../../shared/bot-avatar-color.js';
 import {
-  getTintedMascotDataUrl,
   mascotAssetUrl,
   readUploadedAvatarDataUrl,
   type BotDotState,
@@ -47,9 +47,6 @@ export interface BotAvatarProps {
 }
 
 function defaultRadiusForSize(size: number): number {
-  if (size <= 22) {
-    return 6;
-  }
   if (size <= 28) {
     return 8;
   }
@@ -144,20 +141,17 @@ export function AvatarCutoutDot({
 function useResolvedAvatarSrc(
   botId: string | null | undefined,
   avatar: string | null | undefined,
-  avatarColor: string | null | undefined,
   dataUrlOverride: string | null | undefined,
-): { src: string | null; emoji: string | null } {
+): { src: string | null; mascotId: string | null; emoji: string | null } {
   const parsed = parseBotAvatar(avatar ?? null);
   const parsedKind = parsed?.kind ?? null;
   const parsedMascotId = parsed?.kind === 'mascot' && parsed.id ? parsed.id : null;
   const parsedVersion = parsed?.kind === 'upload' && parsed.version ? parsed.version : null;
   const parsedEmoji = parsed?.kind === 'emoji' && parsed.emoji ? parsed.emoji : null;
 
-  const resolvedColor = normalizeBotAvatarColor(avatarColor) ?? DEFAULT_BOT_AVATAR_COLOR;
-  const directMascotUrl =
-    parsedMascotId && resolvedColor === DEFAULT_BOT_AVATAR_COLOR
-      ? mascotAssetUrl(parsedMascotId, 'svg')
-      : null;
+  // Render mascots directly as .webp (+ -rim.webp on dark tiles) because W1-W8 .svg
+  // wrappers embed data:image/webp inside <image>, which Chromium <img> fails to paint.
+  const directMascotUrl = parsedMascotId ? mascotAssetUrl(parsedMascotId, 'webp') : null;
 
   const [asyncSrc, setAsyncSrc] = useState<string | null>(null);
 
@@ -166,13 +160,7 @@ function useResolvedAvatarSrc(
       return undefined;
     }
     let cancelled = false;
-    if (parsedMascotId) {
-      void getTintedMascotDataUrl(parsedMascotId, resolvedColor).then((url) => {
-        if (!cancelled) {
-          setAsyncSrc(url);
-        }
-      });
-    } else if (parsedVersion && botId) {
+    if (parsedVersion && botId) {
       void readUploadedAvatarDataUrl(botId, parsedVersion).then((url) => {
         if (!cancelled) {
           setAsyncSrc(url);
@@ -184,18 +172,18 @@ function useResolvedAvatarSrc(
     return () => {
       cancelled = true;
     };
-  }, [botId, dataUrlOverride, directMascotUrl, parsedKind, parsedMascotId, parsedVersion, resolvedColor]);
+  }, [botId, dataUrlOverride, directMascotUrl, parsedKind, parsedVersion]);
 
   if (dataUrlOverride) {
-    return { src: dataUrlOverride, emoji: null };
+    return { src: dataUrlOverride, mascotId: null, emoji: null };
   }
   if (directMascotUrl) {
-    return { src: directMascotUrl, emoji: null };
+    return { src: directMascotUrl, mascotId: parsedMascotId, emoji: null };
   }
   if (parsedEmoji) {
-    return { src: null, emoji: parsedEmoji };
+    return { src: null, mascotId: null, emoji: parsedEmoji };
   }
-  return { src: asyncSrc, emoji: null };
+  return { src: asyncSrc, mascotId: null, emoji: null };
 }
 
 export function BotAvatar({
@@ -215,10 +203,11 @@ export function BotAvatar({
 }: BotAvatarProps) {
   const effectiveStatus = resolveAvatarStatus({ status, unread, usageLimit, paused });
   const borderRadius = radius ?? defaultRadiusForSize(size);
-  const { src, emoji } = useResolvedAvatarSrc(botId, avatar, avatarColor, dataUrlOverride);
+  const { src, mascotId, emoji } = useResolvedAvatarSrc(botId, avatar, dataUrlOverride);
   const fallbackChar = botFallback({ avatar: avatar ?? null, name: name ?? '' });
   const resolvedBg = normalizeBotAvatarColor(avatarColor) ?? DEFAULT_BOT_AVATAR_COLOR;
   const isTransparent = isTransparentBotAvatarColor(resolvedBg);
+  const isDarkBg = !isTransparent && isDarkBotAvatarColor(resolvedBg);
   const maskStyle = getAvatarMaskStyle(size, Boolean(effectiveStatus));
 
   return (
@@ -230,6 +219,7 @@ export function BotAvatar({
         className={isTransparent ? 'dsh-bots-avatar-tile dsh-bots-avatar-tile-transparent' : 'dsh-bots-avatar-tile'}
         data-transparent={isTransparent ? 'true' : 'false'}
         style={{
+          position: 'relative',
           width: size,
           height: size,
           borderRadius,
@@ -242,12 +232,23 @@ export function BotAvatar({
         }}
       >
         {src ? (
-          <img
-            src={src}
-            alt={name ?? 'bot'}
-            className="dsh-bots-avatar-img"
-            draggable={false}
-          />
+          <>
+            {mascotId && isDarkBg && (
+              <img
+                src={mascotAssetUrl(mascotId, 'rim')}
+                alt=""
+                aria-hidden="true"
+                className="dsh-bots-avatar-rim"
+                draggable={false}
+              />
+            )}
+            <img
+              src={src}
+              alt={name ?? 'bot'}
+              className="dsh-bots-avatar-img"
+              draggable={false}
+            />
+          </>
         ) : (
           <span
             className="dsh-bots-avatar-fallback"

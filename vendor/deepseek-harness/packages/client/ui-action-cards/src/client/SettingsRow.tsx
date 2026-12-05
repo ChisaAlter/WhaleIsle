@@ -1,6 +1,6 @@
 /** General settings row for the switch that offers action cards. */
 import { useState } from 'react'
-import { Button, IconInfoOutlineRegular, Switch, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconInfoOutlineRegular, Switch, Toast, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import css from './SettingsRow.module.css'
@@ -42,7 +42,7 @@ export function SettingsRow({ useCardSettings, setEnabled, t }:
           </Button>
         </Tooltip>
       </div>
-      {failed && <div role="alert">{t('settings.error')}</div>}
+      {failed && <Toast tone="error" text={t('settings.error')} onDone={() => { setFailed(false) }} />}
     </div>
     <Switch checked={settings.value?.enabled === true} label={t('settings.title')}
       disabled={busy || settings.status !== 'ready' || !settings.writable}

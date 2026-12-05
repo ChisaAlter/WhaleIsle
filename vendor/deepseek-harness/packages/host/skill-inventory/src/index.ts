@@ -70,9 +70,27 @@ export class SkillInventoryGateway extends TypertRemoteService {
     const view = this.resolveView(request)
     const skills = await view.registry.list(view.options)
     const entries: SkillInventoryEntry[] = []
+    let readFailures = 0
+    let firstReadError: string | undefined
     for (const summary of skills) {
-      const detail = await view.registry.get(summary.name, view.options)
-      entries.push(toEntry(summary, detail, view.options.cwd))
+      let detail: SkillDefinition | undefined
+      let readError: string | undefined
+      try {
+        detail = await view.registry.get(summary.name, view.options)
+      } catch (error) {
+        readFailures += 1
+        readError = error instanceof Error ? error.message : String(error)
+        if (firstReadError === undefined) firstReadError = readError
+        this.ctx.logger('skill-inventory').warn(`failed to read skill "${summary.name}": ${readError}`)
+      }
+      entries.push(toEntry(summary, detail, view.options.cwd, readError))
+    }
+    if (skills.length > 0 && readFailures === skills.length) {
+      throw new RemoteError(
+        'gateway/internal',
+        `Failed to read skills (${String(readFailures)}/${String(skills.length)}): ${firstReadError ?? 'unknown error'}`,
+        {},
+      )
     }
     return { skills: entries, ...view.options.cwd === undefined ? {} : { cwd: view.options.cwd } }
   }
@@ -305,7 +323,12 @@ async function readHubSource(directory: string): Promise<HubSourceRecord | undef
 
 export default SkillInventoryGateway
 
-function toEntry(summary: SkillSummary, detail: SkillDefinition | undefined, cwd: string | undefined): SkillInventoryEntry {
+function toEntry(
+  summary: SkillSummary,
+  detail: SkillDefinition | undefined,
+  cwd: string | undefined,
+  readError?: string,
+): SkillInventoryEntry {
   const path = detail?.path
   const groups = metadataGroups(detail)
   return {
@@ -316,9 +339,10 @@ function toEntry(summary: SkillSummary, detail: SkillDefinition | undefined, cwd
     source: summary.source,
     provider: summary.provider,
     ...path === undefined ? {} : { path, directory: dirname(path) },
-    writable: isWritable(summary.source, cwd, path),
+    writable: readError === undefined && isWritable(summary.source, cwd, path),
     modelInvocable: summary.invocation.modelInvocable,
     userInvocable: summary.invocation.userInvocable,
+    ...readError === undefined ? {} : { readError },
   }
 }
 

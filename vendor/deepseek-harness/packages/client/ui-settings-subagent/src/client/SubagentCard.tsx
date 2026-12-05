@@ -3,7 +3,7 @@
 import { useId } from 'react'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
-import { SettingsForm } from '@deepseek-ai/dsh-client-ui-primitives'
+import { SettingsForm, SettingsGroup } from '@deepseek-ai/dsh-client-ui-primitives'
 import { formLabels } from './locales.ts'
 import { SubagentLimitsFields } from './SubagentLimitsFields.tsx'
 import { SubagentModelSelectionFields } from './SubagentModelSelectionFields.tsx'
@@ -31,20 +31,24 @@ export function SubagentCard(props: SubagentCardProps) {
       state={state} onSave={props.save} onDiscard={props.discard}>
       {limits.available
         ? (
-          <section className={css.section} aria-labelledby={`${headingId}-limits`}>
-            <h3 className={css.heading} id={`${headingId}-limits`}>{t('subagentLimitsTitle')}</h3>
+          <SettingsGroup
+            aria-labelledby={`${headingId}-limits`}
+            title={<h3 className={css.heading} id={`${headingId}-limits`}>{t('subagentLimitsTitle')}</h3>}
+          >
             <SubagentLimitsFields t={t} state={{ ...limits, saving: state.saving }}
               edit={props.editLimit} resetField={props.resetLimit} />
-          </section>
+          </SettingsGroup>
         )
         : null}
       {models.available
         ? (
-          <section className={css.section} aria-labelledby={`${headingId}-models`}>
-            <h3 className={css.heading} id={`${headingId}-models`}>{t('subagentModelSelectionTitle')}</h3>
+          <SettingsGroup
+            aria-labelledby={`${headingId}-models`}
+            title={<h3 className={css.heading} id={`${headingId}-models`}>{t('subagentModelSelectionTitle')}</h3>}
+          >
             <SubagentModelSelectionFields t={t} state={{ ...models, saving: state.saving }}
               toggleEnabled={props.toggleEnabled} toggleModel={props.toggleModel} retryCatalog={props.retryCatalog} discard={props.discard} />
-          </section>
+          </SettingsGroup>
         )
         : null}
     </SettingsForm>

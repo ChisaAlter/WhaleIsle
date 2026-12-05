@@ -47,7 +47,6 @@ export function RemoteWorkspaceRow({ t }: RemoteWorkspaceRowProps) {
       <div className={css.rowText}>
         <div className={css.title}>{t('remoteWorkspace.title')}</div>
         <div className={css.desc}>{t('remoteWorkspace.description')}</div>
-        <div className={css.hint}>{t('remoteWorkspace.restartHint')}</div>
       </div>
       <Switch
         label={t('remoteWorkspace.title')}

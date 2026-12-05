@@ -161,13 +161,13 @@ EditorProps) {
   }, [nativeReady])
   const readonly = busy || stale || config.status !== 'ready'
   const review = reviewRequired && <div className={css.review}>
-    <span>{t('stale')}</span><button type="button" className={css.inlineAction} disabled={busy}
-      onClick={() => { setRevision(config.revision); setMessage('') }}>{t('review')}</button>
+    <span>{t('stale')}</span><Button type="button" variant="ghost" size="sm" shape="pill" className={css.inlineAction} disabled={busy}
+      onClick={() => { setRevision(config.revision); setMessage('') }}>{t('review')}</Button>
   </div>
   return <div className={css.inlineEditor} role="group" aria-label={target.label} data-shortcut-modal="shortcut-edit" aria-busy={busy}>
     <div className={css.inlineControls}>
-      <Button type="button" className={css.inlineAction} disabled={readonly} loading={busyAction === 'reset'} onClick={() => { void save({ type: 'reset', id: target.id }) }}>{t('reset')}</Button>
-      {target.binding !== null && <Button type="button" className={css.inlineAction} disabled={readonly} loading={busyAction === 'clear'}
+      <Button type="button" variant="ghost" size="sm" shape="pill" className={css.inlineAction} disabled={readonly} loading={busyAction === 'reset'} onClick={() => { void save({ type: 'reset', id: target.id }) }}>{t('reset')}</Button>
+      {target.binding !== null && <Button type="button" variant="ghost" size="sm" shape="pill" className={css.inlineAction} disabled={readonly} loading={busyAction === 'clear'}
         onClick={() => { void save({ type: 'set', id: target.id, binding: null }) }}>{t('clear')}</Button>}
       <button ref={recorder} type="button" className={clsx(css.recorder, message && css.invalid)} disabled={!nativeReady} aria-busy={busyAction === 'record'} aria-disabled={busy || !nativeReady}
         onBlur={() => { restart.current() }}
@@ -182,7 +182,7 @@ EditorProps) {
     <span id={descriptionId} className={css.srOnly}>{message || (desktopChords ? '' : t(runtime === 'web'
       ? platform === 'windows' ? 'windows-web-help' : platform === 'macos' ? 'macos-web-help' : 'web-help' : 'record-help'))}</span>
     {review}
-    {retry !== null && !stale && <button type="button" className={css.inlineAction} disabled={readonly}
-      onClick={() => { capture(retry, target.id) }}>{t('retry-save')}</button>}
+    {retry !== null && !stale && <Button type="button" variant="ghost" size="sm" shape="pill" className={css.inlineAction} disabled={readonly}
+      onClick={() => { capture(retry, target.id) }}>{t('retry-save')}</Button>}
   </div>
 }

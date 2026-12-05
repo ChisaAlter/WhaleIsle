@@ -94,6 +94,114 @@ function toastModal(owner: HTMLElement): HTMLElement | null {
   return null
 }
 
+type ModalAvoidanceBand = readonly [number, number]
+
+function stackHorizontalRange(document: Document, stack: ToastStack): readonly [number, number] {
+  const viewportWidth = document.defaultView?.innerWidth ?? 0
+  const fallbackRight = Math.max(20, viewportWidth - 20)
+  const fallbackLeft = Math.max(20, fallbackRight - 420)
+  const visibleBoxes = [...stack.items]
+    .filter(item => !item.element.hidden)
+    .map(item => item.element.getBoundingClientRect())
+    .filter(rect => rect.width > 0 && rect.height > 0)
+  if (visibleBoxes.length === 0) return [fallbackLeft, fallbackRight]
+  return [
+    Math.min(...visibleBoxes.map(box => box.left)),
+    Math.max(...visibleBoxes.map(box => box.right)),
+  ]
+}
+
+function measureModalObstacles(foreground: HTMLElement, span: readonly [number, number]): DOMRect[] {
+  const [spanLeft, spanRight] = span
+  const headerFooter = [...foreground.querySelectorAll<HTMLElement>('[data-dsh-modal-header], [data-dsh-modal-footer]')]
+  const parts = headerFooter.length > 0 ? headerFooter : [foreground]
+  return parts
+    .map(node => node.getBoundingClientRect())
+    .filter(rect => rect.width > 0 && rect.height > 0 && spanLeft < rect.right && spanRight > rect.left)
+}
+
+function buildAvoidanceBands(rects: readonly DOMRect[], minTop: number, maxBottom: number): {
+  intervals: ModalAvoidanceBand[]
+  bands: ModalAvoidanceBand[]
+} {
+  const intervals = rects
+    .map(rect => [Math.max(minTop, rect.top - 8), Math.min(maxBottom, rect.bottom + 8)] as const)
+    .filter(([start, end]) => end > start)
+    .sort((a, b) => a[0] - b[0])
+  const bands: ModalAvoidanceBand[] = []
+  let cursor = minTop
+  for (const [start, end] of intervals) {
+    if (start > cursor) bands.push([cursor, start])
+    cursor = Math.max(cursor, end)
+  }
+  if (cursor < maxBottom) bands.push([cursor, maxBottom])
+  return { intervals, bands }
+}
+
+function positionToastStackForModal(document: Document, stack: ToastStack, foreground: HTMLElement | undefined, guard: number): void {
+  const { style } = stack.element
+  style.removeProperty('top')
+  style.removeProperty('bottom')
+  style.removeProperty('left')
+  style.removeProperty('right')
+  style.removeProperty('width')
+  style.removeProperty('max-width')
+  delete stack.element.dataset.dshAvoidGutter
+  style.maxHeight = `${String(guard)}px`
+  const viewportHeight = document.defaultView?.innerHeight ?? 0
+  const viewportWidth = document.defaultView?.innerWidth ?? 0
+  if (foreground === undefined || viewportHeight <= 0 || [...stack.items].every(item => item.element.hidden)) return
+  const minTop = 24
+  const maxBottom = Math.max(minTop, viewportHeight - 20)
+  const span = stackHorizontalRange(document, stack)
+  const obstacles = measureModalObstacles(foreground, span)
+  if (obstacles.length === 0) return
+  const { intervals, bands } = buildAvoidanceBands(obstacles, minTop, maxBottom)
+  const naturalHeight = stack.element.scrollHeight > 0 ? stack.element.scrollHeight : 44
+  const renderedHeight = Math.min(guard, naturalHeight)
+  const preferredTop = Math.max(minTop, maxBottom - renderedHeight)
+  if (!intervals.some(([start, end]) => start < maxBottom && end > preferredTop)) return
+  const fitting = bands.filter(([start, end]) => end - start >= renderedHeight).sort((a, b) => b[1] - a[1])
+  if (fitting[0] !== undefined) {
+    style.top = 'auto'
+    style.bottom = `${String(Math.max(0, viewportHeight - fitting[0][1]))}px`
+    style.maxHeight = `${String(Math.max(0, fitting[0][1] - fitting[0][0]))}px`
+    return
+  }
+  const minLeft = Math.min(...obstacles.map(r => r.left))
+  const maxRight = Math.max(...obstacles.map(r => r.right))
+  const rightGutter = viewportWidth > 0 ? Math.max(0, viewportWidth - 20 - (maxRight + 8)) : 0
+  if (rightGutter >= 140) {
+    stack.element.dataset.dshAvoidGutter = ''
+    style.top = 'auto'
+    style.right = '20px'
+    style.left = 'auto'
+    style.bottom = '20px'
+    style.width = `${String(rightGutter)}px`
+    style.maxWidth = `${String(rightGutter)}px`
+    style.maxHeight = `${String(Math.max(0, maxBottom - minTop))}px`
+    return
+  }
+  const leftGutter = Math.max(0, (minLeft - 8) - 20)
+  if (leftGutter >= 140) {
+    stack.element.dataset.dshAvoidGutter = ''
+    style.top = 'auto'
+    style.left = '20px'
+    style.right = 'auto'
+    style.bottom = '20px'
+    style.width = `${String(leftGutter)}px`
+    style.maxWidth = `${String(leftGutter)}px`
+    style.maxHeight = `${String(Math.max(0, maxBottom - minTop))}px`
+    return
+  }
+  const fallback = [...bands].sort((a, b) => ((b[1] - b[0]) - (a[1] - a[0])) || (b[1] - a[1]))[0]
+  if (fallback !== undefined) {
+    style.top = 'auto'
+    style.bottom = `${String(Math.max(0, viewportHeight - fallback[1]))}px`
+    style.maxHeight = `${String(Math.max(0, fallback[1] - fallback[0]))}px`
+  }
+}
+
 function updateToastStack(document: Document, stack: ToastStack, settleOwners = true): void {
   const foreground = foregroundModalSurfaces(document).filter(element => element.matches(dialogSelector)).at(-1)
   for (const item of stack.items) {
@@ -121,20 +229,13 @@ function updateToastStack(document: Document, stack: ToastStack, settleOwners = 
     item.element.inert = !visible || (foreground !== undefined && item.modal !== foreground)
     item.visibility(visible)
   }
-  // Measure the visible stack before placing it above the dialog. Two notices
-  // need more room than one; keep the titlebar and dialog controls clear.
-  const header = foreground?.querySelector<HTMLElement>('[data-dsh-modal-header]')
-  const footer = foreground?.querySelector<HTMLElement>('[data-dsh-modal-footer]')
-  const headerRect = header?.getBoundingClientRect()
-  const height = stack.element.scrollHeight
-  const aboveHeader = headerRect !== undefined && headerRect.top - 56 >= Math.max(48, height)
-  const top = aboveHeader ? Math.max(48, Math.min(120, headerRect.top - 8 - height))
-    : Math.max(120, (headerRect?.bottom ?? 0) + 8)
-  const viewportBottom = (document.defaultView?.innerHeight ?? 0) - 24
-  const bottom = Math.min(viewportBottom, aboveHeader ? headerRect.top - 8
-    : footer === null || footer === undefined ? Infinity : footer.getBoundingClientRect().top - 8)
-  stack.element.style.top = `${String(top)}px`
-  stack.element.style.maxHeight = `${String(Math.max(0, bottom - top))}px`
+  const viewportHeight = document.defaultView?.innerHeight ?? 0
+  if (viewportHeight > 0) {
+    const guard = Math.max(0, Math.min(Math.round(viewportHeight * 0.42), viewportHeight - 96))
+    positionToastStackForModal(document, stack, foreground, guard)
+  } else {
+    stack.element.style.removeProperty('max-height')
+  }
 }
 
 function scheduleToastStack(document: Document): void {

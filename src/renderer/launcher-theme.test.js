@@ -175,6 +175,13 @@ test('launcher versions panel: current version on top, expandable release rows, 
 test('launcher.css uses shared tokens for radii/shadows, focus-visible on route-opt, and scaleX progress', () => {
   assert.doesNotMatch(css, /border-radius:\s*6px/);
   assert.doesNotMatch(css, /border-radius:\s*10px/);
+  assert.doesNotMatch(css, /--dsw-font-family-mono/);
+  assert.doesNotMatch(css, /--dsw-alias-layer-fill-0/);
+  assert.doesNotMatch(css, /html\[data-ds-dark-theme\]\s*\.badge\.warn/);
+  assert.match(css, /\.shell\s*\{[^}]*corner-shape:\s*round/s);
+  assert.match(css, /\.route-pop\s*\{[^}]*background:\s*var\(--dsw-specific-menu\);[^}]*backdrop-filter:\s*var\(--dsw-menu-backdrop-filter\)/s);
+  assert.match(css, /\.comp-manage-menu\s*\{[^}]*background:\s*var\(--dsw-specific-menu\);[^}]*backdrop-filter:\s*var\(--dsw-menu-backdrop-filter\)/s);
+  assert.match(css, /\.route-chip-label\s*\{[^}]*white-space:\s*nowrap/s);
   assert.match(css, /\.route-opt:focus-visible/);
   assert.match(css, /box-shadow:\s*var\(--dsw-shadow-lv3\)/);
   assert.match(css, /\.bar > i[\s\S]*?transform:\s*scaleX\(0\)/);
@@ -323,4 +330,183 @@ test('feedback.js preserves holdMs: null/0 notices and avoids observing document
   win.shellFeedback.notice({ body: '自动消失' });
   assert.equal(scheduledTimers.length, 1);
   assert.equal(scheduledTimers[0].ms, 4000);
+});
+
+test('feedback.js avoids visible #app-confirm modal and active controls in narrow windows, then returns to bottom-right', () => {
+  const doc = kit.createLauncherDocument();
+  const rafQueue = [];
+  const winListeners = new Map();
+  const win = {
+    innerWidth: 640,
+    innerHeight: 500,
+    addEventListener(type, fn) {
+      if (!winListeners.has(type)) winListeners.set(type, []);
+      winListeners.get(type).push(fn);
+    },
+  };
+  let mutationCb = null;
+  const sandbox = {
+    document: doc,
+    window: win,
+    MutationObserver: class {
+      constructor(cb) { if (!mutationCb) mutationCb = cb; }
+      observe() {}
+      disconnect() {}
+    },
+    ResizeObserver: class { observe() {} },
+    requestAnimationFrame: (fn) => { rafQueue.push(fn); return rafQueue.length; },
+    setTimeout: () => 1,
+    clearTimeout: () => {},
+    innerWidth: 640,
+    innerHeight: 500,
+    module: undefined,
+  };
+  sandbox.globalThis = sandbox;
+  vm.runInNewContext(`${domSrc}\n${feedbackSrc}`, sandbox);
+
+  const flushRaf = () => {
+    while (rafQueue.length) rafQueue.shift()();
+  };
+  const triggerPlacement = () => {
+    for (const fn of winListeners.get('resize') || []) fn();
+    flushRaf();
+  };
+  const installVisible = (el, rect) => {
+    el.checkVisibility = () => !el.hasAttribute('hidden');
+    el.getBoundingClientRect = () => rect;
+  };
+  const toRect = (left, top, width, height) => ({
+    left, top, width, height, right: left + width, bottom: top + height,
+  });
+
+  const n1 = win.shellFeedback.notice({ body: '确认中提示', holdMs: null });
+  const stackEl = doc.getElementById('shell-feedback-stack');
+  const toastEl = doc.querySelector('.shell-feedback-toast');
+  installVisible(toastEl, toRect(300, 420, 320, 60));
+
+  // Case 1: visible #app-confirm .modal-card overlaps default bottom-right area (top=190..490).
+  const confirmMask = doc.getElementById('app-confirm');
+  const modalCard = confirmMask.querySelector('.modal-card');
+  confirmMask.removeAttribute('hidden');
+  installVisible(modalCard, toRect(120, 190, 400, 290));
+  flushRaf();
+  assert.equal(stackEl.style.top, 'auto');
+  const bottomEdgeWithModal = win.innerHeight - Number.parseFloat(stackEl.style.bottom);
+  const maxHWithModal = Number.parseFloat(stackEl.style.maxHeight);
+  assert.equal(bottomEdgeWithModal, 182);
+  assert.equal(maxHWithModal, 158);
+
+  // Case 2: confirm closed, active panel bottom button #btn-import overlaps bottom-right area.
+  confirmMask.setAttribute('hidden', '');
+  doc.querySelectorAll('.panel.is-active').forEach((panel) => panel.classList.remove('is-active'));
+  const importPanel = doc.getElementById('panel-import');
+  importPanel.classList.add('is-active');
+  const importBtn = doc.getElementById('btn-import');
+  installVisible(importBtn, toRect(460, 430, 140, 40));
+  mutationCb([]);
+  flushRaf();
+  assert.equal(stackEl.style.top, 'auto');
+  const bottomEdgeWithBtn = win.innerHeight - Number.parseFloat(stackEl.style.bottom);
+  const maxHWithBtn = Number.parseFloat(stackEl.style.maxHeight);
+  assert.equal(bottomEdgeWithBtn, 422);
+  assert.equal(maxHWithBtn, 398);
+
+  // Case 3: obstacle outside horizontal span clears avoidance and restores CSS bottom-right docking.
+  installVisible(importBtn, toRect(40, 430, 140, 40));
+  triggerPlacement();
+  assert.equal(stackEl.style.top, undefined);
+  assert.equal(stackEl.style.bottom, undefined);
+  assert.equal(stackEl.dataset.avoidGutter, undefined);
+
+  // Case 4 (860x560 narrow window): tall modal blocks ALL vertical bands [24..536] -> moves into side gutter cleanly.
+  win.innerWidth = 860;
+  win.innerHeight = 560;
+  sandbox.innerWidth = 860;
+  sandbox.innerHeight = 560;
+  confirmMask.removeAttribute('hidden');
+  installVisible(toastEl, toRect(520, 480, 318, 58));
+  installVisible(modalCard, toRect(240, 24, 380, 512));
+  triggerPlacement();
+  assert.equal(stackEl.dataset.avoidGutter, 'true');
+  assert.equal(stackEl.style.right, '20px');
+  assert.equal(Number.parseFloat(stackEl.style.width), 212);
+  assert.equal(Number.parseFloat(stackEl.style.bottom), 20);
+
+  // Case 5 (1024x768 window): modal leaves a tiny 4px vertical sliver [24..28] + 176px right gutter -> uses gutter instead of 4px squeeze.
+  win.innerWidth = 1024;
+  win.innerHeight = 768;
+  sandbox.innerWidth = 1024;
+  sandbox.innerHeight = 768;
+  installVisible(toastEl, toRect(584, 684, 420, 64));
+  installVisible(modalCard, toRect(204, 36, 616, 712));
+  triggerPlacement();
+  assert.equal(stackEl.dataset.avoidGutter, 'true');
+  assert.equal(stackEl.style.right, '20px');
+  assert.equal(Number.parseFloat(stackEl.style.width), 176);
+  assert.equal(Number.parseFloat(stackEl.style.maxHeight), 724);
+  n1.close();
+});
+
+test('feedback.js reschedules placement on document scroll events', () => {
+  const doc = kit.createLauncherDocument();
+  const docListeners = new Map();
+  const rawDocAdd = typeof doc.addEventListener === 'function' ? doc.addEventListener.bind(doc) : null;
+  doc.addEventListener = (type, fn, opts) => {
+    if (!docListeners.has(type)) docListeners.set(type, []);
+    docListeners.get(type).push(fn);
+    if (rawDocAdd) rawDocAdd(type, fn, opts);
+  };
+  const rafQueue = [];
+  const win = {
+    innerWidth: 640,
+    innerHeight: 500,
+    addEventListener() {},
+    setTimeout: () => 1,
+    clearTimeout: () => {},
+  };
+  const sandbox = {
+    window: win,
+    document: doc,
+    console,
+    MutationObserver: class { observe() {} },
+    ResizeObserver: class { observe() {} },
+    requestAnimationFrame: (fn) => { rafQueue.push(fn); return rafQueue.length; },
+    setTimeout: win.setTimeout,
+    clearTimeout: win.clearTimeout,
+    innerWidth: 640,
+    innerHeight: 500,
+  };
+  vm.runInNewContext(`${domSrc}\n${feedbackSrc}`, sandbox);
+  const flushRaf = () => {
+    while (rafQueue.length > 0) {
+      const fn = rafQueue.shift();
+      fn();
+    }
+  };
+  doc.querySelectorAll('.panel.is-active').forEach((panel) => panel.classList.remove('is-active'));
+  const importPanel = doc.getElementById('panel-import');
+  importPanel.classList.add('is-active');
+  const importBtn = doc.getElementById('btn-import');
+  let btnRect = { top: 40, left: 420, right: 600, bottom: 80, width: 180, height: 40 };
+  importBtn.getBoundingClientRect = () => btnRect;
+  importBtn.checkVisibility = () => true;
+
+  const n = win.shellFeedback.notice({ body: '滚动重排测试', holdMs: null });
+  const stackEl = doc.getElementById('shell-feedback-stack');
+  const toastEl = doc.querySelector('.shell-feedback-toast');
+  toastEl.getBoundingClientRect = () => ({ top: 424, left: 360, right: 620, bottom: 480, width: 260, height: 56 });
+  toastEl.checkVisibility = () => true;
+  flushRaf();
+  assert.equal(stackEl.style.bottom, undefined);
+
+  const scrollHandlers = docListeners.get('scroll') || [];
+  assert.ok(scrollHandlers.length >= 1, 'feedback.js should register capture scroll listener');
+  btnRect = { top: 440, left: 420, right: 600, bottom: 484, width: 180, height: 44 };
+  for (const fn of scrollHandlers) fn();
+  flushRaf();
+
+  const movedBottom = Number.parseFloat(stackEl.style.bottom);
+  const bottomEdgeAfterScroll = win.innerHeight - movedBottom;
+  assert.ok(Number.isFinite(movedBottom) && bottomEdgeAfterScroll <= 440 - 8, `expected scroll trigger to raise stack above scrolled button, got bottom=${movedBottom}`);
+  n.close();
 });

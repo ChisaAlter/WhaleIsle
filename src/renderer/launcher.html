@@ -57,7 +57,7 @@
         <span class="route-pop-wrap rail-route-wrap">
           <button type="button" class="line-chip line-chip-btn" id="rail-route-btn" aria-haspopup="listbox" aria-expanded="false" title="切换下载线路">
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.99986 14.0887C11.3626 14.0887 14.0886 11.3627 14.0886 7.99998C14.0886 4.63727 11.3626 1.91125 7.99986 1.91125C4.63715 1.91125 1.91113 4.63727 1.91113 7.99998C1.91113 11.3627 4.63715 14.0887 7.99986 14.0887Z" /><path d="M2.34619 8H13.6538" /><path d="M7.99976 14.0889C9.23509 14.0889 10.1743 11.3629 10.1743 8.00006C10.1743 4.63739 9.23509 1.91138 7.99976 1.91138" /><path d="M7.99973 14.0889C6.76445 14.0889 5.8252 11.3629 5.8252 8.00006C5.8252 4.63739 6.76445 1.91138 7.99973 1.91138" /></svg>
-            线路 <b class="cur-line" id="rail-route"></b>
+            <span class="route-chip-label">线路</span> <b class="cur-line" id="rail-route"></b>
             <svg class="route-chip-chev" viewBox="1 1 14 14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6L7.29289 9.29289C7.68342 9.68342 8.31658 9.68342 8.70711 9.29289L12 6" /></svg>
           </button>
           <div class="route-pop route-pop-up" id="rail-route-pop" role="listbox" aria-label="下载线路" hidden></div>
@@ -295,54 +295,64 @@
             <h2>设置</h2>
           </header>
           <p class="lede lede-block">以下选项仅作用于启动器。完整应用设置请在桌面端中调整。</p>
-          <div class="switch-row">
-            <span class="switch-copy">
-              <span class="switch-title">下载线路</span>
-              <span class="switch-desc">桌面端安装与更新的下载来源。两条线路提供同一候选构建的相同文件；切换只影响之后发起的查询与下载，进行中的任务仍走原线路。</span>
-            </span>
-            <span class="route-seg" id="route-seg" role="radiogroup" aria-label="下载线路"></span>
+          <div class="settings-group">
+            <span class="settings-group-title">下载与更新</span>
+            <div class="settings-card">
+              <div class="switch-row">
+                <span class="switch-copy">
+                  <span class="switch-title">下载线路</span>
+                  <span class="switch-desc">桌面端安装与更新的下载来源。两条线路提供同一候选构建的相同文件；切换只影响之后发起的查询与下载，进行中的任务仍走原线路。</span>
+                </span>
+                <span class="route-seg" id="route-seg" role="radiogroup" aria-label="下载线路"></span>
+              </div>
+            </div>
+            <p class="route-seg-note" id="route-seg-note" hidden></p>
           </div>
-          <p class="route-seg-note" id="route-seg-note" hidden></p>
-          <label class="switch-row">
-            <span class="switch-copy">
-              <span class="switch-title">就绪后关闭启动器</span>
-              <span class="switch-desc">桌面端就绪后自动关闭本窗口。若主窗口未打开，关闭启动器将退出应用。</span>
-            </span>
-            <span class="switch">
-              <input type="checkbox" id="opt-quit" />
-              <span class="switch-ui" aria-hidden="true"></span>
-            </span>
-          </label>
-          <label class="switch-row" id="row-opt-tray" hidden>
-            <span class="switch-copy">
-              <span class="switch-title">关闭时最小化到托盘</span>
-              <span class="switch-desc">开启后点关闭按钮窗口会收进托盘，组件继续运行；托盘菜单可重新打开或完全退出。</span>
-            </span>
-            <span class="switch">
-              <input type="checkbox" id="opt-tray" />
-              <span class="switch-ui" aria-hidden="true"></span>
-            </span>
-          </label>
-          <label class="switch-row">
-            <span class="switch-copy">
-              <span class="switch-title">打开后自动启动桌面端</span>
-              <span class="switch-desc">与桌面端「通用设置 → 启动时」同步。否：仅打开启动器；是：跳过启动器直接进桌面（启动器仍可从托盘右键打开）。存在更新确认、待导入或上次启动失败时不自动启动。</span>
-            </span>
-            <span class="switch">
-              <input type="checkbox" id="opt-auto" />
-              <span class="switch-ui" aria-hidden="true"></span>
-            </span>
-          </label>
-          <label class="switch-row">
-            <span class="switch-copy">
-              <span class="switch-title">发现新正式版时询问</span>
-              <span class="switch-desc">关闭后仍可在「版本」中手动安装。草稿不会出现在 latest。</span>
-            </span>
-            <span class="switch">
-              <input type="checkbox" id="opt-ask" />
-              <span class="switch-ui" aria-hidden="true"></span>
-            </span>
-          </label>
+          <div class="settings-group">
+            <span class="settings-group-title">启动与窗口行为</span>
+            <div class="settings-card">
+              <label class="switch-row">
+                <span class="switch-copy">
+                  <span class="switch-title">就绪后关闭启动器</span>
+                  <span class="switch-desc">桌面端就绪后自动关闭本窗口。若主窗口未打开，关闭启动器将退出应用。</span>
+                </span>
+                <span class="switch">
+                  <input type="checkbox" id="opt-quit" />
+                  <span class="switch-ui" aria-hidden="true"></span>
+                </span>
+              </label>
+              <label class="switch-row" id="row-opt-tray" hidden>
+                <span class="switch-copy">
+                  <span class="switch-title">关闭时最小化到托盘</span>
+                  <span class="switch-desc">开启后点关闭按钮窗口会收进托盘，组件继续运行；托盘菜单可重新打开或完全退出。</span>
+                </span>
+                <span class="switch">
+                  <input type="checkbox" id="opt-tray" />
+                  <span class="switch-ui" aria-hidden="true"></span>
+                </span>
+              </label>
+              <label class="switch-row">
+                <span class="switch-copy">
+                  <span class="switch-title">打开后自动启动桌面端</span>
+                  <span class="switch-desc">与桌面端「通用设置 → 启动时」同步。否：仅打开启动器；是：跳过启动器直接进桌面（启动器仍可从托盘右键打开）。存在更新确认、待导入或上次启动失败时不自动启动。</span>
+                </span>
+                <span class="switch">
+                  <input type="checkbox" id="opt-auto" />
+                  <span class="switch-ui" aria-hidden="true"></span>
+                </span>
+              </label>
+              <label class="switch-row">
+                <span class="switch-copy">
+                  <span class="switch-title">发现新正式版时询问</span>
+                  <span class="switch-desc">关闭后仍可在「版本」中手动安装。草稿不会出现在 latest。</span>
+                </span>
+                <span class="switch">
+                  <input type="checkbox" id="opt-ask" />
+                  <span class="switch-ui" aria-hidden="true"></span>
+                </span>
+              </label>
+            </div>
+          </div>
         </section>
       </main>
     </div>

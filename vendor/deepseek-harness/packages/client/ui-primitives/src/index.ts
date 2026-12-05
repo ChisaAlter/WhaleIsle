@@ -92,6 +92,14 @@ export { useClipboardCopy } from './use-clipboard-copy.ts'
 export type { ClipboardCopyState } from './use-clipboard-copy.ts'
 export { SettingsForm } from './settings-form/SettingsForm.tsx'
 export { SettingsSelect } from './SettingsSelect.tsx'
+export type { SettingsSelectOption, SettingsSelectProps } from './SettingsSelect.tsx'
+export {
+  SettingsPage, SettingsPageHeader, SettingsGroup, SettingsRow, SettingsFieldRow, SettingsTextarea, SettingsDirtyBar,
+} from './settings-layout/SettingsLayout.tsx'
+export type {
+  SettingsPageProps, SettingsPageHeaderProps, SettingsGroupProps, SettingsRowProps, SettingsFieldRowProps,
+  SettingsTextareaProps, SettingsDirtyBarProps,
+} from './settings-layout/SettingsLayout.tsx'
 export type { SettingsFormLabels, SettingsFormProps } from './settings-form/SettingsForm.tsx'
 export { SettingsSecretField, SettingsValueField } from './settings-form/fields.tsx'
 export type { SettingsFieldProps } from './settings-form/fields.tsx'

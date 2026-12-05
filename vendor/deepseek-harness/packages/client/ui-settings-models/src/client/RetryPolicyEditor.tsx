@@ -355,6 +355,7 @@ export function RetryPolicyEditor(props: RetryPolicyEditorProps): ReactNode {
           />
           <Button
             size="sm"
+            shape="pill"
             variant="outline"
             disabled={disabled || draftCode.length === 0}
             onClick={add}

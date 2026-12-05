@@ -3,7 +3,9 @@
  * Registered as `settings.section` id `appearance` by this package.
  */
 import { useEffect, useState } from 'react'
-import { Button, Input, Switch } from '@deepseek-ai/dsh-client-ui-primitives'
+import {
+  Button, IconChevronDownOutline14, IconChevronRightOutline14, Input, SettingsPage, SettingsPageHeader, Switch,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { ThemeFamily } from '../theme-family.ts'
@@ -19,7 +21,7 @@ import {
   MIN_GLASS_OPACITY,
   MIN_INTERFACE_FONT_SIZE,
 } from '../theme-family.ts'
-import { windowMaterialSupported, type ThemePreference, type ThemeSettings } from '../theme-settings.ts'
+import { FONT_SIZE_SPECS, windowMaterialSupported, type ThemePreference, type ThemeSettings } from '../theme-settings.ts'
 import {
   MAX_TERMINAL_OPACITY, MIN_TERMINAL_OPACITY, TERMINAL_PANE_MIN_SOLIDITY,
   TRANSPARENT_MIN_BLUR,
@@ -105,7 +107,7 @@ export interface AppearanceSectionInjected {
   setTypography: (
     patch: Partial<Pick<ThemeSettings,
       'fontFamilySans' | 'fontFamilyCode' | 'fontSizeInterface' | 'fontSizeCode'
-      | 'fontFamilyComposer' | 'fontFamilyTerminal'>>,
+      | 'fontFamilyComposer' | 'fontFamilyTerminal' | 'terminalFontSize'>>,
   ) => void
 }
 
@@ -182,6 +184,7 @@ export function AppearanceSection({
   const fontSizeCode = useStore(s => s.fontSizeCode)
   const fontFamilyComposer = useStore(s => s.fontFamilyComposer)
   const fontFamilyTerminal = useStore(s => s.fontFamilyTerminal)
+  const terminalFontSize = useStore(s => s.terminalFontSize)
   const [advanced, setAdvanced] = useState(readTypographyAdvanced)
   // The desktop preload marks supported windows once at startup, so a single
   // read is enough; browsers and unsupported systems simply never see it.
@@ -196,11 +199,12 @@ export function AppearanceSection({
   }, [advanced])
 
   return (
-    <div className={css.page}>
+    <SettingsPage className={css.page}>
+      <SettingsPageHeader title={t('nav')} />
       <section className={css.block} aria-labelledby="appearance-minimal-heading">
         <div className={css.effectRow}>
           <div className={css.effectText}>
-            <h2 id="appearance-minimal-heading" className={css.rowTitle}>{t('minimal.title')}</h2>
+            <span id="appearance-minimal-heading" className={css.minimalRowTitle}>{t('minimal.title')}</span>
             <p className={css.hint}>{t('minimal.description')}</p>
           </div>
           <Switch checked={minimalMode} aria-label={t('minimal.title')}
@@ -282,7 +286,12 @@ export function AppearanceSection({
       <section className={css.block} aria-labelledby="appearance-glass-heading">
         <div className={css.rowHead}>
           <h2 id="appearance-glass-heading" className={css.heading}>{t('glass.title')}</h2>
-          <span className={css.value}>{glassOpacity}%</span>
+          <div className={css.headActions}>
+            <span className={css.value}>{glassOpacity}%</span>
+            <Button type="button" variant="ghost" size="sm" onClick={() => { setGlassOpacity(DEFAULT_GLASS_OPACITY) }}>
+              {t('reset')}
+            </Button>
+          </div>
         </div>
         <p className={css.hint}>{t(acrylicActive ? 'glass.acrylicDescription' : 'glass.description')}</p>
         <input
@@ -300,9 +309,6 @@ export function AppearanceSection({
           disabled={transparentTheme && effectiveWallpaperImage !== '' && !acrylicActive}
           onChange={(event) => { setGlassOpacity(Number(event.currentTarget.value)) }}
         />
-        <Button type="button" variant="ghost" onClick={() => { setGlassOpacity(DEFAULT_GLASS_OPACITY) }}>
-          {t('reset')}
-        </Button>
         <label className={css.field}>
           <span className={css.rowHead}>
             <span>{t('glass.terminal')}</span>
@@ -331,12 +337,12 @@ export function AppearanceSection({
               : t('glass.terminalHint')}
         </p>
         <label className={css.switchRow}>
+          <span>{t('glass.transparent')}</span>
           <Switch
             checked={transparentTheme}
             aria-label={t('glass.transparent')}
             onChange={(event) => { setTransparentTheme(event.currentTarget.checked) }}
           />
-          <span>{t('glass.transparent')}</span>
         </label>
         <p className={css.hint}>
           {transparentTheme && acrylicActive
@@ -350,23 +356,23 @@ export function AppearanceSection({
         {acrylicSupported && (
           <>
             <label className={css.switchRow}>
+              <span>{t('glass.windowAcrylic')}</span>
               <Switch
                 checked={windowAcrylic}
                 aria-label={t('glass.windowAcrylic')}
                 onChange={(event) => { setWindowAcrylic(event.currentTarget.checked) }}
               />
-              <span>{t('glass.windowAcrylic')}</span>
             </label>
             <p className={css.hint}>{t('glass.windowAcrylicHint')}</p>
           </>
         )}
         <label className={css.switchRow}>
+          <span>{t('glass.sidebarMask')}</span>
           <Switch
             checked={sidebarMaskHidden}
             aria-label={t('glass.sidebarMask')}
             onChange={(event) => { setSidebarMask(event.currentTarget.checked) }}
           />
-          <span>{t('glass.sidebarMask')}</span>
         </label>
         <p className={css.hint}>{t('glass.sidebarMaskHint')}</p>
       </section>
@@ -377,6 +383,7 @@ export function AppearanceSection({
           <Button
             type="button"
             variant="ghost"
+            size="sm"
             onClick={() => {
               setTypography({
                 fontFamilySans: '',
@@ -385,6 +392,7 @@ export function AppearanceSection({
                 fontSizeCode: DEFAULT_CODE_FONT_SIZE,
                 fontFamilyComposer: '',
                 fontFamilyTerminal: '',
+                terminalFontSize: FONT_SIZE_SPECS.terminal.default,
               })
             }}
           >
@@ -444,6 +452,9 @@ export function AppearanceSection({
         <Button
           type="button"
           variant="ghost"
+          size="sm"
+          className={css.disclosureButton}
+          icon={advanced ? <IconChevronDownOutline14 /> : <IconChevronRightOutline14 />}
           aria-expanded={advanced}
           onClick={() => { setAdvanced(value => !value) }}
         >
@@ -469,13 +480,30 @@ export function AppearanceSection({
               />
               <span className={css.hint}>{t('type.terminalHint')}</span>
             </label>
+            <label className={css.field}>
+              <span>{t('type.sizeTerminal')}</span>
+              <input
+                type="range"
+                className={css.slider}
+                min={FONT_SIZE_SPECS.terminal.min}
+                max={FONT_SIZE_SPECS.terminal.max}
+                step={1}
+                value={terminalFontSize}
+                style={sliderFillStyle(terminalFontSize, FONT_SIZE_SPECS.terminal.min, FONT_SIZE_SPECS.terminal.max)}
+                aria-label={t('type.sizeTerminal')}
+                onChange={(event) => { setTypography({ terminalFontSize: Number(event.currentTarget.value) }) }}
+              />
+              <span className={css.value}>{terminalFontSize}px</span>
+            </label>
           </div>
         ) : null}
       </section>
 
       {/* Feature-owned appearance rows (typing effects, …) stack last; each
-          row draws its own title/description, so no block heading here. */}
-      {renderSlot('settings.appearance.item', {})}
-    </div>
+          row draws its own title/description, so wrap them in a matching card. */}
+      <div className={css.slotCard}>
+        {renderSlot('settings.appearance.item', {})}
+      </div>
+    </SettingsPage>
   )
 }

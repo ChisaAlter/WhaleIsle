@@ -15,7 +15,7 @@ import { scopeOf } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { RemoteError, TestRemote, TestSessions } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SessionFixture } from '@deepseek-ai/dsh-client-test-runtime'
-import { IconGoalOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconGoalOutlineRegular, IconRemoteConnectionOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ClientSessionContext, ConsumeTokenRequest, InputTriggerPick, InputTriggerSource, SubmitAttachment } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import type { CommandContribution, CommandDecoration, PopupSelectSpec, SelectOption } from '../src/client/contract.ts'
 import type { CommandDescriptor } from '../src/client/directory.ts'
@@ -437,6 +437,23 @@ describe('candidates', () => {
       expect(source.matchSpace!(proj('s1'), '/目标')).toBeUndefined()
       expect(await source.matchEnter!(proj('s1'), '/目标 x', new AbortController().signal, { attachments: 0 })).toBeUndefined()
       expect(source.matchSpace!(proj('s1'), '/goal')).toHaveProperty('claim.name', 'goal')
+    })
+
+    it('gives remote host extension commands the remote-connection icon without affecting third-party rows', async () => {
+      const commands: CommandDescriptor[] = [
+        { name: 'remote', description: 'Remote workspace status' },
+        { name: 'remote-forget-key', description: 'Forget host key' },
+        { name: 'remote-ignore', description: 'Ignore sync rules' },
+        { name: 'deploy', description: 'third-party command' },
+      ]
+      const { source } = await bench({ commands: () => Promise.resolve({ commands }) })
+      const rows = await source.candidates(proj('s1'), req(''))
+      expect(rows).toEqual([
+        { name: 'remote', description: 'Remote workspace status', icon: IconRemoteConnectionOutlineRegular, section: 'command:section.commands' },
+        { name: 'remote-forget-key', description: 'Forget host key', icon: IconRemoteConnectionOutlineRegular, section: 'command:section.commands' },
+        { name: 'remote-ignore', description: 'Ignore sync rules', icon: IconRemoteConnectionOutlineRegular, section: 'command:section.commands' },
+        { name: 'deploy', description: 'third-party command', section: 'command:section.commands' },
+      ])
     })
 
     it.each([['en', en], ['zh', zh]] as const)('description edits preserve menu claims and bilingual parsing under %s', async (_locale, dictionary) => {

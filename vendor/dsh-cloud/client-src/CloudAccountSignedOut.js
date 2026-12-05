@@ -40,6 +40,24 @@ function SafeSegmentedControl({ id, label, value, options, onChange }) {
 }
 
 /**
+ * Render `SettingsFieldRow` when provided by `ui-primitives`, with clean inline fallback.
+ * @param {{ label: string, hint?: any, children: any }} props
+ */
+function SafeFieldRow({ label, hint, children }) {
+  const SettingsFieldRow = Primitives.SettingsFieldRow;
+  if (isComponentType(SettingsFieldRow)) {
+    return h(SettingsFieldRow, { label, className: 'dshc-modalFieldRow', ...(hint ? { hint } : {}) }, children);
+  }
+  return h(
+    'div',
+    { className: 'dshc-field' },
+    h('span', { className: 'dshc-fieldLabel' }, label),
+    children,
+    hint || null,
+  );
+}
+
+/**
  * Render third-party OAuth sign-in buttons (GitHub / Google / OIDC) when configured on a custom server.
  * @param {{ providers: Array<{ id: string, name?: string }>, busy: boolean, onSelect: (providerId: string) => void, t: Function }} props
  */
@@ -71,10 +89,10 @@ function ExternalAuthSection({ providers, busy, onSelect, t }) {
 }
 
 /**
- * Server configuration and fallback self-hosted authentication body.
- * @param {{ state: Record<string, any>, cloudStore: any, onDone?: () => void, t: Function }} props
+ * Server configuration and fallback self-hosted authentication modal content + footer.
+ * @param {{ open: boolean, onClose: () => void, state: Record<string, any>, cloudStore: any, t: Function }} props
  */
-function CloudAccountSignedOut({ state, cloudStore, onDone, t }) {
+function CloudServerDialog({ open, onClose, state, cloudStore, t }) {
   const officialAvailable = Boolean(state.officialAvailable);
   const initialMode = state.serverMode === 'official' && officialAvailable ? 'official' : 'self-hosted';
   const [serverMode, setServerMode] = React.useState(initialMode);
@@ -142,7 +160,7 @@ function CloudAccountSignedOut({ state, cloudStore, onDone, t }) {
     cloudStore.clearFeedback?.();
     if (nextMode === 'official') {
       void cloudStore.setServer({ mode: 'official' });
-      onDone?.();
+      onClose?.();
       return;
     }
     const trimmed = serverOrigin.trim();
@@ -173,7 +191,7 @@ function CloudAccountSignedOut({ state, cloudStore, onDone, t }) {
   };
 
   const handleOAuth = () => {
-    onDone?.();
+    onClose?.();
     void cloudStore.signInOAuth({
       ...(serverMode === 'self-hosted' && serverOrigin.trim() ? { serverOrigin: serverOrigin.trim() } : {}),
     });
@@ -185,7 +203,7 @@ function CloudAccountSignedOut({ state, cloudStore, onDone, t }) {
       provider,
       ...(trimmed ? { serverOrigin: trimmed } : {}),
     };
-    onDone?.();
+    onClose?.();
     if (typeof cloudStore?.signInExternalOAuth === 'function') {
       void cloudStore.signInExternalOAuth(payload);
       return;
@@ -195,7 +213,7 @@ function CloudAccountSignedOut({ state, cloudStore, onDone, t }) {
 
   const handlePasswordSubmit = async (event) => {
     if (event && typeof event.preventDefault === 'function') event.preventDefault();
-    if (!email.trim() || !secretInput) return;
+    if (!email.trim() || !secretInput || !serverOrigin.trim()) return;
     setSubmittingPassword(true);
     try {
       const res = await cloudStore.signInPassword({
@@ -205,29 +223,33 @@ function CloudAccountSignedOut({ state, cloudStore, onDone, t }) {
         register,
         ...(serverOrigin.trim() ? { serverOrigin: serverOrigin.trim() } : {}),
       });
-      if (res?.ok !== false) onDone?.();
+      if (res?.ok !== false) onClose?.();
     } finally {
       setSubmittingPassword(false);
     }
   };
 
   const trimmedOrigin = serverOrigin.trim();
+  const savedOrigin = String(state.serverOrigin || '').trim();
+  const serverOriginDirty = serverMode === 'self-hosted'
+    && Boolean(trimmedOrigin)
+    && (trimmedOrigin !== savedOrigin || state.serverMode !== 'self-hosted');
   const stateProviders = Array.isArray(state.authProviders) ? state.authProviders : [];
   const sameServerContext = (serverMode === (state.serverMode || 'self-hosted'))
-    || (Boolean(trimmedOrigin) && trimmedOrigin === String(state.serverOrigin || '').trim());
+    || (Boolean(trimmedOrigin) && trimmedOrigin === savedOrigin);
   const authProviders = sameServerContext && stateProviders.length > 0 ? stateProviders : localProviders;
   const oauthSupported = serverMode === 'official' || Boolean(state.serverInfo?.oauth?.enabled);
   const showReachable = verifiedInfo && verifiedInfo.origin === trimmedOrigin;
+  const showAuthActions = serverMode === 'self-hosted' && !state.signedIn;
 
-  return h(
+  const body = h(
     'div',
     { className: 'dshc-form dshc-serverModalBody', 'data-cloud-signed-out-form': 'true' },
     h('p', { className: 'dshc-modalDesc' }, t('account.serverModalDesc')),
     officialAvailable
       ? h(
-        'div',
-        { className: 'dshc-field' },
-        h('span', { className: 'dshc-fieldLabel' }, t('account.serverMode')),
+        SafeFieldRow,
+        { label: t('account.serverMode') },
         h(SafeSegmentedControl, {
           id: 'wisle-server-mode',
           label: t('account.serverMode'),
@@ -242,13 +264,18 @@ function CloudAccountSignedOut({ state, cloudStore, onDone, t }) {
       : null,
     serverMode === 'self-hosted'
       ? h(
-        'div',
-        { className: 'dshc-field' },
-        h('span', { className: 'dshc-fieldLabel' }, t('account.serverOrigin')),
+        SafeFieldRow,
+        {
+          label: t('account.serverOrigin'),
+          hint: showReachable
+            ? h('div', { className: 'dshc-ok', 'data-cloud-server-status': 'reachable' }, t('account.serverReachable', { name: verifiedInfo.name }))
+            : null,
+        },
         h(
           'div',
-          { className: 'dshc-row' },
+          { className: 'dshc-serverOriginRow' },
           h(Input, {
+            variant: 'form',
             className: 'dshc-grow',
             value: serverOrigin,
             onChange: (e) => {
@@ -256,43 +283,50 @@ function CloudAccountSignedOut({ state, cloudStore, onDone, t }) {
               setServerOrigin(nextVal);
               if (verifiedInfo && verifiedInfo.origin !== nextVal.trim()) setVerifiedInfo(null);
             },
+            onBlur: () => {
+              if (serverOriginDirty && !testingServer) void applyServer();
+            },
+            onKeyDown: (e) => {
+              if (e?.key === 'Enter') {
+                e?.preventDefault?.();
+                if (serverOriginDirty && !testingServer) void applyServer();
+              }
+            },
             placeholder: t('account.serverOriginPlaceholder'),
             'aria-label': t('account.serverOrigin'),
             autoComplete: 'url',
           }),
-          h(
-            Button,
-            {
-              type: 'button',
-              variant: 'outline',
-              size: 'sm',
-              'data-cloud-action': 'test-server',
-              loading: testingServer,
-              disabled: testingServer || !trimmedOrigin,
-              onClick: () => void applyServer(),
-            },
-            t('account.saveServer'),
-          ),
+          serverOriginDirty
+            ? h(
+              Button,
+              {
+                type: 'button',
+                variant: 'outline',
+                size: 'sm',
+                'data-cloud-action': 'test-server',
+                loading: testingServer,
+                disabled: testingServer || !trimmedOrigin,
+                onClick: () => void applyServer(),
+              },
+              t('account.connectServer'),
+            )
+            : null,
         ),
-        showReachable
-          ? h('div', { className: 'dshc-ok', 'data-cloud-server-status': 'reachable' }, t('account.serverReachable', { name: verifiedInfo.name }))
-          : null,
       )
       : (state.serverOrigin
         ? h('div', { className: 'dshc-caption dshc-mono' }, state.serverOrigin)
         : null),
-    serverMode === 'self-hosted' && !state.signedIn
+    showAuthActions
       ? h(
         'div',
         { className: 'dshc-col' },
         h('div', { className: 'dshc-divider' }),
         h(
           'form',
-          { className: 'dshc-form', onSubmit: handlePasswordSubmit },
+          { id: 'dshc-server-auth-form', className: 'dshc-form', onSubmit: handlePasswordSubmit },
           h(
-            'div',
-            { className: 'dshc-field' },
-            h('span', { className: 'dshc-fieldLabel' }, t('account.serverFallbackTitle')),
+            SafeFieldRow,
+            { label: t('account.serverFallbackTitle') },
             h(SafeSegmentedControl, {
               id: 'wisle-auth-mode',
               label: t('account.authTabLabel'),
@@ -308,10 +342,11 @@ function CloudAccountSignedOut({ state, cloudStore, onDone, t }) {
             }),
           ),
           h(
-            'label',
-            { className: 'dshc-field' },
-            h('span', { className: 'dshc-fieldLabel' }, t('account.email')),
+            SafeFieldRow,
+            { label: t('account.email') },
             h(Input, {
+              variant: 'form',
+              className: 'dshc-fullInput',
               type: 'email',
               value: email,
               onChange: (e) => setEmail(e?.target ? e.target.value : String(e || '')),
@@ -321,10 +356,11 @@ function CloudAccountSignedOut({ state, cloudStore, onDone, t }) {
             }),
           ),
           h(
-            'label',
-            { className: 'dshc-field' },
-            h('span', { className: 'dshc-fieldLabel' }, t('account.password')),
+            SafeFieldRow,
+            { label: t('account.password') },
             h(Input, {
+              variant: 'form',
+              className: 'dshc-fullInput',
               type: 'password',
               value: secretInput,
               onChange: (e) => setSecretInput(e?.target ? e.target.value : String(e || '')),
@@ -335,10 +371,11 @@ function CloudAccountSignedOut({ state, cloudStore, onDone, t }) {
           ),
           register
             ? h(
-              'label',
-              { className: 'dshc-field' },
-              h('span', { className: 'dshc-fieldLabel' }, t('account.displayName')),
+              SafeFieldRow,
+              { label: t('account.displayName') },
               h(Input, {
+                variant: 'form',
+                className: 'dshc-fullInput',
                 value: displayName,
                 onChange: (e) => setDisplayName(e?.target ? e.target.value : String(e || '')),
                 placeholder: t('account.displayNamePlaceholder'),
@@ -347,34 +384,6 @@ function CloudAccountSignedOut({ state, cloudStore, onDone, t }) {
               }),
             )
             : null,
-          h(
-            'div',
-            { className: 'dshc-row' },
-            h(
-              Button,
-              {
-                type: 'submit',
-                variant: 'primary',
-                size: 'md',
-                loading: submittingPassword,
-                disabled: submittingPassword || !email.trim() || !secretInput || !trimmedOrigin,
-              },
-              register ? t('account.submitRegister') : t('account.submitSignIn'),
-            ),
-            oauthSupported
-              ? h(
-                Button,
-                {
-                  type: 'button',
-                  variant: 'outline',
-                  size: 'md',
-                  disabled: Boolean(state.busy || state.signInPending || !trimmedOrigin),
-                  onClick: handleOAuth,
-                },
-                t('account.oauthSignIn'),
-              )
-              : null,
-          ),
         ),
         h(ExternalAuthSection, {
           providers: authProviders,
@@ -385,16 +394,49 @@ function CloudAccountSignedOut({ state, cloudStore, onDone, t }) {
       )
       : null,
   );
-}
 
-/**
- * Secondary modal wrapper keeping server switching out of the main Account cards.
- * @param {{ open: boolean, onClose: () => void, state: Record<string, any>, cloudStore: any, t: Function }} props
- */
-export function CloudServerModal({ open, onClose, state, cloudStore, t }) {
-  if (!open) return null;
+  const footer = h(
+    React.Fragment,
+    null,
+    h(
+      Button,
+      { type: 'button', variant: 'ghost', size: 'sm', onClick: onClose },
+      t('common.close'),
+    ),
+    showAuthActions && oauthSupported
+      ? h(
+        Button,
+        {
+          type: 'button',
+          variant: 'outline',
+          size: 'sm',
+          disabled: Boolean(state.busy || state.signInPending || !trimmedOrigin),
+          onClick: handleOAuth,
+        },
+        t('account.oauthSignIn'),
+      )
+      : null,
+    showAuthActions
+      ? h(
+        Button,
+        {
+          type: 'submit',
+          form: 'dshc-server-auth-form',
+          variant: 'primary',
+          size: 'sm',
+          className: 'dshc-btnPrimary',
+          loading: submittingPassword,
+          disabled: submittingPassword || !email.trim() || !secretInput || !trimmedOrigin,
+          onClick: (e) => {
+            if (!e?.currentTarget?.form) void handlePasswordSubmit(e);
+          },
+        },
+        register ? t('account.submitRegister') : t('account.submitSignIn'),
+      )
+      : null,
+  );
+
   const Modal = Primitives.Modal;
-  const body = h(CloudAccountSignedOut, { state, cloudStore, onDone: onClose, t });
   if (isComponentType(Modal)) {
     return h(
       Modal,
@@ -403,11 +445,9 @@ export function CloudServerModal({ open, onClose, state, cloudStore, t }) {
         onClose,
         title: t('account.serverModalTitle'),
         closeLabel: t('common.close'),
-        footer: h(
-          Button,
-          { type: 'button', variant: 'ghost', size: 'sm', onClick: onClose },
-          t('common.close'),
-        ),
+        className: 'dshc-serverModal',
+        contentClassName: 'dshc-serverModalContent',
+        footer,
       },
       body,
     );
@@ -421,12 +461,17 @@ export function CloudServerModal({ open, onClose, state, cloudStore, t }) {
       'data-cloud-server-modal': 'true',
       className: 'dshc-card',
     },
-    h(
-      'div',
-      { className: 'dshc-rowBetween' },
-      h('strong', null, t('account.serverModalTitle')),
-      h(Button, { type: 'button', variant: 'ghost', size: 'sm', onClick: onClose }, t('common.close')),
-    ),
+    h('strong', null, t('account.serverModalTitle')),
     body,
+    h('div', { className: 'dshc-modalFooter', 'data-dsh-modal-footer': 'true' }, footer),
   );
+}
+
+/**
+ * Secondary modal wrapper keeping server switching out of the main Account cards.
+ * @param {{ open: boolean, onClose: () => void, state: Record<string, any>, cloudStore: any, t: Function }} props
+ */
+export function CloudServerModal({ open, onClose, state, cloudStore, t }) {
+  if (!open) return null;
+  return h(CloudServerDialog, { open, onClose, state, cloudStore, t });
 }

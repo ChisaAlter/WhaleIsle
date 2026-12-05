@@ -104,11 +104,17 @@ export function CredentialBindingPanel({
     h('div', { className: 'ddt-actions dim-viewActions dim-credentialActions' },
       h(ActionButton, {
         type: 'submit',
+        variant: 'primary',
+        size: 'md',
+        shape: 'pill',
         className: 'ddt-button',
         'data-kind': 'primary',
         disabled: busy || (hasIdentity && !identity.trim()) || !secret.trim(), loading: busy, }, '绑定并连接'),
-      h('button', {
+      h(ActionButton, {
         type: 'button',
+        variant: 'outline',
+        size: 'md',
+        shape: 'pill',
         className: 'ddt-button',
         onClick: onCancel,
         disabled: busy,

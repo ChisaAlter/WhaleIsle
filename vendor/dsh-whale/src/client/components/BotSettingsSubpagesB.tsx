@@ -5,7 +5,7 @@
 // Re-exports BotToolsSubpage, BotSkillsSubpage, BotSharingSubpage from BotSettingsSubpagesC.
 
 import { useCallback, useEffect, useState } from 'react';
-import { BOT_IM_CHANNELS, BOT_LIMITS } from '../../shared/bot-types.js';
+import { BOT_IM_CHANNELS, BOT_LIMITS, botSourceLabel } from '../../shared/bot-types.js';
 import { botsStore, useBotsLocale } from '../store/bots-store';
 import {
   RPC_METHODS,
@@ -17,6 +17,7 @@ import {
 import { BotConnectorsTab } from './BotConnectorsTab';
 import type { SubpageProps } from './BotSettingsSubpagesA';
 import { IconCheck, IconEdit, IconFileText, IconPlus, IconSearch, IconTrash, IconUndo } from './Icons';
+import { Button, SettingsSelect } from './Primitives';
 
 export {
   BotSharingSubpage,
@@ -265,27 +266,32 @@ export function BotMemorySubpage({
                 }
               }}
             />
-            <select
-              className="dsh-bots-pselect"
-              style={{ width: 92, flexShrink: 0 }}
-              value={searchScope}
+            <SettingsSelect
               aria-label={zh ? '记忆检索作用域' : 'Memory search scope'}
-              onChange={(e) => setSearchScope(e.target.value as 'all' | 'bot' | 'team' | 'project')}
-            >
-              <option value="all">{zh ? '全部' : 'All'}</option>
-              <option value="bot">{zh ? '队友' : 'Bot'}</option>
-              <option value="team">{zh ? '团队' : 'Team'}</option>
-              <option value="project">{zh ? '项目' : 'Project'}</option>
-            </select>
-            <button
-              type="button"
-              className="dsh-bots-pbtn"
+              variant="inline"
+              size="sm"
+              align="end"
+              className="dsh-bots-select-inline"
+              fallbackClassName="dsh-bots-pselect dsh-bots-select-inline"
+              value={searchScope}
+              options={[
+                { id: 'all', label: zh ? '全部' : 'All' },
+                { id: 'bot', label: zh ? '队友' : 'Bot' },
+                { id: 'team', label: zh ? '团队' : 'Team' },
+                { id: 'project', label: zh ? '项目' : 'Project' },
+              ]}
+              onChange={(next) => setSearchScope(next as 'all' | 'bot' | 'team' | 'project')}
+            />
+            <Button
+              variant="outline"
+              size="sm"
+              shape="pill"
               disabled={!searchQuery.trim() || searching}
               onClick={() => void runMemorySearch()}
             >
               <IconSearch size={12} />
               <span>{searching ? (zh ? '检索中' : '…') : (zh ? '检索' : 'Search')}</span>
-            </button>
+            </Button>
           </div>
 
           {searchHits !== null && (
@@ -411,13 +417,14 @@ export function BotMemorySubpage({
 
           {((mem?.topicFiles?.length ?? 0) > 0 || mem?.archiveExists) && (
             <div className="dsh-bots-psection" style={{ marginTop: 6 }}>
-              <span className="dsh-bots-section-title">{zh ? '主题记忆文件 (memory/)' : 'Topic files (memory/)'}</span>
+              <span className="dsh-bots-section-title">{zh ? '主题记忆文件' : 'Topic files'}</span>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
                 {[...(mem?.topicFiles ?? []), ...(mem?.archiveExists ? ['archive.md'] : [])].map((name) => (
-                  <button
+                  <Button
                     key={name}
-                    type="button"
-                    className="dsh-bots-pbtn dsh-bots-pbtn-xs"
+                    variant="outline"
+                    size="sm"
+                    shape="pill"
                     onClick={async () => {
                       const res = await callBotRpc<{ content?: string }>(RPC_METHODS.FILES_READ, {
                         botId: bot.id,
@@ -428,17 +435,17 @@ export function BotMemorySubpage({
                     }}
                   >
                     <IconFileText size={11} />
-                    <span>memory/{name}</span>
-                  </button>
+                    <span>{name}</span>
+                  </Button>
                 ))}
               </div>
               {topicPreview && (
                 <div className="dsh-bots-pcard">
                   <div className="dsh-bots-row">
-                    <strong style={{ fontFamily: 'var(--ds-font-family-code)', fontSize: 12 }}>memory/{topicPreview.name}</strong>
-                    <button type="button" className="dsh-bots-pbtn dsh-bots-pbtn-xs" onClick={() => setTopicPreview(null)}>
+                    <strong style={{ fontFamily: 'var(--ds-font-family-code)', fontSize: 12 }}>{topicPreview.name}</strong>
+                    <Button variant="ghost" size="sm" shape="pill" onClick={() => setTopicPreview(null)}>
                       {zh ? '关闭' : 'Close'}
-                    </button>
+                    </Button>
                   </div>
                   <pre style={{ margin: 0, whiteSpace: 'pre-wrap', fontSize: 11.5, maxHeight: 180, overflowY: 'auto' }}>
                     {topicPreview.content}
@@ -591,29 +598,31 @@ export function BotWhoCanAskSubpage({ bot }: SubpageProps) {
             <div key={req.id} className="dsh-bots-pcard dsh-bots-pcard-warn">
               <div className="dsh-bots-row">
                 <span style={{ fontWeight: 600 }}>{req.requesterName || req.requesterId}</span>
-                {req.source && <span className="dsh-bots-badge">{req.source}</span>}
+                {req.source && <span className="dsh-bots-badge">{botSourceLabel(req.source, zh)}</span>}
               </div>
               <div style={{ display: 'flex', gap: 6 }}>
-                <button
-                  type="button"
-                  className="dsh-bots-pbtn dsh-bots-pbtn-xs dsh-bots-pbtn-primary"
+                <Button
+                  variant="primary"
+                  size="sm"
+                  shape="pill"
                   onClick={async () => {
                     await callBotRpc(RPC_METHODS.ACCESS_DECIDE, { id: req.id, decision: 'granted' });
                     await Promise.all([loadRequests(), botsStore.refresh()]);
                   }}
                 >
                   {zh ? '批准加入白名单' : 'Approve'}
-                </button>
-                <button
-                  type="button"
-                  className="dsh-bots-pbtn dsh-bots-pbtn-xs"
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  shape="pill"
                   onClick={async () => {
                     await callBotRpc(RPC_METHODS.ACCESS_DECIDE, { id: req.id, decision: 'declined' });
                     void loadRequests();
                   }}
                 >
                   {zh ? '拒绝' : 'Decline'}
-                </button>
+                </Button>
               </div>
             </div>
           ))}
@@ -625,39 +634,46 @@ export function BotWhoCanAskSubpage({ bot }: SubpageProps) {
           <span style={{ fontWeight: 600 }}>{zh ? '允许提问成员白名单' : 'Allowed members'}</span>
           <span className="dsh-bots-muted">{members.length} / {BOT_LIMITS.maxMembers}</span>
         </div>
-        <div style={{ display: 'flex', gap: 5 }}>
-          <select
-            className="dsh-bots-pselect"
-            style={{ width: 96 }}
+        <div className="dsh-bots-who-add-row">
+          <SettingsSelect
+            aria-label={zh ? '成员渠道来源' : 'Member source'}
+            variant="inline"
+            size="sm"
+            align="start"
+            className="dsh-bots-who-channel-select"
+            fallbackClassName="dsh-bots-pselect dsh-bots-select-inline dsh-bots-who-channel-select"
             value={newSource}
-            onChange={(e) => setNewSource(e.target.value)}
-          >
-            {[...BOT_IM_CHANNELS, 'github', 'linear'].map((src) => (
-              <option key={src} value={src}>{src}</option>
-            ))}
-          </select>
+            options={[...BOT_IM_CHANNELS, 'github', 'linear'].map((src) => ({
+              id: src,
+              label: botSourceLabel(src, zh),
+            }))}
+            onChange={(next) => setNewSource(next)}
+          />
           <input
             type="text"
-            className="dsh-bots-pinput"
+            className="dsh-bots-pinput dsh-bots-who-input"
             placeholder={zh ? '成员 ID' : 'Member ID'}
             value={newId}
             onChange={(e) => setNewId(e.target.value)}
           />
           <input
             type="text"
-            className="dsh-bots-pinput"
+            className="dsh-bots-pinput dsh-bots-who-input"
             placeholder={zh ? '昵称（可选）' : 'Name (optional)'}
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
           />
-          <button
-            type="button"
-            className="dsh-bots-pbtn dsh-bots-pbtn-primary"
+          <Button
+            variant="primary"
+            size="sm"
+            shape="pill"
+            aria-label={zh ? '添加成员' : 'Add member'}
+            style={{ flex: '0 0 auto' }}
             disabled={!newId.trim() || members.length >= BOT_LIMITS.maxMembers}
             onClick={() => void addMember()}
           >
             <IconPlus size={12} />
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -670,7 +686,9 @@ export function BotWhoCanAskSubpage({ bot }: SubpageProps) {
           <div key={`${m.source ?? 'default'}-${m.id}`} className="dsh-bots-settings-row">
             <div>
               <div style={{ fontWeight: 500 }}>{m.name || m.id}</div>
-              <div className="dsh-bots-muted">{[m.source, m.id].filter(Boolean).join(' · ')}</div>
+              <div className="dsh-bots-muted">
+                {[m.source ? botSourceLabel(m.source, zh) : '', m.id].filter(Boolean).join(' · ')}
+              </div>
             </div>
             <button
               type="button"

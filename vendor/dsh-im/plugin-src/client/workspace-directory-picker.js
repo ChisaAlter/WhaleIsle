@@ -213,9 +213,12 @@ export function WorkspaceDirectoryPicker({
       h('span', null, '显示隐藏文件夹')),
     h('p', { id: noticeId, className: 'dim-directoryPickerNotice' }, '切换后会清除这个机器人的旧会话映射。'),
     h('div', { className: 'dim-directoryPickerActions' },
-      h('button', { type: 'button', onClick: onCancel, disabled: busy }, '取消'),
+      h(ActionButton, { type: 'button', variant: 'outline', size: 'md', shape: 'pill', onClick: onCancel, disabled: busy }, '取消'),
       h(ActionButton, {
         type: 'button',
+        variant: 'primary',
+        size: 'md',
+        shape: 'pill',
         className: 'dim-directoryPickerPrimary',
         disabled: busy || loading || !listing,
         onClick: () => listing && void onPicked(listing.path), loading: busy, }, '选择此目录')))));

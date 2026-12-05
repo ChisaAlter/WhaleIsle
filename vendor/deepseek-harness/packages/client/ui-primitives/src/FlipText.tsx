@@ -17,6 +17,8 @@ function prefersReducedMotion(): boolean {
 }
 
 export interface FlipTextProps {
+  /** Optional DOM id attached to the root element. */
+  id?: string | undefined
   /** Visible label. A change plays the flip; the first value does not. */
   text: string
   /** Optional class on the flip root (ellipsis, tone). */
@@ -25,11 +27,12 @@ export interface FlipTextProps {
 
 /**
  * Render a label that flips to `text` when that string changes.
+ * @param props.id - optional DOM id attached to the root span.
  * @param props.text - the current label.
  * @param props.className - optional class on the flip root (ellipsis, tone).
  * @returns the flipping label.
  */
-export function FlipText({ text, className }: FlipTextProps) {
+export function FlipText({ id, text, className }: FlipTextProps) {
   const minimal = useMinimalMode()
   const shownRef = useRef(text)
   const [outgoing, setOutgoing] = useState<string | null>(null)
@@ -53,7 +56,7 @@ export function FlipText({ text, className }: FlipTextProps) {
   }, [outgoing, minimal])
 
   return (
-    <span className={className} data-dsh-motion="flip">
+    <span id={id} className={className} data-dsh-motion="flip">
       {outgoing !== null && (
         <span data-dsh-motion-part="outgoing" aria-hidden>{outgoing}</span>
       )}

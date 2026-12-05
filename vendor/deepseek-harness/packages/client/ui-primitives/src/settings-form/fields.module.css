@@ -4,7 +4,8 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 12px 0;
+  min-width: 0;
+  padding: var(--dsh-settings-field-padding, 14px 16px);
 }
 
 .visuallyHidden {
@@ -20,7 +21,7 @@
 }
 
 .field + .field {
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  border-top: 0.5px solid var(--dsw-alias-border-l1);
 }
 
 .head {
@@ -66,13 +67,13 @@
 }
 
 .helpButton[aria-expanded='true'] {
-  background: var(--dsw-alias-bg-layer-4);
+  background: var(--dsw-alias-interactive-bg-active);
   color: var(--dsw-alias-label-secondary);
 }
 
 @media (hover: hover) {
   .helpButton:hover {
-    background: var(--dsw-alias-bg-layer-4);
+    background: var(--dsw-alias-interactive-bg-hover);
     color: var(--dsw-alias-label-secondary);
   }
 }
@@ -124,30 +125,17 @@
   cursor: default;
 }
 
-.input {
-  height: 34px;
-  padding: 0 12px;
-  border: 0.5px solid var(--dsw-alias-border-l4);
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-bg-layer-3);
-  font: inherit;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--dsw-alias-label-primary);
+.control {
+  width: 100%;
+  min-width: 0;
 }
 
-.input:focus-visible {
-  outline: none;
-  border-color: var(--dsw-alias-state-business-primary);
+.numeric {
+  max-width: 180px;
 }
 
-.input:disabled {
-  color: var(--dsw-alias-label-tertiary);
-  cursor: default;
-}
-
-.input[aria-invalid='true'] {
-  border-color: var(--dsw-alias-state-error-primary);
+.numeric input {
+  font-variant-numeric: tabular-nums;
 }
 
 .invalid {

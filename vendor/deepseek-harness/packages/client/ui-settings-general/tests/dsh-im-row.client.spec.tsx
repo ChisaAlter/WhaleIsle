@@ -59,19 +59,21 @@ describe('DshImRow', () => {
     })
   })
 
-  it('shows the restart hint in both locales', async () => {
+  it('shows clean user-facing copy without dsh-im jargon or per-row restart hints', async () => {
     ;(window as Window & { shell?: unknown }).shell = {
       getConfig: async () => ({ dshImEnabled: true }),
       saveConfig: async () => ({}),
     }
     mount(zh)
     expect(screen.getByText('消息渠道（IM）')).toBeTruthy()
-    expect(screen.getByText('切换后会自动重启 Harness。')).toBeTruthy()
+    expect(screen.queryByText(/dsh-im/)).toBeNull()
+    expect(screen.queryByText(/自动重启 Harness/)).toBeNull()
 
     cleanup()
     mount()
     expect(screen.getByText('Message channels (IM)')).toBeTruthy()
-    expect(screen.getByText('Toggling restarts the Harness automatically.')).toBeTruthy()
+    expect(screen.queryByText(/dsh-im/)).toBeNull()
+    expect(screen.queryByText(/restarts the Harness/)).toBeNull()
   })
 
   it('stays on when the desktop config cannot be read', async () => {

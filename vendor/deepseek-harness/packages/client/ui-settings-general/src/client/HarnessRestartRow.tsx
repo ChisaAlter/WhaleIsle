@@ -151,7 +151,7 @@ export function HarnessRestartRow({ t }: HarnessRestartRowProps) {
           </div>
         </div>
       </div>
-      {notice !== null && <Toast key={notice.id} text={notice.text} onDone={() => { setNotice(null) }} />}
+      {notice !== null && <Toast key={notice.id} text={notice.text} tone="error" onDone={() => { setNotice(null) }} />}
     </div>
   )
 }

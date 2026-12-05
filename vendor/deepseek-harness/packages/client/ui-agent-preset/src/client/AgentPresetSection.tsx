@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
-  Button, IconBrowseOutlineRegular, IconLoadingOutlineRegular, IconPlusOutlineRegular, Modal, Tag, Toast, Tooltip,
+  Button, IconBrowseOutlineRegular, IconLoadingOutlineRegular, IconPlusOutlineRegular, Modal, SettingsPage, SettingsPageHeader, Tag, Toast, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ObservableSnapshot, SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
@@ -92,23 +92,21 @@ export function AgentPresetSection({
   const creatorButton = creator === undefined
     ? null
     : (
-      <button
+      <Button
         type="button"
+        variant="outline"
         className={css.creatorButton}
+        icon={<IconPlusOutlineRegular size={14} />}
         disabled={state.saving}
         onClick={() => { creator(); closeSettings() }}
       >
-        <IconPlusOutlineRegular size={14} />
         {t('creatorDraft')}
-      </button>
+      </Button>
     )
-  return <section className={css.section}>
-    <div className={css.sectionHeader}>
-      <h2 className={css.title}>{t('nav')}</h2>
-      <p className={css.intro}>{t('sectionIntro')}</p>
-    </div>
+  return <SettingsPage className={css.page}>
+    <SettingsPageHeader title={t('nav')} description={t('sectionIntro')} />
     {state.error !== null && state.error !== dismissedError ? <Toast key={state.error}
-      text={state.error} holdMs={null} dismissLabel={t('close')}
+      text={state.error} tone="error" holdMs={null} dismissLabel={t('close')}
       onDone={() => { setDismissedError(state.error) }} /> : null}
     {([true, false] as const).map((builtIn) => {
       const rows = state.rows.filter(row => isBuiltInPreset(row) === builtIn
@@ -141,9 +139,13 @@ export function AgentPresetSection({
                 <span className={css.cardHead}>
                   <span className={css.cardIdentity}>
                     <span className={css.cardName} title={display.name}>{display.name}</span>
-                    {row.broken === undefined ? null : <span className={css.brokenBadge}>
-                      {t('brokenBadge')}<span className={css.brokenTip} aria-hidden="true">{row.broken}</span>
-                    </span>}
+                    {row.broken === undefined ? null : (
+                      <Tooltip label={row.broken} side="bottom" maxWidth={360}>
+                        <span className={css.brokenBadgeWrap}>
+                          <Tag tone="danger">{t('brokenBadge')}</Tag>
+                        </span>
+                      </Tooltip>
+                    )}
                     <Tag tone={row.isDefault ? 'solid' : 'outline'}>
                       {row.isDefault ? t('inUse') : t(builtIn ? 'builtInGroup' : 'customGroup')}
                     </Tag>
@@ -163,16 +165,20 @@ export function AgentPresetSection({
                 {/* Reading the declaration is the one thing this page offers
                   beyond choosing: a broken preset's YAML is also where its
                   diagnostic points, so the viewer stays available for it. */}
-                <Button size="sm" variant="ghost" className={css.iconButton} data-tip={t('view')}
-                  loading={readingId === row.id} disabled={readingId !== null}
-                  aria-label={`${t('view')}: ${display.name}`}
-                  onClick={(event) => {
-                    viewTrigger.current = event.currentTarget
-                    setReadingId(row.id)
-                    void view(row.id).finally(() => { setReadingId(null) })
-                  }}>
-                  <IconBrowseOutlineRegular />
-                </Button>
+                <Tooltip label={t('view')}>
+                  <span className={css.toolAnchor}>
+                    <Button size="sm" variant="ghost" className={css.iconButton}
+                      loading={readingId === row.id} disabled={readingId !== null}
+                      aria-label={`${t('view')}: ${display.name}`}
+                      onClick={(event) => {
+                        viewTrigger.current = event.currentTarget
+                        setReadingId(row.id)
+                        void view(row.id).finally(() => { setReadingId(null) })
+                      }}>
+                      <IconBrowseOutlineRegular />
+                    </Button>
+                  </span>
+                </Tooltip>
               </div>
             </li>
           })}
@@ -193,5 +199,5 @@ export function AgentPresetSection({
       footer={<Button variant="outline" autoFocus onClick={closeViewer}>{t('close')}</Button>}>
       {viewed === null ? null : <pre className={css.viewerCode}>{viewed.content}</pre>}
     </Modal>
-  </section>
+  </SettingsPage>
 }

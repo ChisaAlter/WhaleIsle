@@ -77,7 +77,7 @@ export function WhaleAssistantRow({ t }: WhaleAssistantRowProps) {
           }).finally(() => { setBusy(false) })
         }}
       />
-      {notice !== null && <Toast key={notice.id} text={notice.text} onDone={() => { setNotice(null) }} />}
+      {notice !== null && <Toast key={notice.id} text={notice.text} tone="error" onDone={() => { setNotice(null) }} />}
     </div>
   )
 }

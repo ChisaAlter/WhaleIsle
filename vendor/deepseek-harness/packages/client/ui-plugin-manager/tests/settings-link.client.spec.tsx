@@ -17,6 +17,7 @@ describe('PluginsSettingsLink', () => {
     render(<PluginsSettingsLink {...props as PluginsSettingsLinkProps} />)
     expect(calls).toEqual([])
     expect(screen.getByRole('heading', { name: en.settingsEntry })).toBeTruthy()
+    expect(screen.getByText(en.settingsPageSummary).textContent).toContain('closes Settings')
     fireEvent.click(screen.getByRole('button', { name: en.settingsOpenPlugins }))
     expect(calls).toEqual(['close', 'open'])
   })

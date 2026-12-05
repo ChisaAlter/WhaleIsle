@@ -1115,11 +1115,12 @@ export function GitActionsControl({
         {...(pendingCopy?.description !== undefined ? { description: pendingCopy.description } : {})}
         footer={(
           <>
-            <Button variant="ghost" size="sm" onClick={() => { setPending(null) }}>
+            <Button variant="ghost" shape="pill" size="sm" onClick={() => { setPending(null) }}>
               {t('confirm.abort')}
             </Button>
             <Button
               variant="ghost"
+              shape="pill"
               size="sm"
               onClick={() => {
                 if (!pending) return
@@ -1137,6 +1138,7 @@ export function GitActionsControl({
             {pending?.includesCommit ? (
               <Button
                 variant="primary"
+                shape="pill"
                 size="sm"
                 onClick={() => {
                   if (!pending) return

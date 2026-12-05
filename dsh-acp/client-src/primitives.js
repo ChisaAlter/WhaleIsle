@@ -52,11 +52,12 @@ export const {
 
 export const rankByName = typeof primitives.rankByName === 'function' ? primitives.rankByName : fallbackRankByName;
 
-export function Button({ loading, disabled, icon, ...props }) {
+export function Button({ loading, disabled, icon, shape = 'pill', ...props }) {
   // aria-busy is understood by both hosts; `loading` is desktop-only and
   // otherwise leaks onto a native button without blocking repeat submits.
   return h(HostButton, {
     ...props,
+    shape,
     disabled: Boolean(disabled || loading),
     'aria-busy': loading || props['aria-busy'],
     icon: loading ? h(StateDot, { state: 'ongoing', size: 14 }) : icon,
@@ -98,6 +99,83 @@ export const IconSettingsOutline16 =
   primitives.IconSettingsOutline16 ?? primitives.IconSettingsOutlineRegular ?? EmptyIcon;
 export const IconTrashOutline16 =
   primitives.IconTrashOutline16 ?? primitives.IconTrashOutlineRegular ?? EmptyIcon;
+
+export const SettingsDirtyBar =
+  primitives.SettingsDirtyBar
+  ?? function NativeSettingsDirtyBar({
+    dirty,
+    visible,
+    message = '有未保存的更改',
+    discardLabel = '放弃',
+    saveLabel = '保存更改',
+    onDiscard,
+    onSave,
+    busy = false,
+    disabled = false,
+    saveDisabled = false,
+    className,
+  }) {
+    const shown = visible ?? dirty ?? false;
+    if (!shown) return null;
+    return h(
+      'div',
+      {
+        className: ['dsh-acp-dirty-bar', className].filter(Boolean).join(' '),
+        role: 'region',
+        'aria-label': typeof message === 'string' ? message : saveLabel,
+      },
+      h(
+        'div',
+        { className: 'dsh-acp-dirty-bar-status' },
+        h(StateDot, { state: 'warning', size: 8 }),
+        h('span', { className: 'dsh-acp-dirty-bar-msg' }, message),
+      ),
+      h(
+        'div',
+        { className: 'dsh-acp-dirty-bar-actions' },
+        onDiscard !== undefined
+          ? h(
+              Button,
+              { variant: 'ghost', size: 'sm', shape: 'pill', disabled: disabled || busy, onClick: onDiscard },
+              discardLabel,
+            )
+          : null,
+        h(
+          Button,
+          {
+            variant: 'primary',
+            size: 'sm',
+            shape: 'pill',
+            loading: busy,
+            disabled: disabled || saveDisabled,
+            onClick: onSave,
+          },
+          saveLabel,
+        ),
+      ),
+    );
+  };
+
+export function StarIcon({ filled = false, size = 14, className }) {
+  return h(
+    'svg',
+    {
+      width: size,
+      height: size,
+      viewBox: '0 0 16 16',
+      fill: filled ? 'currentColor' : 'none',
+      stroke: 'currentColor',
+      strokeWidth: '1.3',
+      strokeLinecap: 'round',
+      strokeLinejoin: 'round',
+      className,
+      'aria-hidden': true,
+    },
+    h('path', {
+      d: 'M8 1.95L9.68 6.04L14.09 6.37L10.71 9.23L11.76 13.53L8 11.20L4.24 13.53L5.29 9.23L1.91 6.37L6.32 6.04L8 1.95Z',
+    }),
+  );
+}
 
 export const FlipText = primitives.FlipText ?? (({ text, ...props }) => h('span', props, text));
 export const usePresence =

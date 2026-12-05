@@ -13,65 +13,65 @@ const CSS = String.raw`
   font-family: var(--dsw-font-family);
 }
 .dim-page *, .dim-page *::before, .dim-page *::after { box-sizing: border-box; }
-.dim-layout { display: grid; grid-template-columns: 174px 1px minmax(0, 1fr); gap: 24px; align-items: start; }
-.dim-rail { max-height: 520px; display: grid; align-content: start; gap: 8px; overflow-y: auto; padding: 1px 4px 1px 1px; }
+.dim-layout { display: grid; grid-template-columns: 174px 0.5px minmax(0, 1fr); gap: 24px; align-items: start; }
+.dim-rail { position: sticky; top: 0; align-self: start; max-height: calc(100vh - 96px); display: grid; align-content: start; gap: 2px; overflow-y: auto; padding: 2px; }
 .dim-channel {
   width: 100%;
-  min-height: 48px;
+  min-height: 44px;
   display: grid;
   grid-template-columns: 30px minmax(0, 1fr);
   align-items: center;
   gap: 10px;
-  padding: 8px 12px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 12px;
+  padding: 7px 10px;
+  border: none;
+  border-radius: var(--dsw-radius-sm);
   color: var(--dsw-alias-label-primary);
   background: transparent;
   box-shadow: none;
   font: inherit;
+  font-weight: 500;
   text-align: left;
   cursor: pointer;
-  transition: border-color .16s ease, background .16s ease, color .16s ease;
+  transition: background .16s ease, color .16s ease;
 }
 .dim-channel:hover {
-  border-color: var(--dsw-alias-border-l2);
   background: var(--dsw-alias-interactive-bg-hover);
 }
 .dim-channel[aria-selected="true"] {
-  border-color: var(--dsw-alias-border-l2);
   color: var(--dsw-alias-label-primary);
-  background: var(--dsw-specific-sidebar-nav-item-active, var(--dsw-alias-interactive-bg-active));
+  background: var(--dsw-alias-interactive-bg-active);
 }
 .dim-channel:focus-visible {
   outline: 2px solid var(--dsw-alias-state-business-primary);
   outline-offset: 2px;
 }
-.dim-logo { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; box-shadow: none; }
+.dim-logo { width: 30px; height: 30px; display: grid; place-items: center; border-radius: var(--dsw-radius-sm); box-shadow: none; }
 .dim-logo svg { display: block; width: 20px; height: 20px; }
-.dim-logoWeixin { color: white; background: #07c160; }
+.dim-logoWeixin { color: var(--dsw-alias-label-on-color); background: #07c160; }
 .dim-logoWeixin svg { width: 19px; height: 19px; }
-.dim-logoFeishu { background: var(--dsw-alias-bg-layer-1); border: 1px solid var(--dsw-alias-border-l2); }
+.dim-logoFeishu { background: var(--dsw-alias-bg-layer-1); border: 0.5px solid var(--dsw-alias-border-l2); }
 .dim-logoFeishu svg { width: 28px; height: 28px; }
-.dim-logoDingtalk { color: white; background: #1677ff; }
+.dim-logoDingtalk { color: var(--dsw-alias-label-on-color); background: #1677ff; }
 .dim-logoDingtalk svg { width: 24px; height: 24px; }
-.dim-logoQq { color: white; background: #1677ff; }
+.dim-logoQq { color: var(--dsw-alias-label-on-color); background: #1677ff; }
 .dim-logoQq svg { width: 21px; height: 21px; }
-.dim-logoWecom { background: var(--dsw-alias-bg-layer-1); border: 1px solid var(--dsw-alias-border-l2); }
+.dim-logoWecom { background: var(--dsw-alias-bg-layer-1); border: 0.5px solid var(--dsw-alias-border-l2); }
 .dim-logoWecom svg { width: 22px; height: 22px; }
-.dim-logoTelegram { color: white; background: #229ed9; }
+.dim-logoTelegram { color: var(--dsw-alias-label-on-color); background: #229ed9; }
 .dim-logoTelegram svg { width: 21px; height: 21px; }
-.dim-logoOffice { color: white; background: var(--dsw-alias-state-business-primary); }
+.dim-logoOffice { color: var(--dsw-alias-label-on-color); background: var(--dsw-alias-state-business-primary); }
 .dim-logoOffice svg { width: 23px; height: 23px; }
-.dim-logoDiscord { color: white; background: #5865f2; }
+.dim-logoDiscord { color: var(--dsw-alias-label-on-color); background: #5865f2; }
 .dim-logoDiscord svg { width: 21px; height: 21px; }
-.dim-logoSlack { color: white; background: #4a154b; }
+.dim-logoSlack { color: var(--dsw-alias-label-on-color); background: #4a154b; }
 .dim-logoSlack svg { width: 21px; height: 21px; }
-.dim-logoWhatsapp { color: white; background: #25d366; }
+.dim-logoWhatsapp { color: var(--dsw-alias-label-on-color); background: #25d366; }
 .dim-logoWhatsapp svg { width: 21px; height: 21px; }
 .dim-channelCopy { min-width: 0; display: grid; }
-.dim-channelCopy strong { overflow: hidden; color: inherit; font-size: 14px; line-height: 20px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.dim-channelCopy strong { overflow: hidden; color: inherit; font-size: 14px; line-height: 20px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.dim-channel[aria-selected="true"] .dim-channelCopy strong { font-weight: 600; }
 .dim-channelNote { overflow: hidden; color: var(--dsw-alias-label-tertiary); font-size: 10px; line-height: 13px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-.dim-divider { width: 1px; min-height: 520px; background: var(--dsw-alias-border-l1); }
+.dim-divider { width: 0.5px; min-height: 520px; background: var(--dsw-alias-border-l1); }
 .dim-panel { min-width: 0; container-type: inline-size; }
 .dim-loopbackRecovery {
   display: flex;
@@ -80,8 +80,8 @@ const CSS = String.raw`
   gap: 16px;
   margin: 0 0 14px;
   padding: 14px 16px;
-  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary) 30%, var(--dsw-alias-border-l2));
-  border-radius: 12px;
+  border: 0.5px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary) 30%, var(--dsw-alias-border-l2));
+  border-radius: var(--dsw-radius-md);
   color: var(--dsw-alias-label-primary);
   background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 8%, var(--dsw-alias-bg-layer-1));
 }
@@ -148,25 +148,31 @@ const CSS = String.raw`
   cursor: pointer;
   transform: none;
 }
-.dim-panel .bxf-headingTools .dim-scanButton,
-.dim-panel .dxw-tools .dim-scanButton,
-.dim-panel .ddt-tools .dim-scanButton {
+.dim-panel .bxf-headingTools .dim-scanButton[data-kind="primary"],
+.dim-panel .dxw-tools .dim-scanButton[data-kind="primary"],
+.dim-panel .ddt-tools .dim-scanButton[data-kind="primary"] {
   border: none;
   color: var(--dsw-alias-label-primary-foreground);
   background: var(--dsw-alias-button-primary-fill);
 }
-.dim-panel .bxf-headingTools .dim-scanButton:hover:not(:disabled),
-.dim-panel .dxw-tools .dim-scanButton:hover:not(:disabled),
-.dim-panel .ddt-tools .dim-scanButton:hover:not(:disabled) {
+.dim-panel .bxf-headingTools .dim-scanButton[data-kind="primary"]:hover:not(:disabled),
+.dim-panel .dxw-tools .dim-scanButton[data-kind="primary"]:hover:not(:disabled),
+.dim-panel .ddt-tools .dim-scanButton[data-kind="primary"]:hover:not(:disabled) {
   background: var(--dsw-alias-button-primary-hover);
 }
+.dim-panel .bxf-headingTools .dim-scanButton:not([data-kind="primary"]),
+.dim-panel .dxw-tools .dim-scanButton:not([data-kind="primary"]),
+.dim-panel .ddt-tools .dim-scanButton:not([data-kind="primary"]),
 .dim-panel .bxf-headingTools .dim-credentialButton,
 .dim-panel .dxw-tools .dim-credentialButton,
 .dim-panel .ddt-tools .dim-credentialButton {
-  border: 1px solid var(--dsw-alias-border-l2);
+  border: 0.5px solid var(--dsw-alias-border-l2);
   color: var(--dsw-alias-label-primary);
   background: transparent;
 }
+.dim-panel .bxf-headingTools .dim-scanButton:not([data-kind="primary"]):hover:not(:disabled),
+.dim-panel .dxw-tools .dim-scanButton:not([data-kind="primary"]):hover:not(:disabled),
+.dim-panel .ddt-tools .dim-scanButton:not([data-kind="primary"]):hover:not(:disabled),
 .dim-panel .bxf-headingTools .dim-credentialButton:hover:not(:disabled),
 .dim-panel .dxw-tools .dim-credentialButton:hover:not(:disabled),
 .dim-panel .ddt-tools .dim-credentialButton:hover:not(:disabled) {
@@ -212,9 +218,9 @@ const CSS = String.raw`
 .dim-panel .dim-surfaceCard {
   position: relative;
   overflow: hidden;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 12px;
-  background: var(--dsw-alias-bg-layer-1);
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-1));
   box-shadow: none;
 }
 .dim-panel .dim-surfaceCard::before { display: none; }
@@ -229,17 +235,17 @@ const CSS = String.raw`
   min-width: 0;
   height: 36px;
   padding: 0 12px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-sm);
   outline: none;
   color: var(--dsw-alias-label-primary);
-  background: var(--dsw-alias-bg-module-platform);
+  background: var(--dsw-alias-bg-base);
   font: 13px/20px var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, monospace);
   transition: border-color .16s ease;
 }
-.dim-panel .dim-credentialField input:focus {
+.dim-panel .dim-credentialField input:focus-visible {
   border-color: var(--dsw-alias-state-business-primary);
-  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 1px;
 }
 .dim-panel .dim-credentialField input::placeholder { color: var(--dsw-alias-label-tertiary); font-family: inherit; }
@@ -257,8 +263,8 @@ const CSS = String.raw`
   display: grid;
   place-items: center;
   padding: 0;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 50%;
   color: var(--dsw-alias-label-secondary);
   background: transparent;
   font: inherit;
@@ -287,11 +293,11 @@ const CSS = String.raw`
   align-items: baseline;
   gap: 5px;
   padding: 8px 10px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-sm);
   color: var(--dsw-alias-label-secondary);
   background: var(--dsw-alias-bg-layer-3);
-  box-shadow: var(--dsw-alias-shadow-lv2, 0 4px 16px rgb(0 0 0 / 8%));
+  box-shadow: var(--dsw-shadow-lv2);
   font-size: 13px;
   line-height: 20px;
   font-weight: 400;
@@ -335,8 +341,8 @@ const CSS = String.raw`
 .dim-panel .dim-viewActions .ddt-button {
   height: 36px;
   padding: 0 14px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 18px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-button);
   color: var(--dsw-alias-label-primary);
   background: transparent;
   box-shadow: none;
@@ -380,8 +386,8 @@ const CSS = String.raw`
   place-items: center;
   overflow: hidden;
   padding: 10px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 12px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
   background: var(--dsw-alias-bg-layer-1);
 }
 .dim-panel .dim-qrFrame::before { display: none; }
@@ -452,8 +458,8 @@ const CSS = String.raw`
   align-items: flex-start;
   gap: 10px;
   padding: 12px 14px;
-  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 22%, var(--dsw-alias-border-l2));
-  border-radius: 12px;
+  border: 0.5px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 22%, var(--dsw-alias-border-l2));
+  border-radius: var(--dsw-radius-md);
   color: var(--dsw-alias-state-error-primary);
   background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 8%, var(--dsw-alias-bg-layer-1));
   font-size: 13px;
@@ -471,10 +477,10 @@ const CSS = String.raw`
 .dim-panel .dim-inlineError > div { min-width: 0; }
 .dim-panel .dim-inlineError h3 { margin: 0; color: inherit; font-size: 16px; line-height: 24px; font-weight: 600; }
 .dim-panel .dim-inlineError p { margin: 8px 0 0; color: inherit; font-size: 14px; line-height: 22px; }
-.dim-panel .dim-confirm { padding: 16px 20px; border-top: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-interactive-bg-hover); }
+.dim-panel .dim-confirm { padding: 16px 20px; border-top: 0.5px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-interactive-bg-hover); }
 .dim-panel .dim-confirm strong, .dim-panel .dim-confirm h4 { margin: 0; color: var(--dsw-alias-label-primary); font-size: 14px; line-height: 22px; font-weight: 600; }
 .dim-panel .dim-confirm p { margin: 8px 0 0; color: var(--dsw-alias-label-secondary); font-size: 14px; line-height: 22px; }
-.dim-panel .dim-cardFooter { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 8px; border-top: 1px solid var(--dsw-alias-border-l1); }
+.dim-panel .dim-cardFooter { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 8px; border-top: 0.5px solid var(--dsw-alias-border-l1); }
 .dim-panel .dim-workspace {
   min-width: 0;
   display: grid;
@@ -484,8 +490,8 @@ const CSS = String.raw`
   row-gap: 4px;
   margin-top: 8px;
   padding: 8px 12px;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: 8px;
+  border: 0.5px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-sm);
   background: var(--dsw-alias-bg-module-platform);
 }
 .dim-panel .dim-workspaceHeader { display: contents; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }
@@ -524,8 +530,8 @@ const CSS = String.raw`
   row-gap: 4px;
   margin-top: 8px;
   padding: 8px 12px;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: 8px;
+  border: 0.5px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-sm);
   background: var(--dsw-alias-bg-module-platform);
 }
 .dim-panel .dim-presetHeader {
@@ -549,8 +555,8 @@ const CSS = String.raw`
   display: grid;
   place-items: center;
   padding: 0;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 50%;
   color: var(--dsw-alias-label-secondary);
   background: transparent;
   font: inherit;
@@ -574,11 +580,11 @@ const CSS = String.raw`
   z-index: 30;
   width: min(320px, 100%);
   padding: 8px 10px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-sm);
   color: var(--dsw-alias-label-primary);
   background: var(--dsw-alias-bg-layer-3);
-  box-shadow: var(--dsw-alias-shadow-lv2, 0 4px 16px rgb(0 0 0 / 8%));
+  box-shadow: var(--dsw-shadow-lv2);
   font-size: 13px;
   line-height: 20px;
   font-weight: 400;
@@ -594,19 +600,10 @@ const CSS = String.raw`
 .dim-panel .dim-presetStatus { grid-column: 2; grid-row: 1; color: var(--dsw-alias-label-tertiary); font-size: 12px; white-space: nowrap; }
 .dim-panel .dim-presetSelect {
   min-width: 0;
-  max-width: 100%;
+  width: 100%;
   grid-column: 1 / -1;
   grid-row: 2;
-  height: 32px;
-  padding: 0 8px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
-  color: var(--dsw-alias-label-primary);
-  background: var(--dsw-alias-bg-layer-1);
-  font: inherit;
-  font-size: 12px;
 }
-.dim-panel .dim-presetSelect:disabled { cursor: not-allowed; opacity: .4; }
 .dim-panel .dim-presetError { grid-column: 1 / -1; grid-row: 3; margin: 0; color: var(--dsw-alias-state-error-primary); font-size: 12px; line-height: 18px; }
 .dim-directoryPickerBackdrop {
   --dim-blue: var(--dsw-alias-state-business-primary);
@@ -628,14 +625,15 @@ const CSS = String.raw`
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   overflow: hidden;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 24px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-dialog);
   outline: none;
   color: var(--dsw-alias-label-primary);
-  background: var(--dsw-alias-bg-layer-1);
-  box-shadow: var(--dsw-alias-shadow-lv3, 0 12px 40px rgb(0 0 0 / 12%));
+  background: var(--dsw-alias-bg-layer-2);
+  backdrop-filter: var(--dsw-menu-backdrop-filter);
+  box-shadow: var(--dsw-shadow-lv3);
 }
-.dim-directoryPickerHeader { min-width: 0; padding: 20px 24px 16px; border-bottom: 1px solid var(--dsw-alias-border-l1); }
+.dim-directoryPickerHeader { min-width: 0; padding: 20px 24px 16px; border-bottom: 0.5px solid var(--dsw-alias-border-l1); }
 .dim-directoryPickerHeader h3 { margin: 0 0 12px; color: var(--dsw-alias-label-primary); font-size: 16px; line-height: 24px; font-weight: 600; }
 .dim-directoryPickerHeader > p { margin: 0; color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 20px; }
 .dim-directoryCrumbs { min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; color: var(--dsw-alias-label-tertiary); }
@@ -705,8 +703,8 @@ const CSS = String.raw`
   gap: 12px;
   margin: 8px 0 0;
   padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 22%, var(--dsw-alias-border-l2));
-  border-radius: 8px;
+  border: 0.5px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 22%, var(--dsw-alias-border-l2));
+  border-radius: var(--dsw-radius-sm);
   color: var(--dsw-alias-state-error-primary);
   background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 7%, var(--dsw-alias-bg-layer-1));
   font-size: 12px;
@@ -730,8 +728,8 @@ const CSS = String.raw`
   align-items: center;
   gap: 14px;
   padding: 16px 20px;
-  border-top: 1px solid var(--dsw-alias-border-l1);
-  background: var(--dsw-alias-bg-layer-1);
+  border-top: 0.5px solid var(--dsw-alias-border-l1);
+  background: transparent;
 }
 .dim-directoryHidden {
   display: inline-flex;
@@ -753,9 +751,9 @@ const CSS = String.raw`
   width: 16px;
   height: 16px;
   flex: 0 0 16px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 4px;
-  background: var(--dsw-alias-bg-layer-1);
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-xs);
+  background: var(--dsw-alias-bg-base);
 }
 .dim-directoryHidden[aria-pressed="true"] .dim-directoryHiddenBox {
   border-color: var(--dsw-alias-button-primary-fill);
@@ -777,8 +775,8 @@ const CSS = String.raw`
 .dim-directoryPickerActions button {
   height: 36px;
   padding: 0 14px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 18px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-button);
   color: var(--dsw-alias-label-primary);
   background: transparent;
   font: inherit;
@@ -821,8 +819,8 @@ const CSS = String.raw`
   flex: none;
   height: 28px;
   padding: 0 10px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 14px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-button-sm);
   color: var(--dsw-alias-label-primary);
   background: transparent;
   font: inherit;
@@ -840,9 +838,9 @@ const CSS = String.raw`
   width: 100%;
   max-width: 100%;
   overflow: hidden;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 12px;
-  background: var(--dsw-alias-bg-layer-1);
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-1));
   box-shadow: none;
 }
 .dim-panel .dim-botCard::before { display: none; }
@@ -916,10 +914,9 @@ const CSS = String.raw`
 }
 @media (max-width: 840px) {
   .dim-layout { grid-template-columns: minmax(0, 1fr); gap: 18px; }
-  .dim-rail { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dim-rail { position: static; grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: none; overflow: visible; padding-right: 1px; }
   .dim-divider { display: none; }
-  .dim-rail { max-height: none; overflow: visible; padding-right: 1px; }
-  .dim-channel { min-height: 48px; }
+  .dim-channel { min-height: 44px; }
 }
 @media (max-width: 720px) {
   .dim-panel .dim-botCardTop { flex-direction: column; align-items: stretch; }
@@ -947,14 +944,12 @@ const CSS = String.raw`
 .dim-controlBusy { position: relative; display: block; min-width: 0; }
 .dim-preset > .dim-controlBusy, .dim-responseMode > .dim-controlBusy { grid-column: 1 / -1; grid-row: 2; }
 .dim-controlBusy > select { display: block; width: 100%; }
-.dim-confirmBackdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 24px; background: var(--dsw-alias-mask-bg, rgba(0,0,0,.35)); }
-.dim-confirmDialog { width: min(480px, 100%); max-height: calc(100vh - 48px); overflow: auto; box-sizing: border-box; padding: 20px; border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-lg); background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); box-shadow: var(--dsw-shadow-lv3); font-size: 14px; line-height: 22px; }
-.dim-confirmDialog strong, .dim-confirmDialog h4 { margin: 0; font: inherit; font-weight: 600; }
-.dim-confirmDialog p { margin: 8px 0 16px; color: var(--dsw-alias-label-secondary); }
+.dim-confirmBackdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 24px; background: var(--dsw-alias-bg-mask-1); backdrop-filter: var(--dsw-mask-blur); }
+.dim-confirmDialog { width: min(460px, 100%); max-height: calc(100vh - 48px); overflow: auto; box-sizing: border-box; padding: 22px 24px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-dialog); background: var(--dsw-alias-bg-layer-2); backdrop-filter: var(--dsw-menu-backdrop-filter); color: var(--dsw-alias-label-primary); box-shadow: var(--dsw-elevation-prominent, var(--dsw-shadow-lv3)); font-size: 14px; line-height: 22px; }
+.dim-confirmDialog strong, .dim-confirmDialog h4 { margin: 0; font-size: 16px; line-height: 24px; font-weight: 500; }
+.dim-confirmDialog p { margin: 8px 0 18px; color: var(--dsw-alias-label-secondary); }
 .dim-confirmDialog .dim-viewActions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
-.dim-confirmDialog button { position: relative; padding: 6px 10px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .dim-confirmDialog button[data-kind="danger"] { color: var(--dsw-alias-state-error-primary); }
-.dim-confirmDialog button:disabled { opacity: .5; cursor: not-allowed; }
 @keyframes dim-feedback-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .dim-controlSpinner { animation: none; } }
 .dim-panel .dim-pairingCard {
@@ -969,7 +964,7 @@ const CSS = String.raw`
   justify-content: space-between;
   gap: 12px;
 }
-.dim-panel .dim-pairingHeaderCopy { min-width: 0; display: grid; gap: 4px; }
+.dim-panel .dim-pairingHeaderCopy { flex: 1 1 auto; min-width: 0; display: grid; gap: 4px; }
 .dim-panel .dim-pairingTitle {
   margin: 0;
   color: var(--dsw-alias-label-primary);
@@ -984,28 +979,13 @@ const CSS = String.raw`
   font-size: 12px;
   line-height: 18px;
 }
-.dim-panel .dim-pairingFeedback {
-  margin: 0;
-  padding: 8px 12px;
-  border-radius: 8px;
-  font-size: 12px;
-  line-height: 18px;
-}
-.dim-panel .dim-pairingFeedback--success {
-  color: var(--dsw-alias-state-success-primary, #1f7a4c);
-  background: color-mix(in srgb, var(--dsw-alias-state-success-primary, #1f7a4c) 10%, transparent);
-}
-.dim-panel .dim-pairingFeedback--error {
-  color: var(--dsw-alias-state-error-primary);
-  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent);
-}
 .dim-panel .dim-pairingBotList { display: grid; gap: 10px; }
 .dim-panel .dim-pairingBotItem {
   display: grid;
   gap: 10px;
   padding: 12px 14px;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: 10px;
+  border: 0.5px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-sm);
   background: var(--dsw-alias-bg-module-platform);
 }
 .dim-panel .dim-pairingBotHead {
@@ -1031,11 +1011,11 @@ const CSS = String.raw`
   font-weight: 500;
   color: var(--dsw-alias-label-secondary);
   background: var(--dsw-alias-bg-layer-1);
-  border: 1px solid var(--dsw-alias-border-l2);
+  border: 0.5px solid var(--dsw-alias-border-l2);
 }
 .dim-panel .dim-pairingState.is-paired {
-  color: var(--dsw-alias-state-success-primary, #1f7a4c);
-  border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary, #1f7a4c) 35%, var(--dsw-alias-border-l2));
+  color: var(--dsw-alias-state-success-primary);
+  border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 35%, var(--dsw-alias-border-l2));
 }
 .dim-panel .dim-pairingOwnerRow {
   display: flex;
@@ -1055,14 +1035,14 @@ const CSS = String.raw`
   gap: 10px;
   flex-wrap: wrap;
   padding: 8px 10px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-sm);
   background: var(--dsw-alias-bg-layer-1);
 }
 .dim-panel .dim-pairingPendingInfo { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .dim-panel .dim-pairingCode {
   padding: 2px 8px;
-  border-radius: 6px;
+  border-radius: var(--dsw-radius-xs);
   background: var(--dim-blue-soft);
   color: var(--dim-blue);
   font: 700 13px/18px var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, monospace);
@@ -1075,14 +1055,17 @@ const CSS = String.raw`
 .dim-panel .dim-pairingRejectBtn,
 .dim-panel .dim-pairingDangerBtn,
 .dim-panel .dim-pairingCodeSubmit {
-  height: 30px;
+  flex-shrink: 0;
+  white-space: nowrap;
+  height: 28px;
   padding: 0 12px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 15px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-button-sm);
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font: inherit;
   font-size: 12px;
+  line-height: 18px;
   font-weight: 500;
   cursor: pointer;
 }
@@ -1101,14 +1084,21 @@ const CSS = String.raw`
 .dim-panel .dim-pairingCodeInput {
   flex: 1 1 180px;
   min-width: 140px;
-  height: 32px;
-  padding: 0 10px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
-  background: var(--dsw-alias-bg-layer-1);
-  color: var(--dsw-alias-label-primary);
-  font: 13px/18px var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, monospace);
+  width: auto;
+}
+.dim-panel .dim-pairingCodeInput input {
+  font: 13px/20px var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, monospace);
   text-transform: uppercase;
+}
+.dim-panel .dxw-input {
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-base);
+}
+.dim-panel .dxw-input:focus-visible {
+  border-color: var(--dsw-alias-state-business-primary);
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 1px;
 }
 `;
 

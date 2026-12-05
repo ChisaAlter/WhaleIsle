@@ -104,10 +104,13 @@ export function WallpaperSources({
           {t('wallpaper.addSource')}
         </Button>
       </div>
-      {wallpaperSources.map(source => (
-        <div className={css.sourceRow} key={source.id}>
-          <span className={css.sourceName}>{source.name}</span>
-          <span className={css.sourceKind}>{kindLabel(source.kind, t)}</span>
+      {wallpaperSources.map((source) => {
+        const kind = kindLabel(source.kind, t)
+        const showKind = kind.trim().toLowerCase() !== source.name.trim().toLowerCase()
+        return (
+          <div className={css.sourceRow} key={source.id}>
+            <span className={css.sourceName}>{source.name}</span>
+            {showKind ? <span className={css.sourceKind}>{kind}</span> : null}
           <Button
             type="button"
             variant="ghost"
@@ -135,7 +138,8 @@ export function WallpaperSources({
             {t('library.delete')}
           </Button>
         </div>
-      ))}
+        )
+      })}
       <Modal
         open={editor !== undefined}
         onClose={() => { setEditor(undefined) }}

@@ -435,10 +435,10 @@ export function resolveInitialSoul(params, name, template) {
   const locale = params.locale || 'zh-CN';
   if (template) {
     const localized = localizeTemplate(template, locale) ?? template;
-    return proposalSoul(name, buildTemplateSoulSeed(params, localized), { templateName: localized.name ?? template.name });
+    return proposalSoul(name, buildTemplateSoulSeed(params, localized), { templateName: localized.name ?? template.name, locale });
   }
   if (params.purpose || params.watches || params.does || params.reports) {
-    return proposalSoul(name, params);
+    return proposalSoul(name, params, { locale });
   }
   return starterSoul(name, locale);
 }

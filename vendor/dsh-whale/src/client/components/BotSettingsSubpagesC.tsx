@@ -23,6 +23,7 @@ import {
 } from '../store/rpc';
 import { BotChevron, BotDisclosure } from './BotDisclosure';
 import type { SubpageProps } from './BotSettingsSubpagesA';
+import { Button, SettingsTextarea, Switch } from './Primitives';
 import {
   IconAlertTriangle,
   IconCheck,
@@ -135,7 +136,7 @@ export function BotToolsSubpage({ bot }: SubpageProps) {
           >
             <BotChevron open={problemsOpen} size={12} />
             {problems.length > 0 ? <IconAlertTriangle size={13} /> : <IconCheck size={13} />}
-            <span>{zh ? 'MCP 诊断状态' : 'MCP diagnostics'}</span>
+            <span>{zh ? '连接诊断状态' : 'Tool diagnostics'}</span>
             <span className={`dsh-bots-badge ${problems.length > 0 ? 'dsh-bots-badge-danger' : 'dsh-bots-badge-success'}`}>
               {problems.length > 0 ? problems.length : (zh ? '正常' : 'OK')}
             </span>
@@ -152,7 +153,7 @@ export function BotToolsSubpage({ bot }: SubpageProps) {
         <BotDisclosure open={problemsOpen}>
           {problems.length === 0 ? (
             <div className="dsh-bots-muted">
-              {zh ? '未检测到 MCP 配置或连接问题。' : 'No MCP configuration or connection problems detected.'}
+              {zh ? '所有外部工具配置与连接均正常。' : 'No tool configuration or connection problems detected.'}
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
@@ -175,8 +176,8 @@ export function BotToolsSubpage({ bot }: SubpageProps) {
       </div>
 
       <div className="dsh-bots-pcard" style={{ gap: 7 }}>
-        <div style={{ fontWeight: 600 }}>{zh ? '快速粘贴 MCP 地址或启动命令' : 'Quick paste MCP URL or command'}</div>
-        <div style={{ display: 'flex', gap: 6 }}>
+        <div style={{ fontWeight: 600 }}>{zh ? '快速添加工具地址或启动命令' : 'Quick add tool URL or command'}</div>
+        <div className="dsh-bots-row">
           <input
             type="text"
             className="dsh-bots-pinput"
@@ -184,21 +185,22 @@ export function BotToolsSubpage({ bot }: SubpageProps) {
             value={pasteInput}
             onChange={(e) => setPasteInput(e.target.value)}
           />
-          <button
-            type="button"
-            className="dsh-bots-pbtn dsh-bots-pbtn-primary"
+          <Button
+            variant="primary"
+            size="sm"
+            shape="pill"
             disabled={!pasteInput.trim()}
             onClick={() => void handleQuickPaste()}
           >
             {zh ? '解析添加' : 'Add'}
-          </button>
+          </Button>
         </div>
       </div>
 
       <div className="dsh-bots-pcard" style={{ gap: 7 }}>
         <div className="dsh-bots-row">
           <span style={{ fontWeight: 600 }}>
-            {editingName ? (zh ? `编辑 MCP：${editingName}` : `Edit MCP: ${editingName}`) : (zh ? '手动添加 Per-Bot MCP 工具' : 'Manual MCP server')}
+            {editingName ? (zh ? `编辑工具：${editingName}` : `Edit tool: ${editingName}`) : (zh ? '手动添加专属工具' : 'Add dedicated tool')}
           </span>
           <div className="dsh-bots-picker-seg">
             <button
@@ -255,9 +257,10 @@ export function BotToolsSubpage({ bot }: SubpageProps) {
         {error && <div className="dsh-bots-error-text">{error}</div>}
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
           {editingName && (
-            <button
-              type="button"
-              className="dsh-bots-pbtn dsh-bots-pbtn-xs"
+            <Button
+              variant="outline"
+              size="sm"
+              shape="pill"
               onClick={() => {
                 setEditingName(null);
                 setName('');
@@ -267,21 +270,22 @@ export function BotToolsSubpage({ bot }: SubpageProps) {
               }}
             >
               {zh ? '取消编辑' : 'Cancel'}
-            </button>
+            </Button>
           )}
-          <button
-            type="button"
-            className="dsh-bots-pbtn dsh-bots-pbtn-xs dsh-bots-pbtn-primary"
+          <Button
+            variant="primary"
+            size="sm"
+            shape="pill"
             disabled={!name.trim()}
             onClick={() => void handleSaveManual()}
           >
             {editingName ? (zh ? '更新工具' : 'Update') : (zh ? '保存工具' : 'Save tool')}
-          </button>
+          </Button>
         </div>
       </div>
 
       {servers.length === 0 ? (
-        <div className="dsh-bots-empty">{zh ? '该队友尚未配置专属 MCP 工具。' : 'No per-bot MCP tools configured.'}</div>
+        <div className="dsh-bots-empty">{zh ? '该队友尚未配置专属外部工具。' : 'No dedicated tools configured.'}</div>
       ) : (
         servers.map((srv) => (
           <div key={srv.name} className="dsh-bots-settings-row">
@@ -439,8 +443,8 @@ export function BotSkillsSubpage({ bot }: SubpageProps) {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 6 }}>
             <div className="dsh-bots-muted">
               {zh
-                ? '低频抽帧观察你的操作步骤，自动脱敏并生成 SKILL.md 草稿（需经你审核确认后才保存，绝不保留原始截图坐标或凭据）。'
-                : 'Captures low-FPS steps, strips secrets/coordinates, and drafts a SKILL.md for your review.'}
+                ? '低频观察你的操作步骤，自动脱敏并生成可复用的技能说明草稿（需经你确认后才保存，绝不保留原始截图坐标或凭据）。'
+                : 'Captures low-FPS steps, strips secrets and coordinates, and drafts a skill guide for your review.'}
             </div>
             <div className="dsh-bots-row">
               <input
@@ -450,15 +454,16 @@ export function BotSkillsSubpage({ bot }: SubpageProps) {
                 value={recordGoal}
                 onChange={(e) => setRecordGoal(e.target.value)}
               />
-              <button
-                type="button"
-                className="dsh-bots-pbtn dsh-bots-pbtn-primary"
+              <Button
+                variant="primary"
+                size="sm"
+                shape="pill"
                 disabled={recording}
                 onClick={() => void handleRecordSkill()}
               >
                 <IconSparkles size={12} />
                 <span>{recording ? (zh ? '采集中…' : 'Recording…') : (zh ? '开始录制草稿' : 'Record draft')}</span>
-              </button>
+              </Button>
             </div>
 
             {recordResult && (recordResult.ok === false || recordResult.reason === 'capture_unavailable') && (
@@ -496,32 +501,34 @@ export function BotSkillsSubpage({ bot }: SubpageProps) {
                   value={draftName}
                   onChange={(e) => setDraftName(e.target.value)}
                 />
-                <textarea
-                  className="dsh-bots-ptextarea dsh-bots-ptextarea-mono"
+                <SettingsTextarea
+                  mono
                   rows={5}
                   value={draftMarkdown}
                   onChange={(e) => setDraftMarkdown(e.target.value)}
                 />
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
-                  <button
-                    type="button"
-                    className="dsh-bots-pbtn dsh-bots-pbtn-xs"
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    shape="pill"
                     onClick={() => {
                       setRecordResult(null);
                       setDraftMarkdown('');
                     }}
                   >
                     {zh ? '丢弃' : 'Discard'}
-                  </button>
-                  <button
-                    type="button"
-                    className="dsh-bots-pbtn dsh-bots-pbtn-xs dsh-bots-pbtn-primary"
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    shape="pill"
                     disabled={!draftName.trim() || !draftMarkdown.trim() || savingSkill}
                     onClick={() => void handleSaveRecordedSkill()}
                   >
                     <IconCheck size={11} />
-                    <span>{savingSkill ? (zh ? '保存中…' : 'Saving…') : (zh ? '确认保存 SKILL.md' : 'Save SKILL.md')}</span>
-                  </button>
+                    <span>{savingSkill ? (zh ? '保存中…' : 'Saving…') : (zh ? '确认保存技能' : 'Save skill')}</span>
+                  </Button>
                 </div>
               </div>
             )}
@@ -533,23 +540,25 @@ export function BotSkillsSubpage({ bot }: SubpageProps) {
         <span className="dsh-bots-muted">
           {zh ? `已关联工作区技能目录：${linked.length} / ${BOT_LIMITS.maxSkillProjects}` : `Linked skill projects: ${linked.length} / ${BOT_LIMITS.maxSkillProjects}`}
         </span>
-        <button type="button" className="dsh-bots-pbtn dsh-bots-pbtn-xs" disabled={scanning} onClick={() => void scan()}>
+        <Button variant="outline" size="sm" shape="pill" disabled={scanning} onClick={() => void scan()}>
           <IconRefresh size={11} />
           <span>{scanning ? (zh ? '扫描中…' : 'Scanning…') : (zh ? '重新扫描' : 'Rescan')}</span>
-        </button>
+        </Button>
       </div>
 
       <div className="dsh-bots-row">
         <input
           type="text"
           className="dsh-bots-pinput"
-          placeholder={zh ? '手动输入包含 SKILL.md 的目录路径…' : 'Add a folder path containing SKILL.md…'}
+          placeholder={zh ? '手动输入包含技能说明的目录路径…' : 'Add a folder path containing a skill…'}
           value={customDir}
           onChange={(e) => setCustomDir(e.target.value)}
         />
-        <button
-          type="button"
-          className="dsh-bots-pbtn dsh-bots-pbtn-primary"
+        <Button
+          variant="primary"
+          size="sm"
+          shape="pill"
+          aria-label={zh ? '关联技能目录' : 'Link skill folder'}
           disabled={!customDir.trim()}
           onClick={() => {
             const dir = customDir.trim();
@@ -560,7 +569,7 @@ export function BotSkillsSubpage({ bot }: SubpageProps) {
           }}
         >
           <IconPlus size={12} />
-        </button>
+        </Button>
       </div>
 
       {scanned.map((proj) => {
@@ -574,15 +583,11 @@ export function BotSkillsSubpage({ bot }: SubpageProps) {
                 {proj.path}
               </div>
             </div>
-            <button
-              type="button"
-              role="switch"
-              className="dsh-bots-switch"
-              aria-checked={isLinked}
-              onClick={() => void toggleProject(proj.path)}
-            >
-              <span className="dsh-bots-switch-thumb" />
-            </button>
+            <Switch
+              checked={isLinked}
+              label={proj.name || proj.path}
+              onChange={() => void toggleProject(proj.path)}
+            />
           </div>
         );
       })}
@@ -667,41 +672,43 @@ export function BotSharingSubpage({ bot }: SubpageProps) {
   return (
     <div className="dsh-bots-psection">
       <div className="dsh-bots-pcard" style={{ gap: 8 }}>
-        <div style={{ fontWeight: 600 }}>{zh ? '导出分享包 (BotPackageV1)' : 'Export share package'}</div>
+        <div style={{ fontWeight: 600 }}>{zh ? '导出队友配置包' : 'Export share package'}</div>
         <div className="dsh-bots-muted">
-          {zh ? '自动剥离隐私记忆与密钥凭证，仅导出灵魂、技能与公开配置。' : 'Automatically strips private memory and credentials.'}
+          {zh ? '自动剥离隐私记忆与密钥凭证，仅导出人设、技能与公开配置。' : 'Automatically strips private memory and credentials.'}
         </div>
-        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          <input type="checkbox" checked={includeSkills} onChange={(e) => setIncludeSkills(e.target.checked)} />
-          <span>{zh ? '包含机器人技能 (skills/)' : 'Include skills/'}</span>
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+          <input type="checkbox" className="dsh-bots-checkbox" checked={includeSkills} onChange={(e) => setIncludeSkills(e.target.checked)} />
+          <span>{zh ? '包含已配置的技能' : 'Include configured skills'}</span>
         </label>
-        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          <input type="checkbox" checked={includeTopics} onChange={(e) => setIncludeTopics(e.target.checked)} />
-          <span>{zh ? '包含主题知识文件 (memory/*.md)' : 'Include memory topic files'}</span>
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+          <input type="checkbox" className="dsh-bots-checkbox" checked={includeTopics} onChange={(e) => setIncludeTopics(e.target.checked)} />
+          <span>{zh ? '包含整理后的主题笔记' : 'Include topic knowledge notes'}</span>
         </label>
         <div style={{ display: 'flex', gap: 6 }}>
-          <button
-            type="button"
-            className="dsh-bots-pbtn dsh-bots-pbtn-xs dsh-bots-pbtn-primary"
+          <Button
+            variant="primary"
+            size="sm"
+            shape="pill"
             disabled={busy}
             onClick={() => void exportPkg()}
           >
             <IconDownload size={11} />
-            <span>{zh ? '生成分享包 JSON' : 'Generate package JSON'}</span>
-          </button>
+            <span>{zh ? '生成分享包' : 'Generate package'}</span>
+          </Button>
           {exportedJson && (
-            <button
-              type="button"
-              className="dsh-bots-pbtn dsh-bots-pbtn-xs"
+            <Button
+              variant="outline"
+              size="sm"
+              shape="pill"
               onClick={() => {
                 void botsStore.copyToClipboard(exportedJson).then((ok) => {
-                  botsStore.pushToast({ message: ok ? (zh ? '已复制分享包 JSON' : 'Copied JSON') : 'Copy failed', tone: ok ? 'success' : 'error' });
+                  botsStore.pushToast({ message: ok ? (zh ? '已复制分享包内容' : 'Copied package') : 'Copy failed', tone: ok ? 'success' : 'error' });
                 });
               }}
             >
               <IconCopy size={11} />
-              <span>{zh ? '复制 JSON' : 'Copy JSON'}</span>
-            </button>
+              <span>{zh ? '复制内容' : 'Copy package'}</span>
+            </Button>
           )}
         </div>
         {exportedJson && (
@@ -711,17 +718,17 @@ export function BotSharingSubpage({ bot }: SubpageProps) {
                 {zh ? `已自动脱敏 ${redactedCount} 处敏感文本` : `Redacted ${redactedCount} secret lines`}
               </span>
             )}
-            <textarea className="dsh-bots-ptextarea dsh-bots-ptextarea-mono" rows={6} readOnly value={exportedJson} />
+            <SettingsTextarea mono rows={6} readOnly value={exportedJson} />
           </>
         )}
       </div>
 
       <div className="dsh-bots-pcard" style={{ gap: 8 }}>
-        <div style={{ fontWeight: 600 }}>{zh ? '导入审核外部机器人包' : 'Review & import package'}</div>
-        <textarea
-          className="dsh-bots-ptextarea dsh-bots-ptextarea-mono"
+        <div style={{ fontWeight: 600 }}>{zh ? '导入审核外部队友包' : 'Review & import package'}</div>
+        <SettingsTextarea
+          mono
           rows={4}
-          placeholder={zh ? '粘贴 BotPackageV1 JSON 内容…' : 'Paste BotPackageV1 JSON…'}
+          placeholder={zh ? '粘贴分享包内容…' : 'Paste shared bot package…'}
           value={importJson}
           onChange={(e) => {
             setImportJson(e.target.value);
@@ -729,23 +736,25 @@ export function BotSharingSubpage({ bot }: SubpageProps) {
           }}
         />
         <div style={{ display: 'flex', gap: 6 }}>
-          <button
-            type="button"
-            className="dsh-bots-pbtn dsh-bots-pbtn-xs"
+          <Button
+            variant="outline"
+            size="sm"
+            shape="pill"
             disabled={!importJson.trim() || busy}
             onClick={() => void reviewImport()}
           >
             {zh ? '校验并预览' : 'Review package'}
-          </button>
+          </Button>
           {reviewResult && (
-            <button
-              type="button"
-              className="dsh-bots-pbtn dsh-bots-pbtn-xs dsh-bots-pbtn-primary"
+            <Button
+              variant="primary"
+              size="sm"
+              shape="pill"
               disabled={busy}
               onClick={() => void confirmImport()}
             >
               {zh ? '确认导入并创建' : 'Confirm import'}
-            </button>
+            </Button>
           )}
         </div>
         {reviewResult?.manifest && (

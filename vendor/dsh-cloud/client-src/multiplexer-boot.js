@@ -9,7 +9,12 @@
  */
 
 import muxPkg from '../../../src/shared/cloud-multiplexer/index.js';
-import { isDeviceBlocked, normalizeDeviceState, resolveCloudBridge } from './cloud-store.js';
+import {
+  isDeviceBlocked,
+  isRoutableRemoteDevice,
+  normalizeDeviceState,
+  resolveCloudBridge,
+} from './cloud-store.js';
 import {
   createHarnessRpcBackend,
   trimTrailingSlashes,
@@ -28,10 +33,14 @@ function pickSpaceId(state) {
 }
 
 /**
- * Resolve local device ID for `cloud-local-target` routing.
+ * Resolve target device ID for `cloud-local-target` routing.
+ * Prefers an explicitly selected remote device when present.
  * @param {Record<string, any>} state
  */
 function pickLocalDeviceId(state) {
+  if (typeof state.targetDeviceId === 'string' && state.targetDeviceId.trim()) {
+    return state.targetDeviceId.trim();
+  }
   if (state.deviceState?.deviceId) return state.deviceState.deviceId;
   const localDev = Array.isArray(state.devices)
     ? state.devices.find((d) => Boolean(d?.isCurrent || d?.current))
@@ -44,8 +53,15 @@ function pickLocalDeviceId(state) {
  * from the active cloud UI state.
  * @param {() => Record<string, any>} getState
  */
-function createTargetResolver(getState) {
-  return () => {
+function createTargetResolver(getState, getCreateOverride) {
+  return (ctx) => {
+    const override = typeof getCreateOverride === 'function' ? getCreateOverride(ctx) : null;
+    if (override) {
+      return override;
+    }
+    if (ctx?.inferredTarget?.backend === 'local') {
+      return { backend: 'local', mode: 'local' };
+    }
     const state = getState();
     const target = state.executionTarget;
     if (!state.signedIn || !state.proxyBaseUrl || isDeviceBlocked(state) || target === 'local') {
@@ -56,6 +72,10 @@ function createTargetResolver(getState) {
       return { backend: 'local', mode: 'local' };
     }
     if (target === 'cloud-local-target') {
+      const targetId = typeof state.targetDeviceId === 'string' ? state.targetDeviceId.trim() : '';
+      if (targetId && !isRoutableRemoteDevice(state, targetId)) {
+        return { backend: 'local', mode: 'local' };
+      }
       return {
         backend: 'cloud',
         spaceId,
@@ -284,7 +304,10 @@ export function bootstrapCloudMultiplexer(options = {}) {
         local: localBackend,
         cloud: primary,
         clouds: cloudList,
-        targetResolver: createTargetResolver(getEffectiveState),
+        targetResolver: createTargetResolver(
+          getEffectiveState,
+          (ctx) => (typeof store?.matchCreateTargetOverride === 'function' ? store.matchCreateTargetOverride(ctx) : null),
+        ),
       });
       if (win) {
         const muxRpc = mux.transport.rpc;
@@ -297,10 +320,21 @@ export function bootstrapCloudMultiplexer(options = {}) {
               && response?.value?.sessionId
               && store
             ) {
-              const mode = response.value.targetMode === 'local-target'
+              const rawMode = response.value.targetMode;
+              const execKind = response.value.executionTarget?.kind;
+              const parsed = decodeCloudId(response.value.sessionId);
+              const mode = rawMode === 'local-target' || rawMode === 'cloud-local-target' || execKind === 'local-daemon'
                 ? 'cloud-local-target'
-                : (decodeCloudId(response.value.sessionId) ? 'cloud-sandbox' : 'local');
-              store.recordSessionTarget(response.value.sessionId, mode);
+                : (parsed ? 'cloud-sandbox' : 'local');
+              const deviceId = String(
+                response.value.targetDeviceId
+                || response.value.executionTarget?.deviceId
+                || '',
+              ).trim();
+              store.recordSessionTarget(response.value.sessionId, mode, {
+                spaceId: parsed?.spaceId || '',
+                deviceId,
+              });
             }
             return response;
           },

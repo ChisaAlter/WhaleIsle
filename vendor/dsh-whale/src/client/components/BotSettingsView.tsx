@@ -52,7 +52,6 @@ import {
   BotInspectorSubpage,
 } from './BotSettingsSubpagesD';
 import {
-  IconBell,
   IconBot,
   IconBrain,
   IconChevronLeft,
@@ -73,6 +72,7 @@ import {
   IconUsers,
   IconWrench,
 } from './Icons';
+import { Button, SettingsGroup, SettingsRow, SettingsSelect, Switch } from './Primitives';
 
 export interface BotSettingsViewProps {
   host: 'panel' | 'page';
@@ -100,16 +100,16 @@ const SUBPAGE_META: Array<{ id: SubpageId; zh: string; en: string; descZh: strin
   { id: 'agent', zh: '智能体和模型', en: 'Agent & model', descZh: '模型选择与推理强度', descEn: 'Model and reasoning effort' },
   { id: 'permissions', zh: '权限', en: 'Permissions', descZh: '会话起始工具与写入权限', descEn: 'Starting permission mode' },
   { id: 'computer', zh: '电脑与目录', en: 'Computer', descZh: '运行主机与 Home 文件夹路径', descEn: 'Host and bot home folder' },
-  { id: 'look-around', zh: '巡视 (Look around)', en: 'Look around', descZh: '定期只读巡视周期与关注重点', descEn: 'Periodic sweep cadence and focus' },
-  { id: 'tidy-up', zh: '记忆维护 (Tidy up)', en: 'Tidy up', descZh: '定期精简记忆与归档策略', descEn: 'Scheduled memory condensation' },
-  { id: 'soul', zh: '灵魂 (SOUL.md)', en: 'Soul (SOUL.md)', descZh: '人设、职责与行为指令', descEn: 'Identity, role, and instructions' },
-  { id: 'memory', zh: '记忆 (MEMORY.md)', en: 'Memory', descZh: '事实条目、主题文件与 90 天撤销历史', descEn: 'Facts, topic files, and 90-day history' },
+  { id: 'look-around', zh: '定期巡视', en: 'Periodic sweep', descZh: '定期查看工作动态与关注重点', descEn: 'Periodic sweep cadence and focus' },
+  { id: 'tidy-up', zh: '记忆维护', en: 'Memory maintenance', descZh: '定期精简记忆与归档旧记录', descEn: 'Scheduled memory condensation' },
+  { id: 'soul', zh: '人设与灵魂', en: 'Identity & soul', descZh: '人设、职责与行为指令', descEn: 'Identity, role, and instructions' },
+  { id: 'memory', zh: '记忆', en: 'Memory', descZh: '已记住的事实、主题笔记与 90 天撤销历史', descEn: 'Facts, topic files, and 90-day history' },
   { id: 'connectors', zh: '连接器', en: 'Connectors', descZh: 'IM 渠道与本地 Webhook 接入', descEn: 'IM channels and local webhooks' },
   { id: 'who-can-ask', zh: '谁可以提问', en: 'Who can ask', descZh: '外部成员白名单与访问审批', descEn: 'Member allowlist and access requests' },
-  { id: 'tools', zh: '工具 (MCP)', en: 'Tools (MCP)', descZh: '此队友专属的 MCP 服务器', descEn: 'Per-bot MCP servers' },
-  { id: 'skills', zh: '技能 (Skills)', en: 'Skills', descZh: '关联工作区技能目录（最多 20 个）', descEn: 'Linked workspace skill folders' },
+  { id: 'tools', zh: '扩展工具', en: 'Tools', descZh: '此队友专属的外部工具连接', descEn: 'External tools for this teammate' },
+  { id: 'skills', zh: '技能', en: 'Skills', descZh: '关联工作区技能目录（最多 20 个）', descEn: 'Linked workspace skill folders' },
   { id: 'sharing', zh: '分享与导入', en: 'Sharing', descZh: '导出脱敏分享包或审核导入', descEn: 'Export sanitized package or review import' },
-  { id: 'inspector', zh: 'Prompt 与工具透视', en: 'Prompt & tools inspector', descZh: '只读查看实跑 Prompt、工具清单与历史快照 Diff', descEn: 'Inspect live prompt, tools, and snapshot diffs' },
+  { id: 'inspector', zh: '指令与工具概览', en: 'Instructions & tools', descZh: '只读查看生效指令、工具清单与历史版本对比', descEn: 'Inspect active instructions, tools, and history' },
   { id: 'budget', zh: '费用预算与峰谷策略', en: 'Budget & off-peak', descZh: '日费用/Token 上限、超额自动挂起与峰谷调度', descEn: 'Daily limits, auto-pause, and off-peak runs' },
 ];
 
@@ -470,102 +470,90 @@ export function BotSettingsView({ host, botId: propBotId, onClosePage }: BotSett
               </div>
             </div>
 
-            <button
-              type="button"
-              className="dsh-bots-pbtn dsh-bots-pbtn-xs"
+            <Button
+              variant="outline"
+              size="sm"
+              shape="pill"
               onClick={() => botsStore.openModal({ kind: 'share', mode: 'export', botId: bot.id })}
             >
               <IconShare size={12} />
               <span>{zh ? '分享…' : 'Share…'}</span>
-            </button>
+            </Button>
           </div>
 
           {/* Core inline toggles */}
-          <div className="dsh-bots-settings-grid">
-            <div className="dsh-bots-settings-row">
-              <div>
-                <div style={{ fontWeight: 500 }}>{zh ? '已启用' : 'Active'}</div>
-                <div className="dsh-bots-muted">{zh ? '关闭后暂停响应与定时任务，保留所有数据。' : 'Pause responses and automations without deleting data.'}</div>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                className="dsh-bots-switch"
-                aria-checked={!bot.paused}
-                onClick={() => void botsStore.updateBot(bot.id, { paused: !bot.paused })}
-              >
-                <span className="dsh-bots-switch-thumb" />
-              </button>
-            </div>
+          <SettingsGroup title={zh ? '基础与状态' : 'General'}>
+            <SettingsRow
+              title={zh ? '已启用' : 'Active'}
+              description={zh ? '关闭后暂停响应与定时任务，保留所有数据。' : 'Pause responses and automations without deleting data.'}
+              control={(
+                <Switch
+                  checked={!bot.paused}
+                  label={zh ? '已启用' : 'Active'}
+                  onChange={() => void botsStore.updateBot(bot.id, { paused: !bot.paused })}
+                />
+              )}
+            />
 
-            <div className="dsh-bots-settings-row">
-              <div>
-                <div style={{ fontWeight: 500 }}>{zh ? '绑定为桌宠助手' : 'Bind to desktop pet'}</div>
-                <div className="dsh-bots-muted">{zh ? '桌宠气泡对话、动作互动与默认快捷入口将指向此大肥鱼队友。' : 'Desktop pet chat and notifications connect to this bot.'}</div>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                className="dsh-bots-switch"
-                aria-checked={isPetBound}
-                onClick={() => void botsStore.updateGlobalSettings({ petBotId: isPetBound ? null : bot.id })}
-              >
-                <span className="dsh-bots-switch-thumb" />
-              </button>
-            </div>
+            <SettingsRow
+              title={zh ? '绑定为桌宠助手' : 'Bind to desktop pet'}
+              description={zh ? '桌宠气泡对话、动作互动与默认快捷入口将指向此大肥鱼队友。' : 'Desktop pet chat and notifications connect to this bot.'}
+              control={(
+                <Switch
+                  checked={isPetBound}
+                  label={zh ? '绑定为桌宠助手' : 'Bind to desktop pet'}
+                  onChange={() => void botsStore.updateGlobalSettings({ petBotId: isPetBound ? null : bot.id })}
+                />
+              )}
+            />
 
-            <div className="dsh-bots-settings-row">
-              <div>
-                <div style={{ fontWeight: 500 }}>{zh ? '长期无活动条目阈值' : 'Stale items threshold'}</div>
-                <div className="dsh-bots-muted">{zh ? '已计划条目自动使用 3 倍时长。' : 'Planned items use 3× this duration.'}</div>
-              </div>
-              <select
-                className="dsh-bots-pselect"
-                style={{ width: 'auto', minWidth: 96 }}
-                value={String(staleChoice)}
-                onChange={(e) => {
-                  const val = e.target.value === 'never' ? 'never' : Number(e.target.value);
-                  void botsStore.updateBot(bot.id, { itemsStale: val } as Partial<BotRecord>);
-                }}
-              >
-                {BOT_ITEMS_STALE_CHOICES.map((ch) => (
-                  <option key={String(ch)} value={String(ch)}>
-                    {ch === 'never' ? (zh ? '永不' : 'Never') : (zh ? `${ch} 天` : `${ch} days`)}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <SettingsRow
+              title={zh ? '长期无活动条目阈值' : 'Stale items threshold'}
+              description={zh ? '已计划条目自动使用 3 倍时长。' : 'Planned items use 3× this duration.'}
+              control={(
+                <SettingsSelect
+                  aria-label={zh ? '长期无活动条目阈值' : 'Stale items threshold'}
+                  variant="inline"
+                  size="sm"
+                  align="end"
+                  value={String(staleChoice)}
+                  options={BOT_ITEMS_STALE_CHOICES.map((ch) => ({
+                    id: String(ch),
+                    label: ch === 'never' ? (zh ? '永不' : 'Never') : (zh ? `${ch} 天` : `${ch} days`),
+                  }))}
+                  onChange={(next) => {
+                    const val = next === 'never' ? 'never' : Number(next);
+                    void botsStore.updateBot(bot.id, { itemsStale: val } as Partial<BotRecord>);
+                  }}
+                />
+              )}
+            />
+          </SettingsGroup>
 
-            <div className="dsh-bots-pcard" style={{ gap: 8 }}>
-              <div className="dsh-bots-section-title">
-                <IconBell size={13} />
-                <span>{tr('settings.bots.notifications.title', 'Notifications')}</span>
-              </div>
-              {([
-                ['needsPermission', tr('settings.bots.notifications.needsPermission', 'Needs permission')],
-                ['taskComplete', tr('settings.bots.notifications.taskComplete', 'Task complete')],
-                ['couldNotFinish', tr('settings.bots.notifications.couldNotFinish', 'Could not finish')],
-              ] as const).map(([key, label]) => (
-                <div key={key} className="dsh-bots-row">
-                  <span>{label}</span>
-                  <button
-                    type="button"
-                    role="switch"
-                    className="dsh-bots-switch"
-                    aria-checked={Boolean(notif[key])}
-                    onClick={() => void botsStore.updateBot(bot.id, {
+          <SettingsGroup title={tr('settings.bots.notifications.title', 'Notifications')}>
+            {([
+              ['needsPermission', tr('settings.bots.notifications.needsPermission', 'Needs permission')],
+              ['taskComplete', tr('settings.bots.notifications.taskComplete', 'Task complete')],
+              ['couldNotFinish', tr('settings.bots.notifications.couldNotFinish', 'Could not finish')],
+            ] as const).map(([key, label]) => (
+              <SettingsRow
+                key={key}
+                title={label}
+                control={(
+                  <Switch
+                    checked={Boolean(notif[key])}
+                    label={label}
+                    onChange={() => void botsStore.updateBot(bot.id, {
                       notifications: { ...notif, [key]: !notif[key] },
                     })}
-                  >
-                    <span className="dsh-bots-switch-thumb" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
+                  />
+                )}
+              />
+            ))}
+          </SettingsGroup>
 
-          {/* All 12 drill-down subpage rows */}
-          <div className="dsh-bots-settings-grid">
+          {/* All drill-down subpage rows grouped into one clean Settings card */}
+          <SettingsGroup title={zh ? '能力与高级设置' : 'Capabilities & settings'}>
             {SUBPAGE_META.map((item) => (
               <button
                 key={item.id}
@@ -584,7 +572,7 @@ export function BotSettingsView({ host, botId: propBotId, onClosePage }: BotSett
                 <IconChevronRight size={14} style={{ opacity: 0.6 }} />
               </button>
             ))}
-          </div>
+          </SettingsGroup>
 
           <button
             type="button"

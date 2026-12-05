@@ -838,10 +838,7 @@ function createLauncherWindow() {
   if (launcherWindow && !launcherWindow.isDestroyed()) {
     return launcherWindow;
   }
-  const theme = typeof currentTheme === 'function' ? currentTheme() : null;
   const minimalMode = typeof getMinimalMode === 'function' && Boolean(getMinimalMode());
-  const isDark = theme?.scheme !== 'light';
-  const launcherBg = theme?.bg || (isDark ? '#151517' : '#ffffff');
   launcherWindow = new BrowserWindow({
     ...shellWindowChrome({
       width: 1060,
@@ -851,8 +848,6 @@ function createLauncherWindow() {
       show: false,
       icon: iconImage(),
     }),
-    // Pre-set dark/light backgroundColor so Chromium never flashes default white on cold start.
-    backgroundColor: launcherBg,
     webPreferences: {
       preload: preloadFile(),
       additionalArguments: ['--dshd-shell-role=launcher', ...(minimalMode ? ['--dshd-minimal=1'] : [])],

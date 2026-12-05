@@ -102,11 +102,17 @@ export function SlackCredentialPanel({ busy, error, onSubmit, onCancel }) {
     h('div', { className: 'ddt-actions dim-viewActions dim-credentialActions' },
       h(ActionButton, {
         type: 'submit',
+        variant: 'primary',
+        size: 'md',
+        shape: 'pill',
         className: 'ddt-button',
         'data-kind': 'primary',
         disabled: busy || !botToken.trim() || !appToken.trim(), loading: busy, }, '验证并连接'),
-      h('button', {
+      h(ActionButton, {
         type: 'button',
+        variant: 'outline',
+        size: 'md',
+        shape: 'pill',
         className: 'ddt-button',
         onClick: onCancel,
         disabled: busy,

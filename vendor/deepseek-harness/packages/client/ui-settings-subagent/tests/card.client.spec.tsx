@@ -282,7 +282,7 @@ describe('SubagentCard', () => {
     expect(screen.getByRole('switch')).toHaveProperty('disabled', true)
     act(() => { models.set({ ...models.getSnapshot(), saving: false, dirty: false }) })
     expect(screen.getByRole('switch')).toHaveProperty('disabled', false)
-    expect(screen.getByRole('button', { name: en.save })).toHaveProperty('disabled', true)
+    expect(screen.queryByRole('button', { name: en.save })).toBeNull()
   })
 
   it('keeps a rejected section open after the other section saves', () => {

@@ -48,7 +48,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--dsw-alias-label-quaternary, var(--dsw-alias-label-tertiary));
+  background: var(--dsw-alias-label-tertiary);
   corner-shape: round;
 }
 
@@ -82,7 +82,7 @@
 
 .sep {
   flex: none;
-  color: var(--dsw-alias-separator-primary);
+  color: var(--dsw-alias-label-tertiary);
 }
 
 /* The figure is the cost card's trigger, so it is a real button; the reset

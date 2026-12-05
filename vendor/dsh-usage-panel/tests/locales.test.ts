@@ -7,7 +7,8 @@
 // (lookup chain: active dict → zh fallback → the key itself).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createI18n, type LocaleRuntimeLike } from '../src/client/locales.ts'
+import { createI18n, enUS, zhCN, type LocaleRuntimeLike } from '../src/client/locales.ts'
+import { formatClock } from '../src/shared/format.ts'
 
 class FakeLocaleRuntime implements LocaleRuntimeLike {
   private dicts = new Map<string, Map<string, Record<string, string>>>()
@@ -116,5 +117,42 @@ test('interpolation works through both paths', () => {
 
 test('missing params leave placeholders intact (both paths)', () => {
   const i18n = createI18n(new FakeLocaleRuntime('en'))
-  assert.equal(i18n.t('status.fresh'), 'Updated at {time} · UTC')
+  assert.equal(i18n.t('status.fresh'), 'Updated at {time}')
+})
+
+test('status.fresh + formatClock avoids duplicate UTC, empty copy uses Wisle, and billing units are explicit', () => {
+  const ts = Date.UTC(2026, 11, 4, 10, 25, 0)
+  const en = createI18n(new FakeLocaleRuntime('en'))
+  const zh = createI18n(new FakeLocaleRuntime('zh'))
+
+  const enFresh = en.t('status.fresh', { time: formatClock(ts, 'en-US') })
+  assert.equal(enFresh, 'Updated at 10:25 UTC')
+  assert.equal(enFresh.match(/UTC/g)?.length ?? 0, 1)
+
+  const zhFresh = zh.t('status.fresh', { time: formatClock(ts, 'zh-CN') })
+  assert.equal(zhFresh, '数据更新于 10:25 · UTC')
+
+  for (const text of [
+    en.t('source.magpie', { calls: 1026, from: '2026-10-08', to: '2026-12-04' }),
+    en.t('source.magpieEmpty', { calls: 1026, from: '2026-10-08', to: '2026-12-04' }),
+    zh.t('source.magpie', { calls: 1026, from: '2026-10-08', to: '2026-12-04' }),
+    zh.t('source.magpieEmpty', { calls: 1026, from: '2026-10-08', to: '2026-12-04' }),
+  ]) {
+    assert.equal(text.includes('· input + output'), false)
+    assert.equal(text.includes('· 输入+输出'), false)
+  }
+
+  for (const hint of [
+    en.t('empty.hint'),
+    zh.t('empty.hint'),
+    en.t('empty.localHint', { calls: 10 }),
+    zh.t('empty.localHint', { calls: 10 }),
+  ]) {
+    assert.equal(hint.includes('DeepSeek Harness'), false)
+    assert.equal(hint.includes('Wisle'), true)
+  }
+
+  assert.equal(zh.t('billing.priceUnit'), '元 / 百万 tokens')
+  assert.equal(en.t('billing.priceUnit'), 'CNY / 1M tokens')
+  assert.deepEqual(Object.keys(zhCN).sort(), Object.keys(enUS).sort())
 })

@@ -18,6 +18,22 @@ export function resolveAgentSocket(env = process.env, platform = process.platfor
   return env.SSH_AUTH_SOCK || (platform === 'win32' ? '\\\\.\\pipe\\openssh-ssh-agent' : '')
 }
 
+function endSftpQuietly(sftp) {
+  if (sftp && typeof sftp.end === 'function') {
+    try { sftp.end() } catch { /* Discard SFTP closed during target or connection transition. */ }
+  }
+}
+
+function isRetryableSftpError(err) {
+  return /channel open failure|open failed|unexpected sftp session termination|session termination|disconnect|not connected/i.test(String((err && err.message) || err))
+}
+
+function openRawSftp(client) {
+  return new Promise((resolve, reject) => {
+    try { client.sftp((err, sftp) => (err ? reject(err) : resolve(sftp))) } catch (err) { reject(err) }
+  })
+}
+
 export class SshPool {
   constructor(config, opts = {}) {
     this.config = config
@@ -31,6 +47,10 @@ export class SshPool {
     // Generational token: bumped on every target change / close so a stale
     // in-flight connect can never hand this pool a connection to an old host.
     this.epoch = 0
+    // Bumped only on explicit target change / close() (not transient invalidate())
+    // so an in-flight exec can retry a dropped socket on the same target while
+    // aborting immediately when switched to another host.
+    this.targetEpoch = 0
     /** Auto-detected remote platform: unknown | windows | posix (per target). */
     this.platform = 'unknown'
     /** Resolved Git Bash bash.exe path on Windows remotes ('' when none). */
@@ -50,6 +70,7 @@ export class SshPool {
     this._sftpPromise = null
     this._sftpRaw = null
     this._sftpEpoch = 0
+    this._sftpTargetEpoch = 0
     /** Optional hook called with the live client after a successful connect. */
     this.onReady = null
     /** Optional hook called when the pool closes. */
@@ -120,7 +141,7 @@ export class SshPool {
       passphrase: proxyCfg.passphrase || '',
       hostKeyMode: proxyCfg.hostKeyMode || (this.config.hostKeyMode === 'off' ? 'accept-new' : this.config.hostKeyMode),
       proxy: undefined,
-    }, { knownHostsFile: this._knownHostsFile })
+    }, { knownHostsFile: this._knownHostsFile, Client: this._Client })
     this.proxyPool = localProxyPool
     try {
       if (!proxyCfg.password && this.proxyPasswordResolver) {
@@ -238,6 +259,10 @@ export class SshPool {
 
       buildOpts().then(
         (opts) => {
+          if (!isCurrent()) {
+            rejectOnce(new Error('ssh target changed during connect'))
+            return
+          }
           if (opts.tryKeyboard) {
             const kbdPassword = opts.password || ''
             client.on('keyboard-interactive', (name, instructions, lang, prompts, finish) => {
@@ -255,38 +280,50 @@ export class SshPool {
   detect() {
     if (this.platform !== 'unknown') return Promise.resolve()
     if (this._detecting) return this._detecting
-    this._detecting = this._detect().finally(() => {
-      this._detecting = null
+    const targetEpoch = this.targetEpoch
+    const pending = this._detect(targetEpoch).finally(() => {
+      if (this._detecting === pending) this._detecting = null
     })
-    return this._detecting
+    this._detecting = pending
+    return pending
   }
 
-  async _detect() {
+  async _detect(targetEpoch = this.targetEpoch) {
     let res
     try {
       // `cmd /c ver` works under cmd.exe, PowerShell AND Git Bash (all print
       // "Microsoft Windows …"); on POSIX hosts `cmd` simply doesn't exist.
-      res = await this._execRaw('cmd /c ver', { timeoutMs: Math.min(this.config.commandTimeoutMs, 8000) })
-    } catch (err) {
+      res = await this._execRaw('cmd /c ver', { timeoutMs: Math.min(this.config.commandTimeoutMs, 8000), expectedTargetEpoch: targetEpoch })
+    } catch {
+      if (this.targetEpoch !== targetEpoch) return
       this.platform = 'unknown'
       this.shellMode = 'native'
       return
     }
+    if (this.targetEpoch !== targetEpoch) return
     const out = String(res.stdout || '') + '\n' + String(res.stderr || '')
     if (res.code === 0 && /microsoft windows/i.test(out)) {
+      const resolved = await this._resolveGitBash(targetEpoch)
+      if (this.targetEpoch !== targetEpoch || !resolved) return
+      this.gitBashPath = resolved.gitBashPath
+      this.shellMode = resolved.shellMode
       this.platform = 'windows'
-      await this._resolveGitBash()
       return
     }
     // inconclusive — probe for a Git-Bash/MSYS remote (uname prints MINGW64_NT…)
     try {
-      const u = await this._execRaw('uname -s', { timeoutMs: Math.min(this.config.commandTimeoutMs, 8000) })
+      const u = await this._execRaw('uname -s', { timeoutMs: Math.min(this.config.commandTimeoutMs, 8000), expectedTargetEpoch: targetEpoch })
+      if (this.targetEpoch !== targetEpoch) return
       if (/mingw|msys|cygwin/i.test(String(u.stdout || ''))) {
+        const resolved = await this._resolveGitBash(targetEpoch)
+        if (this.targetEpoch !== targetEpoch || !resolved) return
+        this.gitBashPath = resolved.gitBashPath
+        this.shellMode = resolved.shellMode
         this.platform = 'windows'
-        await this._resolveGitBash()
         return
       }
     } catch { /* The existing platform probe falls through to POSIX when cmd is unavailable. */ }
+    if (this.targetEpoch !== targetEpoch) return
     this.platform = 'posix'
     this.shellMode = 'native'
     this.gitBashPath = ''
@@ -299,28 +336,23 @@ export class SshPool {
     return !/["&|<>^%\r\n\0]/.test(check)
   }
 
-  /** On a Windows remote, locate Git Bash (config path → PATH → common installs). */
-  async _resolveGitBash() {
+  /** On a Windows remote, locate Git Bash (config path → PATH → common installs) without publishing partial state. */
+  async _resolveGitBash(targetEpoch = this.targetEpoch) {
     const cfg = String(this.config.shell || '').trim()
     if (cfg && cfg !== 'git-bash' && cfg !== 'native') {
-      if (this._isSafeWindowsShellPath(cfg) && await this._cmdExists(cfg)) {
-        this.gitBashPath = cfg
-        this.shellMode = 'git-bash'
-        return
+      if (this._isSafeWindowsShellPath(cfg) && await this._cmdExists(cfg, { expectedTargetEpoch: targetEpoch })) {
+        return this.targetEpoch === targetEpoch ? { gitBashPath: cfg, shellMode: 'git-bash' } : null
       }
     }
     if (cfg === 'native') {
-      this.shellMode = 'native'
-      this.gitBashPath = ''
-      return
+      return this.targetEpoch === targetEpoch ? { gitBashPath: '', shellMode: 'native' } : null
     }
     try {
-      const r = await this._execRaw('cmd /c where bash', { timeoutMs: 8000 })
+      const r = await this._execRaw('cmd /c where bash', { timeoutMs: 8000, expectedTargetEpoch: targetEpoch })
+      if (this.targetEpoch !== targetEpoch) return null
       const first = String(r.stdout || '').trim().split(/\r?\n/)[0].trim()
       if (first && this._isSafeWindowsShellPath(first)) {
-        this.gitBashPath = first
-        this.shellMode = 'git-bash'
-        return
+        return { gitBashPath: first, shellMode: 'git-bash' }
       }
     } catch { /* The explicit path probe falls through to the existing Git Bash candidates. */ }
     const candidates = [
@@ -329,20 +361,17 @@ export class SshPool {
       '%LOCALAPPDATA%\\Programs\\Git\\bin\\bash.exe',
     ]
     for (const c of candidates) {
-      if (await this._cmdExists(c, { allowLocalAppData: true })) {
-        this.gitBashPath = c
-        this.shellMode = 'git-bash'
-        return
+      if (await this._cmdExists(c, { allowLocalAppData: true, expectedTargetEpoch: targetEpoch })) {
+        return this.targetEpoch === targetEpoch ? { gitBashPath: c, shellMode: 'git-bash' } : null
       }
     }
-    this.shellMode = 'git-bash' // wanted but not found — commands fall back to raw
-    this.gitBashPath = ''
+    return this.targetEpoch === targetEpoch ? { gitBashPath: '', shellMode: 'git-bash' } : null
   }
 
   async _cmdExists(p, opts = {}) {
     if (!this._isSafeWindowsShellPath(p, opts)) return false
     try {
-      const r = await this._execRaw(`cmd /c if exist "${p}" (echo Y) else (echo N)`, { timeoutMs: 8000 })
+      const r = await this._execRaw(`cmd /c if exist "${p}" (echo Y) else (echo N)`, { timeoutMs: 8000, expectedTargetEpoch: opts.expectedTargetEpoch })
       return /Y/.test(String(r.stdout || ''))
     } catch {
       return false
@@ -355,14 +384,21 @@ export class SshPool {
    * backslashes, newlines) survives verbatim. */
   exec(command, timeoutMsOrOpts) {
     const opts = timeoutMsOrOpts && typeof timeoutMsOrOpts === 'object' ? timeoutMsOrOpts : { timeoutMs: timeoutMsOrOpts }
+    const expectedTargetEpoch = opts.expectedTargetEpoch !== undefined ? opts.expectedTargetEpoch : this.targetEpoch
+    if (this.targetEpoch !== expectedTargetEpoch) {
+      return Promise.reject(new Error('ssh target changed during exec'))
+    }
     return this.detect().then(() => {
+      if (this.targetEpoch !== expectedTargetEpoch) {
+        throw new Error('ssh target changed during exec')
+      }
       if (this.platform === 'windows' && this.gitBashPath) {
         const script = String(command)
-        return this._execRaw(`"${this.gitBashPath}" -s`, { ...opts, timeoutMs: opts.timeoutMs || this.config.commandTimeoutMs }, (stream) => {
+        return this._execRaw(`"${this.gitBashPath}" -s`, { ...opts, expectedTargetEpoch, timeoutMs: opts.timeoutMs || this.config.commandTimeoutMs }, (stream) => {
           try { stream.end(script) } catch (error) { stream.destroy(error) }
         })
       }
-      return this._execRaw(command, opts)
+      return this._execRaw(command, { ...opts, expectedTargetEpoch })
     })
   }
 
@@ -370,11 +406,21 @@ export class SshPool {
    * the remote process stdin (used by the Git Bash `-s` mode). */
   _execRaw(command, opts, stdinWriter) {
     const timeoutMs = (opts && opts.timeoutMs) || this.config.commandTimeoutMs
+    const expectedTargetEpoch = opts && opts.expectedTargetEpoch !== undefined ? opts.expectedTargetEpoch : this.targetEpoch
+    if (this.targetEpoch !== expectedTargetEpoch) {
+      return Promise.reject(new Error('ssh target changed during exec'))
+    }
     return this.connect().then(
-      (client) =>
-        new Promise((resolve, reject) => {
+      (client) => {
+        if (this.targetEpoch !== expectedTargetEpoch) {
+          throw new Error('ssh target changed during exec')
+        }
+        return new Promise((resolve, reject) => {
           let retried = false
           const runOn = (c) => {
+            if (this.targetEpoch !== expectedTargetEpoch) {
+              return reject(new Error('ssh target changed during exec'))
+            }
             const execOpts = {}
             if (opts && opts.pty) execOpts.pty = true
             if (opts && opts.env && typeof opts.env === 'object') execOpts.env = opts.env
@@ -385,10 +431,18 @@ export class SshPool {
                 // network reset) while keepalive hadn't noticed. Drop it and
                 // retry ONCE on a fresh connection.
                 if (!retried && /channel open failure|open failed|unexpected .* session termination|session termination|disconnect/i.test(String((err && err.message) || err))) {
+                  if (this.targetEpoch !== expectedTargetEpoch) {
+                    return reject(new Error('ssh target changed during exec'))
+                  }
                   retried = true
-                  this.invalidate()
+                  if (this.client === c) this.invalidate()
                   return this.connect().then(
-                    (fresh) => runOn(fresh),
+                    (fresh) => {
+                      if (this.targetEpoch !== expectedTargetEpoch) {
+                        return reject(new Error('ssh target changed during exec'))
+                      }
+                      return runOn(fresh)
+                    },
                     (e2) => reject(new Error('ssh exec failed (reconnect): ' + ((e2 && e2.message) || e2))),
                   )
                 }
@@ -451,7 +505,8 @@ export class SshPool {
             })
           }
           runOn(client)
-        }),
+        })
+      },
     )
   }
 
@@ -471,162 +526,210 @@ export class SshPool {
     }
   }
 
+  _reusableSftp(expectedTargetEpoch, excludePromise = null, client = this.client) {
+    if (
+      this._sftpPromise &&
+      this._sftpPromise !== excludePromise &&
+      this._sftpTargetEpoch === expectedTargetEpoch &&
+      this._sftpEpoch === this.epoch &&
+      (!client || this._sftpClient === null || this._sftpClient === client)
+    ) {
+      return this._sftpPromise
+    }
+    return null
+  }
+
+  _adoptSftpPending(pending, expectedTargetEpoch, client) {
+    if (!this._sftpPromise || this._sftpPromise === pending) {
+      this._sftpEpoch = this.epoch
+      this._sftpTargetEpoch = expectedTargetEpoch
+      this._sftpClient = client || null
+      this._sftpPromise = pending
+    }
+  }
+
+  _readPartialSftp(sftp, clearThis, p, offset, length) {
+    return new Promise((resolve, reject) => {
+      const target = toSftpPath(p)
+      const want = Math.max(0, Number(length) || 0)
+      let settled = false
+      let openHandle = null
+      const closeHandle = () => {
+        const h = openHandle
+        openHandle = null
+        if (h) {
+          try { sftp.close(h, () => {}) } catch { /* ignore */ }
+        }
+      }
+      const finish = (e, v) => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        closeHandle()
+        if (e) {
+          if (/channel open failure|open failed|unexpected sftp session termination|session termination|no response from server|not connected|stream closed|disconnect/i.test(String((e && e.message) || e))) {
+            clearThis()
+          }
+          reject(e)
+        } else {
+          resolve(v)
+        }
+      }
+      const timer = setTimeout(() => finish(new Error('sftp operation timed out')), this.config.commandTimeoutMs)
+      if (want === 0) { finish(null, Buffer.alloc(0)); return }
+      try {
+        sftp.open(target, 'r', (e, handle) => {
+          if (e) return finish(e)
+          if (settled) { try { sftp.close(handle, () => {}) } catch { /* ignore */ } return }
+          openHandle = handle
+          const buf = Buffer.alloc(want)
+          let totalRead = 0
+          const readNext = () => {
+            if (settled) return
+            const remaining = want - totalRead
+            if (remaining <= 0) return finish(null, buf.subarray(0, totalRead))
+            sftp.read(handle, buf, totalRead, remaining, offset + totalRead, (e2, bytesRead, data) => {
+              if (settled) return
+              if (e2) return finish(e2)
+              if (!bytesRead || bytesRead <= 0) return finish(null, buf.subarray(0, totalRead))
+              if (Buffer.isBuffer(data) && data !== buf) {
+                data.copy(buf, totalRead, 0, Math.min(bytesRead, remaining))
+              }
+              totalRead += Math.min(bytesRead, remaining)
+              if (totalRead >= want) return finish(null, buf.subarray(0, totalRead))
+              readNext()
+            })
+          }
+          readNext()
+        })
+      } catch (e) {
+        finish(e)
+      }
+    })
+  }
+
+  _wrapSftpClient(sftp, clearThis) {
+    if (typeof sftp.on === 'function') {
+      sftp.on('end', clearThis)
+      sftp.on('close', clearThis)
+      sftp.on('error', clearThis)
+    }
+    const withTimeout = (fn) => (...args) =>
+      new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('sftp operation timed out')), this.config.commandTimeoutMs)
+        const done = (e, v) => {
+          clearTimeout(timer)
+          if (e) {
+            if (/channel open failure|open failed|unexpected sftp session termination|session termination|no response from server|not connected|stream closed|disconnect/i.test(String((e && e.message) || e))) {
+              clearThis()
+            }
+            reject(e)
+          } else {
+            resolve(v)
+          }
+        }
+        try { fn(...args, done) } catch (e) { clearTimeout(timer); reject(e) }
+      })
+    const P = (p) => toSftpPath(p)
+    return {
+      readdir: (dir) => withTimeout((d, cb) => sftp.readdir(d, cb))(P(dir)),
+      stat: (p) => withTimeout((d, cb) => sftp.stat(d, cb))(P(p)),
+      lstat: (p) => withTimeout((d, cb) => sftp.lstat(d, cb))(P(p)),
+      mkdir: (dir) => withTimeout((d, cb) => sftp.mkdir(d, cb))(P(dir)),
+      rmdir: (dir) => withTimeout((d, cb) => sftp.rmdir(d, cb))(P(dir)),
+      unlink: (p) => withTimeout((d, cb) => sftp.unlink(d, cb))(P(p)),
+      rename: (p, d) => withTimeout((a, b, cb) => sftp.rename(a, b, cb))(P(p), P(d)),
+      realpath: (p) => withTimeout((d, cb) => sftp.realpath(d, cb))(P(p)),
+      readFile: (p) => withTimeout((d, cb) => sftp.readFile(d, cb))(P(p)),
+      writeFile: (p, data) => withTimeout((d, data2, cb) => sftp.writeFile(d, data2, cb))(P(p), data),
+      fastGet: (p, lp) => withTimeout((d, l, cb) => sftp.fastGet(d, l, cb))(P(p), lp),
+      fastPut: (lp, p) => withTimeout((l, d, cb) => sftp.fastPut(l, d, cb))(lp, P(p)),
+      readPartial: (p, offset, length) => this._readPartialSftp(sftp, clearThis, p, offset, length),
+    }
+  }
+
+  _handleSftpAttemptError(err, c, expectedTargetEpoch, pending, retried) {
+    if (retried || !isRetryableSftpError(err)) {
+      throw new Error('ssh sftp failed: ' + ((err && err.message) || err))
+    }
+    if (this.targetEpoch !== expectedTargetEpoch) {
+      throw new Error('ssh target changed during sftp open')
+    }
+    if (this.client === c) this.invalidate()
+    const live = this._reusableSftp(expectedTargetEpoch, pending)
+    if (live) return live
+    this._adoptSftpPending(pending, expectedTargetEpoch, this.client)
+    return null
+  }
+
+  _handleSftpStaleClient(sftp, c, expectedTargetEpoch, pending, retried) {
+    if (this.targetEpoch !== expectedTargetEpoch) {
+      endSftpQuietly(sftp)
+      throw new Error('ssh target changed during sftp open')
+    }
+    if (this.client === c) return null
+    endSftpQuietly(sftp)
+    if (retried) throw new Error('ssh sftp failed: connection replaced during sftp open')
+    const live = this._reusableSftp(expectedTargetEpoch, pending)
+    if (live) return live
+    this._adoptSftpPending(pending, expectedTargetEpoch, this.client)
+    return true
+  }
+
+  async _openSftpLoop(expectedTargetEpoch, getPending) {
+    let retried = false
+    while (true) {
+      let c
+      try {
+        c = await this.connect()
+      } catch (err) {
+        if (retried) throw new Error('ssh sftp failed (reconnect): ' + ((err && err.message) || err))
+        throw err
+      }
+      if (this.targetEpoch !== expectedTargetEpoch) throw new Error('ssh target changed during sftp open')
+      const pending = getPending()
+      const live = this._reusableSftp(expectedTargetEpoch, pending, c)
+      if (live) return live
+      this._adoptSftpPending(pending, expectedTargetEpoch, c)
+      let sftp
+      try {
+        sftp = await openRawSftp(c)
+      } catch (err) {
+        const recovered = this._handleSftpAttemptError(err, c, expectedTargetEpoch, pending, retried)
+        if (recovered) return recovered
+        retried = true
+        continue
+      }
+      const staleOutcome = this._handleSftpStaleClient(sftp, c, expectedTargetEpoch, pending, retried)
+      if (staleOutcome === true) {
+        retried = true
+        continue
+      }
+      if (staleOutcome) return staleOutcome
+      const existingOnClient = this._reusableSftp(expectedTargetEpoch, pending, c)
+      if (existingOnClient) {
+        endSftpQuietly(sftp)
+        return existingOnClient
+      }
+      this._sftpEpoch = this.epoch
+      this._sftpTargetEpoch = expectedTargetEpoch
+      this._sftpClient = c
+      if (!this._sftpPromise) this._sftpPromise = pending
+      this._sftpRaw = sftp
+      return this._wrapSftpClient(sftp, () => this._clearSftp(sftp))
+    }
+  }
+
   /** Resolve a promisified SFTP client. Reuses a single healthy SFTP subsystem
    *  per live SSH connection so repeated calls do not exhaust sshd MaxSessions.
    *  All paths normalized via toSftpPath(). */
   sftp() {
-    if (
-      this._sftpPromise &&
-      this._sftpEpoch === this.epoch &&
-      (!this.client || this._sftpClient === null || this._sftpClient === this.client)
-    ) {
-      return this._sftpPromise
-    }
-    let expectedEpoch = this.epoch
-    const pending = this.connect().then((client) => {
-      if (this.epoch !== expectedEpoch) {
-        throw new Error('ssh target changed during sftp open')
-      }
-      if (this._sftpPromise && this._sftpPromise !== pending && this._sftpClient === client) {
-        return this._sftpPromise
-      }
-      this._sftpClient = client
-      return new Promise((resolve, reject) => {
-        let retried = false
-        const runOn = (c) => {
-          c.sftp((err, sftp) => {
-            if (err) {
-              // Same dead-connection recovery as exec(): a channel open
-              // failure — or a session termination (remote closed the
-              // SFTP subchannel, e.g. transient network blip / sshd idle
-              // drop) — means the pooled connection is stale: drop it and
-              // retry ONCE on a fresh connection.
-              if (!retried && /channel open failure|open failed|unexpected sftp session termination|session termination|disconnect/i.test(String((err && err.message) || err))) {
-                retried = true
-                this.invalidate()
-                expectedEpoch = this.epoch
-                this._sftpEpoch = expectedEpoch
-                this._sftpPromise = pending
-                return this.connect().then(
-                  (fresh) => {
-                    this._sftpClient = fresh
-                    runOn(fresh)
-                  },
-                  (e2) => reject(new Error('ssh sftp failed (reconnect): ' + ((e2 && e2.message) || e2))),
-                )
-              }
-              return reject(new Error('ssh sftp failed: ' + ((err && err.message) || err)))
-            }
-            if (this.epoch !== expectedEpoch || this.client !== c) {
-              if (sftp && typeof sftp.end === 'function') {
-                try { sftp.end() } catch { /* Discard SFTP opened on a superseded connection. */ }
-              }
-              return reject(new Error('ssh target changed during sftp open'))
-            }
-            this._sftpClient = c
-            this._sftpRaw = sftp
-            const clearThis = () => this._clearSftp(sftp)
-            if (typeof sftp.on === 'function') {
-              sftp.on('end', clearThis)
-              sftp.on('close', clearThis)
-              sftp.on('error', clearThis)
-            }
-            const withTimeout = (fn) => (...args) =>
-              new Promise((r2, j2) => {
-                const timer = setTimeout(() => j2(new Error('sftp operation timed out')), this.config.commandTimeoutMs)
-                const done = (e, v) => {
-                  clearTimeout(timer)
-                  if (e) {
-                    if (/channel open failure|open failed|unexpected sftp session termination|session termination|no response from server|not connected|stream closed|disconnect/i.test(String((e && e.message) || e))) {
-                      clearThis()
-                    }
-                    j2(e)
-                  } else {
-                    r2(v)
-                  }
-                }
-                try { fn(...args, done) } catch (e) { clearTimeout(timer); j2(e) }
-              })
-            const P = (p) => toSftpPath(p)
-            resolve({
-              readdir: (dir) => withTimeout((d, cb) => sftp.readdir(d, cb))(P(dir)),
-              stat: (p) => withTimeout((d, cb) => sftp.stat(d, cb))(P(p)),
-              lstat: (p) => withTimeout((d, cb) => sftp.lstat(d, cb))(P(p)),
-              mkdir: (dir) => withTimeout((d, cb) => sftp.mkdir(d, cb))(P(dir)),
-              rmdir: (dir) => withTimeout((d, cb) => sftp.rmdir(d, cb))(P(dir)),
-              unlink: (p) => withTimeout((d, cb) => sftp.unlink(d, cb))(P(p)),
-              rename: (p, d) => withTimeout((a, b, cb) => sftp.rename(a, b, cb))(P(p), P(d)),
-              realpath: (p) => withTimeout((d, cb) => sftp.realpath(d, cb))(P(p)),
-              readFile: (p) => withTimeout((d, cb) => sftp.readFile(d, cb))(P(p)),
-              writeFile: (p, data) => withTimeout((d, data2, cb) => sftp.writeFile(d, data2, cb))(P(p), data),
-              fastGet: (p, lp) => withTimeout((d, l, cb) => sftp.fastGet(d, l, cb))(P(p), lp),
-              fastPut: (lp, p) => withTimeout((l, d, cb) => sftp.fastPut(l, d, cb))(lp, P(p)),
-              // Range read for oversized previews: never downloads the whole file.
-              // Loops on SFTP short reads and closes the remote handle on timeout too.
-              readPartial: (p, offset, length) => new Promise((r2, j2) => {
-                const target = P(p)
-                const want = Math.max(0, Number(length) || 0)
-                let settled = false
-                let openHandle = null
-                const closeHandle = () => {
-                  const h = openHandle
-                  openHandle = null
-                  if (h) {
-                    try { sftp.close(h, () => {}) } catch { /* ignore */ }
-                  }
-                }
-                const finish = (e, v) => {
-                  if (settled) return
-                  settled = true
-                  clearTimeout(timer)
-                  closeHandle()
-                  if (e) {
-                    if (/channel open failure|open failed|unexpected sftp session termination|session termination|no response from server|not connected|stream closed|disconnect/i.test(String((e && e.message) || e))) {
-                      clearThis()
-                    }
-                    j2(e)
-                  } else {
-                    r2(v)
-                  }
-                }
-                const timer = setTimeout(() => finish(new Error('sftp operation timed out')), this.config.commandTimeoutMs)
-                if (want === 0) { finish(null, Buffer.alloc(0)); return }
-                try {
-                  sftp.open(target, 'r', (e, handle) => {
-                    if (e) return finish(e)
-                    if (settled) { try { sftp.close(handle, () => {}) } catch { /* ignore */ } return }
-                    openHandle = handle
-                    const buf = Buffer.alloc(want)
-                    let totalRead = 0
-                    const readNext = () => {
-                      if (settled) return
-                      const remaining = want - totalRead
-                      if (remaining <= 0) return finish(null, buf.subarray(0, totalRead))
-                      sftp.read(handle, buf, totalRead, remaining, offset + totalRead, (e2, bytesRead, data) => {
-                        if (settled) return
-                        if (e2) return finish(e2)
-                        if (!bytesRead || bytesRead <= 0) return finish(null, buf.subarray(0, totalRead))
-                        if (Buffer.isBuffer(data) && data !== buf) {
-                          data.copy(buf, totalRead, 0, Math.min(bytesRead, remaining))
-                        }
-                        totalRead += Math.min(bytesRead, remaining)
-                        if (totalRead >= want) return finish(null, buf.subarray(0, totalRead))
-                        readNext()
-                      })
-                    }
-                    readNext()
-                  })
-                } catch (e) {
-                  finish(e)
-                }
-              }),
-            })
-          })
-        }
-        runOn(client)
-      })
-    })
-    this._sftpEpoch = expectedEpoch
+    const cached = this._reusableSftp(this.targetEpoch)
+    if (cached) return cached
+    const expectedTargetEpoch = this.targetEpoch
+    const pending = this._openSftpLoop(expectedTargetEpoch, () => pending)
+    this._sftpEpoch = this.epoch
+    this._sftpTargetEpoch = expectedTargetEpoch
     this._sftpClient = this.client || null
     this._sftpPromise = pending
     pending.catch(() => {
@@ -666,6 +769,7 @@ export class SshPool {
 
   close() {
     this.epoch++
+    this.targetEpoch++
     this._closeSftp()
     const client = this.client
     this.client = null
